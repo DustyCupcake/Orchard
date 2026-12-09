@@ -183,6 +183,13 @@ export default async function ProfilePage({
         <ThemeToggle />
       </section>
 
+      <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
+        <Link href="/profile/notifications" className="text-[var(--accent-1)] underline">
+          Notifications on your devices
+        </Link>{" "}
+        — get a nudge on your phone or computer.
+      </p>
+
       <form action={updateProfile} className="mt-6 flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className={LABEL}>Date display</span>

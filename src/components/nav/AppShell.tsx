@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Eye, Warning } from "@phosphor-icons/react";
 import { NavIcon } from "./phosphor-icon-map";
 import CycleSwitcher from "./CycleSwitcher";
+import { forgetThisDevice } from "@/lib/push-client";
 import {
   ALL_ITEMS,
   CALENDAR_ITEM,
@@ -452,7 +453,18 @@ function UserBlock({ memberName, collapsed }: { memberName: string; collapsed: b
         >
           <BugIcon />
         </a>
-        <form action="/api/auth/logout" method="post">
+        <form
+          action="/api/auth/logout"
+          method="post"
+          onSubmit={(e) => {
+            // Forget this browser's push subscription before the session goes,
+            // so a shared device isn't left delivering this member's
+            // notifications. Time-boxed: logging out is never held up by it.
+            const form = e.currentTarget;
+            e.preventDefault();
+            forgetThisDevice().finally(() => form.submit());
+          }}
+        >
           <button type="submit" title="Log out" className={ICON_BUTTON}>
             <NavIcon name="logout" size={16} />
           </button>
