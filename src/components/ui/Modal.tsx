@@ -23,15 +23,19 @@ import { useBackdropDismiss } from "./useBackdropDismiss";
 export default function Modal({
   trigger,
   triggerClassName,
+  triggerLabel,
   title,
   description,
   children,
   wide = false,
   dismissOnBackdrop = true,
+  onClose,
 }: {
   /** Label on the button that opens the dialog. */
   trigger: ReactNode;
   triggerClassName?: string;
+  /** Accessible name and tooltip for a trigger that is only an icon. */
+  triggerLabel?: string;
   /** A real heading, referenced by aria-labelledby. */
   title: string;
   /** Optional line under the title, inside the dialog rather than on the page. */
@@ -44,6 +48,8 @@ export default function Modal({
    * throw away what was typed.
    */
   dismissOnBackdrop?: boolean;
+  /** Runs after the dialog closes by any route: Escape, the X, a button inside it. */
+  onClose?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   // One id per dialog. A page with a dozen of these (the Kitchen has an edit
@@ -57,6 +63,8 @@ export default function Modal({
       <button
         type="button"
         onClick={() => ref.current?.showModal()}
+        aria-label={triggerLabel}
+        title={triggerLabel}
         className={triggerClassName}
       >
         {trigger}
@@ -64,6 +72,7 @@ export default function Modal({
       <dialog
         ref={ref}
         aria-labelledby={titleId}
+        onClose={onClose}
         {...backdrop}
         className={`m-auto w-[calc(100vw-2rem)] rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-md,0_4px_14px_rgba(0,0,0,0.08))] backdrop:bg-black/40 ${wide ? "max-w-2xl" : "max-w-lg"}`}
       >
