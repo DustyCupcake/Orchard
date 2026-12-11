@@ -1,4 +1,4 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { community, member, task, taskAssignment, taskNomination } from "@/db/schema";
@@ -6,7 +6,8 @@ import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isCoordinationHolder } from "../coordination";
 import { issueActionToken, consumeActionToken } from "../notifications";
-import { sendTaskNominationEmail } from "../mailer";
+import { sendNominationReminderEmail, sendTaskNominationEmail } from "../mailer";
+import { publicAppUrl } from "../public-url";
 import { notify } from "../notifications/dispatch";
 import { logEngagementEvent, resolveEngagementForMember } from "../engagement";
 import { assignmentCount, loadTaskForUpdate, performClaimInTx, releaseAssignmentInTx } from "./lifecycle";
@@ -403,4 +404,72 @@ export async function resolveTaskNominationDeadlines() {
     if (updated) expired++;
   }
   return { checked: due.length, expired };
+}
+
+// Scheduled job (see src/instrumentation.ts): a nominee who hasn't answered by
+// the time half their window has gone gets one reminder, which is what the spec
+// says happens ("a reminder goes out partway through the window"). Once, ever:
+// the marker is claimed in the same statement that checks it, before anything is
+// sent, so two overlapping runs can't both send and a failed send is not
+// retried every five minutes. A nomination that has since been answered or has
+// expired is never reminded. Goes through `notify`, so the nominee's own push
+// and email choices apply.
+export async function remindPendingNominations() {
+  const now = new Date();
+  const due = await db
+    .select({
+      id: taskNomination.id,
+      taskId: taskNomination.taskId,
+      nominatedMemberId: taskNomination.nominatedMemberId,
+      nominatedBy: taskNomination.nominatedBy,
+    })
+    .from(taskNomination)
+    .where(
+      and(
+        eq(taskNomination.status, "pending"),
+        isNull(taskNomination.remindedAt),
+        gt(taskNomination.respondByDeadline, now),
+        // Half the window has gone. In SQL so the filter is one query, and with
+        // the database's own clock so it needs no date bound into a raw fragment.
+        sql`${taskNomination.createdAt} + (${taskNomination.respondByDeadline} - ${taskNomination.createdAt}) / 2 <= now()`,
+      ),
+    );
+
+  let reminded = 0;
+  for (const n of due) {
+    const [claimed] = await db
+      .update(taskNomination)
+      .set({ remindedAt: now })
+      .where(and(eq(taskNomination.id, n.id), eq(taskNomination.status, "pending"), isNull(taskNomination.remindedAt)))
+      .returning({ id: taskNomination.id });
+    if (!claimed) continue;
+
+    const [[taskRow], [nominator]] = await Promise.all([
+      db.select({ title: task.title }).from(task).where(eq(task.id, n.taskId)),
+      db.select({ name: member.name }).from(member).where(eq(member.id, n.nominatedBy)),
+    ]);
+    if (!taskRow) continue;
+    const nominatorName = nominator?.name ?? "Someone";
+
+    await notify({
+      category: "nomination_reminder",
+      recipientIds: [n.nominatedMemberId],
+      push: {
+        title: `${nominatorName} is still waiting on your answer`,
+        body: taskRow.title,
+        url: "/dashboard",
+        // The same tag as the first push, so the reminder replaces it on a
+        // device that still shows it instead of stacking beside it.
+        tag: `nomination:${n.id}`,
+      },
+      email: ({ address }) =>
+        sendNominationReminderEmail(address, {
+          nominatorName,
+          taskTitle: taskRow.title,
+          dashboardUrl: `${publicAppUrl()}/dashboard`,
+        }),
+    });
+    reminded++;
+  }
+  return { checked: due.length, reminded };
 }

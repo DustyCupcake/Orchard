@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, type DbOrTx, type Tx } from "@/db";
 import { member, task, taskAssignment, taskJoinRequest } from "@/db/schema";
@@ -8,6 +8,7 @@ import { isAuthorizedToWaive, isCoordinationHolder, listCoordinatorIdsForScope }
 import { getUnmetRequirements, describeRequirement } from "./requirements";
 import { assignmentCount, loadTaskForUpdate, performClaimInTx } from "./lifecycle";
 import { requireTaskInCommunity } from "./shared";
+import { notify } from "../notifications/dispatch";
 
 // The one definition of "a coordinator is about to self-assign something
 // that might suit someone else better" — docs/spec.md's Coordination
@@ -45,6 +46,18 @@ export async function claimOrRequestToJoin(
   actor: Member,
   taskId: string,
   options: { confirmed?: boolean } = {},
+) {
+  const result = await claimOrRequestToJoinInTx(actor, taskId, options);
+  // After the request is committed, and best-effort: a request that nobody
+  // could be rung about still stands, and is on the approvers' Dashboard.
+  if (result.status === "requested") await notifyJoinRequestApprovers(taskId, actor);
+  return result;
+}
+
+async function claimOrRequestToJoinInTx(
+  actor: Member,
+  taskId: string,
+  options: { confirmed?: boolean },
 ) {
   return db.transaction(async (tx) => {
     const current = await loadTaskForUpdate(tx, taskId, actor.communityId);
@@ -128,6 +141,62 @@ export async function claimOrRequestToJoin(
       .returning();
     return { status: "requested" as const, request: created };
   });
+}
+
+// Everyone `canResolveJoinRequest` would say yes to, found by asking it of the
+// people who could plausibly be: the task's holders and whoever coordinates its
+// scope. Asking the real rule of each candidate, instead of restating it, is
+// what keeps who is told the same as who can act. A scope where coordination is
+// open to everyone yields no coordinators to name (rather than everyone), so
+// there only the holders are told.
+export async function listJoinRequestApproverIds(
+  taskRow: { id: string; openness: string; branchId: string; cycleId: string | null; communityId: string },
+  requesterId: string,
+): Promise<string[]> {
+  const holders = await db
+    .select({ memberId: taskAssignment.memberId })
+    .from(taskAssignment)
+    .where(and(eq(taskAssignment.taskId, taskRow.id), eq(taskAssignment.isShadow, false)));
+  const coordinators = await listCoordinatorIdsForScope(taskRow.communityId, {
+    branchId: taskRow.branchId,
+    cycleId: taskRow.cycleId,
+  });
+
+  const candidateIds = [...new Set([...holders.map((h) => h.memberId), ...coordinators.memberIds])].filter(
+    (id) => id !== requesterId,
+  );
+  if (candidateIds.length === 0) return [];
+
+  const candidates = await db
+    .select()
+    .from(member)
+    .where(and(inArray(member.id, candidateIds), eq(member.communityId, taskRow.communityId)));
+  const verdicts = await Promise.all(
+    candidates.map(async (c) => ((await canResolveJoinRequest(db, taskRow, c, requesterId)) ? c.id : null)),
+  );
+  return verdicts.filter((id): id is string => id !== null);
+}
+
+async function notifyJoinRequestApprovers(taskId: string, requester: Member) {
+  try {
+    const [taskRow] = await db.select().from(task).where(eq(task.id, taskId));
+    if (!taskRow) return;
+    const approverIds = await listJoinRequestApproverIds(taskRow, requester.id);
+    await notify({
+      category: "join_request",
+      recipientIds: approverIds,
+      actorId: requester.id,
+      push: {
+        title: `${requester.name} asked to join a task`,
+        body: taskRow.title,
+        // The task page is where the request can be accepted or declined.
+        url: `/tasks/${taskId}`,
+        tag: `join-request:${taskId}:${requester.id}`,
+      },
+    });
+  } catch (err) {
+    console.error("[join-requests] could not tell the approvers", err);
+  }
 }
 
 // Whether the first claim on a task nobody holds yet has to be approved.

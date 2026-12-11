@@ -163,7 +163,11 @@ export default async function NotificationsPage({
                           />
                         </td>
                         <td className="py-2 text-center">
-                          {category.emailRequired ? (
+                          {category.noEmail ? (
+                            <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]" title="This is only ever a push">
+                              &mdash;
+                            </span>
+                          ) : category.emailRequired ? (
                             <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Always</span>
                           ) : (
                             <input

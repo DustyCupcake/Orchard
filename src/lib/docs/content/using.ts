@@ -456,12 +456,12 @@ export const using: DocSection = {
         },
         {
           kind: "para",
-          text: "Below your devices is a table with a row for each kind of thing and two columns, push and email. Tick what you want. The four buttons above it set the push column in one go: only things asked of me, plus messages, everything, or nothing. They leave your email choices alone.",
+          text: "Below your devices is a table with a row for each kind of thing and two columns, push and email. Tick what you want. The four buttons above it set the push column in one go: just the essentials, plus messages, everything, or nothing. They leave your email choices alone.",
         },
         {
           kind: "list",
           items: [
-            "Out of the box, only a task someone asks you to take rings your phone. Everything else is email only until you tick push.",
+            "Out of the box, only things that need you ring your phone: a task someone asks you to take (and a reminder if you haven't answered), a request to join a task you can approve, and a shift you signed up for, about an hour before it starts. Everything else is email only until you tick push.",
             "\"Email me the things I've ticked above\" is the master switch for email. Turn it off and nothing is emailed to you, with one exception: a task someone asks you to take is always emailed, because it has a few days to answer and the email carries the answer buttons.",
             "\"Hide details on my lock screen\" makes every notification say only that something needs your attention. The page it opens is the same.",
           ],

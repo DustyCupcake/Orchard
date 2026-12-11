@@ -141,6 +141,27 @@ export async function sendTaskNominationEmail(
   );
 }
 
+// The halfway reminder for a nomination nobody has answered yet — spec's
+// "a reminder goes out partway through the window". It carries no answer links:
+// the original email's links are single-use tokens that can't be reissued from
+// what is stored, and the Dashboard has the same three answers.
+export async function sendNominationReminderEmail(
+  email: string,
+  input: { nominatorName: string; taskTitle: string; dashboardUrl: string },
+) {
+  const subject = `Still waiting on your answer: "${input.taskTitle}"`;
+  const text = [
+    `${input.nominatorName} asked if you could take on ${input.taskTitle}, and hasn't had an answer yet.`,
+    ``,
+    `A yes, no, or not-now are all fine. You can answer from your dashboard, or with the buttons in the first email.`,
+    ``,
+    `${input.dashboardUrl}`,
+    ``,
+    `If there is no answer by the deadline it goes back to Unclaimed automatically, no penalty either way.`,
+  ].join("\n");
+  await sendPlainTextEmail(email, subject, text, `nomination reminder for ${email} ("${input.taskTitle}")`);
+}
+
 // "Confirm this address receives mail" — the last step before a member
 // points their delivery at it, and therefore everything
 // `contact_method.verified_at` is asserting. One action, one URL, and no

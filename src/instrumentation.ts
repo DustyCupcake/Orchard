@@ -16,7 +16,8 @@ export async function register() {
   const { resolveInputRounds } = await import("@/lib/input-rounds");
   const { closeDueChecks } = await import("@/lib/recruitment");
   const { runAccompaniments } = await import("@/lib/accompaniment");
-  const { resolveTaskNominationDeadlines } = await import("@/lib/tasks");
+  const { resolveTaskNominationDeadlines, remindPendingNominations } = await import("@/lib/tasks");
+  const { remindUpcomingShifts } = await import("@/lib/shifts/reminders");
   const { logCallSummaryUnreadEngagementEvents } = await import("@/lib/engagement");
 
   // "polled every few minutes" — see CONTRIBUTING.md's "Architecture" section.
@@ -40,6 +41,11 @@ export async function register() {
   // response deadline passes with no reply — see
   // src/lib/tasks/nominations.ts.
   registerJob("task-nomination-deadline", "*/5 * * * *", resolveTaskNominationDeadlines);
+  // The halfway reminder for a nomination nobody has answered, and the
+  // "your shift starts within the hour" notification — both one-shot per row
+  // (a marker column), both through notify() so a member's own choices apply.
+  registerJob("task-nomination-reminder", "*/5 * * * *", remindPendingNominations);
+  registerJob("shift-reminder", "*/5 * * * *", remindUpcomingShifts);
   // Logs an engagement event for anyone who hasn't read a published,
   // require_read CallSummary once its read window passes — see
   // src/lib/engagement.ts.

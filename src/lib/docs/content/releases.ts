@@ -35,7 +35,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "There is now a Notifications page on your profile where you decide, for each kind of thing, whether it rings your phone or computer, arrives by email, both, or neither.",
     points: [
       "On an iPhone, add Orchard to your Home Screen first (Share, then Add to Home Screen) and open it from there; then turn notifications on from Profile, Notifications. Android and desktop browsers work without installing anything.",
-      "Out of the box only one thing rings you: someone asking you to take a task. Everything else is opt-in, and four buttons at the top (only things asked of me, plus messages, everything, nothing) set it in one tap.",
+      "Out of the box only things that need you ring your phone: someone asking you to take a task (and a reminder halfway through if you haven't answered), someone asking to join a task you can approve, and a shift you signed up for, about an hour before it starts. Everything else is opt-in, and four buttons at the top (just the essentials, plus messages, everything, nothing) set it in one tap.",
       "\"Hide details on my lock screen\" makes every notification say only that something needs your attention, so nobody glancing at your phone can read what it is about.",
       "The email box that was on your profile now lives on this page, as \"Email me the things I've ticked above\". A task someone asks you to take is still always emailed, because it has a few days to answer and the email has the answer buttons.",
       "Your Dashboard still shows everything. A notification only nudges you toward it.",

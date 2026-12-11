@@ -96,4 +96,7 @@ export const shiftSignup = pgTable("shift_signup", {
     .references(() => member.id),
   status: shiftSignupStatusEnum("status").notNull().default("signed_up"),
   signedUpAt: timestamp("signed_up_at", { withTimezone: true }).notNull().defaultNow(),
+  // When the "starting soon" notification went out, so the job that sends it
+  // can't send it twice. Null = not sent.
+  remindedAt: timestamp("reminded_at", { withTimezone: true }),
 });

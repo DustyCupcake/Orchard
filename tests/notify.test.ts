@@ -97,8 +97,24 @@ describe("the catalogue", () => {
     }
   });
 
-  it("keeps push thin by default: only a direct ask rings a phone", () => {
-    expect(CATEGORIES.filter((c) => c.defaults.push).map((c) => c.key)).toEqual(["task_nomination"]);
+  it("keeps push thin by default: only something asked of you, or a shift you signed up for, rings a phone", () => {
+    expect(CATEGORIES.filter((c) => c.defaults.push).map((c) => c.key)).toEqual([
+      "task_nomination",
+      "nomination_reminder",
+      "join_request",
+      "shift_starting_soon",
+    ]);
+  });
+
+  it("never defaults email on for a category that has no email", () => {
+    for (const c of CATEGORIES.filter((c) => c.noEmail)) expect(c.defaults.email).toBe(false);
+  });
+
+  it("makes the 'just the essentials' preset exactly what a member who touches nothing already has", async () => {
+    await applyPushPreset(fx.alice.id, "essentials");
+    const got = await loadMemberPreferences(fx.alice.id);
+    for (const c of CATEGORIES) expect(got.matrix[c.key].push, c.key).toBe(c.defaults.push);
+    expect(await prefRows(fx.alice.id)).toEqual([]);
   });
 });
 
@@ -175,6 +191,15 @@ describe("saving preferences", () => {
     expect((await resolveChannelsFor([fx.alice.id, fx.bob.id], NOMINATION)).get(fx.bob.id)?.push).toBe(false);
   });
 
+  it("never writes or reports an email choice for a category that has no email", async () => {
+    const matrix = defaults();
+    matrix.shift_starting_soon.email = true;
+    await saveMemberPreferences(fx.alice.id, { matrix, emailNotificationsEnabled: true, hideNotificationDetails: false });
+    expect(await prefRows(fx.alice.id)).toEqual([]);
+    expect((await loadMemberPreferences(fx.alice.id)).matrix.shift_starting_soon.email).toBe(false);
+    expect((await resolveChannelsFor([fx.alice.id], getCategory("shift_starting_soon")!)).get(fx.alice.id)?.email).toBe(false);
+  });
+
   it("never writes an email row for a category whose email is required", async () => {
     const matrix = defaults();
     matrix.task_nomination.email = false;
@@ -208,14 +233,14 @@ describe("saving preferences", () => {
 });
 
 describe("push presets", () => {
-  it("'only things asked of me' rings for that group and nothing else, leaving email and the switches alone", async () => {
+  it("'just the essentials' rings for the asked-of-you and coming-up groups and nothing else, leaving email and the switches alone", async () => {
     await db.insert(notificationPreference).values({ memberId: fx.alice.id, category: "targeted_message", channel: "push", enabled: true });
     await db.insert(notificationPreference).values({ memberId: fx.alice.id, category: "community_announcement", channel: "email", enabled: false });
     await db.update(member).set({ hideNotificationDetails: true }).where(eq(member.id, fx.alice.id));
 
-    expect(await applyPushPreset(fx.alice.id, "asked")).toBe(true);
+    expect(await applyPushPreset(fx.alice.id, "essentials")).toBe(true);
     const got = await loadMemberPreferences(fx.alice.id);
-    for (const c of CATEGORIES) expect(got.matrix[c.key].push).toBe(c.group === "asked");
+    for (const c of CATEGORIES) expect(got.matrix[c.key].push).toBe(c.group === "asked" || c.group === "soon");
     expect(got.matrix.community_announcement.email).toBe(false);
     expect(got.hideNotificationDetails).toBe(true);
   });
@@ -233,7 +258,7 @@ describe("push presets", () => {
   });
 
   it("has a preset for each of the four ways a member might want to start", () => {
-    expect(PUSH_PRESETS.map((p) => p.key)).toEqual(["asked", "messages", "everything", "nothing"]);
+    expect(PUSH_PRESETS.map((p) => p.key)).toEqual(["essentials", "messages", "everything", "nothing"]);
   });
 });
 
@@ -299,6 +324,25 @@ describe("notify", () => {
     expect(sent[0].payload.title).toBe("Something needs your attention");
     // The page it opens is unchanged: only what is shown on a locked screen is hidden.
     expect(sent[0].payload.url).toBe("/dashboard");
+  });
+
+  it("always shows generic text for a category marked generic, whatever the member's own switch says", async () => {
+    // No catalogue entry is generic yet (interviews, emergency access and mediation will be), so the
+    // rule is exercised by flipping one entry for the length of this test.
+    const category = getCategory("targeted_message")!;
+    const before = category.lockScreen;
+    (category as { lockScreen: string }).lockScreen = "generic";
+    try {
+      await addDevice(fx.alice);
+      await db.insert(notificationPreference).values({ memberId: fx.alice.id, category: "targeted_message", channel: "push", enabled: true });
+      await notify({ category: "targeted_message", recipientIds: [fx.alice.id], push: { ...message, title: "A report about Bob", body: "Details of the report" } });
+      expect(sent).toHaveLength(1);
+      expect(JSON.stringify(sent[0].payload)).not.toContain("Bob");
+      expect(JSON.stringify(sent[0].payload)).not.toContain("report");
+      expect(sent[0].payload.title).toBe("Something needs your attention");
+    } finally {
+      (category as { lockScreen: string }).lockScreen = before;
+    }
   });
 
   it("does nothing on push, and doesn't touch the database for it, when keys aren't configured", async () => {

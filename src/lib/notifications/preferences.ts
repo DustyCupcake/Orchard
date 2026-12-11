@@ -28,6 +28,7 @@ export type ResolvedChannels = {
 // master, since having no registered device is already "off".
 function effective(category: Category, channel: Channel, override: boolean | undefined, emailMaster: boolean): boolean {
   if (channel === "email") {
+    if (category.noEmail) return false;
     if (category.emailRequired) return true;
     if (!emailMaster) return false;
   }
@@ -104,7 +105,7 @@ export async function loadMemberPreferences(memberId: string): Promise<MemberPre
     const mine = byKey.get(c.key) ?? {};
     matrix[c.key] = {
       push: mine.push ?? c.defaults.push,
-      email: c.emailRequired ? true : (mine.email ?? c.defaults.email),
+      email: c.noEmail ? false : c.emailRequired ? true : (mine.email ?? c.defaults.email),
     };
   }
   return {
@@ -116,8 +117,8 @@ export async function loadMemberPreferences(memberId: string): Promise<MemberPre
 
 // Writes only departures from the default: a choice that matches it deletes the
 // row, so a row always means "this member changed this". Categories or channels
-// the catalogue doesn't know are ignored, and an email-required category's email
-// is never written (there is nothing to choose).
+// the catalogue doesn't know are ignored, and a category whose email is required, or that has none,
+// never gets an email row (there is nothing to choose).
 async function writeMatrix(memberId: string, matrix: Matrix) {
   const changes: { category: string; channel: Channel; enabled: boolean }[] = [];
   const reset: { category: string; channel: Channel }[] = [];
@@ -125,7 +126,7 @@ async function writeMatrix(memberId: string, matrix: Matrix) {
     const chosen = matrix[c.key];
     if (!chosen) continue;
     for (const channel of CHANNELS) {
-      if (channel === "email" && c.emailRequired) continue;
+      if (channel === "email" && (c.emailRequired || c.noEmail)) continue;
       const value = chosen[channel];
       if (typeof value !== "boolean") continue;
       if (value === c.defaults[channel]) reset.push({ category: c.key, channel });

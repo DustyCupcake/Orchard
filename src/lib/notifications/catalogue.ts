@@ -16,7 +16,8 @@ export type Channel = (typeof CHANNELS)[number];
 
 export const GROUPS = [
   { key: "asked", label: "Asked of you" },
-  { key: "messages", label: "Messages" },
+  { key: "soon", label: "Coming up" },
+  { key: "messages", label: "Messages and news" },
   { key: "duty", label: "Holding a duty" },
 ] as const;
 export type GroupKey = (typeof GROUPS)[number]["key"];
@@ -37,6 +38,10 @@ export type Category = {
   // against the person: a nomination releases the task if nobody answers, and
   // the email carries the one-tap answers.
   emailRequired?: boolean;
+  // There is no email for this category: it exists only as a push (a reminder
+  // that would be noise as a second inbox item). The matrix shows no email
+  // box for it, and it is never emailed whatever the member's switch says.
+  noEmail?: boolean;
 };
 
 // `const` so CategoryKey is the union of these literals and a typo in a
@@ -56,8 +61,43 @@ const DEFINED = defineCategories([
     emailRequired: true,
   },
   {
-    key: "accompanier_named",
+    key: "nomination_reminder",
     group: "asked",
+    label: "A reminder that a task nomination is waiting",
+    description: "Halfway through the days you have to answer, if you haven't yet.",
+    defaults: { push: true, email: true },
+    lockScreen: "specific",
+  },
+  {
+    key: "join_request",
+    group: "asked",
+    label: "Someone asks to join a task you can approve",
+    description: "A request to join a task you hold, or one in a branch you coordinate.",
+    defaults: { push: true, email: false },
+    lockScreen: "specific",
+    noEmail: true,
+  },
+  {
+    key: "tier_request",
+    group: "duty",
+    label: "Someone asks for a tier you can confirm",
+    description: "You are in that tier, or an Admin. Off by default, since several people may be asked at once.",
+    defaults: { push: false, email: false },
+    lockScreen: "specific",
+    noEmail: true,
+  },
+  {
+    key: "shift_starting_soon",
+    group: "soon",
+    label: "A shift you signed up for is about to start",
+    description: "About an hour before it starts.",
+    defaults: { push: true, email: false },
+    lockScreen: "specific",
+    noEmail: true,
+  },
+  {
+    key: "accompanier_named",
+    group: "messages",
     label: "Someone starts accompanying you",
     description: "A new member is told who has taken on welcoming them.",
     defaults: { push: false, email: true },
@@ -111,8 +151,9 @@ export function isCategoryKey(key: string): key is CategoryKey {
 export type PushPreset = { key: string; label: string; groups: readonly GroupKey[] };
 
 export const PUSH_PRESETS: readonly PushPreset[] = [
-  { key: "asked", label: "Only things asked of me", groups: ["asked"] },
-  { key: "messages", label: "Plus messages", groups: ["asked", "messages"] },
+  // What a member who touches nothing already gets.
+  { key: "essentials", label: "Just the essentials", groups: ["asked", "soon"] },
+  { key: "messages", label: "Plus messages", groups: ["asked", "soon", "messages"] },
   { key: "everything", label: "Everything", groups: GROUPS.map((g) => g.key) },
   { key: "nothing", label: "Nothing", groups: [] },
 ];
