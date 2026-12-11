@@ -13,6 +13,7 @@ import {
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { sendSupportRequestEmail } from "../mailer";
+import { notify } from "../notifications/dispatch";
 import { publicAppUrl } from "../public-url";
 import { admitArrival, type AdmitResult } from "./admission";
 import { acceptArrivalByShortcut } from "./decisions";
@@ -236,29 +237,31 @@ export async function pokeForSupport(
 
   const [communityRow] = await db.select({ name: community.name }).from(community).where(eq(community.id, arrival.communityId));
   const recipients = await db
-    .select({ id: member.id, name: member.name, email: memberIdentity.loginEmail })
+    .select({ id: member.id })
     .from(member)
-    .leftJoin(memberIdentity, eq(memberIdentity.memberId, member.id))
     .where(and(eq(member.communityId, arrival.communityId), inArray(member.id, memberIds), ne(member.id, actor.id)));
-  // One per member: the join can repeat a member with two identities, and being
-  // asked twice is worse than being asked once.
-  const byMember = new Map<string, string | null>();
-  for (const r of recipients) if (!byMember.has(r.id)) byMember.set(r.id, r.email);
+  const recipientIds = recipients.map((r) => r.id);
+  const communityName = communityRow?.name ?? "the community";
 
-  const poked: string[] = [];
-  const undeliverable: string[] = [];
-  for (const [memberId, email] of byMember) {
-    if (!email) {
-      undeliverable.push(memberId);
-      continue;
-    }
-    try {
-      await sendSupportRequestEmail(email, { askerName: actor.name, communityName: communityRow?.name ?? "the community", supportUrl: link });
-      poked.push(memberId);
-    } catch {
-      undeliverable.push(memberId);
-    }
-  }
+  // Told by email, by push, or both, as each member has chosen: a member is
+  // "poked" if either reached them, and "undeliverable" if neither could (no
+  // address and no device that is turned on). The push says that someone has
+  // asked, never who the person is; that is on the page the link opens.
+  const { reachedIds } = await notify({
+    category: "support_request",
+    recipientIds,
+    actorId: actor.id,
+    push: {
+      title: `${actor.name} asked you to vouch for someone`,
+      body: `Someone has asked to join ${communityName}. Open this to say if you know them.`,
+      url: `/support/${arrival.supportToken}`,
+      tag: `support:${arrival.id}`,
+    },
+    email: ({ address }) => sendSupportRequestEmail(address, { askerName: actor.name, communityName, supportUrl: link }),
+  });
+  const reached = new Set(reachedIds);
+  const poked = recipientIds.filter((id) => reached.has(id));
+  const undeliverable = recipientIds.filter((id) => !reached.has(id));
   return { poked, undeliverable, link };
 }
 

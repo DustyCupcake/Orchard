@@ -456,6 +456,16 @@ Four of §5's second-half rows, in §9 C's order of value, each through `notify(
   one is waiting, never who from. Push only, default on (the recipients opted in or hold the duty), in a
   new *Recruitment* group that "Just the essentials" includes. Both submission paths call it; only the
   public form has a test.
+- **A sixth and seventh, added the same way:** `support_request` (being asked to vouch for someone
+  joining, the one member-facing email with no push; push default on, email still always, since it
+  always was, and `notify()` now returns `reachedIds` so `pokeForSupport` can still report who could
+  not be reached) and two input-round pushes, `input_round_open` and `input_round_closing`, both off by
+  default in a new *Questions to answer* group. The closing one needs care: a round only closes when
+  the next replaces it and an empty cutoff makes no round, so it is sent only when something is queued
+  behind the current round, once (`input_round.closing_reminded_at`), within 24h of the cutoff, to members
+  who have answered none of it and didn't ask all of it. The spec's "a day ahead: get your questions in"
+  reminder, aimed at people who *ask*, is a third, unbuilt option. Of the emails, nothing else is a push
+  candidate: login link and address verification are sensitive, and the rest go to applicants.
 - **`noEmail`** is a new catalogue flag for categories that only exist as a push: the matrix shows a
   dash, nothing is stored, nothing is ever emailed.
 - **Groups were rearranged** so the presets are honest: *Asked of you* (nomination, reminder, join

@@ -1,0 +1,1 @@
+ALTER TABLE "input_round" ADD COLUMN "closing_reminded_at" timestamp with time zone;

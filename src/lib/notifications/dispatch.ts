@@ -36,6 +36,9 @@ export type NotifyResult = {
   pushed: number;
   // Members whose email send did not throw.
   emailed: number;
+  // Everyone reached by at least one of the two, for a caller that has to tell
+  // its own user who could and couldn't be told (asking people to vouch).
+  reachedIds: string[];
 };
 
 const GENERIC_TITLE = "Something needs your attention";
@@ -45,7 +48,8 @@ const GENERIC_BODY = "Open Orchard to see what.";
 // notification is not a transaction, so nothing in here throws into the caller
 // and one member's failure never costs another theirs.
 export async function notify(input: NotifyInput): Promise<NotifyResult> {
-  const result: NotifyResult = { pushed: 0, emailed: 0 };
+  const result: NotifyResult = { pushed: 0, emailed: 0, reachedIds: [] };
+  const reached = new Set<string>();
   try {
     const category = getCategory(input.category);
     if (!category) {
@@ -78,7 +82,10 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
               },
               input.pushOptions,
             ).then((r) => {
-              if (r.sent > 0) result.pushed += 1;
+              if (r.sent > 0) {
+                result.pushed += 1;
+                reached.add(memberId);
+              }
             }),
           );
         }
@@ -91,6 +98,7 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
               if (!address) return;
               await sendEmail({ memberId, address });
               result.emailed += 1;
+              reached.add(memberId);
             })(),
           );
         }
@@ -106,5 +114,6 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
   } catch (err) {
     console.error("[notify] could not notify", err);
   }
+  result.reachedIds = [...reached];
   return result;
 }

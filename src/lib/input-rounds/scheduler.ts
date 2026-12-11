@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { community, inputRound, question, task } from "@/db/schema";
+import { notifyRoundOpened } from "./notifications";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -67,6 +68,9 @@ export async function resolveInputRounds(): Promise<{
           );
         roundsCreated++;
         questionsBundled += queued.length;
+        // After the round and its questions are in place; best-effort, so a
+        // failed push never undoes or delays the round.
+        await notifyRoundOpened(c.id, round.id, queued.length);
       }
 
       nextCutoff = new Date(nextCutoff.getTime() + c.inputRoundIntervalDays * MS_PER_DAY);

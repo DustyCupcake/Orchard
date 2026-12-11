@@ -98,13 +98,20 @@ describe("the catalogue", () => {
   });
 
   it("keeps push thin by default: only something asked of you, or a shift you signed up for, rings a phone", () => {
-    expect(CATEGORIES.filter((c) => c.defaults.push).map((c) => c.key)).toEqual([
-      "task_nomination",
-      "nomination_reminder",
-      "join_request",
-      "shift_starting_soon",
-      "application_received",
-    ]);
+    expect(
+      CATEGORIES.filter((c) => c.defaults.push)
+        .map((c) => c.key)
+        .sort(),
+    ).toEqual(
+      [
+        "task_nomination",
+        "nomination_reminder",
+        "join_request",
+        "shift_starting_soon",
+        "application_received",
+        "support_request",
+      ].sort(),
+    );
   });
 
   it("never defaults email on for a category that has no email", () => {
@@ -284,7 +291,7 @@ describe("notify", () => {
     const result = await notify({ category: "task_nomination", recipientIds: [fx.alice.id], actorId: fx.alice.id, push: message, email });
     expect(sent).toEqual([]);
     expect(email).not.toHaveBeenCalled();
-    expect(result).toEqual({ pushed: 0, emailed: 0 });
+    expect(result).toMatchObject({ pushed: 0, emailed: 0 });
   });
 
   it("calls the email function with the address the member chose, once per member, for members with email on", async () => {
@@ -301,7 +308,7 @@ describe("notify", () => {
 
   it("skips email for a member with no reachable address, without error", async () => {
     const email = vi.fn();
-    await expect(notify({ category: "targeted_message", recipientIds: [fx.alice.id], push: message, email })).resolves.toEqual({ pushed: 0, emailed: 0 });
+    await expect(notify({ category: "targeted_message", recipientIds: [fx.alice.id], push: message, email })).resolves.toMatchObject({ pushed: 0, emailed: 0 });
     expect(email).not.toHaveBeenCalled();
   });
 
@@ -393,15 +400,15 @@ describe("notify", () => {
 
     expect(email).toHaveBeenCalledTimes(2);
     expect(sent).toHaveLength(1);
-    expect(result).toEqual({ pushed: 1, emailed: 1 });
+    expect(result).toMatchObject({ pushed: 1, emailed: 1 });
     errors.mockRestore();
   });
 
   it("never throws, whatever goes wrong inside", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     // @ts-expect-error: a category that doesn't exist
-    await expect(notify({ category: "not_a_category", recipientIds: [fx.alice.id], push: message })).resolves.toEqual({ pushed: 0, emailed: 0 });
-    await expect(notify({ category: "task_nomination", recipientIds: [], push: message })).resolves.toEqual({ pushed: 0, emailed: 0 });
+    await expect(notify({ category: "not_a_category", recipientIds: [fx.alice.id], push: message })).resolves.toMatchObject({ pushed: 0, emailed: 0 });
+    await expect(notify({ category: "task_nomination", recipientIds: [], push: message })).resolves.toMatchObject({ pushed: 0, emailed: 0 });
     errors.mockRestore();
   });
 

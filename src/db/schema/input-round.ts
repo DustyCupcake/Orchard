@@ -15,4 +15,8 @@ export const inputRound = pgTable("input_round", {
     .notNull()
     .references(() => community.id),
   cutoffAt: timestamp("cutoff_at", { withTimezone: true }).notNull().defaultNow(),
+  // Set when the "this round is about to close and you haven't answered" push has
+  // gone out, in the same UPDATE that checks it is still null, so it goes out once
+  // per round however many times the five-minute job runs.
+  closingRemindedAt: timestamp("closing_reminded_at", { withTimezone: true }),
 });

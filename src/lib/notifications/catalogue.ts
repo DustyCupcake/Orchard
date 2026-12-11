@@ -18,6 +18,7 @@ export const GROUPS = [
   { key: "asked", label: "Asked of you" },
   { key: "soon", label: "Coming up" },
   { key: "messages", label: "Messages and news" },
+  { key: "rounds", label: "Questions to answer" },
   { key: "duty", label: "Holding a duty" },
   { key: "recruitment", label: "Recruitment" },
 ] as const;
@@ -97,6 +98,35 @@ const DEFINED = defineCategories([
     noEmail: true,
   },
   {
+    key: "support_request",
+    group: "asked",
+    label: "Someone asks you to vouch for a person joining",
+    description:
+      "A member asks if you know someone who has asked to join. You are always emailed about this one too, because the link to answer is in it. It never says who the person is.",
+    defaults: { push: true, email: true },
+    lockScreen: "specific",
+    emailRequired: true,
+  },
+  {
+    key: "input_round_open",
+    group: "rounds",
+    label: "A round of questions opens",
+    description: "The week's queued questions go out together. Everyone gets this one, so it is off until you ask for it.",
+    defaults: { push: false, email: false },
+    lockScreen: "specific",
+    noEmail: true,
+  },
+  {
+    key: "input_round_closing",
+    group: "rounds",
+    label: "A round of questions is about to close, and you haven't answered",
+    description:
+      "Within a day of the next round replacing this one, if you haven't answered any of its questions. Answering is always optional; this is only a nudge.",
+    defaults: { push: false, email: false },
+    lockScreen: "specific",
+    noEmail: true,
+  },
+  {
     key: "application_received",
     group: "recruitment",
     label: "A new application comes in",
@@ -164,7 +194,7 @@ export type PushPreset = { key: string; label: string; groups: readonly GroupKey
 export const PUSH_PRESETS: readonly PushPreset[] = [
   // What a member who touches nothing already gets.
   { key: "essentials", label: "Just the essentials", groups: ["asked", "soon", "recruitment"] },
-  { key: "messages", label: "Plus messages", groups: ["asked", "soon", "recruitment", "messages"] },
+  { key: "messages", label: "Plus messages", groups: ["asked", "soon", "recruitment", "messages", "rounds"] },
   { key: "everything", label: "Everything", groups: GROUPS.map((g) => g.key) },
   { key: "nothing", label: "Nothing", groups: [] },
 ];
