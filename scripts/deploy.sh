@@ -196,26 +196,12 @@ fi
 log "Building the app image..."
 docker compose build
 
-# Push notification keys (docs/plans/push-notifications-plan.md, D10). Generated
-# once, here and not at runtime, because the pair has to survive container
-# rebuilds: a browser's subscription is tied to the public key it was made
-# with, so a new pair would make every member re-enable notifications. Runs on
-# every deploy but only acts when .env has no private key, which is also how an
-# install that predates push picks them up. Uses the freshly built image, so the
-# host needs no Node.
-if ! grep -Eq '^VAPID_PRIVATE_KEY=.+' .env; then
-  log "Generating push notification keys..."
-  vapid_keys="$(docker compose run --rm -T --no-deps --entrypoint node app scripts/generate-vapid-keys.mjs --env 2>/dev/null || true)"
-  if printf '%s\n' "$vapid_keys" | grep -q '^VAPID_PUBLIC_KEY=.' && printf '%s\n' "$vapid_keys" | grep -q '^VAPID_PRIVATE_KEY=.'; then
-    # A half-set or blank pair is unusable, so replace both lines rather than
-    # leave a duplicate behind.
-    sed -i.bak '/^VAPID_PUBLIC_KEY=/d;/^VAPID_PRIVATE_KEY=/d' .env && rm -f .env.bak
-    printf '\n# Push notification keys. Generated once by scripts/deploy.sh: never regenerate,\n# or every member has to re-enable notifications. Back these up with SESSION_SECRET.\n%s\n' "$vapid_keys" >> .env
-    warn "Generated push notification keys in .env — back them up with your other secrets."
-  else
-    warn "Could not generate push notification keys; push stays off. Run 'npm run push:keys' somewhere with Node and add the two lines to .env."
-  fi
-fi
+# Push notification keys (docs/plans/push-notifications-plan.md, D10). Needs the
+# freshly built image, so it runs here rather than with the .env setup above;
+# does nothing when .env already has a pair. The same helper is what
+# scripts/rebuild.sh runs, because a box that already exists is redeployed by
+# that and not by this.
+bash scripts/ensure-push-keys.sh || true
 
 log "Starting the stack..."
 docker compose up -d

@@ -369,10 +369,14 @@ Built as §9 A describes, with these specifics the plan left open:
   subscription too, so the two stay in step. Time-boxed to 3 s so it can never block logging out.
   Consequence: signing back in on that browser shows "Reconnect this device" rather than silently
   resuming. A browser holding a subscription the server has forgotten shows the same.
-- **Keys.** `scripts/generate-vapid-keys.mjs` (Node `crypto` only, `npm run push:keys`).
-  `scripts/deploy.sh` runs it inside the freshly built image, between build and `up`, whenever `.env`
-  has no `VAPID_PRIVATE_KEY`, so an existing install picks keys up on its next deploy and the host
-  needs no Node. `VAPID_SUBJECT` falls back to `SMTP_FROM`, then an https `APP_URL`.
+- **Keys.** `scripts/generate-vapid-keys.mjs` (Node `crypto` only, `npm run push:keys`), run inside
+  the app image by `scripts/ensure-push-keys.sh`, which writes the pair into `.env` only when it has
+  no usable one, and which **both `rebuild.sh` and `deploy.sh` call**. `rebuild.sh` is the one that
+  matters in production: a box is redeployed by pulling the CI image, not by `deploy.sh` (whose
+  `docker compose build` also isn't something to run on the small VPS). The first version of slice A
+  put the step only in `deploy.sh`, where an existing install would never have reached it. After
+  generating, `rebuild.sh` re-hashes `.env` so the app is recreated to read the keys and the next
+  run is a no-op. The host needs no Node. `VAPID_SUBJECT` falls back to `SMTP_FROM`, then an https `APP_URL`.
 - **Failure policy.** 404/410, or a row whose host no longer passes the allowlist, deletes the row;
   any other failure counts, and the fifth in a row deletes it. The list shows "not reaching this
   device" from the third.
