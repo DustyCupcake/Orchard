@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -10,10 +10,14 @@ import {
   member,
   recruitmentApplicationInvite,
   recruitmentSubscription,
+  task,
+  taskAssignment,
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { requireModuleEnabled } from "../modules";
+import { notify } from "../notifications/dispatch";
+import { listGrantingTaskIds } from "../permissions";
 import { getForm, submitPublicFormResponse } from "../forms";
 import { computeArrivalOutcome, computeRecruitmentOutcome } from "./evaluations";
 import { entryRefusal, getCycleJoiningState, type CycleJoiningState } from "./joining";
@@ -92,6 +96,59 @@ export type ParsedRecruitmentApplicationInput = z.output<typeof submitRecruitmen
 // submit just the answers and let the defaults (no pairing, no consent,
 // no cycle) apply — which is the shape the plain /apply form and the
 // public JSON API both actually send.
+// Who is told when an application comes in: everyone with the standing alert
+// subscription on, and whoever holds a recruitment task that covers it (a
+// cycle-less one covers every cycle; a cycle's own covers its applications).
+// The spec: "On submission, everyone subscribed to recruitment notifications is
+// alerted with a link." Where recruitment is open to everyone, only the
+// subscribers are named rather than the whole community.
+async function listApplicationAlertRecipientIds(communityId: string, cycleId: string | null): Promise<string[]> {
+  const subscribers = await db
+    .select({ id: recruitmentSubscription.memberId })
+    .from(recruitmentSubscription)
+    .innerJoin(member, eq(member.id, recruitmentSubscription.memberId))
+    .where(and(eq(recruitmentSubscription.active, true), eq(member.communityId, communityId)));
+  const ids = new Set(subscribers.map((r) => r.id));
+
+  const grantingTaskIds = await listGrantingTaskIds(communityId, "recruitment");
+  if (grantingTaskIds.length > 0) {
+    const holders = await db
+      .select({ memberId: taskAssignment.memberId })
+      .from(taskAssignment)
+      .innerJoin(task, eq(task.id, taskAssignment.taskId))
+      .where(
+        and(
+          inArray(task.id, grantingTaskIds),
+          eq(taskAssignment.isShadow, false),
+          cycleId === null ? isNull(task.cycleId) : or(isNull(task.cycleId), eq(task.cycleId, cycleId)),
+        ),
+      );
+    for (const h of holders) ids.add(h.memberId);
+  }
+  return [...ids];
+}
+
+// After the application is stored, and best-effort: an application nobody was
+// rung about still stands and is on the recruitment page. Says only that one is
+// waiting, never who from or what they wrote, since a subscriber who doesn't
+// hold the task isn't allowed to read the answers.
+async function notifyRecruiters(communityId: string, cycleId: string | null, formResponseId: string) {
+  try {
+    await notify({
+      category: "application_received",
+      recipientIds: await listApplicationAlertRecipientIds(communityId, cycleId),
+      push: {
+        title: "A new application is waiting",
+        body: "Open the recruitment page to see where it stands.",
+        url: "/recruitment",
+        tag: `application:${formResponseId}`,
+      },
+    });
+  } catch (err) {
+    console.error("[recruitment] could not alert the recruiters", err);
+  }
+}
+
 export async function submitRecruitmentApplication(
   communityId: string,
   input: SubmitRecruitmentApplicationInput,
@@ -281,6 +338,8 @@ export async function submitRecruitmentApplication(
     );
   }
 
+  await notifyRecruiters(communityId, targetCycleId, formResponseCreated.id);
+
   return { arrivalId: arrival.id, token, formResponse: tagged, invite };
 }
 
@@ -358,6 +417,7 @@ export async function submitAskedApplication(token: string, values: Record<strin
     .where(and(eq(admission.id, arrival.id), isNull(admission.formResponseId)))
     .returning();
   if (!claimed) throw new ConflictError("An application has already been sent");
+  await notifyRecruiters(claimed.communityId, claimed.cycleId, created.id);
   // A conversation asked for with it can be arranged now there is an application to
   // be about; best-effort like every place the poll is made.
   if (claimed.requiredInterview) {

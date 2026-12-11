@@ -19,6 +19,7 @@ export const GROUPS = [
   { key: "soon", label: "Coming up" },
   { key: "messages", label: "Messages and news" },
   { key: "duty", label: "Holding a duty" },
+  { key: "recruitment", label: "Recruitment" },
 ] as const;
 export type GroupKey = (typeof GROUPS)[number]["key"];
 
@@ -96,6 +97,16 @@ const DEFINED = defineCategories([
     noEmail: true,
   },
   {
+    key: "application_received",
+    group: "recruitment",
+    label: "A new application comes in",
+    description:
+      "You are subscribed to recruitment alerts, or you hold a recruitment task. It says only that one is waiting, never who from.",
+    defaults: { push: true, email: false },
+    lockScreen: "specific",
+    noEmail: true,
+  },
+  {
     key: "accompanier_named",
     group: "messages",
     label: "Someone starts accompanying you",
@@ -152,8 +163,8 @@ export type PushPreset = { key: string; label: string; groups: readonly GroupKey
 
 export const PUSH_PRESETS: readonly PushPreset[] = [
   // What a member who touches nothing already gets.
-  { key: "essentials", label: "Just the essentials", groups: ["asked", "soon"] },
-  { key: "messages", label: "Plus messages", groups: ["asked", "soon", "messages"] },
+  { key: "essentials", label: "Just the essentials", groups: ["asked", "soon", "recruitment"] },
+  { key: "messages", label: "Plus messages", groups: ["asked", "soon", "recruitment", "messages"] },
   { key: "everything", label: "Everything", groups: GROUPS.map((g) => g.key) },
   { key: "nothing", label: "Nothing", groups: [] },
 ];

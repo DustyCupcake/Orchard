@@ -449,6 +449,13 @@ Four of §5's second-half rows, in §9 C's order of value, each through `notify(
 | `tier_request` | `requestTier`, after the insert | **off** | To the tier's members and Admins holders. **A deviation from §5's table**, which said push: a tier can have dozens of members, and ringing all of them per request is not a direct ask. |
 | `shift_starting_soon` | `remindUpcomingShifts`, a 5-minute job | push | An hour ahead, once (`shift_signup.reminded_at`); window `(now, now + 1h]` so a deploy can't reach back at old shifts. Names the shift, not its time. |
 
+- **A fifth source, added after being asked about it:** `application_received`. The spec says "on
+  submission, everyone subscribed to recruitment notifications is alerted with a link", which had only
+  ever been a dashboard flag, and §5's table missed it. Sent after the application is stored, to active
+  subscribers and holders of a recruitment task that covers the application's cycle; it says only that
+  one is waiting, never who from. Push only, default on (the recipients opted in or hold the duty), in a
+  new *Recruitment* group that "Just the essentials" includes. Both submission paths call it; only the
+  public form has a test.
 - **`noEmail`** is a new catalogue flag for categories that only exist as a push: the matrix shows a
   dash, nothing is stored, nothing is ever emailed.
 - **Groups were rearranged** so the presets are honest: *Asked of you* (nomination, reminder, join

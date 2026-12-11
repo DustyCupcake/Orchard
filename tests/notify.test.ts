@@ -103,6 +103,7 @@ describe("the catalogue", () => {
       "nomination_reminder",
       "join_request",
       "shift_starting_soon",
+      "application_received",
     ]);
   });
 
@@ -233,14 +234,14 @@ describe("saving preferences", () => {
 });
 
 describe("push presets", () => {
-  it("'just the essentials' rings for the asked-of-you and coming-up groups and nothing else, leaving email and the switches alone", async () => {
+  it("'just the essentials' rings for the asked-of-you, coming-up and recruitment groups and nothing else, leaving email and the switches alone", async () => {
     await db.insert(notificationPreference).values({ memberId: fx.alice.id, category: "targeted_message", channel: "push", enabled: true });
     await db.insert(notificationPreference).values({ memberId: fx.alice.id, category: "community_announcement", channel: "email", enabled: false });
     await db.update(member).set({ hideNotificationDetails: true }).where(eq(member.id, fx.alice.id));
 
     expect(await applyPushPreset(fx.alice.id, "essentials")).toBe(true);
     const got = await loadMemberPreferences(fx.alice.id);
-    for (const c of CATEGORIES) expect(got.matrix[c.key].push).toBe(c.group === "asked" || c.group === "soon");
+    for (const c of CATEGORIES) expect(got.matrix[c.key].push).toBe(["asked", "soon", "recruitment"].includes(c.group));
     expect(got.matrix.community_announcement.email).toBe(false);
     expect(got.hideNotificationDetails).toBe(true);
   });

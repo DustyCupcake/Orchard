@@ -461,7 +461,7 @@ export const using: DocSection = {
         {
           kind: "list",
           items: [
-            "Out of the box, only things that need you ring your phone: a task someone asks you to take (and a reminder if you haven't answered), a request to join a task you can approve, and a shift you signed up for, about an hour before it starts. Everything else is email only until you tick push.",
+            "Out of the box, only things that need you ring your phone: a task someone asks you to take (and a reminder if you haven't answered), a request to join a task you can approve, a new application if you're subscribed to recruitment alerts or hold a recruitment task, and a shift you signed up for, about an hour before it starts. Everything else is email only until you tick push.",
             "\"Email me the things I've ticked above\" is the master switch for email. Turn it off and nothing is emailed to you, with one exception: a task someone asks you to take is always emailed, because it has a few days to answer and the email carries the answer buttons.",
             "\"Hide details on my lock screen\" makes every notification say only that something needs your attention. The page it opens is the same.",
           ],
