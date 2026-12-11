@@ -1,0 +1,122 @@
+// The things Orchard can tell a member about, and how each one defaults.
+//
+// This is code, not data: a category is added by editing this list, and the
+// database stores only what a member *changed* (src/db/schema/notification-
+// preference.ts). Mandatory transactional mail (a login link, an address
+// verification, an admission decision) is deliberately not here: there is
+// nothing to choose about those. See docs/plans/push-notifications-plan.md
+// (D4, D5, §5).
+//
+// The in-app Dashboard always shows everything and is not a channel: it is the
+// page every push points at, which is what lets a push be a doorbell and not a
+// feed.
+
+export const CHANNELS = ["push", "email"] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+export const GROUPS = [
+  { key: "asked", label: "Asked of you" },
+  { key: "messages", label: "Messages" },
+  { key: "duty", label: "Holding a duty" },
+] as const;
+export type GroupKey = (typeof GROUPS)[number]["key"];
+
+export type Category = {
+  key: string;
+  group: GroupKey;
+  label: string;
+  // One line, shown under the label in the matrix.
+  description: string;
+  defaults: Record<Channel, boolean>;
+  // `generic` categories never show what they are about on a lock screen, and
+  // a member cannot turn that off: they touch conflict, access or interview
+  // surfaces, where a lock screen is the wrong place to learn anything.
+  lockScreen: "specific" | "generic";
+  // Email for this category is sent whatever the member's email switch says,
+  // and the matrix shows it as fixed. For a thing with a reply window running
+  // against the person: a nomination releases the task if nobody answers, and
+  // the email carries the one-tap answers.
+  emailRequired?: boolean;
+};
+
+// `const` so CategoryKey is the union of these literals and a typo in a
+// notify() call is a compile error.
+function defineCategories<const T extends readonly Category[]>(list: T): T {
+  return list;
+}
+
+const DEFINED = defineCategories([
+  {
+    key: "task_nomination",
+    group: "asked",
+    label: "Someone asks you to take a task",
+    description: "A coordinator or a holder thinks a task is a fit for you. You have a few days to answer.",
+    defaults: { push: true, email: true },
+    lockScreen: "specific",
+    emailRequired: true,
+  },
+  {
+    key: "accompanier_named",
+    group: "asked",
+    label: "Someone starts accompanying you",
+    description: "A new member is told who has taken on welcoming them.",
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+  {
+    key: "targeted_message",
+    group: "messages",
+    label: "A message to a group you are in",
+    description: "Sent to a branch, a task's holders, an event roster or an arrival window.",
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+  {
+    key: "community_announcement",
+    group: "messages",
+    label: "A community announcement",
+    description: "Sent to everyone.",
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+  {
+    key: "backstop_hard_flag",
+    group: "duty",
+    label: "A critical task nobody has claimed",
+    description: "You are the backstop, and a critical task has run out of time without a holder.",
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+] as const);
+
+export type CategoryKey = (typeof DEFINED)[number]["key"];
+
+// Typed as the wider `Category` so optional fields (`emailRequired`) can be read
+// off any entry; the literal keys above are what CategoryKey is made from.
+export const CATEGORIES: readonly Category[] = DEFINED;
+
+const BY_KEY = new Map<string, Category>(CATEGORIES.map((c) => [c.key, c]));
+
+export function getCategory(key: string): Category | undefined {
+  return BY_KEY.get(key);
+}
+
+export function isCategoryKey(key: string): key is CategoryKey {
+  return BY_KEY.has(key);
+}
+
+// Shortcuts for "ring me for...". They set the push column only: which things
+// ring a phone is the question a member has just opened this page to answer,
+// and email already has its own switch.
+export type PushPreset = { key: string; label: string; groups: readonly GroupKey[] };
+
+export const PUSH_PRESETS: readonly PushPreset[] = [
+  { key: "asked", label: "Only things asked of me", groups: ["asked"] },
+  { key: "messages", label: "Plus messages", groups: ["asked", "messages"] },
+  { key: "everything", label: "Everything", groups: GROUPS.map((g) => g.key) },
+  { key: "nothing", label: "Nothing", groups: [] },
+];
+
+export function getPushPreset(key: string): PushPreset | undefined {
+  return PUSH_PRESETS.find((p) => p.key === key);
+}

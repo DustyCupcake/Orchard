@@ -86,6 +86,12 @@ export const member = pgTable("member", {
   // method, not whether the platform emails it — this gates delivery
   // itself, independent of any method's own visibility setting.
   emailNotificationsEnabled: boolean("email_notifications_enabled").notNull().default(true),
+  // "Hide details on my lock screen": a push for this member shows only that
+  // something needs attention, whatever the category. A push renders on a lock
+  // screen anyone nearby can read, so this is the member's own dial on top of
+  // the categories that are always generic. See src/lib/notifications/
+  // dispatch.ts and docs/plans/push-notifications-plan.md (D5).
+  hideNotificationDetails: boolean("hide_notification_details").notNull().default(false),
   // null = inherit Community.defaultDateDisplayMode; explicit values
   // override it for this member without changing anyone else's view.
   dateDisplayMode: dateDisplayModeEnum("date_display_mode"),

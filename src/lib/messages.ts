@@ -17,7 +17,7 @@ import { isCoordinationHolder, listCoordinationScopeIds } from "./coordination";
 import { requireCycleInitiationEligibility, resolveViewScopeCycleForMember } from "./cycles";
 import { branchRosterMemberIds } from "./calendar-events";
 import { sendOutboundMessageEmail } from "./mailer";
-import { resolvePrimaryEmail } from "./contact-methods";
+import { notify } from "./notifications/dispatch";
 import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "./permissions";
 
 type Member = typeof memberTable.$inferSelect;
@@ -327,32 +327,38 @@ async function resolveScopeForSend(
 // single-nominee send. The OutboundMessage row itself already stands by the
 // time this runs regardless of how delivery goes.
 //
-// One address per member, resolved by `resolvePrimaryEmail` — never one per
-// identity row. That distinction is not hypothetical bookkeeping: a member
+// Who is told, and how, is `notify`'s to decide from each member's own choices
+// (email on by default, push opt-in): this only says what the message is.
+// An announcement and a targeted message are different categories because a
+// member may want one and not the other.
+//
+// One address per member, resolved there by `resolvePrimaryEmail` — never one
+// per identity row. That distinction is not hypothetical bookkeeping: a member
 // with two `memberIdentity` rows (a magic-link and an OIDC identity on one
 // account) used to be mailed at both, so a single announcement arrived
 // twice. `recruitment/pairs.ts` already deduped for exactly this reason;
 // this path hadn't caught up.
-async function deliverToRecipients(recipientIds: string[], senderName: string, subject: string, body: string) {
+async function deliverToRecipients(
+  message: { id: string; scope: SendMessageInput["scope"] },
+  recipientIds: string[],
+  senderName: string,
+  subject: string,
+  body: string,
+) {
   if (recipientIds.length === 0) return;
 
-  const members = await db
-    .select({ id: member.id, emailNotificationsEnabled: member.emailNotificationsEnabled })
-    .from(member)
-    .where(inArray(member.id, recipientIds));
-  const enabledIds = members.filter((m) => m.emailNotificationsEnabled).map((m) => m.id);
-  if (enabledIds.length === 0) return;
-
-  const addresses = await Promise.all(enabledIds.map((id) => resolvePrimaryEmail(id)));
-
-  await Promise.allSettled(
-    addresses
-      // One per member and never empty: a member with no reachable address
-      // is skipped rather than mailed at "undefined", which is what the
-      // old inner join would have done had the join gone the other way.
-      .filter((address): address is string => Boolean(address))
-      .map((address) => sendOutboundMessageEmail(address, { senderName, subject, body })),
-  );
+  await notify({
+    category: message.scope === "community" ? "community_announcement" : "targeted_message",
+    recipientIds,
+    push: {
+      title: message.scope === "community" ? `Announcement from ${senderName}` : `Message from ${senderName}`,
+      body: subject,
+      // Where the full text is: every recipient can read it in the log there.
+      url: "/messages",
+      tag: `message:${message.id}`,
+    },
+    email: ({ address }) => sendOutboundMessageEmail(address, { senderName, subject, body }),
+  });
 }
 
 // "Every send resolves its recipient set live at send time... and
@@ -374,7 +380,7 @@ export async function sendOutboundMessage(actor: Member, rawInput: SendMessageIn
     })
     .returning();
 
-  await deliverToRecipients(recipientIds, actor.name, input.subject, input.body);
+  await deliverToRecipients(created, recipientIds, actor.name, input.subject, input.body);
 
   return created;
 }

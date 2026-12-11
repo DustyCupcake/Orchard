@@ -883,6 +883,13 @@
       "when": 1796852389638,
       "tag": "0125_push_subscription",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1797007017399,
+      "tag": "0126_notification_preference",
+      "breakpoints": true
     }
   ]
 }

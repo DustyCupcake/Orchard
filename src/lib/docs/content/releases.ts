@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-11",
+    title: "Choose what gets sent to your phone, and what comes by email",
+    summary:
+      "There is now a Notifications page on your profile where you decide, for each kind of thing, whether it rings your phone or computer, arrives by email, both, or neither.",
+    points: [
+      "On an iPhone, add Orchard to your Home Screen first (Share, then Add to Home Screen) and open it from there; then turn notifications on from Profile, Notifications. Android and desktop browsers work without installing anything.",
+      "Out of the box only one thing rings you: someone asking you to take a task. Everything else is opt-in, and four buttons at the top (only things asked of me, plus messages, everything, nothing) set it in one tap.",
+      "\"Hide details on my lock screen\" makes every notification say only that something needs your attention, so nobody glancing at your phone can read what it is about.",
+      "The email box that was on your profile now lives on this page, as \"Email me the things I've ticked above\". A task someone asks you to take is still always emailed, because it has a few days to answer and the email has the answer buttons.",
+      "Your Dashboard still shows everything. A notification only nudges you toward it.",
+    ],
+    source: "notifications can be chosen per kind, by email or on your phone",
+  },
+  {
+    date: "2026-12-11",
     title: "Tell us about a problem or an idea without leaving the app",
     summary:
       "The bug icon in the sidebar now opens a short form instead of sending you to GitHub, so you don't need an account anywhere to be heard.",

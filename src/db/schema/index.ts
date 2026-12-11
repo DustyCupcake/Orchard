@@ -67,3 +67,4 @@ export * from "./member-axis-value";
 export * from "./task-axis-value";
 export * from "./kitchen";
 export * from "./push-subscription";
+export * from "./notification-preference";
