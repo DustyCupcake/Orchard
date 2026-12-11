@@ -196,6 +196,13 @@ fi
 log "Building the app image..."
 docker compose build
 
+# Push notification keys (docs/plans/push-notifications-plan.md, D10). Needs the
+# freshly built image, so it runs here rather than with the .env setup above;
+# does nothing when .env already has a pair. The same helper is what
+# scripts/rebuild.sh runs, because a box that already exists is redeployed by
+# that and not by this.
+bash scripts/ensure-push-keys.sh || true
+
 log "Starting the stack..."
 docker compose up -d
 

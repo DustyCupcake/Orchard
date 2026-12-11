@@ -10,7 +10,7 @@ These were considered and explicitly set aside, in most cases directly in `spec.
 
 - **Native file storage for Task resources.** Spec's own bet is that link-only (a URL to wherever the file already lives) holds up in practice. Revisit only if that friction actually shows up for a real community.
 - **Real-time multiplayer editing of unowned Spatial-planning Placements/Zones, and snap-to-boundary/grid drawing tooling.** Both explicitly deferred in the original spatial-planning design pending real use surfacing an actual need — the propose→pending→approve flow that did get built handles the common case (a member adjusting their own stuff) without needing either.
-- **On-site mode's resync/offline-first behavior.** Explicitly out of scope for v1 — "if a request fails, retry it once the connection's back," no PWA/service-worker layer.
+- **On-site mode's resync/offline-first behavior.** Explicitly out of scope for v1 — "if a request fails, retry it once the connection's back," no offline caching or resync layer. (There is a service worker, `public/sw.js`, but it is push-only: no `fetch` handler and no cache, so it never sits between the app and the network. See `docs/plans/push-notifications-plan.md`.)
 - **Multi-tenancy.** Explicitly decided against — Orchard is single-tenant, self-hosted per Community, and that's a deliberate architectural stance, not a stopgap.
 - **A public cross-deployment Task Pack registry/marketplace**, beyond the JSON-file hand-off Task Packs already support.
 

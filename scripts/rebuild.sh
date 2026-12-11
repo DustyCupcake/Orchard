@@ -87,7 +87,7 @@ export ORCHARD_IMAGE_TAG="$(git rev-parse HEAD)"
 
 STATE_FILE=".rebuild-state"
 
-IMAGE_PATHS=(Dockerfile package.json package-lock.json docker-entrypoint.sh next.config.ts next.config.js next.config.mjs tsconfig.json src drizzle public scripts/migrate.mjs scripts/seed.ts)
+IMAGE_PATHS=(Dockerfile package.json package-lock.json docker-entrypoint.sh next.config.ts next.config.js next.config.mjs tsconfig.json src drizzle public scripts/migrate.mjs scripts/seed.ts scripts/generate-vapid-keys.mjs)
 COMPOSE_PATHS=(docker-compose.yml)
 ENV_PATHS=(.env)
 CADDY_PATHS=(Caddyfile)
@@ -156,6 +156,20 @@ if [ "$image_changed" = true ]; then
     docker compose pull app
   fi
   did_something=true
+fi
+
+# Push notification keys (docs/plans/push-notifications-plan.md, D10). A box
+# that predates push has none, and this is how an existing box is redeployed
+# (deploy.sh is the first-install path), so this is where it gets them. Runs
+# after the pull/build above because the keys are generated inside the app
+# image. It does nothing when .env already has a pair and never replaces one.
+# If it did write, .env now differs from what was hashed at the top, so the
+# hash is taken again: that is what makes the `up -d` below happen, and what
+# the state file records, so the next run doesn't think .env changed again.
+if [ -f .env ]; then
+  bash scripts/ensure-push-keys.sh || true
+  new_env="$(hash_paths "${ENV_PATHS[@]}")"
+  [ "$new_env" != "$prev_env" ] && env_changed=true
 fi
 
 if [ "$compose_changed" = true ]; then
