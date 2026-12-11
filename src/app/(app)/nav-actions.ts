@@ -6,6 +6,9 @@ import { db } from "@/db";
 import { cycle, member } from "@/db/schema";
 import { requireMember } from "@/lib/api";
 import { assertNotViewingAs, deactivateViewAs } from "@/lib/view-as";
+import { headers } from "next/headers";
+import { AppError } from "@/lib/errors";
+import { submitSiteFeedback } from "@/lib/site-feedback";
 
 // Manual "pin this for me" toggle — called directly from AppShell.tsx
 // (a client component) rather than through a <form action>, since it's
@@ -70,4 +73,31 @@ export async function setViewScopeAction(scope: string) {
 
   await db.update(member).set({ lastViewedCycleId: cycleId }).where(eq(member.id, actor.id));
   revalidatePath("/", "layout");
+}
+
+// The bug button's form (src/components/nav/FeedbackDialog.tsx). Returns a
+// result for the dialog to show rather than redirecting: the member is
+// mid-task on whatever page they were on, and a redirect would take them off
+// it. Only an AppError's own message is shown; anything else is logged and
+// reported generically, so a mail-relay error never reaches a member's screen.
+export type FeedbackResult = { ok?: true; error?: string; values?: { kind: string; message: string } };
+
+export async function sendFeedbackAction(_prev: FeedbackResult, formData: FormData): Promise<FeedbackResult> {
+  const kind = String(formData.get("kind") ?? "");
+  const message = String(formData.get("message") ?? "");
+  try {
+    const actor = await requireMember();
+    const h = await headers();
+    await submitSiteFeedback(actor, {
+      kind,
+      message,
+      path: String(formData.get("path") ?? ""),
+      userAgent: h.get("user-agent"),
+    });
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof AppError) return { error: err.message, values: { kind, message } };
+    console.error("[feedback] send failed", err);
+    return { error: "That didn't send. Please try again in a moment.", values: { kind, message } };
+  }
 }

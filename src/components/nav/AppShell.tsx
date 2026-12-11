@@ -7,6 +7,7 @@ import { Eye, Warning } from "@phosphor-icons/react";
 import { NavIcon } from "./phosphor-icon-map";
 import CycleSwitcher from "./CycleSwitcher";
 import { forgetThisDevice } from "@/lib/push-client";
+import FeedbackDialog from "./FeedbackDialog";
 import {
   ALL_ITEMS,
   CALENDAR_ITEM,
@@ -444,15 +445,7 @@ function UserBlock({ memberName, collapsed }: { memberName: string; collapsed: b
             {memberName}
           </Link>
         )}
-        <a
-          href="https://github.com/DustyCupcake/Orchard/issues/new"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Report a bug"
-          className={ICON_BUTTON}
-        >
-          <BugIcon />
-        </a>
+        <FeedbackDialog triggerClassName={ICON_BUTTON} icon={<BugIcon />} />
         <form
           action="/api/auth/logout"
           method="post"

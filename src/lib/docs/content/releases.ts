@@ -29,6 +29,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-11",
+    title: "Tell us about a problem or an idea without leaving the app",
+    summary:
+      "The bug icon in the sidebar now opens a short form instead of sending you to GitHub, so you don't need an account anywhere to be heard.",
+    points: [
+      "Click the bug icon next to your name at the bottom of the sidebar, choose whether it's something not working, an idea or something else, and write a few lines.",
+      "It goes by email to the person who looks after this site. Your name, your email address and the page you were on are included, so you don't have to explain where you were.",
+      "If it needs an answer, the reply comes to your email.",
+    ],
+    source: "the bug button opens a form instead of GitHub",
+  },
+  {
     date: "2026-11-27",
     title: "Everyone can see the shopping list, and who is on each shift",
     summary:

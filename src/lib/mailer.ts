@@ -42,7 +42,7 @@ function parseFrom(from: string): { name?: string; email: string } {
 // SMTP relays we tried (Brevo's own relay included) are reachable — their
 // submission servers are IPv4-only even though the API itself sits behind
 // normal dual-stack web infrastructure.
-async function sendViaBrevoApi(from: string, to: string, subject: string, text: string) {
+async function sendViaBrevoApi(from: string, to: string, subject: string, text: string, replyTo?: string) {
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
@@ -54,6 +54,7 @@ async function sendViaBrevoApi(from: string, to: string, subject: string, text: 
       to: [{ email: to }],
       subject,
       textContent: text,
+      ...(replyTo ? { replyTo: { email: replyTo } } : {}),
     }),
     signal: AbortSignal.timeout(10_000),
   });
@@ -68,11 +69,17 @@ async function sendViaBrevoApi(from: string, to: string, subject: string, text: 
 // own sendTaskNominationEmail now go through — same
 // Brevo-API-first-then-SMTP-then-console-log fallback either way, kept
 // in one place rather than duplicated per email kind.
-async function sendPlainTextEmail(to: string, subject: string, text: string, logFallback: string) {
+async function sendPlainTextEmail(
+  to: string,
+  subject: string,
+  text: string,
+  logFallback: string,
+  replyTo?: string,
+) {
   const from = process.env.SMTP_FROM || "Orchard <no-reply@example.com>";
 
   if (process.env.BREVO_API_KEY) {
-    await sendViaBrevoApi(from, to, subject, text);
+    await sendViaBrevoApi(from, to, subject, text, replyTo);
     return;
   }
 
@@ -83,7 +90,7 @@ async function sendPlainTextEmail(to: string, subject: string, text: string, log
     return;
   }
 
-  await client.sendMail({ from, to, subject, text });
+  await client.sendMail({ from, to, subject, text, ...(replyTo ? { replyTo } : {}) });
 }
 
 export async function sendMagicLinkEmail(email: string, url: string) {
@@ -337,4 +344,22 @@ export async function sendAskedForMoreEmail(
     `You can stop at any time, without giving a reason.`,
   ].join("\n");
   await sendPlainTextEmail(email, subject, text, `asked for more for ${email}:\n${input.statusUrl}`);
+}
+
+// A member's bug report or idea, sent to whoever runs this deployment
+// (FEEDBACK_EMAIL, falling back to DOMAIN_EMAIL, which every deployment
+// already has). Replying to the email answers the member directly: it carries
+// their address as Reply-To when we have one, rather than as the sender,
+// because mail "from" a member's address through our relay would fail SPF.
+export async function sendFeedbackEmail(
+  to: string,
+  input: { subject: string; body: string; replyTo: string | null },
+) {
+  await sendPlainTextEmail(
+    to,
+    input.subject,
+    input.body,
+    `feedback for ${to}: "${input.subject}"\n${input.body}`,
+    input.replyTo ?? undefined,
+  );
 }
