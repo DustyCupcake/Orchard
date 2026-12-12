@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { budgetProposal, cycle } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError } from "../errors";
+import { formatMoney } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getContributionSummary } from "./contributions";
@@ -146,9 +147,9 @@ export async function requestEventAllocation(actor: Member, budgetCycleId: strin
       submittedBy: actor.id,
       title: `Funding for ${eventName}`,
       description:
-        `The plan comes to ${plan.planTotal}. Members are asked for about ${summary.ask} each over ${summary.expectedContributors} ` +
-        `${summary.expectedContributors === 1 ? "person" : "people"} (${summary.askedInTotal}), ${money.income} has come in as income` +
-        `${allocated > 0 ? `, and ${allocated} has already been allocated` : ""}. That leaves ${shortfall} for the community's budget.`,
+        `The plan comes to ${formatMoney(plan.planTotal)}. Members are asked for about ${formatMoney(summary.ask ?? 0)} each over ${summary.expectedContributors} ` +
+        `${summary.expectedContributors === 1 ? "person" : "people"} (${formatMoney(summary.askedInTotal ?? 0)}), ${formatMoney(money.income)} has come in as income` +
+        `${allocated > 0 ? `, and ${formatMoney(allocated)} has already been allocated` : ""}. That leaves ${formatMoney(shortfall)} for the community's budget.`,
       lineItems: [{ label: `Shortfall for ${eventName}`, amount: shortfall }],
       totalAmount: shortfall,
       planSnapshot: {

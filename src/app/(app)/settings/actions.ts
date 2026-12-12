@@ -46,7 +46,8 @@ import { markSignInSetUp, retrySignInSetup } from "@/lib/sign-in/provision";
 import { removeEmptyMember } from "@/lib/sign-in/remove-member";
 import { linkSignInToMember, turnAwaySignIn } from "@/lib/sign-in/unmatched";
 import type { AdmissionLaneRule } from "@/lib/recruitment/lane-rules";
-import { checkboxGroup, checkboxOf, defined, number, optionalNumber, optionalText, text } from "./form-values";
+import { checkboxGroup, checkboxOf, defined, number, optionalText, text } from "./form-values";
+import { parseOptionalMoney } from "@/lib/money";
 import { KITCHEN_SIGNALS } from "@/db/schema";
 import {
   addKitchenStarterQuestion,
@@ -431,7 +432,9 @@ export async function updateBudgetSettingsAction(formData: FormData) {
     await requireAdmins(actor);
     await updateCommunity(
       actor,
-      updateCommunityInput.parse({ fundSupportPerBacker: optionalNumber(formData, "fundSupportPerBacker") }),
+      updateCommunityInput.parse({
+        fundSupportPerBacker: parseOptionalMoney(formData.get("fundSupportPerBacker"), "how much each person stands behind"),
+      }),
     );
   } catch (err) {
     redirectWithError(err, "operations");

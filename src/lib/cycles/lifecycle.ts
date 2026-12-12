@@ -7,6 +7,7 @@ import { requireAdmins } from "../settings/admins";
 import { getCommunity } from "../settings/community";
 import { isModuleEnabled } from "../modules";
 import { getBudgetCycleForCycle } from "../budget/cycles";
+import { formatMoney } from "../money";
 
 type Member = typeof memberTable.$inferSelect;
 type CycleRow = typeof cycle.$inferSelect;
@@ -65,7 +66,12 @@ export async function closeCycle(
             .from(budgetEntry)
             .where(and(eq(budgetEntry.cycleId, cycleId), eq(budgetEntry.status, "confirmed")))
         ).reduce((sum, r) => sum + r.amount, 0);
-        const holds = balance > 0 ? ` and still holds ${balance}` : balance < 0 ? ` and is overspent by ${-balance}` : "";
+        const holds =
+          balance > 0
+            ? ` and still holds ${formatMoney(balance)}`
+            : balance < 0
+              ? ` and is overspent by ${formatMoney(-balance)}`
+              : "";
         throw new ConfirmationRequiredError(
           `"${budgetCycleRow.title}" hasn't been settled yet${holds} — close anyway?`,
         );

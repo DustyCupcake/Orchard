@@ -552,12 +552,13 @@ describe("Closing an event with an unsettled budget", () => {
 
   it("warns, naming what the budget still holds or owes, and never blocks", async () => {
     const { alice, event, budget } = await setUp();
-    await recordEntry(alice, budget.id, income(100));
+    await recordEntry(alice, budget.id, income(10050));
     await expect(closeCycle(alice, event.id)).rejects.toThrow(ConfirmationRequiredError);
-    await expect(closeCycle(alice, event.id)).rejects.toThrow(/hasn't been settled yet and still holds 100/);
+    await expect(closeCycle(alice, event.id)).rejects.toThrow(/hasn't been settled yet and still holds 100\.50/);
 
-    await recordEntry(alice, budget.id, expense(250));
-    await expect(closeCycle(alice, event.id)).rejects.toThrow(/overspent by 150/);
+    // Amounts are cents: 100.50 in, 250.50 out, so 150 over.
+    await recordEntry(alice, budget.id, expense(25050));
+    await expect(closeCycle(alice, event.id)).rejects.toThrow(/overspent by 150 /);
     expect((await closeCycle(alice, event.id, { overrideBudgetWarning: true })).closedAt).not.toBeNull();
   });
 
@@ -570,9 +571,9 @@ describe("Closing an event with an unsettled budget", () => {
 
   it("keeps warning while an overspend is waiting on the community", async () => {
     const { alice, event, budget } = await setUp();
-    await recordEntry(alice, budget.id, expense(50));
+    await recordEntry(alice, budget.id, expense(5000));
     await settleEventBudget(alice, budget.id);
-    await expect(closeCycle(alice, event.id)).rejects.toThrow(/hasn't been settled yet and is overspent by 50/);
+    await expect(closeCycle(alice, event.id)).rejects.toThrow(/hasn't been settled yet and is overspent by 50 /);
   });
 });
 

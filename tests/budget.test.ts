@@ -686,20 +686,25 @@ describe("An event's plan", () => {
 
   it("spreads over the people coming, or every member when nobody has said", async () => {
     const { alice, bob, event, budget } = await setUpEvent();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 900 }] });
+    // Amounts are cents: 900.00.
+    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 90000 }] });
 
     // Three members, nobody has declared: spread over all of them.
-    expect(await getEventPlan(alice, budget.id)).toMatchObject({ contributorCount: 3, perMember: 300 });
+    expect(await getEventPlan(alice, budget.id)).toMatchObject({ contributorCount: 3, perMember: 30000 });
 
     await declareParticipation(alice, event.id, { status: "coming" });
     await declareParticipation(bob, event.id, { status: "coming" });
-    expect(await getEventPlan(alice, budget.id)).toMatchObject({ attendeeCount: 2, contributorCount: 2, perMember: 450 });
+    expect(await getEventPlan(alice, budget.id)).toMatchObject({ attendeeCount: 2, contributorCount: 2, perMember: 45000 });
   });
 
-  it("rounds the figure per member up", async () => {
+  it("rounds the figure per member up to a whole unit", async () => {
     const { alice, budget } = await setUpEvent();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 100 }] });
-    expect((await getEventPlan(alice, budget.id)).perMember).toBe(34);
+    // 100.00 over three people is 33.33…, asked as 34.00.
+    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 10000 }] });
+    expect((await getEventPlan(alice, budget.id)).perMember).toBe(3400);
+    // 0.50 over three is still a whole unit each, never 0.17.
+    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Stamp", amount: 50 }] });
+    expect((await getEventPlan(alice, budget.id)).perMember).toBe(100);
   });
 
   it("scales a per-attendee fixed cost off the people coming, live", async () => {

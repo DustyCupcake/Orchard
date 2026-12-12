@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { budgetEntry, cycle, member } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { roundUpToWholeUnit } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getBudgetCycle } from "./cycles";
@@ -105,7 +106,10 @@ export async function getContributionSummary(actor: Member, budgetCycleId: strin
     // "planned income" line to read, so what has actually come in stands in for
     // it; what is sought from the fund joins this in 3c. Never below zero.
     const income = (await getBudgetMoney(actor, budget.id)).income;
-    suggestedAsk = plan.contributorCount > 0 ? Math.max(0, Math.ceil((plan.planTotal - income) / plan.contributorCount)) : null;
+    suggestedAsk =
+      plan.contributorCount > 0
+        ? Math.max(0, roundUpToWholeUnit((plan.planTotal - income) / plan.contributorCount))
+        : null;
   }
   const ask = budget?.contributionPerMember ?? null;
 

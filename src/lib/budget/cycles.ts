@@ -29,10 +29,11 @@ type BudgetCycleRow = typeof budgetCycle.$inferSelect;
 // per-branch breakdown (see resolveLineItemBranchId), the same
 // "override only when it actually differs" posture quantity/
 // perAttendee already take.
+// `amount` is in cents, like every amount in the module (src/lib/money.ts).
 export const lineItemInput = z
   .object({
-    label: z.string().min(1),
-    amount: z.number().int().positive(),
+    label: z.string().trim().min(1, "Every line item needs a label"),
+    amount: z.number().int("A line item's amount is in whole cents").positive("A line item needs an amount above zero"),
     quantity: z.number().int().positive().optional(),
     perAttendee: z.boolean().optional(),
     branchId: z.string().uuid().optional(),

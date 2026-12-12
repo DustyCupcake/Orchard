@@ -30,6 +30,7 @@ import {
   withdrawBudgetProposal,
 } from "@/lib/budget";
 import { AppError } from "@/lib/errors";
+import { parseMoneyOrThrow } from "@/lib/money";
 import { parseAskField } from "./format";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "./paths";
 
@@ -42,14 +43,25 @@ import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "./paths";
 // hand) rather than anything a user typed — lineItemInput inside
 // submitBudgetProposalInput etc. is what actually validates each
 // item's label/amount/quantity/branchId.
+//
+// Each item's `amount` arrives as the text the person typed ("74,95"), and is
+// turned into cents here, naming the line whose amount isn't one.
 function parseLineItemsJson(raw: string): unknown {
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(raw || "[]");
+    parsed = JSON.parse(raw || "[]");
     if (!Array.isArray(parsed)) throw new Error("not an array");
-    return parsed;
   } catch {
     throw new AppError("Invalid line items — try reloading the page");
   }
+  return (parsed as unknown[]).map((item) => {
+    if (typeof item !== "object" || item === null) return item;
+    const { amount, label } = item as { amount?: unknown; label?: unknown };
+    if (typeof amount !== "string" && typeof amount !== "number") return item;
+    const name = typeof label === "string" && label.trim() ? `"${label.trim()}"` : "a line item";
+    if (typeof amount === "string" && amount.trim() === "") throw new AppError(`Give ${name} an amount`);
+    return { ...item, amount: parseMoneyOrThrow(amount, `the amount for ${name}`) };
+  });
 }
 
 // A proposal with nothing in the line items editor reaches the schema as
@@ -226,7 +238,7 @@ export async function approveBudgetProposalAction(formData: FormData) {
   try {
     const amountRaw = String(formData.get("amount") ?? "").trim();
     await approveBudgetProposal(actor, proposalId, {
-      amount: amountRaw ? Number(amountRaw) : undefined,
+      amount: amountRaw ? parseMoneyOrThrow(amountRaw) : undefined,
       note: String(formData.get("note") ?? "").trim() || null,
     });
   } catch (err) {
@@ -263,7 +275,7 @@ export async function setBudgetPledgeAction(formData: FormData) {
 
   try {
     const raw = String(formData.get("amount") ?? "").trim();
-    await setBudgetPledge(actor, budgetCycleId, { amount: raw === "" ? null : Number(raw) });
+    await setBudgetPledge(actor, budgetCycleId, { amount: raw === "" ? null : parseMoneyOrThrow(raw, "your pledge") });
   } catch (err) {
     redirectWithError(cycleScope, err);
   }
@@ -330,7 +342,7 @@ export async function recordEntryAction(formData: FormData) {
     const amountRaw = String(formData.get("amount") ?? "").trim();
     const input = recordEntryInput.parse({
       kind: String(formData.get("kind") ?? "expense"),
-      amount: amountRaw === "" ? Number.NaN : Number(amountRaw),
+      amount: parseMoneyOrThrow(amountRaw),
       description: String(formData.get("description") ?? ""),
       occurredOn: String(formData.get("occurredOn") ?? ""),
       receiptNote: String(formData.get("receiptNote") ?? "").trim() || null,

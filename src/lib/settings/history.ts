@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import { member, settingsChange, type settingsChangeEntityEnum } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { formatMoney } from "../money";
 
 type Member = typeof memberTable.$inferSelect;
 type SettingsChangeEntity = (typeof settingsChangeEntityEnum.enumValues)[number];
@@ -317,6 +318,9 @@ export function fieldLabel(field: string): string {
  * new values still go into the row — the sentence is for the collapsed
  * summary, not a replacement for the record.
  */
+// Fields whose values are amounts in cents (src/lib/money.ts).
+const MONEY_FIELDS = new Set(["fundSupportPerBacker"]);
+
 export function describeChange(
   row: Pick<SettingsChangeRow, "action" | "field" | "valuesWithheld" | "oldValue" | "newValue">,
 ): string {
@@ -328,6 +332,7 @@ export function describeChange(
 
   const show = (v: unknown): string => {
     if (v === null || v === undefined) return "nothing";
+    if (MONEY_FIELDS.has(row.field) && typeof v === "number") return formatMoney(v);
     if (Array.isArray(v)) return v.length === 0 ? "nothing" : v.map(show).join(", ");
     if (typeof v === "boolean") return v ? "on" : "off";
     if (typeof v === "object") return JSON.stringify(v);

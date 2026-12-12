@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { budgetPledge, budgetProposal, member } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError } from "../errors";
+import { roundUpToWholeUnit } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getBudgetCycle, getBudgetCycleAttendeeCount, sumLineItems } from "./cycles";
@@ -29,7 +30,7 @@ export interface EventPlan {
   attendeeCount: number | null;
   /** Who the plan is spread over: the attendees if there are any, otherwise every member. */
   contributorCount: number;
-  /** planTotal over contributorCount, rounded up; null with nobody to spread it over. */
+  /** planTotal over contributorCount, rounded up to a whole unit; null with nobody to spread it over. */
   perMember: number | null;
   /** Open proposals still waiting on a decision, and what they would add if approved in full. */
   pendingCount: number;
@@ -69,7 +70,7 @@ export async function getEventPlan(actor: Member, budgetCycleId: string): Promis
     planTotal,
     attendeeCount,
     contributorCount,
-    perMember: contributorCount > 0 ? Math.ceil(planTotal / contributorCount) : null,
+    perMember: contributorCount > 0 ? roundUpToWholeUnit(planTotal / contributorCount) : null,
     pendingCount: totals.pendingCount,
     pendingTotal: totals.pendingTotal,
   };
@@ -80,7 +81,7 @@ export async function getEventPlan(actor: Member, budgetCycleId: string): Promis
 // ---------------------------------------------------------------------------
 
 export const setBudgetPledgeInput = z.object({
-  // Whole currency units. Null withdraws the pledge; 0 is a real answer ("I can't this time").
+  // In cents. Null withdraws the pledge; 0 is a real answer ("I can't this time").
   amount: z.number().int().nonnegative().nullable(),
 });
 export type SetBudgetPledgeInput = z.infer<typeof setBudgetPledgeInput>;
@@ -92,7 +93,7 @@ export async function setBudgetPledge(actor: Member, budgetCycleId: string, inpu
   // Re-checked here, not just in the schema, so a direct lib caller is held to
   // it too — the same defense-in-depth the rest of this module applies.
   if (input.amount !== null && (!Number.isInteger(input.amount) || input.amount < 0)) {
-    throw new AppError("A pledge is a whole number, zero or more");
+    throw new AppError("A pledge is an amount, zero or more");
   }
   const budget = await getBudgetCycle(actor, budgetCycleId);
   if (budget.cycleId === null) {
