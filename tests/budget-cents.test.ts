@@ -17,13 +17,13 @@ import {
   reverseEntry,
   settleEventBudget,
   submitBudgetProposal,
-  updateBudgetCycle,
-  updateBudgetCycleInput,
+  lineItemInput,
 } from "@/lib/budget";
 import { createCycle } from "@/lib/cycles";
 import { setPermissionGrant } from "@/lib/permissions";
 import { formatMoney } from "@/lib/money";
 import { actorFor, createFixtures, resetDatabase } from "./helpers";
+import { planLines } from "./budget-helpers";
 
 // Slice A of docs/plans/budget-overhaul-plan.md: every amount in the Budget
 // module is integer cents. "Done when a 74.95 expense round-trips through the
@@ -90,7 +90,7 @@ describe("Amounts in cents", () => {
 
   it("adds up line items with cents and quantities, and approves part of one exactly", async () => {
     const { alice, bob, budget } = await setUp();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Screws", amount: 1249 }] });
+    await planLines(alice, budget.id, [{ label: "Screws", amount: 1249 }]);
     const p = await submitBudgetProposal(bob, budget.id, {
       title: "Cables",
       lineItems: [
@@ -105,14 +105,14 @@ describe("Amounts in cents", () => {
     );
     await approveBudgetProposal(alice, p.id, { amount: 5050 });
     const plan = await getEventPlan(alice, budget.id);
-    expect(plan).toMatchObject({ fixedTotal: 1249, approvedTotal: 5050, planTotal: 6299 });
+    expect(plan).toMatchObject({ baseTotal: 1249, approvedTotal: 5050, planTotal: 6299 });
   });
 
   it("refuses a line item without a label, or with an amount that isn't positive", () => {
-    expect(updateBudgetCycleInput.safeParse({ fixedCosts: [{ label: "", amount: 100 }] }).error?.issues[0]?.message).toBe(
+    expect(lineItemInput.safeParse({ label: "", amount: 100 }).error?.issues[0]?.message).toBe(
       "Every line item needs a label",
     );
-    expect(updateBudgetCycleInput.safeParse({ fixedCosts: [{ label: "Tape", amount: 0 }] }).error?.issues[0]?.message).toBe(
+    expect(lineItemInput.safeParse({ label: "Tape", amount: 0 }).error?.issues[0]?.message).toBe(
       "A line item needs an amount above zero",
     );
   });

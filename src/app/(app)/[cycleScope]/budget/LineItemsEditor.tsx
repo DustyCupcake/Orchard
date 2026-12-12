@@ -53,7 +53,7 @@ function amountOf(row: Row): number | null {
   return parseMoney(row.amountText);
 }
 
-// Structured entry for a BudgetCycle's fixed costs or a proposal's
+// Structured entry for a proposal's
 // line items — see cycles.ts's lineItemInput for the shape this
 // mirrors. Modeled on settings/FormBuilder.tsx + FieldShapeEditor.tsx
 // (the codebase's existing dynamic add/remove-row pattern): local

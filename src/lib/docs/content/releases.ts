@@ -30,6 +30,21 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Budgets in sections, and the ask in three figures",
+    summary:
+      "An event's budget is now a set of sections, like the kitchen or the build, each with its own lines, and the page works out what everyone would need to give on average to cover it.",
+    points: [
+      "A line can be a plain amount, or so much per person or per person per day, so the food line follows how many people have said they're coming.",
+      "Tie a section to a task, and whoever holds that task keeps its lines up to date. Mark a line done once its real cost is known and it counts at exactly that.",
+      "The overview shows three averages: what covers the base costs, what covers the approved proposals too, and what covers everything proposed.",
+      "The budget holder publishes the ask, and sees when the plan has moved since. Nothing is locked: the numbers keep updating.",
+      "When you add an expense, say which line it's for.",
+      "Pledges are no longer asked for. A new event starts with a section for each branch, and a cloned event copies the sections and lines of the one it came from.",
+    ],
+    source: "an event's budget is sections of lines, and the ask comes in tiers",
+  },
+  {
+    date: "2026-12-12",
     title: "Budget amounts can have cents",
     summary:
       "Every amount in the budget, from an expense to the ask, can now be entered with cents, so a receipt goes in exactly as it reads.",

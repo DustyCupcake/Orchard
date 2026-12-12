@@ -2,11 +2,9 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { budgetEntry, cycle, member } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { roundUpToWholeUnit } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getBudgetCycle } from "./cycles";
-import { getBudgetMoney } from "./ledger";
 import { holdsBudgetGrant } from "./owner";
 import { getEventPlan } from "./plan";
 
@@ -102,14 +100,10 @@ export async function getContributionSummary(actor: Member, budgetCycleId: strin
   if (budget) {
     const plan = await getEventPlan(actor, budget.id);
     expectedContributors = plan.contributorCount;
-    // Income recorded so far reduces what the members need to cover. There is no
-    // "planned income" line to read, so what has actually come in stands in for
-    // it; what is sought from the fund joins this in 3c. Never below zero.
-    const income = (await getBudgetMoney(actor, budget.id)).income;
-    suggestedAsk =
-      plan.contributorCount > 0
-        ? Math.max(0, roundUpToWholeUnit((plan.planTotal - income) / plan.contributorCount))
-        : null;
+    // The plan already counts income: planned income on its lines, and income
+    // recorded against no line. So the suggestion is the "with approved
+    // proposals" tier as it stands.
+    suggestedAsk = plan.perMember;
   }
   const ask = budget?.contributionPerMember ?? null;
 

@@ -10,6 +10,8 @@ import { getBudgetCycle } from "./cycles";
 import { holdsBudgetGrant } from "./owner";
 import { requireEventTakingPart } from "./proposals";
 
+import { requireEntryLine } from "./sections";
+
 type Member = typeof memberTable.$inferSelect;
 type EntryRow = typeof budgetEntry.$inferSelect;
 type BudgetCycleRow = Awaited<ReturnType<typeof getBudgetCycle>>;
@@ -55,6 +57,9 @@ export const recordEntryInput = z.object({
   receiptNote: z.string().trim().max(500).nullable().optional(),
   // The approved proposal an expense spends against.
   proposalId: z.string().uuid().nullable().optional(),
+  // The line an expense or income is entered against (a cost line for an
+  // expense, an income line for income). Not both a line and a proposal.
+  lineId: z.string().uuid().nullable().optional(),
   // Who paid an expense out of their own pocket, or who paid a contribution in.
   // Only the owner can set it; a member's own claim is always about themselves.
   memberId: z.string().uuid().nullable().optional(),
@@ -163,6 +168,13 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
     throw new AppError("Only an expense or a contribution is about a member");
   }
 
+  if (parsed.lineId) {
+    if (parsed.proposalId) {
+      throw new AppError("An expense goes against a line or a proposal, not both");
+    }
+    await requireEntryLine(actor, scope.cycleId, parsed.lineId, parsed.kind);
+  }
+
   if (parsed.proposalId) {
     if (parsed.kind !== "expense") {
       throw new AppError("Only an expense can be tied to a proposal");
@@ -200,6 +212,7 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
       occurredOn: parsed.occurredOn,
       receiptNote: parsed.receiptNote || null,
       proposalId: parsed.proposalId ?? null,
+      lineId: parsed.lineId ?? null,
     })
     .returning();
   return created;
@@ -296,6 +309,7 @@ export async function reverseEntry(actor: Member, entryId: string, input: z.infe
       description: `Reversal of: ${entry.description}`,
       occurredOn: today,
       proposalId: entry.proposalId,
+      lineId: entry.lineId,
       reversesEntryId: entryId,
     })
     .returning();

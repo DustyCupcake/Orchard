@@ -1,7 +1,8 @@
 # Budget overhaul: sections of lines, an ask in tiers, and a shared mode for settling up
 
-**Status:** planned 2026-12-12. **Slice A (cents) built 2026-12-12** on `feat/budget-cents` (migration `0129`); see
-"Slice A as built" at the end. Slices B–H not started. Replaces
+**Status:** planned 2026-12-12. **Slice A (cents) built 2026-12-12** (migration `0129`, merged). **Slice B (sections,
+lines and tiers) built 2026-12-12** on `feat/budget-sections` (migration `0130`). See "Slice A as built" and "Slice B
+as built" at the end. Slices C–H not started. Replaces
 [`archive/budget-ledger-and-settle-up-plan.md`](archive/budget-ledger-and-settle-up-plan.md) (2026-12-08), which kept
 the old proposal-and-backing frame and read "ad-hoc" as a bill splitter. That plan's cents, import/export, editable
 pending entries, loans and settle-up arithmetic carry over here; the rest of it is dropped.
@@ -311,3 +312,49 @@ kitchen's shopping list costs into the food line automatically (a natural follow
 - Line items from the editor arrive as typed text and are converted in the Server Action, so a bad amount is refused
   by name instead of the row being dropped.
 - `community.fund_support_per_backer` was converted too, though B17 removes it in slice H.
+
+## Slice B as built
+
+- **Tables.** `budget_section` (name, description, position, optional branch, optional task, `contingency_bp` in
+  basis points) and `budget_line` (label, note, position, `direction` cost/income, `estimate_kind`
+  amount/per_person/per_person_day/quantity, `amount` in cents (the rate for a rule), `quantity`, `days`, `gifted`,
+  `gifted_by`, `done_at`/`done_by`). `budget_entry.line_id` ties an expense to a cost line and income to an income
+  line; an entry has a line or a proposal, never both, and a reversal copies the line. `budget_cycle` gains
+  `people_override` and the published ask's `published_tiers`, `published_people`, `published_at`, `published_by`
+  (`contribution_per_member` stays the published average).
+- **Migration `0130`** turns each budget's `fixed_costs` into lines: one section per branch the items named (in order
+  of first appearance, only if the branch is still in the community) and "General" for the rest, rather than B1's
+  single General section, since the branch was the only grouping the old list had. `perAttendee` becomes per person,
+  a quantity becomes quantity × price. The `fixed_costs` column stays, unread, until slice H.
+- **Arithmetic** is pure, in `src/lib/budget/estimates.ts`: a gifted line counts 0; a done line counts at what was
+  spent; otherwise the larger of estimate and spent. Contingency is the section's percentage of its open cost lines,
+  rounded up to the cent. A section's planned total is costs + contingency − income. The base adds spending against
+  no line and takes off income against no line. Each tier is its total ÷ *P*, rounded up to a whole unit, never
+  below zero; approved proposals count at the amount approved, waiting ones at the amount asked.
+- **People counted** (*P*): the holder's override, else those marked coming, else every member. Per-person lines use
+  the same *P* as the tiers, so they move together.
+- **Who does what.** `canManageSection` is the holder, or a (non-shadow) holder of the section's task. A section
+  manager changes that section's lines, description and contingency and marks its lines done; only the budget holder
+  adds, renames, reorders, ties (branch, task) and removes sections, publishes the ask and sets *P*. A section can be
+  tied only to a task of the same event or a standing one. A line or section with entries can't be removed, and a
+  line with entries can't switch between cost and income. All of it needs the budget open.
+- **New budgets** get an empty section per branch, by name, plus "General"; a clone copies sections and lines as
+  estimates (nothing done), and a section's task follows that task's clone (a standing task stays, another event's
+  task is dropped).
+- **The published ask** records the tiers and *P* when published. The holder sees "base has gone up/down N per person
+  since you asked" once the base tier has moved by at least one whole unit (B9's "set amount", fixed for now).
+  Clearing the ask clears all of it.
+- **Pages.** The overview (`AskCard`, `SectionsCard` in `PlanOverview.tsx`) replaces fixed costs, the pledge form,
+  "plan so far" and "planned by branch". Each section has its own page (`/budget/sections/[id]`) with its lines,
+  their rule written out ("9 × 31 people × 6 days"), spent, counts-as, status, contingency and the add/change forms.
+  The entry form asks "Which line is it for?", grouped by section; the ledger shows the line. The edit page keeps
+  only the title and the deadline.
+- **Funding requests and allocation** use the new plan total, which already takes income off, so the shortfall is
+  plan − ask × people − allocated, and the suggested ask is the "with approved" tier.
+- **Deferred:** the community currency (B14) still has no symbol: adding it to the overview alone would have made the
+  overview and the Money tab disagree, so it is its own small change. The proposal deadline stays until slice E
+  replaces proposals with projects. Pledges are gone from the pages, but their table, functions and API route stay
+  until slice H. Done-from-an-expense is slice C's.
+- **The 2026 workbook** is the acceptance test in `tests/budget-sections.test.ts`, entered as sections with invented
+  line names: 6,910.57 base over 31 people, 223 each. The workbook's own SUM is 22.08 lower, because its Blossom
+  contingency cell holds text and is skipped; its projects (2,100) are slice E's.

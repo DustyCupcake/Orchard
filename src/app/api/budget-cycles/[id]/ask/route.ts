@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requireWriteMember } from "@/lib/api";
-import { updateBudgetCycle } from "@/lib/budget";
+import { publishBudgetAsk } from "@/lib/budget";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-// The owner sets what each person is asked to contribute to this event, or
-// clears it with null. An average, not a bill. Owner-only and only while the
-// budget is open, both enforced inside updateBudgetCycle.
+// The owner publishes what each person is asked to contribute to this event, in
+// cents, or takes it back with null. An average, not a bill; publishing records
+// the tiers it was set against (docs/plans/budget-overhaul-plan.md B9).
+// Owner-only and only while the budget is open, both enforced inside
+// publishBudgetAsk.
 export async function PUT(request: NextRequest, { params }: Params) {
   try {
     const actor = await requireWriteMember();
@@ -17,8 +19,13 @@ export async function PUT(request: NextRequest, { params }: Params) {
     const { contributionPerMember } = z
       .object({ contributionPerMember: z.number().int().nonnegative().nullable() })
       .parse(await request.json());
-    const budget = await updateBudgetCycle(actor, id, { contributionPerMember });
-    return NextResponse.json({ contributionPerMember: budget.contributionPerMember });
+    const budget = await publishBudgetAsk(actor, id, { amount: contributionPerMember });
+    return NextResponse.json({
+      contributionPerMember: budget.contributionPerMember,
+      publishedTiers: budget.publishedTiers,
+      publishedPeople: budget.publishedPeople,
+      publishedAt: budget.publishedAt,
+    });
   } catch (err) {
     return errorResponse(err);
   }

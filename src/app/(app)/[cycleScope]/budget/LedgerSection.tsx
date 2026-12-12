@@ -88,6 +88,7 @@ export function EntryForm({
   isCommunityBudget,
   canEnterOpeningBalance,
   approvedProposals,
+  lines = [],
   members,
   today,
   backHref,
@@ -98,6 +99,8 @@ export function EntryForm({
   isCommunityBudget: boolean;
   canEnterOpeningBalance: boolean;
   approvedProposals: { id: string; title: string }[];
+  /** The budget's lines, for an expense (a cost line) or income (an income line) to go against. */
+  lines?: { id: string; label: string; direction: "cost" | "income"; sectionName: string }[];
   members: { id: string; name: string }[];
   today: string;
   backHref: string;
@@ -169,6 +172,29 @@ export function EntryForm({
           Just a note for now — there&rsquo;s no upload. Keep the receipt itself somewhere you can find it.
         </span>
       </label>
+      {lines.length > 0 && !onlyContribution && (
+        <label className="flex flex-col gap-1">
+          <span className={LABEL}>Which line is it for? (expenses and income)</span>
+          <SelectField name="lineId" defaultValue="" className={INPUT}>
+            <option value="">Not on any line</option>
+            {[...new Set(lines.map((l) => l.sectionName))].map((section) => (
+              <optgroup key={section} label={section}>
+                {lines
+                  .filter((l) => l.sectionName === section)
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                      {l.direction === "income" ? " (income)" : ""}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </SelectField>
+          <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+            An expense goes against a cost line, income against an income line. Pick a line or a proposal below, not both.
+          </span>
+        </label>
+      )}
       {approvedProposals.length > 0 && !onlyContribution && (
         <label className="flex flex-col gap-1">
           <span className={LABEL}>Is it part of an approved proposal? (expenses only)</span>
@@ -216,11 +242,13 @@ export function EntryList({
   asHolder,
   cycleScope,
   proposalTitleById,
+  lineLabelById = new Map(),
 }: {
   entries: BudgetEntryView[];
   asHolder: boolean;
   cycleScope: string;
   proposalTitleById: Map<string, string>;
+  lineLabelById?: Map<string, string>;
 }) {
   if (entries.length === 0) {
     return (
@@ -251,6 +279,7 @@ export function EntryList({
               {entry.memberId !== null && memberName && <> · {entry.kind === "contribution" ? "paid in by" : "paid by"} {memberName}</>}
               {entry.submittedBy !== entry.memberId && <> · entered by {submitterName}</>}
               {entry.proposalId && proposalTitleById.get(entry.proposalId) && <> · for “{proposalTitleById.get(entry.proposalId)}”</>}
+              {entry.lineId && lineLabelById.get(entry.lineId) && <> · {lineLabelById.get(entry.lineId)}</>}
               {entry.receiptNote && <> · {entry.receiptNote}</>}
             </p>
             {entry.decisionNote && (
@@ -329,7 +358,6 @@ export function ContributionsCard({
   editHref,
   canRecord,
   recordHref,
-  pledgedTotal,
 }: {
   summary: ContributionSummary;
   isCommunityBudget: boolean;
@@ -340,7 +368,6 @@ export function ContributionsCard({
   editHref?: string;
   canRecord: boolean;
   recordHref: string;
-  pledgedTotal: number | null;
 }) {
   const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
   return (
@@ -363,12 +390,12 @@ export function ContributionsCard({
                   {summary.suggestedAsk === 0
                     ? "Income already recorded covers the plan, so nothing more is needed from members — you can still ask for something."
                     : `What is left to cover comes to about ${formatAmount(summary.suggestedAsk)} each over ${people(summary.expectedContributors)}.`}
-                  {pledgedTotal !== null && pledgedTotal > 0 && <> {formatAmount(pledgedTotal)} has been pledged.</>} You can ask for more or less there, or clear it.
+                  {" "}You can ask for more or less, or take the ask back.
                 </p>
               )}
               <p className="mt-2 text-[length:var(--text-meta)]">
                 <Link href={editHref} className="text-[var(--accent-1)] underline">
-                  Change the ask, fixed costs or deadline
+                  Publish the ask from the overview
                 </Link>
               </p>
             </>

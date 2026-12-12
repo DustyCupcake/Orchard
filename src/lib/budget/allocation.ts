@@ -71,7 +71,9 @@ async function shortfallFor(actor: Member, budgetCycleId: string) {
     .filter((p) => p.status === "approved")
     .reduce((sum, p) => sum + (p.approvedAmount ?? 0), 0);
   const askedInTotal = summary.askedInTotal;
-  const shortfall = askedInTotal === null ? 0 : Math.max(0, plan.planTotal - askedInTotal - money.income - allocated);
+  // The plan counts income already (its income lines, and income recorded
+  // against no line), so only the ask and earlier allocations come off it.
+  const shortfall = askedInTotal === null ? 0 : Math.max(0, plan.planTotal - askedInTotal - allocated);
   return { budget, plan, summary, money, allocated, askedInTotal, shortfall };
 }
 
@@ -92,7 +94,7 @@ export async function getAllocationOutlook(actor: Member, budgetCycleId: string)
   if (!holder) reason = "Only the event budget's owner can ask the community's budget for funding.";
   else if (budget.status !== "proposals_open") reason = "This budget is finished.";
   else if (summary.ask === null) reason = "Set what each person is asked to contribute first — the request carries it.";
-  else if (plan.approvedTotal <= 0) reason = "Approve what the event needs first — the request is for the plan's shortfall.";
+  else if (plan.planTotal <= 0) reason = "Plan what the event needs first — the request is for the plan's shortfall.";
   else if (open) reason = "A request is already waiting for backing and a decision.";
   else if (shortfall <= 0) reason = "Nothing is needed from the community's budget: what members are asked for and the income recorded cover the plan.";
 
@@ -147,13 +149,13 @@ export async function requestEventAllocation(actor: Member, budgetCycleId: strin
       submittedBy: actor.id,
       title: `Funding for ${eventName}`,
       description:
-        `The plan comes to ${formatMoney(plan.planTotal)}. Members are asked for about ${formatMoney(summary.ask ?? 0)} each over ${summary.expectedContributors} ` +
-        `${summary.expectedContributors === 1 ? "person" : "people"} (${formatMoney(summary.askedInTotal ?? 0)}), ${formatMoney(money.income)} has come in as income` +
+        `The plan comes to ${formatMoney(plan.planTotal)}, after its income. Members are asked for about ${formatMoney(summary.ask ?? 0)} each over ${summary.expectedContributors} ` +
+        `${summary.expectedContributors === 1 ? "person" : "people"} (${formatMoney(summary.askedInTotal ?? 0)})` +
         `${allocated > 0 ? `, and ${formatMoney(allocated)} has already been allocated` : ""}. That leaves ${formatMoney(shortfall)} for the community's budget.`,
       lineItems: [{ label: `Shortfall for ${eventName}`, amount: shortfall }],
       totalAmount: shortfall,
       planSnapshot: {
-        fixedTotal: plan.fixedTotal,
+        baseTotal: plan.baseTotal,
         approved: approved.map((p) => ({ proposalId: p.id, title: p.title, approvedAmount: p.approvedAmount })),
         planTotal: plan.planTotal,
         askPerMember: summary.ask,

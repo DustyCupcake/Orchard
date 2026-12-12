@@ -25,12 +25,16 @@ import {
   updateBudgetCycle,
   updateBudgetProposal,
   withdrawBudgetProposal,
+  getBudgetSections,
+  setBudgetLineDone,
+  updateBudgetSection,
 } from "@/lib/budget";
 import { closeCycle, createCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
 import { removePermissionGrant, setModuleOpen, setPermissionGrant } from "@/lib/permissions";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
-import { actorFor, createFixtures, resetDatabase } from "./helpers";
+import { actorFor, createFixtures, insertTask, resetDatabase } from "./helpers";
+import { planLines } from "./budget-helpers";
 
 async function insertOwnerTask(
   communityId: string,
@@ -192,41 +196,56 @@ describe("An event's budget is made with the event", () => {
   });
 });
 
-describe("fixed costs on a new event's budget", () => {
+describe("sections on a new event's budget", () => {
   beforeEach(async () => {
     await resetDatabase();
   });
 
-  it("starts the first event's budget with no fixed costs", async () => {
+  it("starts a blank event with an empty section per branch, plus General", async () => {
     const { alice } = await createFixtures();
     await updateCommunity(alice, { modulesEnabled: ["budget"], cyclesEnabled: true });
     const first = await createCycle(alice, { source: "blank", name: "First season" });
+    const budget = (await getBudgetCycleForCycle(alice, first.id))!;
 
-    expect((await getBudgetCycleForCycle(alice, first.id))?.fixedCosts).toEqual([]);
+    const { sections, baseTotal } = await getBudgetSections(alice, budget.id);
+    expect(sections.map((s) => [s.section.name, s.lines.length])).toEqual([
+      ["Fruit", 0],
+      ["General", 0],
+    ]);
+    expect(baseTotal).toBe(0);
   });
 
-  it("starts a blank event with a clean slate, even when an earlier event has fixed costs", async () => {
+  it("starts a blank event clean, even when an earlier event has lines", async () => {
     const { alice, branch: testBranch } = await createFixtures();
     await updateCommunity(alice, { modulesEnabled: ["budget"], cyclesEnabled: true });
     const previousCycle = await createCycle(alice, { source: "blank", name: "Last season" });
     const ownerTask = await insertOwnerTask(alice.communityId, testBranch.id, alice.id, previousCycle.id);
     await claimTask(alice, ownerTask.id);
     const previous = (await getBudgetCycleForCycle(alice, previousCycle.id))!;
-    await updateBudgetCycle(alice, previous.id, { fixedCosts: [{ label: "Site fee", amount: 2000 }] });
+    await planLines(alice, previous.id, [{ label: "Site fee", amount: 2000 }]);
     await closeCycle(alice, previousCycle.id, { overrideBudgetWarning: true });
 
     const newCycle = await createCycle(alice, { source: "blank", name: "Next season" });
-    expect((await getBudgetCycleForCycle(alice, newCycle.id))?.fixedCosts).toEqual([]);
+    const fresh = (await getBudgetCycleForCycle(alice, newCycle.id))!;
+    expect((await getBudgetSections(alice, fresh.id)).sections.flatMap((s) => s.lines)).toEqual([]);
   });
 
-  it("carries the cloned event's fixed costs into a clone but never its owner authority", async () => {
+  it("carries the cloned event's sections and lines into a clone, as estimates, but never its owner authority", async () => {
     const { alice, branch: testBranch } = await createFixtures();
     await updateCommunity(alice, { modulesEnabled: ["budget"], cyclesEnabled: true });
     const previousCycle = await createCycle(alice, { source: "blank", name: "Last season" });
     const ownerTask = await insertOwnerTask(alice.communityId, testBranch.id, alice.id, previousCycle.id);
     await claimTask(alice, ownerTask.id);
     const previous = (await getBudgetCycleForCycle(alice, previousCycle.id))!;
-    await updateBudgetCycle(alice, previous.id, { fixedCosts: [{ label: "Site fee", amount: 2000 }] });
+    const section = await planLines(alice, previous.id, [
+      { label: "Site fee", amount: 2000 },
+      { label: "Food", amount: 900, perAttendee: true },
+    ]);
+    // A section managed through one of the event's own tasks follows that task's clone.
+    const kitchenTask = await insertTask(alice.communityId, testBranch.id, alice.id, { cycleId: previousCycle.id, title: "Kitchen lead" });
+    await updateBudgetSection(alice, section.id, { taskId: kitchenTask.id, contingencyBp: 800 });
+    const [siteFee] = (await getBudgetSections(alice, previous.id)).sections.find((s) => s.section.id === section.id)!.lines;
+    await setBudgetLineDone(alice, siteFee.line.id, true);
     expect(await isBudgetOwner(alice, previous)).toBe(true);
 
     // The previous event is still open, so starting another asks to be confirmed.
@@ -234,11 +253,21 @@ describe("fixed costs on a new event's budget", () => {
     const started = (await getBudgetCycleForCycle(alice, newCycle.id))!;
     expect(started.cycleId).toBe(newCycle.id);
     expect(started.title).toBe("Next season Budget");
-    expect(started.fixedCosts).toEqual([{ label: "Site fee", amount: 2000 }]);
     expect(started.status).toBe("proposals_open");
     expect(await isBudgetOwner(alice, started)).toBe(false);
+
+    const copied = (await getBudgetSections(alice, started.id)).sections.find((s) => s.section.name === "Fixed costs")!;
+    expect(copied.section.contingencyBp).toBe(800);
+    expect(copied.section.taskId).not.toBeNull();
+    expect(copied.section.taskId).not.toBe(kitchenTask.id);
+    expect(copied.taskTitle).toBe("Kitchen lead");
+    expect(copied.lines.map((l) => [l.line.label, l.line.estimateKind, l.line.amount, l.line.doneAt])).toEqual([
+      ["Site fee", "amount", 2000, null],
+      ["Food", "per_person", 900, null],
+    ]);
   });
 });
+
 
 describe("Finding a budget by scope", () => {
   beforeEach(async () => {
@@ -664,9 +693,9 @@ describe("An event's plan", () => {
     await resetDatabase();
   });
 
-  it("is its fixed costs plus what has been approved, at the amount approved", async () => {
+  it("is its lines plus what has been approved, at the amount approved", async () => {
     const { alice, bob, carol, budget } = await setUpEvent();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 1000 }] });
+    await planLines(alice, budget.id, [{ label: "Site fee", amount: 1000 }]);
     const marquee = await submitBudgetProposal(bob, budget.id, { title: "Marquee", lineItems: [{ label: "Marquee", amount: 400 }] });
     const tent = await submitBudgetProposal(bob, budget.id, { title: "Tent", lineItems: [{ label: "Tent", amount: 100 }] });
     await submitBudgetProposal(carol, budget.id, { title: "Lights", lineItems: [{ label: "Lights", amount: 50 }] });
@@ -676,7 +705,7 @@ describe("An event's plan", () => {
     await declineBudgetProposal(alice, tent.id, { note: "Marquee covers it" });
 
     expect(await getEventPlan(alice, budget.id)).toMatchObject({
-      fixedTotal: 1000,
+      baseTotal: 1000,
       approvedTotal: 300,
       planTotal: 1300,
       pendingCount: 2,
@@ -687,7 +716,7 @@ describe("An event's plan", () => {
   it("spreads over the people coming, or every member when nobody has said", async () => {
     const { alice, bob, event, budget } = await setUpEvent();
     // Amounts are cents: 900.00.
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 90000 }] });
+    await planLines(alice, budget.id, [{ label: "Site fee", amount: 90000 }]);
 
     // Three members, nobody has declared: spread over all of them.
     expect(await getEventPlan(alice, budget.id)).toMatchObject({ contributorCount: 3, perMember: 30000 });
@@ -700,14 +729,14 @@ describe("An event's plan", () => {
   it("rounds the figure per member up to a whole unit", async () => {
     const { alice, budget } = await setUpEvent();
     // 100.00 over three people is 33.33…, asked as 34.00.
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 10000 }] });
+    await planLines(alice, budget.id, [{ label: "Site fee", amount: 10000 }]);
     expect((await getEventPlan(alice, budget.id)).perMember).toBe(3400);
     // 0.50 over three is still a whole unit each, never 0.17.
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Stamp", amount: 50 }] });
+    await planLines(alice, budget.id, [{ label: "Stamp", amount: 50 }]);
     expect((await getEventPlan(alice, budget.id)).perMember).toBe(100);
   });
 
-  it("scales a per-attendee fixed cost off the people coming, live", async () => {
+  it("scales a per-person line off the people coming, live", async () => {
     const { alice, bob, event, budget } = await setUpEvent();
     await declareParticipation(alice, event.id, { status: "coming" });
     const created = await submitBudgetProposal(bob, budget.id, {
@@ -717,9 +746,9 @@ describe("An event's plan", () => {
     // Only Alice has declared "coming" so far.
     expect(created.totalAmount).toBe(10);
 
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Meals", amount: 10, perAttendee: true }] });
+    await planLines(alice, budget.id, [{ label: "Meals", amount: 10, perAttendee: true }]);
     await declareParticipation(bob, event.id, { status: "coming" });
-    expect((await getEventPlan(alice, budget.id)).fixedTotal).toBe(20);
+    expect((await getEventPlan(alice, budget.id)).baseTotal).toBe(20);
   });
 
   it("belongs to an event's budget", async () => {
@@ -897,11 +926,11 @@ describe("Editing a budget's details", () => {
 
   it("only touches fields actually sent, leaving the rest as-is", async () => {
     const { alice, budget } = await setUpEvent();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 100 }] });
+    await updateBudgetCycle(alice, budget.id, { peopleOverride: 12 });
 
     const renamed = await updateBudgetCycle(alice, budget.id, { title: "Renamed budget" });
     expect(renamed.title).toBe("Renamed budget");
-    expect(renamed.fixedCosts).toEqual([{ label: "Site fee", amount: 100 }]);
+    expect(renamed.peopleOverride).toBe(12);
 
     const newDeadline = inOneWeek().toISOString();
     const dated = await updateBudgetCycle(alice, budget.id, { proposalDeadline: newDeadline });
@@ -916,13 +945,6 @@ describe("Editing a budget's details", () => {
     expect((await updateBudgetCycle(alice, budget.id, { proposalDeadline: null })).proposalDeadline).toBeNull();
   });
 
-  it("refuses a fixed cost naming a branch from another community", async () => {
-    const { alice, budget } = await setUpEvent();
-    const { branch: strangerBranch } = await createFixtures();
-    await expect(
-      updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "X", amount: 10, branchId: strangerBranch.id }] }),
-    ).rejects.toThrow(AppError);
-  });
 });
 
 describe("Line items", () => {

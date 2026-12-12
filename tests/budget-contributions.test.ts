@@ -18,13 +18,14 @@ import {
   rejectEntry,
   reverseEntry,
   submitBudgetProposal,
-  updateBudgetCycle,
+  updateBudgetCycle, publishBudgetAsk,
 } from "@/lib/budget";
 import { createCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
 import { setModuleOpen, setPermissionGrant } from "@/lib/permissions";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { actorFor, createFixtures, resetDatabase } from "./helpers";
+import { planLines } from "./budget-helpers";
 
 async function insertOwnerTask(communityId: string, branchId: string, createdBy: string, cycleId: string | null = null) {
   const [row] = await db
@@ -209,27 +210,27 @@ describe("The ask", () => {
     const { alice, bob, budget } = await setUp();
     expect((await getContributionSummary(bob, budget.id)).ask).toBeNull();
 
-    await updateBudgetCycle(alice, budget.id, { contributionPerMember: 40 });
+    await publishBudgetAsk(alice, budget.id, { amount: 40 });
     expect((await getContributionSummary(bob, budget.id)).ask).toBe(40);
 
     await updateBudgetCycle(alice, budget.id, { title: "Renamed" });
     expect((await getContributionSummary(bob, budget.id)).ask).toBe(40);
 
-    await updateBudgetCycle(alice, budget.id, { contributionPerMember: null });
+    await publishBudgetAsk(alice, budget.id, { amount: null });
     expect((await getContributionSummary(bob, budget.id)).ask).toBeNull();
   });
 
   it("is the owner's alone, never negative, and frozen once the budget is done", async () => {
     const { alice, bob, budget } = await setUp();
-    await expect(updateBudgetCycle(bob, budget.id, { contributionPerMember: 40 })).rejects.toThrow(ForbiddenError);
-    await expect(updateBudgetCycle(alice, budget.id, { contributionPerMember: 40.5 } as never)).rejects.toThrow();
+    await expect(publishBudgetAsk(bob, budget.id, { amount: 40 })).rejects.toThrow(ForbiddenError);
+    await expect(publishBudgetAsk(alice, budget.id, { amount: 40.5 } as never)).rejects.toThrow();
     await settleEventBudget(alice, budget.id);
-    await expect(updateBudgetCycle(alice, budget.id, { contributionPerMember: 40 })).rejects.toThrow(ConflictError);
+    await expect(publishBudgetAsk(alice, budget.id, { amount: 40 })).rejects.toThrow(ConflictError);
   });
 
   it("is what asking everyone expected would bring in", async () => {
     const { alice, event, budget } = await setUp();
-    await updateBudgetCycle(alice, budget.id, { contributionPerMember: 40 });
+    await publishBudgetAsk(alice, budget.id, { amount: 40 });
     // Five members, nobody has said they are coming: spread over all of them.
     expect(await getContributionSummary(alice, budget.id)).toMatchObject({ ask: 40, expectedContributors: 5, askedInTotal: 200 });
 
@@ -245,14 +246,14 @@ describe("The suggested ask", () => {
 
   it("is the plan over the people it is spread across", async () => {
     const { alice, budget } = await setUp();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 1000 }] });
+    await planLines(alice, budget.id, [{ label: "Site fee", amount: 1000 }]);
     expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(200);
   });
 
   // Amounts are cents throughout: 1000.00 is 100000.
   it("spreads over the people coming once anyone has said so, and rounds up to a whole unit", async () => {
     const { alice, bob, carol, event, budget } = await setUp();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 100000 }] });
+    await planLines(alice, budget.id, [{ label: "Site fee", amount: 100000 }]);
     await declareParticipation(alice, event.id, { status: "coming" });
     await declareParticipation(bob, event.id, { status: "coming" });
     expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(50000);
@@ -264,7 +265,7 @@ describe("The suggested ask", () => {
 
   it("falls by what has come in as income, and never below zero", async () => {
     const { alice, budget } = await setUp();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 100000 }] });
+    await planLines(alice, budget.id, [{ label: "Site fee", amount: 100000 }]);
     await recordEntry(alice, budget.id, { kind: "income", amount: 50000, description: "Tickets", occurredOn: TODAY });
     expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(10000);
 

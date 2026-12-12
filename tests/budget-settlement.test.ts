@@ -21,9 +21,8 @@ import {
   setBudgetProposalSupport,
   settleEventBudget,
   submitBudgetProposal,
-  updateBudgetCycle,
   updateBudgetProposal,
-  withdrawBudgetProposal,
+  withdrawBudgetProposal, publishBudgetAsk,
 } from "@/lib/budget";
 import { closeCycle, createCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
@@ -79,7 +78,7 @@ async function readyEvent(fundSupportPerBacker: number | null = null) {
   const ctx = await setUp(null);
   const p = await submitBudgetProposal(ctx.bob, ctx.budget.id, { title: "Marquee", lineItems: [{ label: "Marquee", amount: 400 }] });
   await approveBudgetProposal(ctx.alice, p.id);
-  await updateBudgetCycle(ctx.alice, ctx.budget.id, { contributionPerMember: 10 });
+  await publishBudgetAsk(ctx.alice, ctx.budget.id, { amount: 10 });
   if (fundSupportPerBacker !== null) await updateCommunity(ctx.alice, { fundSupportPerBacker });
   return { ...ctx, marquee: p };
 }
@@ -114,8 +113,8 @@ describe("What an event still needs from the community's budget", () => {
     // No ask, nothing approved.
     expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/asked to contribute/);
 
-    await updateBudgetCycle(alice, budget.id, { contributionPerMember: 10 });
-    expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/Approve what the event needs/);
+    await publishBudgetAsk(alice, budget.id, { amount: 10 });
+    expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/Plan what the event needs/);
 
     const p = await submitBudgetProposal(bob, budget.id, { title: "Tent", lineItems: [{ label: "Tent", amount: 30 }] });
     await approveBudgetProposal(alice, p.id);
@@ -147,8 +146,10 @@ describe("Asking the community's budget for funding", () => {
       status: "open",
       title: "Funding for Reunion",
     });
+    // The plan counts income now (the 50 recorded against no line comes off it),
+    // so the shortfall is the same 300 it always was.
     expect(req.planSnapshot).toMatchObject({
-      planTotal: 400,
+      planTotal: 350,
       askPerMember: 10,
       expectedContributors: 5,
       askedInTotal: 50,

@@ -13,12 +13,12 @@ import {
   declineBudgetProposal,
   getBudgetCycle,
   markEntryReimbursed,
+  publishBudgetAsk,
   recordEntry,
   recordEntryInput,
   rejectEntry,
   requestEventAllocation,
   reverseEntry,
-  setBudgetPledge,
   settleEventBudget,
   setBudgetProposalSupport,
   submitBudgetProposal,
@@ -108,9 +108,8 @@ async function requireMember() {
   return actor;
 }
 
-// Owner-only, enforced inside updateBudgetCycle — lets the title/fixed
-// costs/deadline be corrected after creation. Fields are left out of the update
-// entirely, not overwritten with empty values, when their raw input is blank.
+// Owner-only, enforced inside updateBudgetCycle — lets the title and deadline
+// be corrected after creation. A blank title is left as it was.
 export async function updateBudgetCycleAction(formData: FormData) {
   const actor = await requireMember();
   const budgetCycleId = String(formData.get("budgetCycleId"));
@@ -122,22 +121,13 @@ export async function updateBudgetCycleAction(formData: FormData) {
     // "No deadline" is a real choice, not an absent field: it clears one
     // that was set. A blank date field alone still means "leave it".
     const noDeadline = formData.get("noDeadline") === "on";
-    // LineItemsEditor is always pre-loaded with the current fixed costs, so
-    // its payload is always the full, deliberately-edited set — sent
-    // unconditionally, same as title.
-    // The ask now lives only on the edit screen. Only include it when that
-    // field was actually submitted, so this action stays safe for callers that
-    // only edit title/costs/deadline.
-    const contributionPerMember = parseAskField(formData.get("contributionPerMember"));
     const input = updateBudgetCycleInput.parse({
       title: titleRaw || undefined,
-      fixedCosts: parseLineItemsJson(String(formData.get("fixedCostsJson") ?? "")),
       proposalDeadline: noDeadline
         ? null
         : deadlineRaw
           ? await eventInstantFromLocal(actor.communityId, (await getBudgetCycle(actor, budgetCycleId)).cycleId, deadlineRaw)
           : undefined,
-      contributionPerMember,
     });
     await updateBudgetCycle(actor, budgetCycleId, input);
   } catch (err) {
@@ -146,6 +136,40 @@ export async function updateBudgetCycleAction(formData: FormData) {
 
   revalidatePath(budgetPath(cycleScope));
   revalidatePath(`${budgetPath(cycleScope)}/edit`);
+  redirect(`${budgetPath(cycleScope)}?cycleUpdated=1`);
+}
+
+// The holder publishes the average asked (docs/plans/budget-overhaul-plan.md
+// B9). An empty field takes the ask back.
+export async function publishBudgetAskAction(formData: FormData) {
+  const actor = await requireMember();
+  const budgetCycleId = String(formData.get("budgetCycleId"));
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await publishBudgetAsk(actor, budgetCycleId, { amount: parseAskField(formData.get("amount") ?? "") ?? null });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?askPublished=1`);
+}
+
+// Who the plan is spread over (B8). Empty goes back to counting who's coming.
+export async function setBudgetPeopleAction(formData: FormData) {
+  const actor = await requireMember();
+  const budgetCycleId = String(formData.get("budgetCycleId"));
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    const raw = String(formData.get("people") ?? "").trim();
+    const people = raw === "" ? null : Number(raw);
+    if (people !== null && (!Number.isInteger(people) || people < 1)) {
+      throw new AppError("Spread it over a whole number of people, at least one — or leave it empty to count who's coming");
+    }
+    await updateBudgetCycle(actor, budgetCycleId, { peopleOverride: people });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
   redirect(`${budgetPath(cycleScope)}?cycleUpdated=1`);
 }
 
@@ -266,24 +290,6 @@ export async function declineBudgetProposalAction(formData: FormData) {
   redirect(`${budgetPath(cycleScope)}?declined=1`);
 }
 
-// "How much would you contribute?" — set, replace, or (blank) withdraw the
-// caller's own pledge for this event.
-export async function setBudgetPledgeAction(formData: FormData) {
-  const actor = await requireMember();
-  const budgetCycleId = String(formData.get("budgetCycleId"));
-  const cycleScope = String(formData.get("cycleScope") ?? "active");
-
-  try {
-    const raw = String(formData.get("amount") ?? "").trim();
-    await setBudgetPledge(actor, budgetCycleId, { amount: raw === "" ? null : parseMoneyOrThrow(raw, "your pledge") });
-  } catch (err) {
-    redirectWithError(cycleScope, err);
-  }
-
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?pledged=1`);
-}
-
 // Settling an event's budget closes its books: a surplus returns to the community's
 // budget, and an overspend opens a proposal the community decides (D7, D14). The
 // owner's, or once the event has closed the community budget's holder's,
@@ -347,6 +353,7 @@ export async function recordEntryAction(formData: FormData) {
       occurredOn: String(formData.get("occurredOn") ?? ""),
       receiptNote: String(formData.get("receiptNote") ?? "").trim() || null,
       proposalId: String(formData.get("proposalId") ?? "").trim() || null,
+      lineId: String(formData.get("lineId") ?? "").trim() || null,
       memberId: String(formData.get("memberId") ?? "").trim() || null,
     });
     await recordEntry(actor, budgetCycleId, input);

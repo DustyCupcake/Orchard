@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
-import { date, integer, jsonb, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { branch } from "./branch";
 import { community } from "./community";
 import { cycle } from "./cycle";
 import { member } from "./member";
 import { phase } from "./phase";
+import { task } from "./task";
 
 // `voting` is retired: rounds, ranked voting and confirmation were replaced by
 // always-open proposals that members back (docs/plans/archive/budget-funds-plan.md
@@ -100,6 +101,18 @@ export const budgetCycle = pgTable(
     // equal what the plan implies. Null until the owner sets one. Per event only;
     // the community's own budget has no ask. docs/plans/archive/budget-funds-plan.md 3b.
     contributionPerMember: integer("contribution_per_member"),
+    // Who the plan is spread over, when the holder knows better than the
+    // sign-ups (docs/plans/budget-overhaul-plan.md B8). Null: the members
+    // coming, else every member.
+    peopleOverride: integer("people_override"),
+    // The ask as published (B9): `contributionPerMember` above is the average
+    // asked; these record what it was set against, so the page can say how far
+    // the tiers have moved since. Never a lock. `publishedTiers` is
+    // {base, withApproved, everything} in cents per person.
+    publishedTiers: jsonb("published_tiers"),
+    publishedPeople: integer("published_people"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    publishedBy: uuid("published_by").references(() => member.id),
   },
   (t) => [
     // One unfinished budget per event. A finished one stays as history, so an event's
@@ -108,6 +121,91 @@ export const budgetCycle = pgTable(
       .on(t.cycleId)
       .where(sql`${t.cycleId} is not null and ${t.status} <> 'confirmed'`),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Sections and lines (docs/plans/budget-overhaul-plan.md B1-B5)
+// ---------------------------------------------------------------------------
+//
+// An event's budget is sections of lines, each line with an estimate and,
+// once expenses are entered against it, an actual. What the event needs falls
+// out of the totals. A section can be tied to a branch (for grouping) and to a
+// task, whose holder manages the section's lines (B2, canManageSection).
+
+export const budgetSection = pgTable(
+  "budget_section",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    communityId: uuid("community_id")
+      .notNull()
+      .references(() => community.id),
+    budgetCycleId: uuid("budget_cycle_id")
+      .notNull()
+      .references(() => budgetCycle.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    position: integer("position").notNull().default(0),
+    branchId: uuid("branch_id").references(() => branch.id, { onDelete: "set null" }),
+    // The task whose holder manages this section. A deleted task leaves the
+    // section to the budget holder.
+    taskId: uuid("task_id").references(() => task.id, { onDelete: "set null" }),
+    // Added on top of the lines that are not done yet, in basis points
+    // (800 = 8%). B5.
+    contingencyBp: integer("contingency_bp").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("budget_section_budget_idx").on(t.budgetCycleId)],
+);
+
+// `cost` lines add to what the event needs, `income` lines (container rent, a
+// deposit coming back) take from it.
+export const budgetLineDirectionEnum = pgEnum("budget_line_direction", ["cost", "income"]);
+
+// How a line's estimate is worked out (B3). `amount` is the figure itself;
+// `per_person` is amount x the people counted; `per_person_day` is amount x
+// people x `days`; `quantity` is amount x `quantity`. The rules follow the
+// people counted, so the kitchen's line moves when someone signs up.
+export const budgetLineEstimateKindEnum = pgEnum("budget_line_estimate_kind", [
+  "amount",
+  "per_person",
+  "per_person_day",
+  "quantity",
+]);
+
+export const budgetLine = pgTable(
+  "budget_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    communityId: uuid("community_id")
+      .notNull()
+      .references(() => community.id),
+    // Kept alongside the section's, so a budget's lines are read in one query.
+    budgetCycleId: uuid("budget_cycle_id")
+      .notNull()
+      .references(() => budgetCycle.id, { onDelete: "cascade" }),
+    sectionId: uuid("section_id")
+      .notNull()
+      .references(() => budgetSection.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    note: text("note"),
+    position: integer("position").notNull().default(0),
+    direction: budgetLineDirectionEnum("direction").notNull().default("cost"),
+    estimateKind: budgetLineEstimateKindEnum("estimate_kind").notNull().default("amount"),
+    // Cents: the estimate for `amount`, the rate per person (per day) for the
+    // per-person rules, the price of one for `quantity`.
+    amount: integer("amount").notNull().default(0),
+    quantity: integer("quantity"),
+    days: integer("days"),
+    // Given rather than bought: counts as zero, and says so.
+    gifted: boolean("gifted").notNull().default(false),
+    giftedBy: text("gifted_by"),
+    // Done means known (B4): the line counts at what was spent on it, and its
+    // contingency drops out.
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: uuid("done_by").references(() => member.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("budget_line_section_idx").on(t.sectionId), index("budget_line_budget_idx").on(t.budgetCycleId)],
 );
 
 // An itemized funding request — any member, at any time, in an event's budget
@@ -297,6 +395,10 @@ export const budgetEntry = pgTable(
     // The approved proposal an expense spends against, so the page can show
     // planned against actual. A reversal carries the same one, so it nets out.
     proposalId: uuid("proposal_id").references(() => budgetProposal.id),
+    // The line an expense (or income) is entered against, so each line shows
+    // what was spent on it. A reversal carries the same one, so it nets out.
+    // A line with entries against it can't be deleted.
+    lineId: uuid("line_id").references(() => budgetLine.id),
     // Set by the owner on an expense a member paid out of pocket, so the list
     // can say who is still owed.
     reimbursedAt: timestamp("reimbursed_at", { withTimezone: true }),

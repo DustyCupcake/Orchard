@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseAskField, toDatetimeLocal } from "@/app/(app)/[cycleScope]/budget/format";
-import { updateBudgetCycleInput } from "@/lib/budget";
+import { publishAskInput } from "@/lib/budget";
 
 // The budget edit screen posts the ask alongside title, fixed costs and
 // deadline. These pin how that field is read, since "not submitted" (leave the
@@ -28,9 +28,9 @@ describe("parseAskField", () => {
   });
 
   it("leaves a negative ask for the schema to refuse", () => {
-    expect(updateBudgetCycleInput.safeParse({ contributionPerMember: parseAskField("-3") }).success).toBe(false);
-    expect(updateBudgetCycleInput.safeParse({ contributionPerMember: parseAskField("25") }).success).toBe(true);
-    expect(updateBudgetCycleInput.safeParse({ contributionPerMember: parseAskField("") }).success).toBe(true);
+    expect(publishAskInput.safeParse({ amount: parseAskField("-3") }).success).toBe(false);
+    expect(publishAskInput.safeParse({ amount: parseAskField("25") }).success).toBe(true);
+    expect(publishAskInput.safeParse({ amount: parseAskField("") }).success).toBe(true);
   });
 });
 

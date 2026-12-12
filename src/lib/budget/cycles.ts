@@ -1,11 +1,12 @@
-import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { branch, budgetCycle, community, cycle } from "@/db/schema";
+import { branch, budgetCycle, budgetSection, community, cycle } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, NotFoundError } from "../errors";
 import { isModuleEnabled, requireModuleEnabled } from "../modules";
 import { getCycleParticipationSummary } from "../participation";
+import { copySectionsFromBudget } from "./sections";
 
 type Member = typeof memberTable.$inferSelect;
 type BudgetCycleRow = typeof budgetCycle.$inferSelect;
@@ -190,19 +191,24 @@ export async function listActiveBudgetCycles(actor: Member) {
 // this), including concurrently: the unfinished-per-event unique index lets
 // exactly one insert win and the others read what it wrote.
 //
-// Titled after the event. A new event starts with a clean slate: no fixed
-// costs. Only an event cloned from another one copies that event's fixed
-// costs, as a starting point (fixedCostsFromCycleId, passed by the clone
-// path) — a recipe, not an inheritance of authority: Budget ownership is
-// configured independently for the new event's scope under Settings →
-// Access & permissions. An event whose budget is made lazily, on its Budget
-// page's first visit, starts clean too: by then there is no clone to copy
-// from. There is no deadline, because there is no honest date to invent
-// (D2); the owner can set one if the event wants it.
+// Titled after the event. A new event's budget starts with one empty section
+// per branch, plus "General" (docs/plans/budget-overhaul-plan.md B1). An event
+// cloned from another one instead copies that event's sections and lines, as a
+// starting point (sectionsFromCycleId, passed by the clone path, with the map
+// from the source event's tasks to their clones so a section managed through
+// the kitchen's task follows it) — a recipe, not an inheritance of authority:
+// Budget ownership is configured independently for the new event's scope
+// under Settings → Access & permissions. An event whose budget is made lazily,
+// on its Budget page's first visit, gets the branch sections too: by then
+// there is no clone to copy from. There is no deadline, because there is no
+// honest date to invent (D2); the owner can set one if the event wants it.
 export async function ensureEventBudget(
   actor: Member,
   cycleId: string,
-  { fixedCostsFromCycleId = null }: { fixedCostsFromCycleId?: string | null } = {},
+  {
+    sectionsFromCycleId = null,
+    taskIdMap = new Map(),
+  }: { sectionsFromCycleId?: string | null; taskIdMap?: Map<string, string> } = {},
 ) {
   const communityRow = await getCommunityRow(actor.communityId);
   if (!isModuleEnabled(communityRow, "budget")) return null;
@@ -220,13 +226,11 @@ export async function ensureEventBudget(
   if (eventRow.closedAt) return null;
 
   const [source] =
-    fixedCostsFromCycleId && fixedCostsFromCycleId !== cycleId
+    sectionsFromCycleId && sectionsFromCycleId !== cycleId
       ? await db
-          .select({ fixedCosts: budgetCycle.fixedCosts })
+          .select({ id: budgetCycle.id })
           .from(budgetCycle)
-          .where(
-            and(eq(budgetCycle.communityId, actor.communityId), eq(budgetCycle.cycleId, fixedCostsFromCycleId)),
-          )
+          .where(and(eq(budgetCycle.communityId, actor.communityId), eq(budgetCycle.cycleId, sectionsFromCycleId)))
           .orderBy(desc(budgetCycle.createdAt))
           .limit(1)
       : [];
@@ -237,13 +241,34 @@ export async function ensureEventBudget(
       communityId: actor.communityId,
       cycleId,
       title: `${eventRow.name} Budget`,
-      fixedCosts: source?.fixedCosts ?? [],
       proposalDeadline: null,
       createdBy: eventRow.startedBy ?? actor.id,
     })
     .onConflictDoNothing()
     .returning();
-  return created ?? (await getBudgetCycleForScope(actor, cycleId));
+  // Lost the race: whoever won made the sections too.
+  if (!created) return getBudgetCycleForScope(actor, cycleId);
+
+  if (source) {
+    await copySectionsFromBudget(actor.communityId, source.id, created.id, taskIdMap);
+  } else {
+    const branches = await db
+      .select({ id: branch.id, name: branch.name })
+      .from(branch)
+      .where(eq(branch.communityId, actor.communityId))
+      .orderBy(asc(branch.name));
+    await db.insert(budgetSection).values([
+      ...branches.map((b, i) => ({
+        communityId: actor.communityId,
+        budgetCycleId: created.id,
+        name: b.name,
+        position: i,
+        branchId: b.id,
+      })),
+      { communityId: actor.communityId, budgetCycleId: created.id, name: "General", position: branches.length },
+    ]);
+  }
+  return created;
 }
 
 // What every place that creates an event calls straight after: the event's
@@ -254,7 +279,7 @@ export async function ensureEventBudget(
 export async function ensureNewEventBudget(
   actor: Member,
   cycleId: string,
-  options: { fixedCostsFromCycleId?: string | null } = {},
+  options: { sectionsFromCycleId?: string | null; taskIdMap?: Map<string, string> } = {},
 ) {
   try {
     await ensureEventBudget(actor, cycleId, options);
