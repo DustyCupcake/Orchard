@@ -96,9 +96,9 @@ export async function GET(request: NextRequest) {
   const memberRow = resolution.member;
   await createSession(memberRow.id);
 
-  // The destination wins over the /welcome-or-/dashboard rule, so the
+  // The destination wins over the walkthrough-or-/dashboard rule, so the
   // visitor lands on the page they were trying to open — a new member
-  // gets the deep link, not the first-login screen.
+  // gets the deep link, not the walkthrough.
   await clearLoginDestination();
-  return NextResponse.redirect(new URL(intended ?? firstLoginDestination(memberRow), appUrl));
+  return NextResponse.redirect(new URL(intended ?? (await firstLoginDestination(memberRow)), appUrl));
 }

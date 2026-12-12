@@ -13,6 +13,7 @@ export const taskSuggestionReasonEnum = pgEnum("task_suggestion_reason", [
   "proposed", // named by whoever proposed the task
   "shadowed", // shadowed this task last time (an event's task carried into the next)
   "suggested", // named by somebody who simply thought they would fit
+  "offered", // said they could accompany newcomers at this event, and has room (getting-started D8)
 ]);
 
 // docs/plans/accompaniment-plan.md §3.4. Replaces `task.suggested_member_id`, which held one

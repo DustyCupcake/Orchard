@@ -1,6 +1,7 @@
-import { boolean, index, pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, smallint, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { admission } from "./admission";
+import { cycle } from "./cycle";
 import { community } from "./community";
 import { member } from "./member";
 import { task } from "./task";
@@ -63,5 +64,34 @@ export const accompaniment = pgTable(
     // a second task for the same person.
     uniqueIndex("accompaniment_one_open_per_member").on(t.memberId).where(sql`${t.endedAt} is null`),
     index("accompaniment_task_idx").on(t.taskId),
+  ],
+);
+
+// docs/plans/getting-started-plan.md D8. How many newcomers a member could
+// accompany at one event, said in advance — 0 included, because "not this
+// time" is an answer and is what takes the question off their checklist.
+// Per event, because capacity changes across a season. It only ever puts a
+// name forward: when an accompaniment is made for someone joining that event,
+// everyone whose offer still has room is added to the task's suggestions with
+// the reason `offered`. Nobody is assigned from it.
+export const ACCOMPANIMENT_OFFER_MAX = 3;
+
+export const accompanimentOffer = pgTable(
+  "accompaniment_offer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cycleId: uuid("cycle_id")
+      .notNull()
+      .references(() => cycle.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => member.id),
+    capacity: smallint("capacity").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("accompaniment_offer_cycle_member_unique").on(t.cycleId, t.memberId),
+    check("accompaniment_offer_capacity_range", sql`${t.capacity} BETWEEN 0 AND 3`),
   ],
 );

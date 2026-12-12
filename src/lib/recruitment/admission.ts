@@ -323,6 +323,10 @@ export async function admitArrival(arrivalId: string, opts: AdmitOptions = {}): 
           communityId: arrival.communityId,
           name: arrival.name,
           referredByMemberId: inviterId,
+          // Created by the application process, not linked: the getting-started
+          // checklist doesn't ask them to help welcome others until their
+          // second event (docs/plans/getting-started-plan.md D7).
+          joinedViaAdmissionId: arrival.id,
         })
         .returning();
       await tx.insert(memberIdentity).values({ memberId: newMember.id, provider: "magic_link", loginEmail: arrival.email });

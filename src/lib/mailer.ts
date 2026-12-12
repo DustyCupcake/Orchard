@@ -307,6 +307,26 @@ export async function sendAccompanierNamedEmail(
   await sendPlainTextEmail(email, subject, text, `accompanier named for ${email}: ${input.accompanierName}`);
 }
 
+// docs/plans/getting-started-plan.md slice C: an event has opened. The link is
+// the walkthrough's step for it, which asks whether you're coming and then
+// what you'd like to do.
+export async function sendEventOpenedEmail(
+  email: string,
+  input: { communityName: string; eventName: string; dates: string | null; url: string },
+) {
+  const subject = `${input.eventName} is open in ${input.communityName}`;
+  const text = [
+    `${input.eventName}${input.dates ? ` (${input.dates})` : ""} is now open in ${input.communityName}.`,
+    ``,
+    `Let everyone know whether you're coming, and pick something to do while there's plenty to choose from:`,
+    ``,
+    input.url,
+    ``,
+    `You can turn these emails off under Notifications on your profile.`,
+  ].join("\n");
+  await sendPlainTextEmail(email, subject, text, `event opened for ${email}: ${input.eventName}`);
+}
+
 // The interview emails (docs/plans/admission-flow.md §6): the link to choose times, and
 // the confirmed time. Both carry the person's own page, which is where they pick
 // availability and where the confirmed time is shown.

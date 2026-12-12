@@ -8,6 +8,91 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## everyone hears when a new event opens
+
+Slice C of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md). Creating an event now tells every member except whoever created it, through a new notification category, `new_event` ("A new event opens", under Messages and news). It applies to all three ways of creating an event: blank, cloned, or from a task pack.
+
+- It defaults to **email on, push off**, like a community announcement, following the push plan's "the default is quiet". Members change it on their notification settings like any other category.
+- The push and the email (`sendEventOpenedEmail`) both name the event and its dates and link to the walkthrough's step for it, `/getting-started/event/<id>`.
+- It's sent after the event is committed, and is best-effort. Creation is the only way an event opens, so it's sent once without needing a marker.
+- `formatEventDates` moved to `src/lib/event-dates.ts` to keep the cycle code from importing the checklist.
+
+Checked: `tsc` and ESLint clean. New `tests/event-opened-notify.test.ts` (3 tests):
+- The creator isn't told, and the right push and email go to the others.
+- The default is email only, and a member's own settings win.
+- A cloned event notifies too, with a shorter message when it has no dates.
+
+`notify`, `notify-send-sites`, `cycles`, `cycles-lifecycle`, `cycle-types`, `task-packs` and the getting-started tests pass, and so does the full suite: 2,940 tests. On the notification settings page the new row shows push unticked and email ticked, with no console errors.
+
+## a guided walkthrough for getting started, and a step for welcoming new people
+
+Slice B of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md) ("Slice B as built" there lists where it differs from the plan).
+
+**The walkthrough.** `/getting-started` takes a member through their checklist one step per page: three intro cards the first time, then their name and contact details, the questions the checklist counts, "Are you coming?" with dates, "Pick something to do", and "Help welcome new people", ending on a finish page that lists anything skipped. Every page is server-rendered and works without JavaScript. Each has "Do this later", which moves to the next unfinished step rather than looping, and "Go to the dashboard — finish later" in the header. The step list and a `<progress>` sit beside the step, folded above it on a phone. Focus moves to the step's heading, and a save is announced in a polite live region. Coming back resumes at the first unfinished step, and the sidebar box and every Dashboard checklist link now open the walkthrough.
+
+- The about step is the old `/welcome` form, moved; `/welcome` redirects there. Answers carried over from an application are reviewed on it.
+- The questions step reuses `/questions`' list, now `src/components/QuestionGroup.tsx`, narrowed to what the checklist counts.
+- The event step asks status and dates; the times, meals and note on the row are left as they were.
+- The task step offers up to three fitted suggestions for the event (`listTaskFitSuggestions` takes a `cycleId`), topped up with the event's newest open tasks, each claimable in place through `claimOrRequestToJoin`. Shifts and the board are linked, and the "how do you like to work?" axes are an optional disclosure.
+
+**The login redirect.** `firstLoginDestination` (now async) sends a login to the walkthrough when the checklist isn't finished and either the member has never been sent there, or an event with unfinished steps started after they last were. Otherwise it's the Dashboard. A stored destination still wins.
+
+**Help welcome new people (S5).** Two optional questions on one page. Recruitment mode (the existing subscription) is asked once, when the module is on, of anyone who doesn't hold a recruitment-granting task. How many newcomers you could accompany at an event (none, 1, 2 or 3) is asked per event, of members coming or maybe, when accompaniment is on. Neither is asked of someone the application process created until an event that started after their admission. When an accompaniment is made, everyone who offered for the newcomer's event (else the next open one) and holds fewer open accompaniments than they offered is added to its suggestions with the new reason `offered`. Nobody is assigned. The Recruitment page has the same control per open event, and now shows its error messages.
+
+**Migration `0131_getting_started_welcome_step`:**
+- `member.joined_via_admission_id`, set when an admission creates the member. The backfill takes the earliest admission that admitted the member no later than they joined.
+- `member.getting_started_shown_at`, backfilled from `profile_completed_at`.
+- The `accompaniment_offer` table, with a 0–3 check.
+- `offered` added to `task_suggestion_reason`.
+
+**Removed:** the Dashboard's onboarding panel and its four actions. `hasCompletedOnboarding` now means "has seen the intro cards", which are cut from four to three.
+
+Checked: `tsc` clean; ESLint clean on the changed files. New `tests/getting-started-welcome.test.ts` has 11 tests:
+- D7 is stamped at admission.
+- Who is asked which S5 question (existing member, recruitment holder, not coming, accompaniment off, module off, an applicant before and after their second event).
+- Any answer completes it.
+- Offers: 0–3 on an open event only, a newcomer suggested to those with room, and nobody once they're full, the next open event's offers when the arrival has none, and none for "none this time".
+- The step order.
+
+`first-login` was rewritten for the new rule (never shown, nothing left, a newer event, an older event), and `migrations` has a 0131 backfill test. These and the related files (accompaniment, dashboard, onboarding, recruitment, task suggestions, sign-in, OIDC, profile questions, participation, migration lint) passed on an isolated database: 366 tests. The full suite passes: 2,937 tests.
+
+In the browser, against a throwaway database, an unconfirmed existing member went through every step:
+- Intro, then a saved name, then an answered question, then "coming".
+- "Coming" added "Accompanying newcomers", 3 of 6.
+- A task claimed in place, then recruitment mode on with 2 newcomers, ending at "You're all set", 6 of 6.
+- The Dashboard then had no card, no sidebar box and no old panel. The Recruitment page showed "2" for the event, and `/welcome` landed on the about step.
+- Opening a second event brought the card back at 6 of 8, and `/getting-started` resumed at that event's step.
+- On a 375px phone, "Do this later" twice reached the finish page listing the two open steps.
+- Focus lands on each step's heading.
+- No errors in the console apart from the dev server's hot-reload socket.
+
+Not done: an axe pass and a VoiceOver run (§8 of the plan). Slice C, a notification when an event opens, is not built.
+
+## a getting-started checklist that stays until it's done
+
+Slice A of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md): a checklist of what a member still has to do, for the community and for each open event. It shows as a card at the top of the Dashboard and as a progress box in the sidebar (in the top bar on a phone) on every page. Neither can be dismissed. Both go away once the last step is done, and nothing is ever locked behind them (D2).
+
+The steps are computed, never stored (D1), by `getGettingStarted` in `src/lib/getting-started.ts`, which is cached per request and read by both the shell and the Dashboard:
+
+- **About you:** your name and contact details (done when `member.profile_confirmed_at` is set), then the once-ever questions the community tagged for onboarding or marked required. A deferral counts as an answer, by the same rule as the required-questions badge: `stillOwesAnswer` was extracted from `listOutstandingRequiredQuestions` so the two can't disagree.
+- **Each open event, soonest first:** "Are you coming?" (a participation row exists), that event's tagged or required questions, and "Pick something to do", which a non-shadow claim on one of the event's tasks or a sign-up for one of its shifts both satisfy. Answering "not coming" drops the last two.
+- A new event brings the list back by itself, because there is no participation row yet. A finished group folds to a single "All done" line so last time's ticks don't bury the new steps.
+
+**Migration `0130_profile_confirmed_at`** adds `member.profile_confirmed_at`. `/welcome`'s "Save and continue" and a name save on `/profile` set it, and skipping does not. `profile_completed_at` still marks "was offered /welcome" and still drives the one-time login redirect. `/welcome` now only bounces someone away if they have *confirmed*, so the checklist can link a skipper back to it. The backfill confirms every existing member except those whose name is still exactly the local part of one of their login emails (case-insensitive).
+
+Also:
+- An app-wide "Skip to content" link, the first thing Tab reaches.
+- The Dashboard's "You have N questions you still need to answer" strip is hidden while the checklist is up, because the checklist lists the same questions.
+- Progress bars use a `.progress-accent` class in `globals.css`, because `accent-color` on `<progress>` was ignored in the browser this was checked in and the bar came out green.
+
+`listOutstandingQuestions` takes an optional `include` filter that applies before the per-question answer lookups, so the checklist pays only for the few questions it asks about.
+
+Checked: `tsc` clean; ESLint clean on the changed files (the four warnings that remain were already there, in files this doesn't touch). New `tests/getting-started.test.ts` has 9 tests: no event, complete, a new event re-opening the list, not coming, shadow and other-event claims, shifts, tagged and required questions with deferrals, event-scoped questions, and event order. Those, plus `first-login`, `dashboard`, `profile-questions`, `participation` and `migration-lint`, pass: 143 tests on an isolated database. The full suite passes too: 2,924 tests. The backfill was run by hand on sample rows: `t.doe` with login `T.Doe@…` stays unconfirmed, while "Toby" and "Sam" are confirmed.
+
+In the browser, against a throwaway database, a fresh member saw 0 of 5. Skipping `/welcome` left that step open, and saving a name closed it. "Coming" on the event card ticked its step. Deferring both questions ticked theirs. Claiming the event's task from the board made the card and the sidebar box disappear. Opening a second event brought both back at 5 of 8, with the finished groups folded. On a 375px phone the top-bar link showed "5 of 8", and the first Tab reached "Skip to content". There were no console errors.
+
+Not in this slice: the guided `/getting-started` walkthrough, the "help welcome new people" step (recruitment mode and accompanying), and a notification when an event opens. Those are slices B and C of the plan.
+
 ## budget amounts can have cents
 
 Slice A of the budget overhaul ([`docs/plans/budget-overhaul-plan.md`](docs/plans/budget-overhaul-plan.md), decision B14). Every amount in the Budget module was a whole number of currency units; 21 of the 36 expense rows in the 2026 camp workbook have cents, so a real receipt could not be entered as it was. Amounts are now integer **cents** everywhere: in the database, between library functions and over the API. Only the edges see anything else, through one helper, `src/lib/money.ts`:

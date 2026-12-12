@@ -57,5 +57,5 @@ export async function GET(request: NextRequest) {
   // Consumed: the destination answers "where to go after this login"
   // once, so the cookie is gone as the person is sent back there.
   await clearLoginDestination();
-  return NextResponse.redirect(new URL(intended ?? firstLoginDestination(memberRow), appUrl));
+  return NextResponse.redirect(new URL(intended ?? (await firstLoginDestination(memberRow)), appUrl));
 }

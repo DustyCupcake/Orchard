@@ -30,6 +30,47 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Hear when a new event opens",
+    summary: "When a new event opens, you get an email with a link straight to saying whether you're coming.",
+    points: [
+      "The link opens the getting-started step for that event, so you can answer and pick something to do in one go.",
+      "It comes by email unless you turn it off. To have your phone ring for it too, turn on “A new event opens” under Notifications on your profile.",
+    ],
+    source: "everyone hears when a new event opens",
+  },
+  {
+    date: "2026-12-12",
+    title: "A guided walkthrough for getting started",
+    summary:
+      "The first time you log in, and the first time after a new event opens, you're taken through what's left to do one step at a time.",
+    points: [
+      "Each step is one short page: your name and contact details, a few questions, whether you're coming, and something to do.",
+      "Every step has “Do this later”, and the dashboard is always one click away. When you come back, you pick up where you left off.",
+      "You can pick a task right there from a few suggestions for the event, or sign up for a shift instead.",
+      "If you've been around a while, there's a step about welcoming new people: turning on recruitment alerts, and how many newcomers you could accompany at this event (none is a fine answer).",
+      "When someone new joins, people who said they could accompany them, and still have room, are suggested for it. Nobody is assigned.",
+      "You can change how many newcomers you could accompany at any time on the Recruitment page.",
+      "The sidebar box now opens the walkthrough at your next step.",
+    ],
+    source: "a guided walkthrough for getting started, and a step for welcoming new people",
+  },
+  {
+    date: "2026-12-12",
+    title: "A checklist for getting started",
+    summary:
+      "Your dashboard now lists what's left to do: for you, and for each event that's open. It stays until everything on it is done.",
+    points: [
+      "It covers telling us your name, answering the questions your community asks everyone, saying whether you're coming, and picking a task or a shift.",
+      "A small box in the sidebar (at the top of the screen on a phone) shows how far along you are and links to the list.",
+      "When a new event opens, its steps appear on the list by themselves.",
+      "If you're not coming to an event, you won't be asked to pick a task for it.",
+      "Nothing is locked while the list is open: it's a reminder, not a gate.",
+      "Press Tab on any page to reach a new “Skip to content” link.",
+    ],
+    source: "a getting-started checklist that stays until it's done",
+  },
+  {
+    date: "2026-12-12",
     title: "Budget amounts can have cents",
     summary:
       "Every amount in the budget, from an expense to the ask, can now be entered with cents, so a receipt goes in exactly as it reads.",

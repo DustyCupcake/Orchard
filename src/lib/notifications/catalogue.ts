@@ -127,6 +127,15 @@ const DEFINED = defineCategories([
     noEmail: true,
   },
   {
+    key: "new_event",
+    group: "messages",
+    label: "A new event opens",
+    description:
+      "So you can say whether you're coming and pick something to do. It goes to everyone, so your phone only rings for it if you ask.",
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+  {
     key: "application_received",
     group: "recruitment",
     label: "A new application comes in",

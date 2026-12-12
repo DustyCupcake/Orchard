@@ -307,3 +307,30 @@
     font-size: 0.92em;
   }
 }
+
+/*
+ * A native <progress> drawn in the community's accent. `accent-color` alone
+ * is not honoured by every engine for <progress> (WebKit/Blink paint their
+ * own green on some platforms), so the bar and its fill are styled through
+ * the vendor pseudo-elements. Still a real <progress>: screen readers get its
+ * value and max for free. Used by the getting-started checklist.
+ */
+@layer components {
+  .progress-accent {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--border-strong);
+    overflow: hidden;
+  }
+  .progress-accent::-webkit-progress-bar {
+    background: var(--border-strong);
+  }
+  .progress-accent::-webkit-progress-value {
+    background: var(--accent-1);
+  }
+  .progress-accent::-moz-progress-bar {
+    background: var(--accent-1);
+  }
+}

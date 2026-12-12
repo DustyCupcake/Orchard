@@ -84,7 +84,7 @@ export async function updateProfile(formData: FormData) {
   // button, so saving a name or some tags can't change what a member holds.
   await db
     .update(member)
-    .set({ name, tags, ...(hasDateDisplayMode && { dateDisplayMode }), ...(hasTimeZone && { timeZone: timeZoneRaw || null }) })
+    .set({ name, tags, profileConfirmedAt: current.profileConfirmedAt ?? new Date(), ...(hasDateDisplayMode && { dateDisplayMode }), ...(hasTimeZone && { timeZone: timeZoneRaw || null }) })
     .where(eq(member.id, current.id));
   revalidatePath("/profile");
 }
