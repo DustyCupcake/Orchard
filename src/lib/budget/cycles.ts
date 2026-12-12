@@ -7,6 +7,7 @@ import { AppError, ConflictError, NotFoundError } from "../errors";
 import { isModuleEnabled, requireModuleEnabled } from "../modules";
 import { getCycleParticipationSummary } from "../participation";
 import { copySectionsFromBudget } from "./sections";
+import { addLoanPayoffLine } from "./loans";
 
 type Member = typeof memberTable.$inferSelect;
 type BudgetCycleRow = typeof budgetCycle.$inferSelect;
@@ -268,6 +269,7 @@ export async function ensureEventBudget(
       { communityId: actor.communityId, budgetCycleId: created.id, name: "General", position: branches.length },
     ]);
   }
+  await addLoanPayoffLine(actor.communityId, created.id);
   return created;
 }
 

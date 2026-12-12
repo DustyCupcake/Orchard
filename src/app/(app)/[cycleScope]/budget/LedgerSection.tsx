@@ -1,9 +1,10 @@
 import Link from "next/link";
-import type { AllocationOutlook, BudgetEntryView, BudgetMoney, ContributionSummary, Owed, SettlementState } from "@/lib/budget";
+import type { AllocationOutlook, BudgetEntryView, BudgetMoney, CommunityLoans, ContributionSummary, Owed, SettlementState } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
+  recordLoanAction,
   confirmEntryAction,
   editEntryAction,
   flagEntryAction,
@@ -321,7 +322,7 @@ export function EntryList({
   }
   return (
     <ul className="mt-2 flex flex-col gap-2">
-      {entries.map(({ entry, memberName, submitterName, reversedBy }) => {
+      {entries.map(({ entry, memberName, lenderName, submitterName, reversedBy }) => {
         const canEdit = viewerId !== undefined && entry.submittedBy === viewerId && entry.status === "pending";
         const canFlag = asHolder && entry.status === "confirmed" && !entry.reversesEntryId && !reversedBy;
         const canReverse = asHolder && entry.status === "confirmed" && !entry.reversesEntryId && entry.kind !== "opening_balance" && !reversedBy;
@@ -344,6 +345,7 @@ export function EntryList({
               {entry.occurredOn}
               {entry.kind === "opening_balance" && <> · opening balance</>}
               {entry.memberId !== null && memberName && <> · {entry.kind === "contribution" ? "paid in by" : "paid by"} {memberName}</>}
+              {lenderName && <> · {entry.kind === "loan_repayment" ? "paid back to" : "lent by"} {lenderName}</>}
               {entry.submittedBy !== entry.memberId && <> · entered by {submitterName}</>}
               {entry.proposalId && proposalTitleById.get(entry.proposalId) && <> · for “{proposalTitleById.get(entry.proposalId)}”</>}
               {entry.lineId && lineLabelById.get(entry.lineId) && <> · {lineLabelById.get(entry.lineId)}</>}
@@ -653,11 +655,9 @@ export function ContributionsCard({
   );
 }
 
-// Asking the community's budget for what an event's own ask and income don't
-// cover (docs/plans/archive/budget-funds-plan.md D9). The request is a proposal the
-// community backs, and the people coming to the event count as behind it, so a
-// request a well-attended event can cover on its own reaches the community
-// budget's holder without anyone having to be asked.
+// Asking the community's budget for money (docs/plans/budget-overhaul-plan.md
+// B17): the event's holder asks for an amount, the shortfall suggested, and the
+// community budget's holder approves or declines it. No backing.
 export function FundingCard({
   outlook,
   isHolder,
@@ -670,24 +670,21 @@ export function FundingCard({
   budgetCycleId: string;
 }) {
   if (!isHolder && !outlook.open && !outlook.latest) return null;
-  const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
   return (
     <div className={`mt-4 ${CARD}`}>
       <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Funding from the community&rsquo;s budget</h3>
 
       {isHolder && (
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-          Whatever the ask and the income don&rsquo;t cover can be requested from the community&rsquo;s budget. It&rsquo;s a proposal the community backs, and
-          everyone coming to the event counts as behind it.
+          Ask the community&rsquo;s budget for what the ask and the income don&rsquo;t cover, or for any amount, saying why. Its holder approves or
+          declines it.
         </p>
       )}
 
       {outlook.open && (
         <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">
-          A request for <span className="font-semibold">{formatAmount(outlook.open.proposal.totalAmount)}</span> is waiting for backing and a decision:{" "}
-          {people(outlook.open.backing.backers)} behind it
-          {outlook.open.comingCount > 0 && <> ({outlook.open.comingCount} coming, {outlook.open.supporterCount} supporting)</>}
-          {outlook.open.backing.backedUpTo !== null && <>, backed up to {formatAmount(Math.min(outlook.open.backing.backedUpTo, outlook.open.proposal.totalAmount))}</>}.{" "}
+          A request for <span className="font-semibold">{formatAmount(outlook.open.proposal.totalAmount)}</span> is waiting for the community
+          budget&rsquo;s holder.{" "}
           <Link href="/budget/fund" className="text-[var(--accent-1)] underline">
             See it in the community&rsquo;s budget
           </Link>
@@ -710,18 +707,38 @@ export function FundingCard({
 
       {isHolder && (
         <>
-          <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-            Plan {formatAmount(outlook.planTotal)}
-            {outlook.askedInTotal !== null && <> − asked of members {formatAmount(outlook.askedInTotal)}</>} − income {formatAmount(outlook.income)}
-            {outlook.allocated > 0 && <> − already allocated {formatAmount(outlook.allocated)}</>} ={" "}
-            <span className="font-semibold text-[var(--text)]">{formatAmount(outlook.shortfall)}</span> still uncovered.
-          </p>
+          {outlook.askedInTotal === null ? (
+            <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+              The plan comes to {formatAmount(outlook.planTotal)}. Publish an ask to see what it leaves uncovered.
+            </p>
+          ) : (
+            <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+              Plan {formatAmount(outlook.planTotal)} − asked of members {formatAmount(outlook.askedInTotal)} − income {formatAmount(outlook.income)}
+              {outlook.allocated > 0 && <> − already allocated {formatAmount(outlook.allocated)}</>} ={" "}
+              <span className="font-semibold text-[var(--text)]">{formatAmount(outlook.shortfall)}</span> still uncovered.
+            </p>
+          )}
           {outlook.canRequest ? (
-            <form action={requestEventAllocationAction} className="mt-2">
+            <form action={requestEventAllocationAction} className="mt-3 flex flex-wrap items-end gap-3">
               <input type="hidden" name="budgetCycleId" value={budgetCycleId} />
               <input type="hidden" name="cycleScope" value={cycleScope} />
-              <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Requesting…">
-                Request {formatAmount(outlook.shortfall)} from the community&rsquo;s budget
+              <label className="space-y-1">
+                <span className={LABEL}>Amount</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  name="amount"
+                  required
+                  defaultValue={outlook.shortfall > 0 ? moneyInputValue(outlook.shortfall) : ""}
+                  className={`${INPUT} block w-32`}
+                />
+              </label>
+              <label className="min-w-[220px] flex-1 space-y-1">
+                <span className={LABEL}>Why (optional)</span>
+                <input type="text" name="note" maxLength={500} className={`${INPUT} block w-full`} />
+              </label>
+              <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Asking…">
+                Ask the community&rsquo;s budget
               </SubmitButton>
             </form>
           ) : (
@@ -797,5 +814,169 @@ export function SettlementCard({
         </p>
       )}
     </div>
+  );
+}
+
+// Loans (docs/plans/budget-overhaul-plan.md B7): what this event borrowed for
+// its projects, what the community still owes its lenders, and for the holder
+// the forms to record a loan coming in or a repayment going out. Who lent what
+// is shown only to a holder and, for their own loans, the lender.
+export function LoansCard({
+  loans,
+  borrowedHere,
+  isHolder,
+  cycleScope,
+  budgetCycleId,
+  members,
+  projects,
+  payoffLines,
+  today,
+}: {
+  loans: CommunityLoans;
+  borrowedHere: number;
+  isHolder: boolean;
+  cycleScope: string;
+  budgetCycleId: string;
+  members: { id: string; name: string }[];
+  /** Approved projects with a loan share, to tie a loan to. */
+  projects: { id: string; title: string; toBorrow: number }[];
+  /** The event's loan payoff lines, to tie a repayment to. */
+  payoffLines: { id: string; label: string }[];
+  today: string;
+}) {
+  const owing = loans.lenders.filter((l) => l.outstanding > 0);
+  if (borrowedHere === 0 && loans.outstanding === 0 && !(isHolder && projects.length > 0)) return null;
+  const lenderValue = (l: { lenderMemberId: string | null; lenderName: string | null }) =>
+    l.lenderMemberId ? `m:${l.lenderMemberId}` : `n:${l.lenderName ?? ""}`;
+  return (
+    <div className={`mt-4 ${CARD}`}>
+      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Loans</h3>
+      <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">
+        {borrowedHere > 0 ? <>This event has borrowed {formatAmount(borrowedHere)} for its projects. </> : null}
+        {loans.outstanding > 0 ? (
+          <>
+            The community still owes its lenders {formatAmount(loans.outstanding)}
+            {loans.carried > 0 && loans.carried < loans.outstanding && <>, {formatAmount(loans.carried)} of it from events already settled</>}.
+          </>
+        ) : (
+          <>The community owes no one.</>
+        )}
+      </p>
+      {owing.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-[length:var(--text-body)] text-[var(--text)]">
+          {owing.map((l) => (
+            <li key={lenderValue(l)}>
+              {l.name}: {formatAmount(l.outstanding)} still owed <span className="text-[var(--text-muted)]">(lent {formatAmount(l.lent)})</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {isHolder && (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <form action={recordLoanAction} className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
+            <input type="hidden" name="budgetCycleId" value={budgetCycleId} />
+            <input type="hidden" name="cycleScope" value={cycleScope} />
+            <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">Money lent to the event</p>
+            <label className="flex flex-col gap-1">
+              <span className={LABEL}>Amount</span>
+              <input type="text" inputMode="decimal" name="amount" required className={`${INPUT} w-32`} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className={LABEL}>Lent by a member</span>
+              <SelectField name="lenderMemberId" defaultValue="" className={INPUT}>
+                <option value="">Someone outside the community</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </SelectField>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className={LABEL}>…or their name</span>
+              <input type="text" name="lenderName" maxLength={120} className={INPUT} />
+            </label>
+            {projects.length > 0 && (
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>For the project</span>
+                <SelectField name="proposalId" defaultValue={projects[0].id} className={INPUT}>
+                  <option value="">No project</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title} ({formatAmount(p.toBorrow)} to borrow)
+                    </option>
+                  ))}
+                </SelectField>
+              </label>
+            )}
+            <label className="flex flex-col gap-1">
+              <span className={LABEL}>Date</span>
+              <input type="date" name="occurredOn" required defaultValue={today} className={`${INPUT} w-40`} />
+            </label>
+            <SubmitButton className={`${BUTTON_SECONDARY} w-fit`} pendingLabel="Saving…">
+              Record the loan
+            </SubmitButton>
+          </form>
+
+          {owing.length > 0 && (
+            <form action={recordLoanAction} className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
+              <input type="hidden" name="budgetCycleId" value={budgetCycleId} />
+              <input type="hidden" name="cycleScope" value={cycleScope} />
+              <input type="hidden" name="repayment" value="1" />
+              <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">Paying a lender back</p>
+              <RepaymentLenderFields owing={owing} lenderValue={lenderValue} />
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>Amount</span>
+                <input type="text" inputMode="decimal" name="amount" required className={`${INPUT} w-32`} />
+              </label>
+              {payoffLines.length > 0 && (
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>Against the line</span>
+                  <SelectField name="lineId" defaultValue={payoffLines[0].id} className={INPUT}>
+                    <option value="">No line</option>
+                    {payoffLines.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                </label>
+              )}
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>Date</span>
+                <input type="date" name="occurredOn" required defaultValue={today} className={`${INPUT} w-40`} />
+              </label>
+              <SubmitButton className={`${BUTTON_SECONDARY} w-fit`} pendingLabel="Saving…">
+                Record the repayment
+              </SubmitButton>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A repayment names its lender the way the ledger stores one: a member's id, or
+// the name of someone outside. One select, split into the two hidden fields.
+function RepaymentLenderFields({
+  owing,
+  lenderValue,
+}: {
+  owing: CommunityLoans["lenders"];
+  lenderValue: (l: { lenderMemberId: string | null; lenderName: string | null }) => string;
+}) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className={LABEL}>Lender</span>
+      <SelectField name="lender" defaultValue={lenderValue(owing[0])} className={INPUT}>
+        {owing.map((l) => (
+          <option key={lenderValue(l)} value={lenderValue(l)}>
+            {l.name} ({formatAmount(l.outstanding)} owed)
+          </option>
+        ))}
+      </SelectField>
+    </label>
   );
 }

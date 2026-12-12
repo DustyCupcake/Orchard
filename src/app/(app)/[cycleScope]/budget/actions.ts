@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { requireMember as requireRealMember } from "@/lib/api";
 import { assertNotViewingAs } from "@/lib/view-as";
 import {
+  setProjectLoanShare,
   approveBudgetProposal,
   closeBudgetProposal,
   confirmEntry,
@@ -314,8 +315,8 @@ export async function settleEventBudgetAction(formData: FormData) {
   redirect(`${budgetPath(cycleScope)}?${outcome}`);
 }
 
-// The event's owner asks the community's budget for the plan's shortfall, as a
-// proposal the community backs (D9). Owner-only, enforced inside
+// The event's owner asks the community's budget for an amount, the shortfall
+// unless they say otherwise (B17). Owner-only, enforced inside
 // requestEventAllocation.
 export async function requestEventAllocationAction(formData: FormData) {
   const actor = await requireMember();
@@ -323,7 +324,11 @@ export async function requestEventAllocationAction(formData: FormData) {
   const cycleScope = String(formData.get("cycleScope") ?? "active");
 
   try {
-    await requestEventAllocation(actor, budgetCycleId);
+    const amountRaw = String(formData.get("amount") ?? "").trim();
+    await requestEventAllocation(actor, budgetCycleId, {
+      amount: amountRaw ? parseMoneyOrThrow(amountRaw, "the amount to ask for") : undefined,
+      note: String(formData.get("note") ?? "").trim() || null,
+    });
   } catch (err) {
     redirectWithError(cycleScope, err);
   }
@@ -485,4 +490,53 @@ export async function closeBudgetProposalAction(formData: FormData) {
   }
   revalidatePath(budgetPath(cycleScope));
   redirect(`${budgetPath(cycleScope)}?proposalClosed=1`);
+}
+
+// The holder sets how much of a project a loan covers (B7), as a percentage.
+export async function setLoanShareAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    const percent = Number(String(formData.get("loanPercent") ?? "0").replace(",", "."));
+    if (!Number.isFinite(percent)) throw new AppError("Give the loan share as a percentage, like 50");
+    await setProjectLoanShare(actor, String(formData.get("proposalId")), { loanBp: Math.round(percent * 100) });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?tab=proposals&loanShareSet=1`);
+}
+
+// A lender, as the loan forms give it: a member's id, or a name typed for
+// someone outside the community.
+function lenderFields(formData: FormData) {
+  // A repayment's lender arrives as one value: "m:<member id>" or "n:<name>".
+  const lender = String(formData.get("lender") ?? "");
+  if (lender.startsWith("m:")) return { lenderMemberId: lender.slice(2), lenderName: null };
+  if (lender.startsWith("n:")) return { lenderMemberId: null, lenderName: lender.slice(2) || null };
+  const memberId = String(formData.get("lenderMemberId") ?? "").trim();
+  const name = String(formData.get("lenderName") ?? "").trim();
+  return memberId ? { lenderMemberId: memberId, lenderName: null } : { lenderMemberId: null, lenderName: name || null };
+}
+
+// The holder records money lent to the event (B7), or paid back to a lender.
+export async function recordLoanAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const repayment = formData.get("repayment") === "1";
+  try {
+    await recordEntry(actor, String(formData.get("budgetCycleId")), {
+      kind: repayment ? "loan_repayment" : "loan",
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim()),
+      description: String(formData.get("description") ?? "").trim() || (repayment ? "Loan paid back" : "Loan"),
+      occurredOn: String(formData.get("occurredOn") ?? ""),
+      proposalId: repayment ? null : String(formData.get("proposalId") ?? "") || null,
+      lineId: repayment ? String(formData.get("lineId") ?? "") || null : null,
+      ...lenderFields(formData),
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?tab=money&${repayment ? "loanRepaid" : "loanRecorded"}=1`);
 }

@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Borrow for a big project, and ask the community fund for what you need",
+    summary:
+      "A big project can now be part paid for with a loan, so its cost is spread over two years. Proposals no longer need a number of backers before they can be approved.",
+    points: [
+      "Say \"I'd like this\" on a project you want. The budget holder sees how many people want it, and decides.",
+      "The holder can fund part of a project with a loan. Only the rest counts towards what everyone is asked for.",
+      "The holder records who lent the money and pays them back from a later budget. The next event's budget starts with a \"Loan payoff\" line for what is still owed.",
+      "Everyone can see how much the community owes. Only the budget holders and the lender can see who lent it.",
+      "An event's holder can ask the community fund for any amount, with a reason. The fund's holder approves or declines it.",
+    ],
+    source: "projects can be part funded by a loan, and the community fund is simply asked",
+  },
+  {
+    date: "2026-12-12",
     title: "Paste a spreadsheet into the budget, and download it again",
     summary:
       "Kept your expenses in a spreadsheet? Paste them into an event's budget, check what each row becomes, and only then import. You can also download the budget as a spreadsheet.",

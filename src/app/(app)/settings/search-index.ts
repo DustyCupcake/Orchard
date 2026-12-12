@@ -45,8 +45,6 @@ const ROWS: Row[] = [
   { tab: "operations", anchor: "indicators", title: "Indicators", summary: "Community indicators — patterns the data shows about who takes part, shown on Members.", keywords: "statistics participation diversity members page" },
   { tab: "operations", anchor: "event-breakout", title: "Breaking out a single event", summary: "Whether the member directory and its indicators may narrow to one event at a time.", keywords: "privacy small populations identifiable members directory" },
   { tab: "operations", anchor: "modules", title: "What's switched on (modules)", summary: "Turn whole areas of the app on or off: kitchen, shifts, budget and the rest.", keywords: "modules enable disable features kitchen shifts budget programme spatial planning recruitment" },
-  { tab: "operations", anchor: "budget", title: "Budget", summary: "Anyone can propose spending; others back it; the budget's owner approves.", keywords: "money spending funds proposals backing" },
-  { tab: "operations", anchor: "budget-backing", title: "How much backing a proposal needs", summary: "A proposal can't be approved for more than its backers cover.", keywords: "support per backer fund excess" },
   { tab: "operations", anchor: "after-event", title: "After an event", summary: "One standing question, asked of everyone once an event is over.", keywords: "feedback survey post event" },
   { tab: "operations", anchor: "feedback-ask", title: "The feedback ask", summary: "Which form goes out when an event closes.", keywords: "post-event feedback form survey" },
 

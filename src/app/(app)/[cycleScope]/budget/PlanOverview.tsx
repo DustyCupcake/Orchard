@@ -89,15 +89,15 @@ export function AskCard({
             {plan.approvedCount > 0 && (
               <Tier
                 amount={tiers.withApproved}
-                title="+ approved proposals"
-                detail={`${plan.approvedCount} approved, ${formatAmount(plan.approvedTotal)}`}
+                title="+ approved projects"
+                detail={`${plan.approvedCount} approved, ${formatAmount(plan.approvedTotal)}${plan.approvedBorrowed > 0 ? ` after ${formatAmount(plan.approvedBorrowed)} borrowed` : ""}`}
               />
             )}
             {plan.waitingCount > 0 && (
               <Tier
                 amount={tiers.everything}
                 title="+ everything proposed"
-                detail={`${plan.waitingCount} still waiting, ${formatAmount(plan.waitingTotal)}`}
+                detail={`${plan.waitingCount} still waiting, ${formatAmount(plan.waitingTotal)}${plan.waitingBorrowed > 0 ? ` after ${formatAmount(plan.waitingBorrowed)} borrowed` : ""}`}
               />
             )}
           </div>

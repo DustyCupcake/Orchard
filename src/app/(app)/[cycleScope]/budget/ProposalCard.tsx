@@ -7,6 +7,7 @@ import {
   approveBudgetProposalAction,
   closeBudgetProposalAction,
   declineBudgetProposalAction,
+  setLoanShareAction,
   supportBudgetProposalAction,
   updateBudgetProposalAction,
   withdrawBudgetProposalAction,
@@ -15,9 +16,9 @@ import { formatAmount, formatLineItemDetail } from "./format";
 import { moneyInputValue } from "@/lib/money";
 import LineItemsEditor from "./LineItemsEditor";
 
-// One proposal, whatever its state: who made it and what it asks for, how much
-// backing it has and what that lets the holder approve, and the controls each
-// person gets. Counts are everyone's; the names behind them arrive only for the
+// One proposal (an event's are projects, B6), whatever its state: who made it
+// and what it asks for, how many would like it, its loan share (B7), and the
+// controls each person gets. Counts are everyone's; the names behind them arrive only for the
 // proposer and the budget's owner (listBudgetProposalViews decides that), so
 // this component never has to.
 export default function ProposalCard({
@@ -53,13 +54,18 @@ export default function ProposalCard({
   /** What the community's budget has free, for the holder deciding a request that moves money out of it. */
   fundAvailable?: number;
 }) {
-  const { proposal, backing, supporterCount, iSupport, supporters, comingCount, eventName } = view;
+  const { proposal, backing, supporterCount, iSupport, supporters, eventName } = view;
   const isEventKind = proposal.kind !== "spending";
   const items = proposal.lineItems as BudgetLineItem[];
   const mine = proposal.submittedBy === viewerId;
   const isOpen = proposal.status === "open";
   const branchName = branches.find((b) => b.id === proposal.branchId)?.name;
   const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+  // An event's project can be part funded by a loan (B7).
+  const isProject = inEvent && !isEventKind;
+  const loanBase = proposal.status === "open" ? proposal.totalAmount : (proposal.approvedAmount ?? proposal.totalAmount);
+  const borrowed = Math.round((loanBase * proposal.loanBp) / 10000);
+  const canSetLoan = isProject && isHolder && takingPart && (proposal.status === "open" || proposal.status === "approved");
 
   return (
     <div className={CARD}>
@@ -114,6 +120,41 @@ export default function ProposalCard({
           )}
         </p>
       )}
+      {isProject && proposal.loanBp > 0 && (proposal.status === "open" || proposal.status === "approved" || proposal.status === "closed") && (
+        <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">
+          {proposal.loanBp / 100}% funded by a loan: {formatAmount(borrowed)} borrowed, {formatAmount(loanBase - borrowed)} counts towards the
+          ask. A later event pays the loan back.
+        </p>
+      )}
+      {canSetLoan && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">
+            {proposal.loanBp > 0 ? "Change the loan share" : "Fund part of it with a loan"}
+          </summary>
+          <form action={setLoanShareAction} className="mt-2 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="proposalId" value={proposal.id} />
+            <input type="hidden" name="cycleScope" value={cycleScope} />
+            <label className="flex flex-col gap-1">
+              <span className={LABEL}>Share borrowed, in %</span>
+              <input
+                type="number"
+                name="loanPercent"
+                min={0}
+                max={100}
+                step="0.01"
+                defaultValue={proposal.loanBp / 100}
+                className={`${INPUT} w-28`}
+              />
+            </label>
+            <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
+              Save
+            </SubmitButton>
+          </form>
+          <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+            For a big project, so its cost is spread over two years: only the rest counts towards the ask, and the next event pays the loan back.
+          </p>
+        </details>
+      )}
       {proposal.status === "approved" && isHolder && !isEventKind && (
         <form action={closeBudgetProposalAction} className="mt-2">
           <input type="hidden" name="proposalId" value={proposal.id} />
@@ -129,46 +170,30 @@ export default function ProposalCard({
 
       {isOpen && (
         <div className="mt-2 border-t border-[var(--border)] pt-2">
-          <p className="text-[length:var(--text-body)] text-[var(--text)]">
-            {people(backing.backers)} behind this
-            {isEventKind && (
-              <span className="text-[var(--text-muted)]">
-                {" "}
-                (the proposer{comingCount > 0 ? `, ${comingCount} coming to the event` : ""}
-                {supporterCount > 0 ? `, ${supporterCount} supporting` : ""})
-              </span>
-            )}
-            {backing.backedUpTo !== null ? (
-              <>
-                {" "}
-                — backed up to {formatAmount(Math.min(backing.backedUpTo, proposal.totalAmount))} of {formatAmount(proposal.totalAmount)} asked
-                {backing.backedUpTo < proposal.totalAmount && (
-                  <span className="text-[var(--text-muted)]">
-                    {" "}
-                    ({formatAmount(backing.perBacker!)} each; it needs {people(Math.ceil(proposal.totalAmount / backing.perBacker!))} for the whole amount)
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-[var(--text-muted)]"> — no backing is required, so the owner decides</span>
-            )}
-          </p>
-          {supporters && supporters.length > 0 && (
+          {!isEventKind && (
+            <p className="text-[length:var(--text-body)] text-[var(--text)]">
+              {people(backing.backers)} would like this
+              {supporterCount > 0 && <span className="text-[var(--text-muted)]"> (the proposer and {people(supporterCount)} more)</span>}.
+            </p>
+          )}
+          {!isEventKind && supporters && supporters.length > 0 && (
             <p className="mt-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">Supported by {supporters.join(", ")}.</p>
           )}
 
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            {takingPart && !mine && (
+            {takingPart && !mine && !isEventKind && (
               <form action={supportBudgetProposalAction}>
                 <input type="hidden" name="proposalId" value={proposal.id} />
                 <input type="hidden" name="cycleScope" value={cycleScope} />
                 <input type="hidden" name="supporting" value={iSupport ? "false" : "true"} />
                 <button type="submit" className={iSupport ? BUTTON_SECONDARY : BUTTON_PRIMARY}>
-                  {iSupport ? "Withdraw my support" : "Support this"}
+                  {iSupport ? "I no longer want this" : "I'd like this"}
                 </button>
               </form>
             )}
-            {mine && <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">You&rsquo;re the first person behind it.</span>}
+            {mine && !isEventKind && (
+              <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">You proposed it, so you count as wanting it.</span>
+            )}
             {takingPart && mine && (
               <form action={withdrawBudgetProposalAction}>
                 <input type="hidden" name="proposalId" value={proposal.id} />
@@ -188,13 +213,12 @@ export default function ProposalCard({
                 <label className="flex flex-col gap-1">
                   <span className={LABEL}>
                     {isEventKind ? "Approve and move the money for" : "Approve for"}
-                    {backing.backedUpTo !== null && backing.backedUpTo < proposal.totalAmount ? " (the most that is backed so far)" : ""}
                   </span>
                   <input
                     type="text"
                     inputMode="decimal"
                     name="amount"
-                    defaultValue={moneyInputValue(backing.approvable)}
+                    defaultValue={moneyInputValue(proposal.totalAmount)}
                     className={`${INPUT} w-32`}
                   />
                 </label>
@@ -205,7 +229,7 @@ export default function ProposalCard({
                 {isEventKind && fundAvailable !== undefined && (
                   <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
                     This moves the money out of the community&rsquo;s budget now. It has {formatAmount(fundAvailable)} free
-                    {backing.approvable > fundAvailable && " — approving more than that is allowed, but leaves it overdrawn"}.
+                    {proposal.totalAmount > fundAvailable && " — approving more than that is allowed, but leaves it overdrawn"}.
                   </p>
                 )}
                 <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Approving…">
@@ -257,9 +281,9 @@ export default function ProposalCard({
           )}
         </div>
       )}
-      {!isOpen && supporterCount > 0 && (
+      {!isOpen && !isEventKind && supporterCount > 0 && (
         <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-          {people(supporterCount + 1)} were behind it.
+          {people(supporterCount + 1)} wanted it.
         </p>
       )}
     </div>

@@ -209,10 +209,14 @@ export interface BudgetSections {
   unplannedIncome: number;
   /** Σ sections' planned + unplanned spending − unplanned income. */
   baseTotal: number;
-  /** Proposals approved (or approved and since closed), at what they were approved for. */
+  /** Projects approved (or approved and since closed), at what they were approved for, less their loan share. */
   approvedTotal: number;
+  /** What the approved projects' loan shares borrow (B7): planned loan income, outside the tiers. */
+  approvedBorrowed: number;
+  /** What the waiting projects' loan shares would borrow. */
+  waitingBorrowed: number;
   approvedCount: number;
-  /** Proposals still waiting, at what they ask for. */
+  /** Projects still waiting, at what they ask for, less their loan share. */
   waitingTotal: number;
   waitingCount: number;
   tiers: Tiers | null;
@@ -279,7 +283,7 @@ export async function getBudgetSections(actor: Member, budgetCycleId: string): P
     if (e.lineId) {
       actualByLine.set(e.lineId, (actualByLine.get(e.lineId) ?? 0) + e.amount);
       if (!e.reversesEntryId) countByLine.set(e.lineId, (countByLine.get(e.lineId) ?? 0) + 1);
-    } else if (kind === "expense" && !e.proposalId) {
+    } else if ((kind === "expense" || kind === "loan_repayment") && !e.proposalId) {
       unplannedSpent -= e.amount;
     } else if (kind === "income") {
       unplannedIncome += e.amount;
@@ -338,13 +342,23 @@ export async function getBudgetSections(actor: Member, budgetCycleId: string): P
     .select({
       // A closed proposal was approved and is still part of the plan: closing it
       // only releases what was not spent.
-      approved: sql<number>`coalesce(sum(case when ${budgetProposal.status} in ('approved', 'closed') then ${budgetProposal.approvedAmount} end), 0)::int`,
+      // A project's loan share (B7) is borrowed, not asked for: only the rest
+      // counts towards its tier.
+      approved: sql<number>`coalesce(sum(case when ${budgetProposal.status} in ('approved', 'closed') then ${budgetProposal.approvedAmount} - round(${budgetProposal.approvedAmount} * ${budgetProposal.loanBp} / 10000.0) end), 0)::int`,
+      approvedBorrowed: sql<number>`coalesce(sum(case when ${budgetProposal.status} in ('approved', 'closed') then round(${budgetProposal.approvedAmount} * ${budgetProposal.loanBp} / 10000.0) end), 0)::int`,
       approvedCount: sql<number>`count(*) filter (where ${budgetProposal.status} in ('approved', 'closed'))::int`,
-      waiting: sql<number>`coalesce(sum(case when ${budgetProposal.status} = 'open' then ${budgetProposal.totalAmount} end), 0)::int`,
+      waiting: sql<number>`coalesce(sum(case when ${budgetProposal.status} = 'open' then ${budgetProposal.totalAmount} - round(${budgetProposal.totalAmount} * ${budgetProposal.loanBp} / 10000.0) end), 0)::int`,
+      waitingBorrowed: sql<number>`coalesce(sum(case when ${budgetProposal.status} = 'open' then round(${budgetProposal.totalAmount} * ${budgetProposal.loanBp} / 10000.0) end), 0)::int`,
       waitingCount: sql<number>`count(*) filter (where ${budgetProposal.status} = 'open')::int`,
     })
     .from(budgetProposal)
-    .where(and(eq(budgetProposal.communityId, actor.communityId), eq(budgetProposal.cycleId, budget.cycleId!)));
+    .where(
+      and(
+        eq(budgetProposal.communityId, actor.communityId),
+        eq(budgetProposal.cycleId, budget.cycleId!),
+        eq(budgetProposal.kind, "spending"),
+      ),
+    );
 
   const baseTotal = sections.reduce((sum, s) => sum + s.figures.planned, 0) + unplannedSpent - unplannedIncome;
   return {
@@ -354,6 +368,8 @@ export async function getBudgetSections(actor: Member, budgetCycleId: string): P
     unplannedIncome,
     baseTotal,
     approvedTotal: proposals.approved,
+    approvedBorrowed: proposals.approvedBorrowed,
+    waitingBorrowed: proposals.waitingBorrowed,
     approvedCount: proposals.approvedCount,
     waitingTotal: proposals.waiting,
     waitingCount: proposals.waitingCount,
@@ -772,7 +788,9 @@ export async function copySectionsFromBudget(
           contingencyBp: section.contingencyBp,
         })
         .returning();
-      const own = lines.filter((l) => l.sectionId === section.id);
+      // A loan payoff line is for the loans owed when it was made; a new event
+      // gets its own from what is owed now (addLoanPayoffLine).
+      const own = lines.filter((l) => l.sectionId === section.id && !l.loanPayoff);
       if (own.length > 0) {
         await tx.insert(budgetLine).values(
           own.map((l) => ({

@@ -12,6 +12,7 @@ import { formatMoney } from "../money";
 import { requireEventTakingPart } from "./proposals";
 
 import { managedLineIds, managesLineSection, requireEntryLine } from "./sections";
+import { loansFrom, sameLender } from "./loans";
 
 type Member = typeof memberTable.$inferSelect;
 type EntryRow = typeof budgetEntry.$inferSelect;
@@ -47,7 +48,7 @@ export const recordEntryInput = z.object({
   // `contribution` is money a *member* paid in, for the scope it is recorded in
   // (an event, or the community's own budget); `income` is money from anywhere
   // else (D11).
-  kind: z.enum(["opening_balance", "expense", "income", "contribution"]),
+  kind: z.enum(["opening_balance", "expense", "income", "contribution", "loan", "loan_repayment"]),
   // An expense, income or contribution is entered as a positive amount: the kind
   // says which way the money went. An opening balance is whatever the balance
   // was, which is normally positive and is allowed to be anything.
@@ -73,6 +74,10 @@ export const recordEntryInput = z.object({
   lineDone: z.boolean().optional(),
   // "Count it towards my contribution instead of paying me back" (B12).
   asContribution: z.boolean().optional(),
+  // Who lent the money, for a loan or a repayment (B7): a member, or the name of
+  // someone outside the community.
+  lenderMemberId: z.string().uuid().nullable().optional(),
+  lenderName: z.string().trim().max(120).nullable().optional(),
 });
 export type RecordEntryInput = z.infer<typeof recordEntryInput>;
 
@@ -207,16 +212,48 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
     throw new AppError("Only an expense has a receipt to keep");
   }
 
+  // A loan and its repayment name the lender, and are the holder's to record.
+  const isLoan = parsed.kind === "loan" || parsed.kind === "loan_repayment";
+  let lenderMemberId: string | null = null;
+  let lenderName: string | null = null;
+  if (isLoan) {
+    if (scope.cycleId === null) {
+      throw new AppError("Loans are taken by an event for its projects, and paid back by a later event");
+    }
+    lenderName = parsed.lenderName || null;
+    if (parsed.lenderMemberId) {
+      if (lenderName) throw new AppError("Name the lender once: a member, or someone outside the community");
+      const [m] = await db
+        .select({ id: member.id })
+        .from(member)
+        .where(and(eq(member.id, parsed.lenderMemberId), eq(member.communityId, actor.communityId)));
+      if (!m) throw new NotFoundError("Member not found in your community");
+      lenderMemberId = m.id;
+    } else if (!lenderName) {
+      throw new AppError("Say who lent it");
+    }
+    if (parsed.kind === "loan_repayment") {
+      const owing = (await loansFrom(actor.communityId)).find((l) => sameLender(l, { lenderMemberId, lenderName }));
+      if (!owing || owing.outstanding <= 0) throw new ConflictError("Nothing is owed to that lender");
+      if (parsed.amount > owing.outstanding) {
+        throw new AppError(`${formatMoney(owing.outstanding)} is still owed to them; pay back no more than that`);
+      }
+    }
+  } else if (parsed.lenderMemberId || parsed.lenderName) {
+    throw new AppError("Only a loan or its repayment has a lender");
+  }
+
   if (parsed.lineId) {
     if (parsed.proposalId) {
       throw new AppError("An expense goes against a line or a proposal, not both");
     }
-    await requireEntryLine(actor, scope.cycleId, parsed.lineId, parsed.kind);
+    if (parsed.kind === "loan") throw new AppError("A loan goes against the project it pays for, not a line");
+    await requireEntryLine(actor, scope.cycleId, parsed.lineId, parsed.kind === "loan_repayment" ? "expense" : parsed.kind);
   }
 
   if (parsed.proposalId) {
-    if (parsed.kind !== "expense") {
-      throw new AppError("Only an expense can be tied to a proposal");
+    if (parsed.kind !== "expense" && parsed.kind !== "loan") {
+      throw new AppError("Only an expense, or the loan that pays for it, can be tied to a project");
     }
     const [proposal] = await db
       .select()
@@ -224,17 +261,17 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
       .where(and(eq(budgetProposal.id, parsed.proposalId), eq(budgetProposal.communityId, actor.communityId)));
     if (!proposal) throw new NotFoundError("Proposal not found");
     if (proposal.status !== "approved") {
-      throw new ConflictError("An expense can only be tied to an approved proposal");
+      throw new ConflictError(`${parsed.kind === "loan" ? "A loan" : "An expense"} can only be tied to an approved project`);
     }
     if (proposal.kind !== "spending") {
-      throw new AppError("An expense can only be tied to a spending proposal — a funding request has already moved its money");
+      throw new AppError(`${parsed.kind === "loan" ? "A loan" : "An expense"} can only be tied to a project — a funding request has already moved its money`);
     }
     if (proposal.cycleId !== scope.cycleId) {
       throw new AppError("That proposal belongs to a different budget");
     }
   }
 
-  const signed = parsed.kind === "expense" ? -parsed.amount : parsed.amount;
+  const signed = parsed.kind === "expense" || parsed.kind === "loan_repayment" ? -parsed.amount : parsed.amount;
   const [created] = await db
     .insert(budgetEntry)
     .values({
@@ -255,6 +292,8 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
       receiptNote: parsed.receiptNote || null,
       proposalId: parsed.proposalId ?? null,
       lineId: parsed.lineId ?? null,
+      lenderMemberId,
+      lenderName,
     })
     .returning();
   if (countsNow) await applyWhenCounted(actor, created);
@@ -407,6 +446,8 @@ async function insertReversal(actor: Member, entry: EntryRow, note: string, toda
       occurredOn: today,
       proposalId: entry.proposalId,
       lineId: entry.lineId,
+      lenderMemberId: entry.lenderMemberId,
+      lenderName: entry.lenderName,
       reversesEntryId: entry.id,
     })
     .returning();
@@ -542,6 +583,8 @@ export interface BudgetEntryView {
   entry: EntryRow;
   /** Who paid it out of pocket, or paid it in. */
   memberName: string | null;
+  /** For a loan or a repayment: who lent the money (B7). */
+  lenderName: string | null;
   submitterName: string;
   /** The id of the reversal that undoes it, if one does. */
   reversedBy: string | null;
@@ -569,7 +612,14 @@ export async function listBudgetEntries(
   const managed = asHolder || scope.cycleId === null ? new Set<string>() : await managedLineIds(actor, scope.cycleId);
   const visible = asHolder
     ? rows
-    : rows.filter((r) => r.submittedBy === actor.id || r.memberId === actor.id || (r.lineId !== null && managed.has(r.lineId)));
+    : rows.filter(
+        (r) =>
+          r.submittedBy === actor.id ||
+          r.memberId === actor.id ||
+          // A lender sees the loans they made, and what was paid back to them.
+          r.lenderMemberId === actor.id ||
+          (r.lineId !== null && managed.has(r.lineId)),
+      );
   if (visible.length === 0) return { entries: [], asHolder };
 
   const members = await db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, actor.communityId));
@@ -581,6 +631,7 @@ export async function listBudgetEntries(
     entries: visible.map((entry) => ({
       entry,
       memberName: entry.memberId ? (nameOf.get(entry.memberId) ?? null) : null,
+      lenderName: entry.lenderMemberId ? (nameOf.get(entry.lenderMemberId) ?? null) : entry.lenderName,
       submitterName: nameOf.get(entry.submittedBy) ?? "—",
       reversedBy: reversedBy.get(entry.id) ?? null,
     })),
@@ -663,8 +714,10 @@ export interface BudgetMoney {
    * (negative); for the community's own budget, the reverse.
    */
   transfers: number;
-  /** Money recorded as spent, net of anything reversed. */
+  /** Money recorded as spent, net of anything reversed, loan repayments included. */
   spent: number;
+  /** Borrowed for this budget's projects, net of anything reversed (B7). */
+  borrowed: number;
   /** What members are still owed for things they paid for, in total. Names no one. */
   owed: number;
   /** Entries waiting for the holder, or null for anyone who isn't one. */
@@ -693,7 +746,12 @@ export async function getBudgetMoney(actor: Member, budgetCycleId: string | null
   const transfers = confirmed.filter((r) => r.kind === "allocation" || r.kind === "settlement").reduce((sum, r) => sum + r.amount, 0);
   // `0 -` rather than a leading minus: negating a sum of zero gives -0, which
   // reads as "-0" on the page.
-  const spent = 0 - confirmed.filter((r) => effectiveKind(r, byId) === "expense").reduce((sum, r) => sum + r.amount, 0);
+  const spent =
+    0 -
+    confirmed
+      .filter((r) => ["expense", "loan_repayment"].includes(effectiveKind(r, byId)))
+      .reduce((sum, r) => sum + r.amount, 0);
+  const borrowed = confirmed.filter((r) => effectiveKind(r, byId) === "loan").reduce((sum, r) => sum + r.amount, 0);
 
   const approved = await db
     .select()
@@ -712,7 +770,7 @@ export async function getBudgetMoney(actor: Member, budgetCycleId: string | null
     proposalId: p.id,
     approved: p.approvedAmount ?? 0,
     // Net of reversals, which carry the proposal of the entry they undo.
-    spent: 0 - confirmed.filter((r) => r.proposalId === p.id).reduce((sum, r) => sum + r.amount, 0),
+    spent: 0 - confirmed.filter((r) => r.proposalId === p.id && effectiveKind(r, byId) !== "loan").reduce((sum, r) => sum + r.amount, 0),
   }));
   const committed = proposals.reduce((sum, p) => sum + Math.max(0, p.approved - p.spent), 0);
 
@@ -723,6 +781,7 @@ export async function getBudgetMoney(actor: Member, budgetCycleId: string | null
     contributed,
     transfers,
     spent,
+    borrowed,
     owed: [...owedFrom(rows).values()].reduce((sum, o) => sum + Math.max(0, o.owed), 0),
     pendingCount: holder ? rows.filter((r) => r.status === "pending").length : null,
     proposals,

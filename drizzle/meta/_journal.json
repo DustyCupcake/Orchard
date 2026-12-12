@@ -925,6 +925,13 @@
       "when": 1797083444268,
       "tag": "0131_budget_expenses_and_owed",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797090577047,
+      "tag": "0132_budget_projects_and_loans",
+      "breakpoints": true
     }
   ]
 }

@@ -619,32 +619,17 @@ describe("Deciding a proposal", () => {
     await expect(approveBudgetProposal(alice, p.id)).rejects.toThrow(ConflictError);
   });
 
-  it("is held to what the backers cover, on a direct call as well as on the page", async () => {
+  // Backing limited what could be approved until the budget overhaul's B6: a
+  // project's support is now a plain "I'd like this", and the old per-backer
+  // setting, though still stored until the clean-up, limits nothing.
+  it("is not held to what the backers cover any more, and defaults to everything asked", async () => {
     const { alice, bob, carol, event, budget } = await setUpEvent();
     await updateCommunity(alice, { fundSupportPerBacker: 30 });
-    const dave = await addMember(alice.communityId, "Dave");
     const p = await submitBudgetProposal(bob, budget.id, { title: "Tent", lineItems: [{ label: "Tent", amount: 90 }] });
-
-    // Only the proposer is behind it: 30 is backed, so 31 is refused.
-    expect((await listBudgetProposalViews(alice, event.id))[0].backing).toMatchObject({ backers: 1, backedUpTo: 30, approvable: 30 });
-    await expect(approveBudgetProposal(alice, p.id, { amount: 31 })).rejects.toThrow(/backed/);
-    // A second backer lifts it to 60, but not to the full 90.
+    expect((await listBudgetProposalViews(alice, event.id))[0].backing).toMatchObject({ backers: 1, backedUpTo: null, approvable: 90 });
     await setBudgetProposalSupport(carol, p.id, true);
-    expect((await listBudgetProposalViews(alice, event.id))[0].backing.approvable).toBe(60);
-    await expect(approveBudgetProposal(alice, p.id, { amount: 90 })).rejects.toThrow(AppError);
-
-    // A third backer covers it in full, and approving with no amount means everything backed.
-    await setBudgetProposalSupport(carol, p.id, false);
-    await setBudgetProposalSupport(carol, p.id, true);
-    await setBudgetProposalSupport(dave, p.id, true);
+    expect((await listBudgetProposalViews(alice, event.id))[0].backing.backers).toBe(2);
     expect((await approveBudgetProposal(alice, p.id)).approvedAmount).toBe(90);
-  });
-
-  it("defaults to what is backed, not to everything, when no amount is given", async () => {
-    const { alice, bob, budget } = await setUpEvent();
-    await updateCommunity(alice, { fundSupportPerBacker: 30 });
-    const p = await submitBudgetProposal(bob, budget.id, { title: "Tent", lineItems: [{ label: "Tent", amount: 90 }] });
-    expect((await approveBudgetProposal(alice, p.id)).approvedAmount).toBe(30);
   });
 
   it("goes straight to the owner when the proposer alone covers it", async () => {
@@ -652,14 +637,6 @@ describe("Deciding a proposal", () => {
     await updateCommunity(alice, { fundSupportPerBacker: 30 });
     const p = await submitBudgetProposal(bob, budget.id, { title: "Cable ties", lineItems: [{ label: "Ties", amount: 5 }] });
     expect((await approveBudgetProposal(alice, p.id)).approvedAmount).toBe(5);
-  });
-
-  it("can approve the backed part of a bigger ask", async () => {
-    const { alice, bob, carol, budget } = await setUpEvent();
-    await updateCommunity(alice, { fundSupportPerBacker: 30 });
-    const p = await submitBudgetProposal(bob, budget.id, { title: "Tent", lineItems: [{ label: "Tent", amount: 90 }] });
-    await setBudgetProposalSupport(carol, p.id, true);
-    expect((await approveBudgetProposal(alice, p.id)).approvedAmount).toBe(60);
   });
 
   it("asks for no backing at all when the setting is cleared", async () => {
@@ -679,12 +656,10 @@ describe("Deciding a proposal", () => {
   });
 
   it("works the same way in the community's own budget", async () => {
-    const { alice, bob, carol } = await setUpCommunityBudget();
+    const { alice, bob } = await setUpCommunityBudget();
     await updateCommunity(alice, { fundSupportPerBacker: 30 });
     const p = await submitBudgetProposal(bob, null, { title: "Marquee", lineItems: [{ label: "Marquee", amount: 60 }] });
-    await expect(approveBudgetProposal(alice, p.id, { amount: 60 })).rejects.toThrow(AppError);
-    await setBudgetProposalSupport(carol, p.id, true);
-    expect((await approveBudgetProposal(alice, p.id)).approvedAmount).toBe(60);
+    expect((await approveBudgetProposal(alice, p.id, { amount: 60 })).approvedAmount).toBe(60);
   });
 });
 

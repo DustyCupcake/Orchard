@@ -3,8 +3,9 @@
 **Status:** planned 2026-12-12. **Slice A (cents) built 2026-12-12** (migration `0129`, merged). **Slice B (sections,
 lines and tiers) built 2026-12-12** on `feat/budget-sections` (migration `0130`). **Slice C (expenses against lines,
 who's owed) built 2026-12-12** on `feat/budget-expenses`, cut from B (migration `0131`). **Slice D (import and
-export) built 2026-12-12** on `feat/budget-import`, cut from C (no migration). See the "as built" sections at the end.
-Slices E–H not started. Replaces
+export) built 2026-12-12** on `feat/budget-import`, cut from C (no migration). **Slice E (projects and loans) built
+2026-12-12** on `feat/budget-projects`, cut from D (migration `0132`). See the "as built" sections at the end.
+Slices F–H not started. Replaces
 [`archive/budget-ledger-and-settle-up-plan.md`](archive/budget-ledger-and-settle-up-plan.md) (2026-12-08), which kept
 the old proposal-and-backing frame and read "ad-hoc" as a bill splitter. That plan's cents, import/export, editable
 pending entries, loans and settle-up arithmetic carry over here; the rest of it is dropped.
@@ -432,3 +433,41 @@ kitchen's shopping list costs into the food line automatically (a natural follow
   reads accents. `GET /api/budget-cycles/[id]/export?what=lines|ledger|owed`; links on the Money tab.
 - Event budgets only: the community's own budget has no lines to import against.
 
+## Slice E as built
+
+- **Migration `0132`**: entry kinds `loan` and `loan_repayment`; `budget_entry.lender_member_id` and `lender_name`;
+  `budget_proposal.loan_bp` (basis points, default 0); `budget_line.loan_payoff`. DDL only, as Postgres can't use a
+  new enum value in the transaction that adds it.
+- **Backing stops limiting anything (B6).** Approval defaults to, and is capped by, what was asked. The per-backer
+  setting is gone from Settings and no longer read; its column, `backingFor` and the support table stay until H, so
+  the views keep their shape with `backedUpTo` always null. Event proposals are called projects on the page ("Propose
+  a project", the Projects tab); the community budget's stay proposals. "Support this" became "I'd like this".
+  Funding requests and overspends show no endorsement controls: nothing waits on them.
+- **Loan share (B7)** is the holder's, set from the project card while it waits or once approved
+  (`setProjectLoanShare`, `POST /api/budget-proposals/[id]/loan-share`), or with the approval (`loanBp`). Event
+  projects only. The tier SQL counts `amount − round(amount × loan_bp / 10000)`; the borrowed part is returned
+  beside it (`approvedBorrowed`, `waitingBorrowed`) and shown in the tier's detail, **not** as a planned loan-income
+  line as B7 put it: a line would have to be kept in step with every change to the share or the approved amount,
+  and the tier arithmetic already leaves the borrowed part out, which is all the line was for.
+- **Loans are ledger entries** the event's real holder records (`recordEntry`, or `POST /api/budget-cycles/[id]/loans`):
+  a lender, exactly one of a member or a name; optionally the approved project it pays for; never a line. A
+  repayment names the lender too, can go against a cost line (the payoff line), and can't exceed what that lender is
+  still owed across the whole community (names match whatever their case). Lenders are kept apart from `member_id`,
+  so a loan is never in what a member is owed, and neither kind counts as income or contribution; repayments count
+  as spent, loans as `borrowed`. Reversal works as for any entry.
+- **The debt is the community's** (`loansFrom`, `getCommunityLoans` in `src/lib/budget/loans.ts`): lent − repaid per
+  lender across every event. "Carried" is what is owed for loans made to events that have settled. Totals are open
+  to everyone; per-lender figures go to the community budget's holder, the event's holder, and each lender for their
+  own. A lender also sees their loan entries in the event's ledger now.
+- **The payoff line** is added when a new event's budget is made (`addLoanPayoffLine`, from `ensureEventBudget`, so
+  both a blank event and a clone): "Loan payoff" in the General section, for the amount carried, unless another open,
+  unsettled event already has an undone one. A clone never copies the old event's payoff line. A budget made
+  before the borrowing event settled gets none; the holder can add a line by hand. This is the known limit.
+- **The fund request (B17)** asks for an amount (default the shortfall) with an optional reason, needs no published
+  ask or plan, and is decided by the community budget's holder with no backing. The `event_allocation` and
+  `event_deficit` proposal kinds stay as they are until H; only the backing went.
+- **Import** still leaves a loan row out: the sheet's loan row names no lender, and a loan needs one. The holder
+  enters it on the Money tab's Loans card instead.
+- **Tests**: `tests/budget-projects.test.ts` (the 2026 playspace at 50%, lenders and the repayment cap, who sees
+  what, the payoff line after settling, the fund request); the backing tests in `budget.test.ts` and
+  `budget-settlement.test.ts` now say what replaced the cap.

@@ -203,6 +203,9 @@ export const budgetLine = pgTable(
     // contingency drops out.
     doneAt: timestamp("done_at", { withTimezone: true }),
     doneBy: uuid("done_by").references(() => member.id),
+    // Paying off the loans earlier events took (B7): added to a new event's
+    // budget while the community still owes its lenders, never copied by a clone.
+    loanPayoff: boolean("loan_payoff").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("budget_line_section_idx").on(t.sectionId), index("budget_line_budget_idx").on(t.budgetCycleId)],
@@ -258,6 +261,9 @@ export const budgetProposal = pgTable("budget_proposal", {
   // What was approved: at most the amount asked, and at most what the backers
   // cover. Null until approved.
   approvedAmount: integer("approved_amount"),
+  // The part of a project funded by a loan, in basis points (5000 is half), set
+  // by the holder (B7). Only the rest counts towards the ask's tiers.
+  loanBp: integer("loan_bp").notNull().default(0),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -361,6 +367,10 @@ export const budgetEntryKindEnum = pgEnum("budget_entry_kind", [
   // budget's balance, its spending and every plan total; a reversal of one is a
   // reimbursement too, so a plain "kind <> reimbursement" leaves out both.
   "reimbursement",
+  // Money lent to an event to spread a big project over two years (B7): in from
+  // a lender, and paid back to them later, often by the next event.
+  "loan",
+  "loan_repayment",
 ]);
 
 // Whether whoever paid an expense has the receipt (B11). Upload comes later.
@@ -427,6 +437,11 @@ export const budgetEntry = pgTable(
     // Shared by a reimbursement and the contribution it was offset against, so
     // they are read, and reversed, together.
     offsetId: uuid("offset_id"),
+    // Who lent the money, for a loan or its repayment: a member, or a name for
+    // someone outside the community. Never `member_id`, which means "paid out of
+    // their own pocket" and so would count as owed.
+    lenderMemberId: uuid("lender_member_id").references(() => member.id),
+    lenderName: text("lender_name"),
     // Shared by the two halves of a transfer between scopes.
     transferId: uuid("transfer_id"),
     // Entries are never edited or deleted. A correction is an `adjustment`

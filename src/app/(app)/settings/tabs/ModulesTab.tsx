@@ -3,9 +3,7 @@ import type { community as communityTable, form as formTable, KitchenSignal } fr
 import { Banner } from "@/components/ui/kit";
 import { MODULE_DEFINITIONS } from "@/lib/modules";
 import { SelectField, SettingsGroup, SettingsSection, ToggleField } from "../ui";
-import { updateBudgetSettingsAction, updateModulesSettingsAction, updatePostCycleFeedbackAction } from "../actions";
-import PerBackerField from "./PerBackerField";
-import { formatMoney } from "@/lib/money";
+import { updateModulesSettingsAction, updatePostCycleFeedbackAction } from "../actions";
 import { kitchenSetUpCount } from "../kitchen-copy";
 
 // A short, honest line per module: what turns off when you untick it.
@@ -75,30 +73,6 @@ export default function ModulesTab({
           ))}
         </SettingsGroup>
       </SettingsSection>
-
-      {community.modulesEnabled.includes("budget") && (
-        <SettingsSection
-          id="budget"
-          title="Budget"
-          description="Anyone can propose spending, in an event's budget or in the community's own, and other members back it. The budget's owner approves what has been backed."
-        >
-          <SettingsGroup
-            id="budget-backing"
-            action={updateBudgetSettingsAction}
-            submitLabel="Save budget settings"
-            title="How much backing a proposal needs"
-            stateLabel="How much money each person behind a budget proposal stands behind"
-            state={
-              community.fundSupportPerBacker
-                ? `Each person behind a proposal stands behind ${formatMoney(community.fundSupportPerBacker)}`
-                : "Not set — a budget's owner decides alone, and nothing needs backing"
-            }
-            description="A proposal for more than its backers cover can't be approved for the excess. Applies to every budget, events' and the community's."
-          >
-            <PerBackerField defaultValue={community.fundSupportPerBacker} />
-          </SettingsGroup>
-        </SettingsSection>
-      )}
 
       <SettingsSection
         id="after-event"

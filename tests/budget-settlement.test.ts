@@ -109,19 +109,15 @@ describe("What an event still needs from the community's budget", () => {
     expect((await getAllocationOutlook(alice, budget.id)).shortfall).toBe(250);
   });
 
-  it("explains why a request cannot be made yet", async () => {
+  // Since the budget overhaul's B17 a request is for an amount the holder
+  // chooses, so neither an ask nor a plan is needed first: only who asks, and
+  // one request at a time.
+  it("explains why a request cannot be made", async () => {
     const { alice, bob, budget } = await setUp();
-    // No ask, nothing approved.
-    expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/asked to contribute/);
-
-    await publishBudgetAsk(alice, budget.id, { amount: 10 });
-    expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/Plan what the event needs/);
-
-    const p = await submitBudgetProposal(bob, budget.id, { title: "Tent", lineItems: [{ label: "Tent", amount: 30 }] });
-    await approveBudgetProposal(alice, p.id);
-    // 30 plan, 10 × 5 = 50 asked: nothing uncovered.
-    expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/Nothing is needed/);
+    expect((await getAllocationOutlook(alice, budget.id))).toMatchObject({ canRequest: true, reason: null, shortfall: 0 });
     expect((await getAllocationOutlook(bob, budget.id)).reason).toMatch(/Only the event budget's owner/);
+    await requestEventAllocation(alice, budget.id, { amount: 100 });
+    expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/already waiting/);
   });
 });
 
@@ -203,6 +199,8 @@ describe("Asking the community's budget for funding", () => {
   });
 });
 
+// Backing no longer limits a funding request (B6, B17); the counts are still
+// worked out for the views until the clean-up slice, but nothing waits on them.
 describe("Who is behind a funding request", () => {
   beforeEach(async () => {
     await resetDatabase();
@@ -218,26 +216,20 @@ describe("Who is behind a funding request", () => {
 
     const view = (await listBudgetProposalViews(alice, null)).find((v) => v.proposal.id === req.id)!;
     expect(view).toMatchObject({ comingCount: 3, supporterCount: 0 });
-    expect(view.backing).toMatchObject({ backers: 4, backedUpTo: 400, approvable: 370 });
+    expect(view.backing).toMatchObject({ backers: 4, backedUpTo: null, approvable: 370 });
 
     expect((await approveBudgetProposal(dave, req.id)).approvedAmount).toBe(370);
   });
 
-  it("is short by exactly the right amount when attendance does not cover it, and explicit support makes up the rest", async () => {
-    const { alice, bob, carol, dave, event, budget } = await readyEvent(100);
+  it("can be approved in full when attendance alone would not have covered it", async () => {
+    const { alice, carol, dave, event, budget } = await readyEvent(100);
     await declareParticipation(carol, event.id, { status: "coming" });
-    // Only Carol is coming: spread over her alone, 400 − 10 = 390 uncovered. Needs 4 backers.
+    // Only Carol is coming: spread over her alone, 400 − 10 = 390 uncovered.
     const req = await requestEventAllocation(alice, budget.id);
     expect(req.totalAmount).toBe(390);
     const first = (await listBudgetProposalViews(dave, null)).find((v) => v.proposal.id === req.id)!;
-    expect(first.backing).toMatchObject({ backers: 2, backedUpTo: 200, approvable: 200 });
-    await expect(approveBudgetProposal(dave, req.id, { amount: 201 })).rejects.toThrow(/backed/);
-
-    await setBudgetProposalSupport(bob, req.id, true);
-    await setBudgetProposalSupport(dave, req.id, true);
-    const after = (await listBudgetProposalViews(dave, null)).find((v) => v.proposal.id === req.id)!;
-    expect(after).toMatchObject({ comingCount: 1, supporterCount: 2 });
-    expect(after.backing).toMatchObject({ backers: 4, approvable: 390 });
+    expect(first.backing).toMatchObject({ backers: 2, backedUpTo: null, approvable: 390 });
+    expect((await approveBudgetProposal(dave, req.id)).approvedAmount).toBe(390);
   });
 
   it("counts each person once: the requester and a supporter who is also coming", async () => {
@@ -302,11 +294,10 @@ describe("Approving a funding request moves the money", () => {
     expect(pair.find((e) => e.cycleId === null)!.amount).toBe(-350);
   });
 
-  it("can be for less than was asked, never more than is backed, and is the community holder's decision", async () => {
+  it("can be for less than was asked, and is the community holder's decision", async () => {
     const { alice, bob, dave, budget } = await readyEvent(100);
     const req = await requestEventAllocation(alice, budget.id);
-    // Only the requester is behind a 350 request at 100 a head: 100 is backed.
-    await expect(approveBudgetProposal(dave, req.id, { amount: 101 })).rejects.toThrow(/backed/);
+    await expect(approveBudgetProposal(dave, req.id, { amount: 351 })).rejects.toThrow(/more than was asked/);
     await expect(approveBudgetProposal(bob, req.id)).rejects.toThrow(ForbiddenError);
     await expect(approveBudgetProposal(alice, req.id)).rejects.toThrow(ForbiddenError);
     expect((await approveBudgetProposal(dave, req.id, { amount: 60 })).approvedAmount).toBe(60);
@@ -521,14 +512,10 @@ describe("An event that overspent", () => {
     await expect(closeCycle(alice, event.id)).resolves.toMatchObject({ closedAt: expect.any(Date) });
   });
 
-  it("follows the same backing rule as any other request, counting the people coming", async () => {
-    const { alice, carol, dave, eve, event, deficitProposal } = await overspent(30);
-    // 120 at 30 a head needs 4 people; only the requester is behind it.
+  it("is the community holder's to approve in full, with nobody else behind it", async () => {
+    const { alice, dave, deficitProposal } = await overspent(30);
     const alone = (await listBudgetProposalViews(alice, null)).find((v) => v.proposal.id === deficitProposal!.id)!;
-    expect(alone.backing).toMatchObject({ backers: 1, backedUpTo: 30, approvable: 30 });
-    await expect(approveBudgetProposal(dave, deficitProposal!.id, { amount: 120 })).rejects.toThrow(/backed/);
-
-    for (const m of [carol, dave, eve]) await declareParticipation(m, event.id, { status: "coming" });
+    expect(alone.backing).toMatchObject({ backers: 1, backedUpTo: null, approvable: 120 });
     expect((await approveBudgetProposal(dave, deficitProposal!.id)).approvedAmount).toBe(120);
   });
 
