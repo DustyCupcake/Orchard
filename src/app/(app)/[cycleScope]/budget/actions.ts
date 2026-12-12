@@ -7,6 +7,12 @@ import { revalidatePath } from "next/cache";
 import { requireMember as requireRealMember } from "@/lib/api";
 import { assertNotViewingAs } from "@/lib/view-as";
 import {
+  confirmPayment,
+  recordPayment,
+  rejectPayment,
+  setBudgetMode,
+  setOptOut,
+  setSharer,
   setProjectLoanShare,
   approveBudgetProposal,
   closeBudgetProposal,
@@ -539,4 +545,93 @@ export async function recordLoanAction(formData: FormData) {
   }
   revalidatePath(budgetPath(cycleScope));
   redirect(`${budgetPath(cycleScope)}?tab=money&${repayment ? "loanRepaid" : "loanRecorded"}=1`);
+}
+
+// Shared mode (docs/plans/budget-overhaul-plan.md §6) ------------------------
+
+// The holder chooses pooled or shared, while nothing is entered.
+export async function setBudgetModeAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await setBudgetMode(actor, String(formData.get("budgetCycleId")), {
+      mode: formData.get("mode") === "shared" ? "shared" : "pooled",
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?modeSet=1`);
+}
+
+// The holder puts someone in or out of the split.
+export async function setSharerAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await setSharer(actor, String(formData.get("budgetCycleId")), {
+      memberId: String(formData.get("memberId") ?? ""),
+      sharing: formData.get("sharing") === "1",
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?sharersSet=1#sharing`);
+}
+
+// "I didn't have this", or taking it back; the holder can say it for someone.
+export async function setOptOutAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    const target = String(formData.get("target") ?? "");
+    await setOptOut(actor, String(formData.get("budgetCycleId")), {
+      lineId: target.startsWith("line:") ? target.slice(5) : null,
+      entryId: target.startsWith("entry:") ? target.slice(6) : null,
+      memberId: String(formData.get("memberId") ?? "") || null,
+      out: formData.get("out") === "1",
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?optOutSet=1#sharing`);
+}
+
+// A payment made to settle up.
+export async function recordPaymentAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await recordPayment(actor, String(formData.get("budgetCycleId")), {
+      from: String(formData.get("from") ?? ""),
+      to: String(formData.get("to") ?? ""),
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim(), "the amount paid"),
+      occurredOn: String(formData.get("occurredOn") ?? "") || new Date().toISOString().slice(0, 10),
+      note: String(formData.get("note") ?? "").trim() || null,
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
+  redirect(`${budgetPath(cycleScope)}?paymentRecorded=1#sharing`);
+}
+
+// Whoever was paid confirms the payment arrived, or says it didn't.
+export async function decidePaymentAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const confirm = formData.get("decision") === "confirm";
+  try {
+    const entryId = String(formData.get("entryId"));
+    if (confirm) await confirmPayment(actor, entryId);
+    else await rejectPayment(actor, entryId, { note: String(formData.get("note") ?? "").trim() || null });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
+  redirect(`${budgetPath(cycleScope)}?${confirm ? "paymentConfirmed" : "paymentRejected"}=1#sharing`);
 }

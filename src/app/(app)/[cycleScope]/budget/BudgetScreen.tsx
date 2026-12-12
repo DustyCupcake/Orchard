@@ -15,6 +15,7 @@ import {
   getBudgetMoney,
   getBudgetTodo,
   getCommunityLoans,
+  getSharedBalances,
   getOwed,
   getBudgetSections,
   getContributionSummary,
@@ -37,6 +38,7 @@ import { submitBudgetProposalAction } from "./actions";
 import { formatAmount } from "./format";
 import { AskCard, SectionsCard, TodoStrip } from "./PlanOverview";
 import { ContributionsCard, EntryForm, EntryList, FundingCard, LoansCard, MoneyCard, OwedCard, SettlementCard } from "./LedgerSection";
+import SharingCard, { ModeCard } from "./SharingCard";
 import LineItemsEditor from "./LineItemsEditor";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "./paths";
 import ProposalCard from "./ProposalCard";
@@ -84,6 +86,12 @@ export type BudgetSearchParams = {
   loanShareSet?: string;
   loanRecorded?: string;
   loanRepaid?: string;
+  modeSet?: string;
+  sharersSet?: string;
+  optOutSet?: string;
+  paymentRecorded?: string;
+  paymentConfirmed?: string;
+  paymentRejected?: string;
   proposalClosed?: string;
   requested?: string;
   settled?: string;
@@ -120,6 +128,12 @@ const NOTICE_TABS: [keyof BudgetSearchParams, BudgetTab][] = [
   ["loanShareSet", "proposals"],
   ["loanRecorded", "money"],
   ["loanRepaid", "money"],
+  ["modeSet", "overview"],
+  ["sharersSet", "overview"],
+  ["optOutSet", "overview"],
+  ["paymentRecorded", "overview"],
+  ["paymentConfirmed", "overview"],
+  ["paymentRejected", "overview"],
   ["settled", "money"],
   ["settling", "money"],
   ["requested", "money"],
@@ -149,6 +163,12 @@ const NOTICES: [keyof BudgetSearchParams, string][] = [
   ["loanShareSet", "Loan share saved — only the rest of the project counts towards the ask."],
   ["loanRecorded", "Loan recorded."],
   ["loanRepaid", "Repayment recorded — what the community owes that lender has gone down."],
+  ["modeSet", "Saved — that's how this event is paid for."],
+  ["sharersSet", "Saved — the split follows who is sharing."],
+  ["optOutSet", "Saved — the split has been worked out again."],
+  ["paymentRecorded", "Payment recorded. If it was paid to someone else, it counts once they say it arrived."],
+  ["paymentConfirmed", "Confirmed — the balances include it."],
+  ["paymentRejected", "Marked as not arrived — it doesn't count."],
   ["proposalClosed", "Proposal closed — what was left of it is free again."],
 ];
 
@@ -249,7 +269,7 @@ export default async function BudgetScreen({
         })()
       : Promise.resolve(null);
 
-  const [branches, proposalViews, plan, lineChoices, isHolder, allMembers, money, ledger, contributions, outlook, settlement, kitchenView, owed, todo, loans] = await Promise.all([
+  const [branches, proposalViews, plan, lineChoices, isHolder, allMembers, money, ledger, contributions, outlook, settlement, kitchenView, owed, todo, loans, shared] = await Promise.all([
     moduleOn ? listBranches(viewing) : Promise.resolve([]),
     hasBudget ? listBudgetProposalViews(viewing, resolvedCycleId) : Promise.resolve([]),
     currentCycle ? getBudgetSections(viewing, currentCycle.id) : Promise.resolve(null),
@@ -265,7 +285,9 @@ export default async function BudgetScreen({
     hasBudget ? getOwed(viewing, currentCycle?.id ?? null) : Promise.resolve([]),
     currentCycle ? getBudgetTodo(viewing, currentCycle.id) : Promise.resolve(null),
     currentCycle ? getCommunityLoans(viewing, currentCycle.cycleId) : Promise.resolve(null),
+    currentCycle?.mode === "shared" ? getSharedBalances(viewing, currentCycle.id) : Promise.resolve(null),
   ]);
+  const isShared = currentCycle?.mode === "shared";
   // Money is the grant's holder's and nobody else's: `isHolder` above says who
   // may decide proposals (an open Budget module makes that everyone), while
   // `ledgerHolder` says who actually holds the grant and so confirms, and sees,
@@ -621,6 +643,24 @@ export default async function BudgetScreen({
                         <p className="mt-5 text-[length:var(--text-body)] text-[var(--text-muted)]">{statusLine}</p>
                       )}
                       {todo && !finished && <TodoStrip todo={todo} budgetHref={backHref} />}
+                      {ledgerHolder && !finished && ledger && ledger.entries.length === 0 && (
+                        <ModeCard
+                          mode={currentCycle.mode}
+                          cycleScope={cycleScope}
+                          budgetCycleId={currentCycle.id}
+                          hasAsk={currentCycle.contributionPerMember !== null}
+                        />
+                      )}
+                      {shared ? (
+                        <SharingCard
+                          shared={shared}
+                          cycleScope={cycleScope}
+                          viewerId={viewing.id}
+                          members={allMembers.map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name))}
+                          canEdit={!currentCycle.settledAt}
+                          today={new Date().toISOString().slice(0, 10)}
+                        />
+                      ) : (
                       <AskCard
                         plan={plan}
                         published={published}
@@ -630,6 +670,7 @@ export default async function BudgetScreen({
                         budgetCycleId={currentCycle.id}
                         canEdit={isHolder && !finished}
                       />
+                      )}
                       <SectionsCard
                         plan={plan}
                         cycleScope={cycleScope}
@@ -739,7 +780,7 @@ export default async function BudgetScreen({
 
               {activeTab === "money" && (
                 <>
-                  {contributions && (
+                  {contributions && !isShared && (
                     <ContributionsCard
                       summary={contributions}
                       isCommunityBudget={isCommunityBudget}
@@ -753,6 +794,7 @@ export default async function BudgetScreen({
 
                   {money && <MoneyCard money={money} isCommunityBudget={isCommunityBudget} />}
 
+                  {!isShared && (
                   <OwedCard
                     owed={owed}
                     asHolder={ledgerHolder}
@@ -761,8 +803,9 @@ export default async function BudgetScreen({
                     canPayBack={!currentCycle?.settledAt}
                     isCommunityBudget={isCommunityBudget}
                   />
+                  )}
 
-                  {currentCycle && loans && money && (
+                  {currentCycle && loans && money && !isShared && (
                     <LoansCard
                       loans={loans}
                       borrowedHere={money.borrowed}
@@ -791,7 +834,9 @@ export default async function BudgetScreen({
                       <SubHeading>
                         {ledgerHolder
                           ? "Money in and out"
-                          : manages
+                          : shared?.canSee
+                            ? "Everything spent and paid"
+                            : manages
                             ? "Your payments and expenses, and your sections' spending"
                             : "Your payments and expenses"}
                       </SubHeading>

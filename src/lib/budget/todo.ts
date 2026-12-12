@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { budgetEntry, budgetSection, cycle, member, taskAssignment } from "@/db/schema";
+import { budgetCycle, budgetEntry, budgetSection, cycle, member, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
@@ -78,7 +78,8 @@ export async function getBudgetTodo(actor: Member, budgetCycleId: string): Promi
     .where(and(eq(budgetEntry.communityId, actor.communityId), eq(budgetEntry.cycleId, budget.cycleId)));
   const reversed = new Set(rows.filter((r) => r.reversesEntryId).map((r) => r.reversesEntryId!));
   const counted = (r: EntryRow) => r.status === "confirmed" && !r.reversesEntryId && !reversed.has(r.id);
-  const owed = [...owedFrom(rows).values()].filter((o) => o.owed > 0);
+  // A shared budget owes nobody: people settle up with each other (§6).
+  const owed = budget.mode === "shared" ? [] : [...owedFrom(rows).values()].filter((o) => o.owed > 0);
 
   return {
     managed,
@@ -120,8 +121,20 @@ export async function listMyOwed(actor: Member): Promise<MyOwedGroup[]> {
     .where(and(eq(budgetEntry.communityId, actor.communityId), eq(budgetEntry.memberId, actor.id)))
     .orderBy(budgetEntry.occurredOn, budgetEntry.createdAt);
   // Reversals of my expenses carry my member id too, so effective kinds resolve.
+  // A shared budget owes nobody back: its page shows who owes whom (§6).
+  const sharedEvents = new Set(
+    (
+      await db
+        .select({ cycleId: budgetCycle.cycleId })
+        .from(budgetCycle)
+        .where(and(eq(budgetCycle.communityId, actor.communityId), eq(budgetCycle.mode, "shared")))
+    ).map((r) => r.cycleId),
+  );
   const byScope = new Map<string | null, EntryRow[]>();
-  for (const r of mine) byScope.set(r.cycleId, [...(byScope.get(r.cycleId) ?? []), r]);
+  for (const r of mine) {
+    if (r.cycleId !== null && sharedEvents.has(r.cycleId)) continue;
+    byScope.set(r.cycleId, [...(byScope.get(r.cycleId) ?? []), r]);
+  }
 
   const cycleIds = [...byScope.keys()].filter((id): id is string => id !== null);
   const names = cycleIds.length === 0 ? [] : await db.select({ id: cycle.id, name: cycle.name }).from(cycle).where(inArray(cycle.id, cycleIds));

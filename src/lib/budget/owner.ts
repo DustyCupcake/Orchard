@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { budgetCycle, budgetEntry, budgetProposal, cycle, permissionGrant, task, taskAssignment } from "@/db/schema";
@@ -102,6 +102,17 @@ export async function updateBudgetCycle(actor: Member, budgetCycleId: string, in
   return updated;
 }
 
+// Entries that are the scope's holder's business: everything but a payment
+// between two members of a shared budget (§6), which the member paid confirms
+// and which can still be made after the books close.
+export const touchesAccount = or(
+  ne(budgetEntry.kind, "payment"),
+  eq(budgetEntry.payerParty, "pot"),
+  eq(budgetEntry.payeeParty, "pot"),
+  eq(budgetEntry.payerParty, "fund"),
+  eq(budgetEntry.payeeParty, "fund"),
+)!;
+
 // Entries waiting for the scope's holder, in one scope.
 export async function countPendingEntries(communityId: string, cycleId: string | null) {
   const rows = await db
@@ -112,6 +123,7 @@ export async function countPendingEntries(communityId: string, cycleId: string |
         eq(budgetEntry.communityId, communityId),
         eq(budgetEntry.status, "pending"),
         cycleId === null ? isNull(budgetEntry.cycleId) : eq(budgetEntry.cycleId, cycleId),
+        touchesAccount,
       ),
     );
   return rows.length;

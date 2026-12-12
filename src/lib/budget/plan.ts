@@ -76,6 +76,9 @@ export async function publishBudgetAsk(actor: Member, budgetCycleId: string, inp
   const { amount } = publishAskInput.parse(input);
   const budget = await getBudgetCycle(actor, budgetCycleId);
   if (budget.cycleId === null) throw new AppError("Only an event's budget has an ask");
+  if (budget.mode === "shared" && input.amount !== null) {
+    throw new ConflictError("This budget is shared: there is no ask, what is spent is split among the people sharing it");
+  }
   await requireBudgetOwner(actor, budget);
   if (budget.status !== "proposals_open") {
     throw new ConflictError("This budget is finished — it can't be changed any more");

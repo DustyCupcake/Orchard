@@ -137,9 +137,14 @@ export function loanPart(amount: number, loanBp: number) {
  * Gives a new event's budget a "Loan payoff" line for what earlier, settled
  * events borrowed and the community still owes (B7), in its General section.
  * Not when another open event already carries one still to be paid, so two
- * events made after a settle don't both ask for the same money.
+ * events made after a settle don't both ask for the same money, and never in
+ * a shared budget.
  */
 export async function addLoanPayoffLine(communityId: string, budgetCycleId: string) {
+  // A shared budget (§6) neither borrows nor pays loans back: its costs are
+  // split among the people at it, and the community's loans aren't theirs.
+  const [budget] = await db.select({ mode: budgetCycle.mode }).from(budgetCycle).where(eq(budgetCycle.id, budgetCycleId));
+  if (budget?.mode === "shared") return null;
   const all = await loansFrom(communityId);
   const carried = all.reduce((sum, l) => sum + Math.max(0, l.outstanding - l.withOpenEvents), 0);
   if (carried <= 0) return null;

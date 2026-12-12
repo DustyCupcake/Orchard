@@ -43,6 +43,16 @@ export const budgetProposalStatusEnum = pgEnum("budget_proposal_status", [
 // unfinished row can exist per event. Rows with no `cycle_id` are the
 // community's own, and are held to one unfinished row per community by
 // createBudgetCycle. See docs/plans/archive/budget-funds-plan.md.
+// How an event's spending is paid for (docs/plans/budget-overhaul-plan.md §6).
+// `pooled`: members contribute towards an ask, and the event's account pays.
+// `shared`: no ask; everything spent is split among the people taking part,
+// and they settle up with whoever paid.
+export const budgetModeEnum = pgEnum("budget_mode", ["pooled", "shared"]);
+
+// A side of a payment in a shared budget: a member, the event's own account,
+// or the community's budget (B19).
+export const budgetPartyEnum = pgEnum("budget_party", ["member", "pot", "fund"]);
+
 export const budgetCycle = pgTable(
   "budget_cycle",
   {
@@ -113,6 +123,8 @@ export const budgetCycle = pgTable(
     publishedPeople: integer("published_people"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     publishedBy: uuid("published_by").references(() => member.id),
+    // Pooled or shared (§6). Changed only while the budget has no entries.
+    mode: budgetModeEnum("mode").notNull().default("pooled"),
   },
   (t) => [
     // One unfinished budget per event. A finished one stays as history, so an event's
@@ -371,6 +383,10 @@ export const budgetEntryKindEnum = pgEnum("budget_entry_kind", [
   // a lender, and paid back to them later, often by the next event.
   "loan",
   "loan_repayment",
+  // Settling up in a shared budget (§6): one party pays another. `amount` is
+  // what was paid, always positive; it moves a scope's cash only when that
+  // scope's own account (the event's, or the community's) is a side of it.
+  "payment",
 ]);
 
 // Whether whoever paid an expense has the receipt (B11). Upload comes later.
@@ -442,6 +458,14 @@ export const budgetEntry = pgTable(
     // their own pocket" and so would count as owed.
     lenderMemberId: uuid("lender_member_id").references(() => member.id),
     lenderName: text("lender_name"),
+    // A payment's two sides (§6): who paid and who was paid. A member side
+    // names the member in `memberId` (payer) or `counterpartyMemberId` (payee).
+    payerParty: budgetPartyEnum("payer_party"),
+    payeeParty: budgetPartyEnum("payee_party"),
+    counterpartyMemberId: uuid("counterparty_member_id").references(() => member.id),
+    // A payment in the community's own budget that settles up a shared event:
+    // the fund paying someone who is still owed, or someone paying the fund.
+    aboutCycleId: uuid("about_cycle_id").references(() => cycle.id),
     // Shared by the two halves of a transfer between scopes.
     transferId: uuid("transfer_id"),
     // Entries are never edited or deleted. A correction is an `adjustment`
@@ -478,4 +502,62 @@ export const budgetEntryEdit = pgTable(
     before: jsonb("before").$type<Record<string, unknown>>().notNull(),
   },
   (t) => [index("budget_entry_edit_entry_idx").on(t.entryId)],
+);
+
+// ---------------------------------------------------------------------------
+// Shared mode (docs/plans/budget-overhaul-plan.md §6)
+// ---------------------------------------------------------------------------
+
+// Who shares a shared budget's costs beyond those marked coming, or who is
+// left out though coming: the holder's corrections to the list. `included`
+// false leaves a coming member out.
+export const budgetSharer = pgTable(
+  "budget_sharer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    communityId: uuid("community_id")
+      .notNull()
+      .references(() => community.id),
+    budgetCycleId: uuid("budget_cycle_id")
+      .notNull()
+      .references(() => budgetCycle.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => member.id),
+    included: boolean("included").notNull(),
+    setBy: uuid("set_by")
+      .notNull()
+      .references(() => member.id),
+    setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("budget_sharer_once").on(t.budgetCycleId, t.memberId)],
+);
+
+// "I didn't have this" (B18): a member left out of one line's costs, or of one
+// expense entered against no line. Exactly one of `lineId` and `entryId`.
+export const budgetOptOut = pgTable(
+  "budget_opt_out",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    communityId: uuid("community_id")
+      .notNull()
+      .references(() => community.id),
+    budgetCycleId: uuid("budget_cycle_id")
+      .notNull()
+      .references(() => budgetCycle.id, { onDelete: "cascade" }),
+    lineId: uuid("line_id").references(() => budgetLine.id, { onDelete: "cascade" }),
+    entryId: uuid("entry_id").references(() => budgetEntry.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => member.id),
+    setBy: uuid("set_by")
+      .notNull()
+      .references(() => member.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("budget_opt_out_line_once").on(t.lineId, t.memberId).where(sql`${t.lineId} is not null`),
+    uniqueIndex("budget_opt_out_entry_once").on(t.entryId, t.memberId).where(sql`${t.entryId} is not null`),
+    index("budget_opt_out_budget_idx").on(t.budgetCycleId),
+  ],
 );

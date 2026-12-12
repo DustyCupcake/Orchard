@@ -4,8 +4,8 @@
 lines and tiers) built 2026-12-12** on `feat/budget-sections` (migration `0130`). **Slice C (expenses against lines,
 who's owed) built 2026-12-12** on `feat/budget-expenses`, cut from B (migration `0131`). **Slice D (import and
 export) built 2026-12-12** on `feat/budget-import`, cut from C (no migration). **Slice E (projects and loans) built
-2026-12-12** on `feat/budget-projects`, cut from D (migration `0132`). See the "as built" sections at the end.
-Slices F–H not started. Replaces
+2026-12-12** on `feat/budget-projects`, cut from D (migration `0132`). **Slice F (shared mode) built 2026-12-12** on
+`feat/budget-shared`, cut from E (migration `0133`). See the "as built" sections at the end. Slices G–H not started. Replaces
 [`archive/budget-ledger-and-settle-up-plan.md`](archive/budget-ledger-and-settle-up-plan.md) (2026-12-08), which kept
 the old proposal-and-backing frame and read "ad-hoc" as a bill splitter. That plan's cents, import/export, editable
 pending entries, loans and settle-up arithmetic carry over here; the rest of it is dropped.
@@ -471,3 +471,57 @@ kitchen's shopping list costs into the food line automatically (a natural follow
 - **Tests**: `tests/budget-projects.test.ts` (the 2026 playspace at 50%, lenders and the repayment cap, who sees
   what, the payoff line after settling, the fund request); the backing tests in `budget.test.ts` and
   `budget-settlement.test.ts` now say what replaced the cap.
+
+## Slice F as built
+
+- **Migration `0133`**: enums `budget_mode` (`pooled`, `shared`) and `budget_party` (`member`, `pot`, `fund`);
+  `budget_cycle.mode` (default pooled); entry kind `payment`, with `payer_party`, `payee_party`,
+  `counterparty_member_id` and `about_cycle_id` on `budget_entry`; tables `budget_sharer` (the holder's corrections to
+  who shares, one per member) and `budget_opt_out` (a member out of a line, or out of one expense entered against no
+  line; partial unique indexes keep each once). DDL only.
+- **Choosing the mode** (`setBudgetMode`, `POST /api/budget-cycles/[id]/mode`): the event holder's, on the overview,
+  only while the event has no entries and the books are open, and not to shared while an ask is published. Not at
+  event creation as §6 put it: the event form knows nothing of budgets, and the budget page is where the choice is
+  explained. A clone starts in the mode of the event it copies. Shared removes the loan payoff line (nothing is on it
+  yet) and pooled puts it back if loans are carried; a shared budget is never given one.
+- **Who shares** (`sharerIds`): participation `coming`, then `budget_sharer` overrides; setting someone back to what
+  their participation says deletes the override, so a later change of mind about coming still counts.
+- **Opt-outs** (`setOptOut`): per cost line, or per original expense with no line (an expense on a line is opted out
+  of through the line). Your own, or the holder's for anyone. Nobody left: the item is split among everyone sharing.
+- **Parties.** Everything is worked out over parties `m:<id>`, `pot` and `fund` (`computeShared`). An expense a member
+  paid is theirs; an expense the event's account paid, and all income (treated as received by the account), are the
+  pot's. Each original, net of its reversals, is split in date order with `splitEvenly`, the odd cents continuing round
+  the sorted member ids from one item to the next. **Balance = paid − share + payments made − payments received**:
+  §6 has the last two signs the other way round, which would double a debt instead of clearing it.
+- **After the books close** the pot's figures merge into the fund's: settling sent the account's money to the
+  community's budget, so what the people sharing owed the account, they now owe the fund. B19(a) is covered by the
+  ordinary fund request plus paying from the account, rather than the fund paying lines directly. B19(b) is
+  `recordPayment` from `fund`, by the fund's holder only, after settling, up to what that member is owed; the debt then
+  shows as owed to the fund by whoever hasn't paid. If the event ends with its account short and the community
+  declines to cover it, the shortfall stays with the account and is not shared out: a known edge, as a shared
+  event's account only spends what it was given.
+- **Payments** are `payment` entries, `amount` positive. A side that is the event's account lives in the event's
+  scope; one that is the fund lives in the fund's scope with `about_cycle_id` set, so the fund's balance moves and
+  the event's settled books don't. Cash moves only when the scope's own account is a side (`cashEffect`), and in
+  shared mode an expense a member paid moves none. Either side records; it counts at once when recorded by the side
+  that was paid (an account's holder for an account), by an account's holder for a payment from it, or by the event's
+  holder between two members, and otherwise waits for whoever was paid (`confirmPayment`/`rejectPayment`, which
+  `confirmEntry`/`rejectEntry` hand payments to). A payment can't be reversed; record one back the other way. A
+  pending payment between two members doesn't hold up settling.
+- **What shared turns off**: the ask (`publishBudgetAsk`), contributions, `asContribution`, loans and repayments,
+  `getOwed`/`payBack` (nothing is owed by the account), the holder's "people are owed" to-do, and the budget's place
+  in My money. Settlement skips the still-owed check.
+- **Who sees it**: `getSharedBalances` gives everything to the event's holder, the fund's holder, everyone sharing and
+  anyone with a party, and the total only to anyone else. `listBudgetEntries` shows a sharer every entry.
+- **The page**: a "How is this event paid for?" card for the holder while nothing is entered; in shared mode the
+  Shared costs card replaces the ask: your balance, payments waiting (with "It arrived" / "It didn't" for whoever
+  was paid), the suggested payments with "I paid this" / "I got this" / "Pay from the community's budget", everyone's
+  balance, "What I didn't have", the holder's who-shares and leave-out controls, and a form for any other payment.
+  The Money tab drops contributions, who's owed and loans. API: `GET /api/budget-cycles/[id]/shared`, `POST` to
+  `…/sharers`, `…/opt-outs`, `…/payments`.
+- **Not done**: My money leaves shared budgets out rather than showing a shared balance there; the CSV export's "who
+  is owed" is the pooled reading; import can't bring payments in.
+- **Tests**: `tests/budget-shared.test.ts` (the split's sums for every amount and group size, suggestions settling
+  random balances exactly, four people with six expenses and opt-outs settling to zero, confirmation and who may
+  record, privacy, who shares, what shared refuses, mode and the payoff line, a clone, the account as a payer, the
+  fund making Bob whole and Alice owing the fund, the account's place passing to the fund).

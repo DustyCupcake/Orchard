@@ -229,7 +229,7 @@ export async function ensureEventBudget(
   const [source] =
     sectionsFromCycleId && sectionsFromCycleId !== cycleId
       ? await db
-          .select({ id: budgetCycle.id })
+          .select({ id: budgetCycle.id, mode: budgetCycle.mode })
           .from(budgetCycle)
           .where(and(eq(budgetCycle.communityId, actor.communityId), eq(budgetCycle.cycleId, sectionsFromCycleId)))
           .orderBy(desc(budgetCycle.createdAt))
@@ -244,6 +244,8 @@ export async function ensureEventBudget(
       title: `${eventRow.name} Budget`,
       proposalDeadline: null,
       createdBy: eventRow.startedBy ?? actor.id,
+      // A clone is paid for the way the event it copies was (§6).
+      mode: source?.mode ?? "pooled",
     })
     .onConflictDoNothing()
     .returning();

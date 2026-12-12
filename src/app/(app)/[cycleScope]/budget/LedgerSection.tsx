@@ -322,7 +322,7 @@ export function EntryList({
   }
   return (
     <ul className="mt-2 flex flex-col gap-2">
-      {entries.map(({ entry, memberName, lenderName, submitterName, reversedBy }) => {
+      {entries.map(({ entry, memberName, lenderName, payment, submitterName, reversedBy }) => {
         const canEdit = viewerId !== undefined && entry.submittedBy === viewerId && entry.status === "pending";
         const canFlag = asHolder && entry.status === "confirmed" && !entry.reversesEntryId && !reversedBy;
         const canReverse = asHolder && entry.status === "confirmed" && !entry.reversesEntryId && entry.kind !== "opening_balance" && !reversedBy;
@@ -344,8 +344,9 @@ export function EntryList({
             <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
               {entry.occurredOn}
               {entry.kind === "opening_balance" && <> · opening balance</>}
-              {entry.memberId !== null && memberName && <> · {entry.kind === "contribution" ? "paid in by" : "paid by"} {memberName}</>}
+              {entry.memberId !== null && memberName && entry.kind !== "payment" && <> · {entry.kind === "contribution" ? "paid in by" : "paid by"} {memberName}</>}
               {lenderName && <> · {entry.kind === "loan_repayment" ? "paid back to" : "lent by"} {lenderName}</>}
+              {payment && <> · {payment.from} paid {payment.to}</>}
               {entry.submittedBy !== entry.memberId && <> · entered by {submitterName}</>}
               {entry.proposalId && proposalTitleById.get(entry.proposalId) && <> · for “{proposalTitleById.get(entry.proposalId)}”</>}
               {entry.lineId && lineLabelById.get(entry.lineId) && <> · {lineLabelById.get(entry.lineId)}</>}

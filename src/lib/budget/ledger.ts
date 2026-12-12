@@ -13,6 +13,7 @@ import { requireEventTakingPart } from "./proposals";
 
 import { managedLineIds, managesLineSection, requireEntryLine } from "./sections";
 import { loansFrom, sameLender } from "./loans";
+import { confirmPayment, rejectPayment, sharerIds } from "./shared";
 
 type Member = typeof memberTable.$inferSelect;
 type EntryRow = typeof budgetEntry.$inferSelect;
@@ -149,6 +150,19 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
   }
   if (parsed.kind !== "contribution" && !parsed.description) {
     throw new AppError("Say what it was for");
+  }
+  // A shared budget (§6) has no ask, so no contributions, and no loans: what is
+  // spent is split among the people sharing it.
+  if (scope.budgetCycle?.mode === "shared") {
+    if (parsed.kind === "contribution") {
+      throw new AppError("This budget is shared: there is no contribution to make, everyone pays their share of what was spent");
+    }
+    if (parsed.kind === "loan" || parsed.kind === "loan_repayment") {
+      throw new AppError("A shared budget doesn't borrow: what is spent is split among the people sharing it");
+    }
+    if (parsed.asContribution) {
+      throw new AppError("This budget is shared: what you paid is settled up with the others, not counted as a contribution");
+    }
   }
 
   if (parsed.kind === "opening_balance") {
@@ -361,6 +375,8 @@ async function requireEntryHolder(actor: Member, entry: EntryRow) {
 
 export async function confirmEntry(actor: Member, entryId: string) {
   const entry = await getEntry(actor, entryId);
+  // A payment is confirmed by whoever was paid, not by the holder as such.
+  if (entry.kind === "payment") return confirmPayment(actor, entryId);
   await requireEntryHolder(actor, entry);
   if (entry.status !== "pending") {
     throw new ConflictError("That entry has already been decided");
@@ -377,6 +393,7 @@ export async function confirmEntry(actor: Member, entryId: string) {
 // Rejecting keeps the row, marked rejected, so there is a trail.
 export async function rejectEntry(actor: Member, entryId: string, input: z.infer<typeof rejectEntryInput> = {}) {
   const entry = await getEntry(actor, entryId);
+  if (entry.kind === "payment") return rejectPayment(actor, entryId, input);
   await requireEntryHolder(actor, entry);
   if (entry.status !== "pending") {
     throw new ConflictError("That entry has already been decided");
@@ -406,6 +423,9 @@ export async function reverseEntry(actor: Member, entryId: string, input: z.infe
   }
   if (entry.kind === "opening_balance") {
     throw new ConflictError("The opening balance can't be reversed — record income or an expense for the difference");
+  }
+  if (entry.kind === "payment") {
+    throw new ConflictError("A payment can't be reversed — record a payment back the other way");
   }
   const [already] = await db.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.reversesEntryId, entryId));
   if (already) {
@@ -477,6 +497,9 @@ export async function payBack(actor: Member, budgetCycleId: string | null, input
   if (scope.budgetCycle?.settledAt) {
     throw new ConflictError("This budget is settled; its books are closed");
   }
+  if (scope.budgetCycle?.mode === "shared") {
+    throw new ConflictError("In a shared budget people settle up with each other, not with the event's account");
+  }
   const owed = (await getOwed(actor, budgetCycleId)).find((o) => o.memberId === parsed.memberId);
   if (!owed || owed.owed <= 0) throw new ConflictError("They aren't owed anything from this budget");
   if (parsed.amount > owed.owed) {
@@ -546,6 +569,7 @@ export async function editPendingEntry(actor: Member, entryId: string, input: z.
   if (entry.submittedBy !== actor.id) throw new ForbiddenError("Only whoever entered it can change it");
   if (entry.status !== "pending") throw new ConflictError("It has been decided; ask the budget's holder to correct it");
   const parsed = editPendingEntryInput.parse(input);
+  if (entry.kind === "payment" && parsed.lineId) throw new AppError("A payment between people isn't on a line");
   if (parsed.lineId) await requireEntryLine(actor, entry.cycleId, parsed.lineId, entry.kind);
   if (parsed.lineId === null && entry.closesLine) throw new AppError("It marks its line done; keep a line, or untick that first");
   if (parsed.receipt !== undefined && entry.kind !== "expense") throw new AppError("Only an expense has a receipt to keep");
@@ -585,6 +609,8 @@ export interface BudgetEntryView {
   memberName: string | null;
   /** For a loan or a repayment: who lent the money (B7). */
   lenderName: string | null;
+  /** For a payment in a shared budget (§6): who paid, and who was paid. */
+  payment: { from: string; to: string } | null;
   submitterName: string;
   /** The id of the reversal that undoes it, if one does. */
   reversedBy: string | null;
@@ -610,12 +636,17 @@ export async function listBudgetEntries(
 
   // A section's manager also sees what was spent in their own sections (§5).
   const managed = asHolder || scope.cycleId === null ? new Set<string>() : await managedLineIds(actor, scope.cycleId);
-  const visible = asHolder
+  // In a shared budget everyone sharing it sees every entry (§6): splitting in
+  // private can't work.
+  const sharing = !asHolder && scope.budgetCycle?.mode === "shared" && (await sharerIds(scope.budgetCycle)).includes(actor.id);
+  const visible = asHolder || sharing
     ? rows
     : rows.filter(
         (r) =>
           r.submittedBy === actor.id ||
           r.memberId === actor.id ||
+          // Whoever was paid sees the payment.
+          r.counterpartyMemberId === actor.id ||
           // A lender sees the loans they made, and what was paid back to them.
           r.lenderMemberId === actor.id ||
           (r.lineId !== null && managed.has(r.lineId)),
@@ -632,6 +663,13 @@ export async function listBudgetEntries(
       entry,
       memberName: entry.memberId ? (nameOf.get(entry.memberId) ?? null) : null,
       lenderName: entry.lenderMemberId ? (nameOf.get(entry.lenderMemberId) ?? null) : entry.lenderName,
+      payment:
+        entry.kind === "payment"
+          ? {
+              from: partyName(entry.payerParty, entry.memberId, nameOf),
+              to: partyName(entry.payeeParty, entry.counterpartyMemberId, nameOf),
+            }
+          : null,
       submitterName: nameOf.get(entry.submittedBy) ?? "—",
       reversedBy: reversedBy.get(entry.id) ?? null,
     })),
@@ -640,7 +678,12 @@ export async function listBudgetEntries(
 
 // What an entry counts as once reversals are looked through: an adjustment that
 // undoes an expense is still, for totals, part of what was spent.
-function effectiveKind(row: EntryRow, byId: Map<string, EntryRow>) {
+function partyName(party: string | null, memberId: string | null, nameOf: Map<string, string>) {
+  if (party === "member" && memberId) return nameOf.get(memberId) ?? "—";
+  return party === "fund" ? "the community's budget" : "the event's account";
+}
+
+export function effectiveKind(row: EntryRow, byId: Map<string, EntryRow>) {
   return row.reversesEntryId ? (byId.get(row.reversesEntryId)?.kind ?? row.kind) : row.kind;
 }
 
@@ -655,6 +698,24 @@ export interface Owed {
   owed: number;
   /** Their expenses still waiting for the holder. */
   waiting: number;
+}
+
+/**
+ * What a confirmed entry does to its scope's cash: the event's account, or the
+ * community's. Paying someone back settles what was already counted as spent,
+ * so it moves nothing here. A payment in a shared budget (§6) moves cash only
+ * when the scope's own account is one of its sides; and in a shared budget an
+ * expense a member paid for came out of their pocket, not the account, and is
+ * settled between the people sharing, so it doesn't move the account either.
+ */
+export function cashEffect(row: EntryRow, kind: string, shared: boolean) {
+  if (row.status !== "confirmed" || row.kind === "reimbursement") return 0;
+  if (row.kind === "payment") {
+    const account = row.cycleId === null ? "fund" : "pot";
+    return (row.payeeParty === account ? row.amount : 0) - (row.payerParty === account ? row.amount : 0);
+  }
+  if (shared && kind === "expense" && row.memberId !== null) return 0;
+  return row.amount;
 }
 
 /**
@@ -688,6 +749,7 @@ export function owedFrom(rows: EntryRow[]): Map<string, Omit<Owed, "name">> {
  */
 export async function getOwed(actor: Member, budgetCycleId: string | null): Promise<Owed[]> {
   const scope = await resolveScope(actor, budgetCycleId);
+  if (scope.budgetCycle?.mode === "shared") return [];
   const holder = await holdsBudgetGrant(actor, { cycleId: scope.cycleId });
   const rows = await db.select().from(budgetEntry).where(scopeCondition(actor.communityId, scope.cycleId));
   const owed = [...owedFrom(rows).values()].filter(
@@ -739,8 +801,9 @@ export async function getBudgetMoney(actor: Member, budgetCycleId: string | null
   // Paying someone back settles what the budget already counted as spent, so it
   // never moves the balance or the spending.
   const confirmed = rows.filter((r) => r.status === "confirmed" && r.kind !== "reimbursement");
+  const shared = scope.budgetCycle?.mode === "shared";
 
-  const balance = confirmed.reduce((sum, r) => sum + r.amount, 0);
+  const balance = rows.reduce((sum, r) => sum + cashEffect(r, effectiveKind(r, byId), shared), 0);
   const income = confirmed.filter((r) => effectiveKind(r, byId) === "income").reduce((sum, r) => sum + r.amount, 0);
   const contributed = confirmed.filter((r) => effectiveKind(r, byId) === "contribution").reduce((sum, r) => sum + r.amount, 0);
   const transfers = confirmed.filter((r) => r.kind === "allocation" || r.kind === "settlement").reduce((sum, r) => sum + r.amount, 0);
@@ -782,7 +845,9 @@ export async function getBudgetMoney(actor: Member, budgetCycleId: string | null
     transfers,
     spent,
     borrowed,
-    owed: [...owedFrom(rows).values()].reduce((sum, o) => sum + Math.max(0, o.owed), 0),
+    // In a shared budget nobody is paid back by the event: the people sharing
+    // settle up between themselves (getSharedBalances).
+    owed: shared ? 0 : [...owedFrom(rows).values()].reduce((sum, o) => sum + Math.max(0, o.owed), 0),
     pendingCount: holder ? rows.filter((r) => r.status === "pending").length : null,
     proposals,
     committed,

@@ -30,6 +30,21 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Split an event's costs among the people at it",
+    summary:
+      "An event's budget can now be shared instead of pooled: no one is asked for a contribution, everything spent is split among the people coming, and everyone settles up with whoever paid.",
+    points: [
+      "The budget holder chooses pooled or shared on the budget page, before anything is entered.",
+      "Everyone marked coming shares the costs. The holder can add or remove people.",
+      "Say \"I didn't have this\" on a line or an expense and you're left out of its split.",
+      "The page shows what you owe or are owed, and the fewest payments that square everyone. A payment counts once whoever was paid says it arrived.",
+      "Everyone sharing can see every expense and every balance.",
+      "If someone is still owed after the event's books are closed, the community fund's holder can pay them. Whoever hasn't paid then owes the community fund.",
+    ],
+    source: "an event's costs can be shared among the people at it",
+  },
+  {
+    date: "2026-12-12",
     title: "Borrow for a big project, and ask the community fund for what you need",
     summary:
       "A big project can now be part paid for with a loan, so its cost is spread over two years. Proposals no longer need a number of backers before they can be approved.",
