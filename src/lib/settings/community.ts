@@ -132,7 +132,10 @@ export const updateCommunityInput = z.object({
   // fall back to the documented cobalt/plum pair when either is null).
   accentPrimary: hexColor.nullable().optional(),
   accentSecondary: hexColor.nullable().optional(),
+  // One hosted image per theme. Either may be left null, in which case the
+  // other is used for both themes — see CommunityLogo.
   logoUrl: z.string().url().nullable().optional(),
+  logoUrlDark: z.string().url().nullable().optional(),
   // OIDC second auth provider — see src/db/schema/community.ts's own
   // comment and src/lib/oidc.ts. Null clears it back to magic-link
   // only; the client secret itself is never accepted here, it's an env
@@ -320,6 +323,7 @@ export async function updateCommunity(actor: Member, input: UpdateCommunityInput
         ...(input.accentPrimary !== undefined && { accentPrimary: input.accentPrimary }),
         ...(input.accentSecondary !== undefined && { accentSecondary: input.accentSecondary }),
         ...(input.logoUrl !== undefined && { logoUrl: input.logoUrl }),
+        ...(input.logoUrlDark !== undefined && { logoUrlDark: input.logoUrlDark }),
         ...(input.oidcIssuerUrl !== undefined && { oidcIssuerUrl: input.oidcIssuerUrl }),
         ...(input.oidcClientId !== undefined && { oidcClientId: input.oidcClientId }),
         ...(input.oidcRequiredRole !== undefined && { oidcRequiredRole: input.oidcRequiredRole }),

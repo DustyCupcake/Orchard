@@ -168,14 +168,14 @@ export default function GeneralTab({
       <SettingsSection
         id="look"
         title="Look"
-        description="Colours, a logo, and the app icon. Leave the colours and logo blank and the design tokens' own defaults are used; the app icon has a built-in Orchard mark until you upload one."
+        description="Colours, a light and dark logo, and the app icon. Leave the colours and logos blank and the design tokens' own defaults are used; the app icon has a built-in Orchard mark until you upload one."
       >
         <SettingsGroup
           id="branding"
           action={updateBrandingAction}
           submitLabel="Save branding"
-          title="Colours and logo"
-        stateLabel="The two accent colours and the logo"
+          title="Colours and logos"
+          stateLabel="The two accent colours and the light and dark logos"
           state={
             <>
               {/* The *resolved* accent, not the raw column: a null accent is
@@ -185,10 +185,14 @@ export default function GeneralTab({
                   the line matches what saving an untouched form would write. */}
               <Swatch hex={community.accentPrimary ?? "#3a6cd9"} /> primary ·{" "}
               <Swatch hex={community.accentSecondary ?? "#8c4bb0"} /> secondary ·{" "}
-              {community.logoUrl ? "logo set" : "no logo — the community name is used"}
+              {community.logoUrl && community.logoUrlDark
+                ? "light and dark logos set"
+                : community.logoUrl || community.logoUrlDark
+                  ? `${community.logoUrl ? "light" : "dark"}-mode logo set, used in both themes`
+                  : "no logo — the community name is used"}
             </>
           }
-          description="Hex colours, read across the whole app. A URL rather than an upload, because nothing in this codebase stores files yet."
+          description="Hex colours, read across the whole app, and one hosted logo per theme. A URL rather than an upload, because nothing in this codebase stores files yet."
         >
           <FieldGroup legend="Colours">
             <div className="flex flex-wrap gap-4">
@@ -208,14 +212,30 @@ export default function GeneralTab({
               />
             </div>
           </FieldGroup>
-          <TextField
-            label="Logo URL"
-            name="logoUrl"
-            defaultValue={community.logoUrl ?? ""}
-            type="url"
-            wide
-            hint="A hosted image. Shown in the sidebar and on the sign-in page."
-          />
+          <FieldGroup legend="Logos">
+            <p className="text-[length:var(--text-meta)] leading-relaxed text-[var(--text-muted)]">
+              Expected size: a wide image, around 256×64 px or larger — a wordmark works best. The
+              sidebar shows it 28 px tall and the sign-in page 64 px tall, with the width following
+              the image&rsquo;s own proportions. Square marks work too; supply roughly twice the
+              displayed height so it stays sharp on high-density screens.
+            </p>
+            <TextField
+              label="Light-mode logo URL"
+              name="logoUrl"
+              defaultValue={community.logoUrl ?? ""}
+              type="url"
+              wide
+              hint="Shown when the app is in light mode, in place of the community name. Leave blank to use the dark-mode logo in both themes."
+            />
+            <TextField
+              label="Dark-mode logo URL"
+              name="logoUrlDark"
+              defaultValue={community.logoUrlDark ?? ""}
+              type="url"
+              wide
+              hint="Shown when the app is in dark mode, in place of the community name. Leave blank to use the light-mode logo in both themes."
+            />
+          </FieldGroup>
         </SettingsGroup>
 
         <SettingsCard
