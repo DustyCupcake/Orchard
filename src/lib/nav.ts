@@ -1,7 +1,7 @@
 import { getGettingStarted } from "./getting-started";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
-import { cycle, participation, task, taskAssignment } from "@/db/schema";
+import { cycle, participation, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { getCommunity } from "./settings/community";
 import { isModuleEnabled } from "./modules";
@@ -11,14 +11,8 @@ import {
   listOpenModuleKeys,
   type PermissionModuleKey,
 } from "./permissions";
+import { notInClosedEvent } from "./cycles/open-filter";
 import { isCoordinationHolder } from "./coordination";
-import { isRecruitmentTaskHolder } from "./recruitment";
-import { isEventSchedulingOwner } from "./event-scheduling/conflicts";
-import { isSpatialPlanningHolder } from "./spatial-planning";
-import { listActiveBudgetCycles } from "./budget/cycles";
-import { isBudgetOwner } from "./budget/owner";
-import { listShiftSeries, isShiftCoordinator } from "./shifts/series";
-import { isKitchenOwner } from "./kitchen";
 import { getPersonalFeed } from "./dashboard";
 import { getCurrentPhase } from "./profile-questions";
 import { listOutstandingRequiredQuestions } from "./profile-questions";
@@ -61,47 +55,44 @@ export const HIGHLIGHTABLE_MODULES: { key: VisibleModuleKey; label: string }[] =
   { key: "kitchen", label: "Kitchen" },
 ];
 
-// Whether the current viewer currently holds a task granting the given
-// PermissionGrant module (conflict_team, feedback_review, ...) — the
-// same "access follows the task" join every module's own holder-check
-// already does (see e.g. isRecruitmentTaskHolder), duplicated here
-// rather than exported from each module, since this is purely a nav-
-// decoration signal (what to auto-pin), not an authorization gate.
-async function holdsGrantedTask(actor: Member, moduleKey: PermissionModuleKey) {
-  const grantingTaskIds = await listGrantingTaskIds(actor.communityId, moduleKey);
-  if (grantingTaskIds.length === 0) return false;
+// A nav auto-pin is "you hold this module's work" — so it only counts a
+// real, non-shadow hold on a granting task that is not in a closed event
+// (a closed event is read-only; holding work there is no longer an action
+// item). When the viewer has a specific event selected, only that event's
+// pins show; community-wide (cycle-less) grants still show. Selecting a
+// closed event therefore leaves only the community-wide pins, since
+// notInClosedEvent drops that event's own tasks. The "active" aggregate
+// view keeps the usual any-open-event behavior. This is a nav decoration
+// signal only — never an authorization gate.
+//
+// Every module goes through this one grant join. For Shifts that means any
+// holder of a shift_management task in scope pins, not only the one member
+// resolveShiftManager picks, and whether or not that scope has a series yet.
+type PinScope = "active" | { cycleId: string };
+
+async function holdsGrantedTaskForPin(
+  actor: Member,
+  moduleKeys: PermissionModuleKey[],
+  scope: PinScope,
+) {
   const [holding] = await db
     .select({ id: task.id })
     .from(task)
+    .innerJoin(permissionGrant, eq(permissionGrant.taskId, task.id))
     .innerJoin(taskAssignment, eq(taskAssignment.taskId, task.id))
     .where(
       and(
-        inArray(task.id, grantingTaskIds),
+        eq(permissionGrant.communityId, actor.communityId),
+        inArray(permissionGrant.moduleKey, moduleKeys),
+        eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        notInClosedEvent(task.cycleId),
+        scope === "active" ? undefined : or(isNull(task.cycleId), eq(task.cycleId, scope.cycleId)),
       ),
-    );
+    )
+    .limit(1);
   return Boolean(holding);
-}
-
-async function isAnyShiftCoordinator(actor: Member) {
-  const series = await listShiftSeries(actor);
-  for (const s of series) {
-    if (await isShiftCoordinator(actor, s)) return true;
-  }
-  return false;
-}
-
-// Owner of any budget in play: an unfinished event's, or the community's own
-// (which has no row of its own now that it is just proposals, so it is asked
-// about directly). Not just whichever was created last: concurrent events each
-// have one.
-async function isAnyBudgetOwner(actor: Member) {
-  if (await isBudgetOwner(actor, { cycleId: null })) return true;
-  for (const budget of await listActiveBudgetCycles(actor)) {
-    if (await isBudgetOwner(actor, budget)) return true;
-  }
-  return false;
 }
 
 // The viewer's participation status on an event, as the switcher's status
@@ -228,14 +219,6 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
 
   const [
     isCoordinator,
-    holdsConflictTeamTask,
-    holdsFeedbackReviewTask,
-    isEventOwner,
-    isRecruiter,
-    isSpatialHolder,
-    isBudgetOwnerNow,
-    isShiftCoordinatorNow,
-    isKitchenOwnerNow,
     feed,
     openCycles,
     defaultScopeSegment,
@@ -243,30 +226,9 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
     openAssemblies,
     myOpenStatusRows,
   ] = await Promise.all([
-    // NOT gated on open, unlike the eight below. isCoordinator is two things:
-    // the Coordination *pin*, and — via NavContext.isCoordinator — the
-    // `coordinatorOnly` nav items' visibility (nav-config.ts's isItemVisible).
-    // Suppressing it for an open module would hide the Coordination
-    // destination from everyone rather than merely unpinning it, so the pin
-    // below is suppressed instead and this stays an accurate capability
-    // answer.
+    // Coordination capability (drives coordinator-only nav visibility), kept
+    // independent from pin scoping.
     isCoordinationHolder(actor, null),
-    isOpen("conflict_team") ? Promise.resolve(false) : holdsGrantedTask(actor, "conflict_team"),
-    isOpen("feedback_review") ? Promise.resolve(false) : holdsGrantedTask(actor, "feedback_review"),
-    visibleModules.eventScheduling && !isOpen("event_scheduling_owner")
-      ? isEventSchedulingOwner(actor)
-      : Promise.resolve(false),
-    visibleModules.recruitment && !isOpen("recruitment")
-      ? isRecruitmentTaskHolder(actor)
-      : Promise.resolve(false),
-    visibleModules.spatialPlanning && !isOpen("spatial_planning")
-      ? isSpatialPlanningHolder(actor, community)
-      : Promise.resolve(false),
-    visibleModules.budget && !isOpen("budget") ? isAnyBudgetOwner(actor) : Promise.resolve(false),
-    visibleModules.shifts && !isOpen("shift_management")
-      ? isAnyShiftCoordinator(actor)
-      : Promise.resolve(false),
-    visibleModules.kitchen && !isOpen("kitchen") ? isKitchenOwner(actor) : Promise.resolve(false),
     getPersonalFeed(actor),
     listOpenCycles(actor),
     resolveDefaultScopeSegment(actor),
@@ -298,20 +260,51 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
       ? null
       : ((await db.select({ name: cycle.name }).from(cycle).where(eq(cycle.id, defaultScopeSegment)))[0]?.name ?? null);
 
-  const pinnedKeys: string[] = [];
-  // An open coordination module still satisfies isCoordinator — it just
-  // doesn't earn a pin, for the reason above.
+  // Auto-pins follow the selected event scope (the switcher's persisted
+  // selection, already checked to be one of this community's events). A
+  // specific event shows only held-task pins for that event, plus
+  // community-wide (cycle-less) grants; "All active events" keeps the usual
+  // any-open-event behavior. Closed-event holds never pin.
+  const pinScope: PinScope = defaultScopeSegment === "active" ? "active" : { cycleId: defaultScopeSegment };
+  // An open coordination module still satisfies isCoordinator (above) — it
+  // just doesn't earn a pin, like every other open module.
   const coordinationIsOpen =
     isOpen("branch_coordination") || isOpen("community_coordination");
-  if (isCoordinator && !coordinationIsOpen) pinnedKeys.push("coordination");
-  if (visibleModules.conflictReports && holdsConflictTeamTask) pinnedKeys.push("conflict-reports");
-  if (visibleModules.feedback && holdsFeedbackReviewTask) pinnedKeys.push("feedback");
-  if (visibleModules.eventScheduling && isEventOwner) pinnedKeys.push("schedule");
-  if (visibleModules.recruitment && isRecruiter) pinnedKeys.push("recruitment");
-  if (visibleModules.spatialPlanning && isSpatialHolder) pinnedKeys.push("spatial-planning");
-  if (visibleModules.budget && isBudgetOwnerNow) pinnedKeys.push("budget");
-  if (visibleModules.shifts && isShiftCoordinatorNow) pinnedKeys.push("shifts");
-  if (visibleModules.kitchen && isKitchenOwnerNow) pinnedKeys.push("kitchen");
+  const pinIf = (show: boolean, moduleKeys: PermissionModuleKey[]) =>
+    show ? holdsGrantedTaskForPin(actor, moduleKeys, pinScope) : Promise.resolve(false);
+
+  const [
+    pinCoordination,
+    pinConflict,
+    pinFeedback,
+    pinEvent,
+    pinRecruitment,
+    pinSpatial,
+    pinBudget,
+    pinShifts,
+    pinKitchen,
+  ] = await Promise.all([
+    pinIf(!coordinationIsOpen, ["branch_coordination", "community_coordination"]),
+    pinIf(visibleModules.conflictReports && !isOpen("conflict_team"), ["conflict_team"]),
+    pinIf(visibleModules.feedback && !isOpen("feedback_review"), ["feedback_review"]),
+    pinIf(visibleModules.eventScheduling && !isOpen("event_scheduling_owner"), ["event_scheduling_owner"]),
+    pinIf(visibleModules.recruitment && !isOpen("recruitment"), ["recruitment"]),
+    pinIf(visibleModules.spatialPlanning && !isOpen("spatial_planning"), ["spatial_planning"]),
+    pinIf(visibleModules.budget && !isOpen("budget"), ["budget"]),
+    pinIf(visibleModules.shifts && !isOpen("shift_management"), ["shift_management"]),
+    pinIf(visibleModules.kitchen && !isOpen("kitchen"), ["kitchen"]),
+  ]);
+
+  const pinnedKeys: string[] = [];
+  if (pinCoordination) pinnedKeys.push("coordination");
+  if (visibleModules.conflictReports && pinConflict) pinnedKeys.push("conflict-reports");
+  if (visibleModules.feedback && pinFeedback) pinnedKeys.push("feedback");
+  if (visibleModules.eventScheduling && pinEvent) pinnedKeys.push("schedule");
+  if (visibleModules.recruitment && pinRecruitment) pinnedKeys.push("recruitment");
+  if (visibleModules.spatialPlanning && pinSpatial) pinnedKeys.push("spatial-planning");
+  if (visibleModules.budget && pinBudget) pinnedKeys.push("budget");
+  if (visibleModules.shifts && pinShifts) pinnedKeys.push("shifts");
+  if (visibleModules.kitchen && pinKitchen) pinnedKeys.push("kitchen");
 
   // "While this Phase is current, pin its highlighted module for
   // everyone actually coming" — e.g. Recruitment during a Recruitment
@@ -321,13 +314,18 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
   // established for Availability's phase-scoped question) rather than
   // a second "what's the current phase" resolution. Never bypasses
   // Community.modulesEnabled — only promotes an already-visible module.
+  // Scoped like held-task pins: only for the selected event (or any open
+  // event in the aggregate view), never for a closed event.
   const outstandingRequiredQuestions = await listOutstandingRequiredQuestions(actor);
   const gettingStarted = await getGettingStarted(actor);
 
   const currentPhase = await getCurrentPhase(actor.communityId);
   if (currentPhase?.highlightModuleKey) {
     const highlightKey = currentPhase.highlightModuleKey as VisibleModuleKey;
-    if (highlightKey in MODULE_NAV_ITEM_KEY && visibleModules[highlightKey]) {
+    const phaseCycleIsOpen = openCycles.some((c) => c.id === currentPhase.cycleId);
+    const phaseMatchesScope =
+      phaseCycleIsOpen && (pinScope === "active" || currentPhase.cycleId === pinScope.cycleId);
+    if (phaseMatchesScope && highlightKey in MODULE_NAV_ITEM_KEY && visibleModules[highlightKey]) {
       const myParticipation = await getMyParticipation(actor, currentPhase.cycleId);
       if (myParticipation.status === "coming") {
         pinnedKeys.push(MODULE_NAV_ITEM_KEY[highlightKey]);

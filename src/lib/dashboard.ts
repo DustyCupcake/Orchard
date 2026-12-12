@@ -438,8 +438,11 @@ export async function getCommunitySnapshot(actor: Member, viewScope: DashboardVi
   // particular cycle, so always count). No general/this-cycle toggle
   // here, unlike activeMemberCount below — Branch health is this-cycle
   // (or this-aggregate-scope) only.
+  // Closed events drop out of the aggregate view, but narrowing to one
+  // specific event (closed or not) shows that event's own history.
+  const includeClosed = viewScope.singleCycleId !== null;
   const [composition, activeTasks, isCoordHolder, openCycles] = await Promise.all([
-    getCompositionBreakdown(actor),
+    getCompositionBreakdown(actor, { cycleIds: viewScope.cycleIds, includeClosed }),
     db
       .select({ branchId: task.branchId, attentionLevel: task.attentionLevel })
       .from(task)
@@ -447,6 +450,7 @@ export async function getCommunitySnapshot(actor: Member, viewScope: DashboardVi
         and(
           eq(task.communityId, actor.communityId),
           ne(task.status, "done"),
+          includeClosed ? undefined : notInClosedEvent(task.cycleId),
           viewScope.cycleIds.length > 0
             ? or(inArray(task.cycleId, viewScope.cycleIds), isNull(task.cycleId))
             : isNull(task.cycleId),
