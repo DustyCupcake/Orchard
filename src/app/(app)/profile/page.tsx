@@ -15,7 +15,7 @@ import { listAllDistinctTags } from "@/lib/tags";
 import { listOwnMemberLanguages, MEMBER_LANGUAGE_LEVELS, type MemberLanguageLevel } from "@/lib/member-languages";
 import { listMemberAxisValues, listTraitAxes } from "@/lib/trait-axes";
 import { listOwnTierRequestStates } from "@/lib/tier-requests";
-import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL } from "@/components/ui/kit";
+import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
 import AxisScaleField from "@/components/AxisScaleField";
 import ProfileQuestionForm from "@/components/ProfileQuestionForm";
 import { toFieldShape } from "@/lib/field-shape";
@@ -185,9 +185,9 @@ export default async function ProfilePage({
 
       <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
         <Link href="/profile/notifications" className="text-[var(--accent-1)] underline">
-          Notifications on your devices
+          Notifications
         </Link>{" "}
-        — get a nudge on your phone or computer.
+        — what you&rsquo;re told about, by email or on your phone or computer.
       </p>
 
       <form action={updateProfile} className="mt-6 flex flex-col gap-3">
@@ -233,12 +233,6 @@ export default async function ProfilePage({
             ))}
           </datalist>
         </label>
-
-        <CheckField
-          label="Email me targeted messages and announcements"
-          name="emailNotificationsEnabled"
-          defaultChecked={viewing.emailNotificationsEnabled}
-        />
 
         <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
           Save

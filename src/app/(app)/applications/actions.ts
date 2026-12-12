@@ -122,7 +122,7 @@ export async function askMembersToSupportAction(formData: FormData) {
     const memberIds = formData.getAll("memberId").map(String).filter(Boolean);
     const { poked } = await pokeForSupport(actor, String(formData.get("arrivalId") ?? ""), memberIds);
     if (poked.length === 0) {
-      throw new AppError("Nobody was asked — pick at least one person, and check they have an email on file");
+      throw new AppError("Nobody was asked — pick at least one person, and check they can be reached (an email on file, or notifications turned on)");
     }
   } catch (err) {
     redirectWithError(err);

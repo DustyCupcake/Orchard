@@ -10,8 +10,8 @@ import { addSuggestions } from "./tasks/suggestions";
 import { releaseAssignmentInTx } from "./tasks/lifecycle";
 import { listGrantingTaskIds } from "./permissions";
 import { inviterOf } from "./recruitment/community-check";
-import { resolvePrimaryEmail } from "./contact-methods";
 import { sendAccompanierNamedEmail } from "./mailer";
+import { notify } from "./notifications/dispatch";
 import { publicAppUrl } from "./public-url";
 import { effectiveTimeZone, localDateInZone } from "./dates";
 import { planCheckIns } from "./accompaniment-check-ins";
@@ -559,26 +559,31 @@ export async function runAccompaniments(now: Date = new Date()) {
         .where(eq(accompaniment.id, a.id));
     }
     try {
-      const [newcomer] = await db
-        .select({ name: member.name, wantsEmail: member.emailNotificationsEnabled })
-        .from(member)
-        .where(eq(member.id, a.memberId));
-      // A notification, not a transaction: it tells a member something that is also on their dashboard, so
-      // it respects their "email me" setting as an announcement does. (The first version forgot.)
-      const email = newcomer?.wantsEmail ? await resolvePrimaryEmail(a.memberId) : null;
+      const [newcomer] = await db.select({ name: member.name }).from(member).where(eq(member.id, a.memberId));
       const [communityRow] = await db.select({ name: community.name }).from(community).where(eq(community.id, a.communityId));
-      if (email) {
-        await sendAccompanierNamedEmail(email, {
-          name: newcomer?.name ?? "there",
-          communityName: communityRow?.name ?? "the community",
-          accompanierName: holder.name,
-          dashboardUrl: `${publicAppUrl()}/dashboard`,
-        });
-      }
+      // A notification, not a transaction: it tells a member something that is also on their dashboard, so
+      // it follows their own choices (email, push) as an announcement does. (The first version forgot.)
+      await notify({
+        category: "accompanier_named",
+        recipientIds: [a.memberId],
+        push: {
+          title: `${holder.name} is accompanying you`,
+          body: `They have taken on welcoming you to ${communityRow?.name ?? "the community"}.`,
+          url: "/dashboard",
+          tag: `accompanier:${a.id}`,
+        },
+        email: ({ address }) =>
+          sendAccompanierNamedEmail(address, {
+            name: newcomer?.name ?? "there",
+            communityName: communityRow?.name ?? "the community",
+            accompanierName: holder.name,
+            dashboardUrl: `${publicAppUrl()}/dashboard`,
+          }),
+      });
     } catch (err) {
       console.error("[accompaniment] could not tell the member who is accompanying them", err);
     }
-    // Recorded whether or not an email was sent (no address, or they asked not to be emailed): the card
+    // Recorded whether or not anything was sent (no address, or they asked not to be told): the card
     // on their dashboard says it either way, and they would otherwise be retried for ever.
     await db.update(accompaniment).set({ announcedHolderId: holder.id }).where(eq(accompaniment.id, a.id));
   }

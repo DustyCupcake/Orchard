@@ -1,14 +1,16 @@
 # Push notifications and per-member notification preferences
 
-**Status:** **slice A built** (2026-12-09, branch `feat/push-notifications`, not merged): the push
-plumbing, `/sw.js`, the `push_subscription` table (migration `0125`) and the device card with a
-test button on `/profile/notifications`. Nothing else sends a push yet. **Slices B, C and D are
-design only**, and every decision below that they depend on is still a **proposal** until the
-product owner confirms it; §10 lists the ones that need an answer before B starts. The product
-owner has confirmed only Q5 (slice A first, on its own). See "Slice A as built" at the end for
-where the code differs from this text.
-**Not yet shown on real hardware:** that a real iPhone, Android phone or desktop browser receives
-a push and a tap opens the right page. Slice A exists to find that out; see §8. Written after reading `src/lib/mailer.ts`, every current
+**Status:** **slices A, B and C built.** A (2026-12-09, merged): push plumbing, `/sw.js`, `push_subscription`
+(migration `0125`), the device card and test button. B (2026-12-11): the preference model
+(`notification_preference` and `member.hide_notification_details`, migration `0126`), the catalogue,
+the `notify()` dispatcher, the matrix page with presets, and the five existing email sends moved
+behind it. C (2026-12-11): four new sources, a nomination reminder, join requests, tier requests and
+shifts starting soon (§14); the rest of §5's table is not built. **D** is deliberately unscoped. The product owner
+confirmed §10 Q1-Q5 on 2026-12-11, all as proposed: see §10. "Slice A as built" and "Slice B as built"
+at the end say where the code differs from this text.
+**Real hardware:** an iPhone with the app on the Home Screen has received a test push, and Firefox on
+a Mac has (once macOS allowed it). Android and desktop Chrome and Safari are not yet confirmed, and
+no push caused by a real *event* has been seen on any device yet. Written after reading `src/lib/mailer.ts`, every current
 email send site, `src/lib/messages.ts`, `src/lib/backstop.ts`, `src/lib/accompaniment.ts`, the
 profile page and its actions, `src/app/manifest.ts`, `src/proxy.ts`, `next.config.ts`, the
 scheduler, the Dockerfile and Caddyfile, and Next 16's own PWA guide
@@ -326,6 +328,11 @@ scheduler job), then the rest of §5's second half.
 
 ## 10. Open questions for the product owner
 
+**All five answered 2026-12-11, each as recommended below:** (1) *mode* means channel, per category; (2) a member-chosen
+push is acceptable, and `spec.md` now says so (§11); (3) thin defaults, only direct asks ring a phone;
+(4) sensitive categories are always generic on a lock screen, a fixed rule and not a setting; (5) slice A
+first. The text of each is kept as asked.
+
 1. **What does "in which mode" mean?** This plan reads it as **channel**: for each kind of
    notification, the member picks push, email, both or neither (D4). Other possible readings: *per
    device* (phone rings, laptop doesn't), which the device list covers only crudely by removing a
@@ -387,3 +394,89 @@ Built as §9 A describes, with these specifics the plan left open:
   `spec.md` reconciliation (§11), and a member-facing release note, all of which belong with slice B,
   when something a member would notice starts sending. Only the roadmap's service-worker sentence
   was reworded now, because slice A is what makes it untrue as written.
+
+---
+
+## 13. Slice B as built (2026-12-11)
+
+Built as §9 B describes, with these specifics the plan left open:
+
+- **Schema.** `notification_preference (member_id, category, channel, enabled, updated_at)`, primary key
+  on the first three; `member.hide_notification_details`. `category` and `channel` are plain text, not
+  enums, because the catalogue is code and grows. Migration `0126`.
+- **Saving only departures.** `writeMatrix` deletes a row whenever the chosen value equals the
+  catalogue default and upserts otherwise, so a row always means "this member changed this". A preset
+  rewrites the push column only and leaves email, the master switch and the lock-screen switch alone.
+- **`emailRequired`.** The plan's D6 said the email switch would be the dispatcher's only gate and that
+  "nothing about current members' email behaviour changes". That was not quite true for one send: the
+  nomination email never checked the switch, while messages, backstop and accompaniment did. Moving it
+  behind the switch would have meant a member who had only ever opted out of announcements stopped
+  getting an email that has a reply window running against them, and then had a non-response logged. So
+  `task_nomination` is `emailRequired`: always emailed, shown as "Always", with push the only choice.
+  This is the one place the matrix has a column a member cannot change.
+- **`notify()` signature** differs a little from D7's sketch: the email argument is a function of
+  `{memberId, address}` and the dispatcher resolves the address (`resolvePrimaryEmail`) itself, so every
+  send goes to the one address a member chose for delivery and a member with two login identities is
+  never mailed twice (the bug `messages.ts` once had). It returns `{pushed, emailed}` counts, never
+  throws, and is not exported from the `notifications` barrel because it imports `web-push`.
+- **Categories wired:** `task_nomination`, `accompanier_named`, `targeted_message`,
+  `community_announcement` (told apart from the former by the message's scope), `backstop_hard_flag`.
+  (The groups, and the presets built on them, were reshaped in slice C: see §14.)
+- **The page.** `/profile/notifications` gains presets (their own form, so pressing one can never be
+  mistaken for Save), the matrix as an ordinary table of checkboxes named `pref:<category>:<channel>`
+  with a Save, the email master switch relabelled "Email me the things I've ticked above", and "Hide
+  details on my lock screen". The profile form lost its email checkbox, and `updateProfile` stopped
+  writing the field: left as it was, the missing box would have turned email off on every profile save.
+  `/welcome`'s checkbox is unchanged. Under View-as the form is a disabled fieldset, and the actions
+  refuse regardless.
+- **Docs.** `spec.md` gains "Push notifications, and choosing what you're told" and a sentence on the
+  Assemblies "no urgent notification" line; a member-facing page "Getting notifications on your
+  phone" in the Library; a release note; the changelog entry.
+- **Not done:** the lock-screen *generic* categories (interviews, emergency access, mediation) exist in
+  the catalogue only once their sources do, in slice C; the plan's quiet hours, badge and digest are
+  slice D.
+
+---
+
+## 14. Slice C as built (2026-12-11)
+
+Four of §5's second-half rows, in §9 C's order of value, each through `notify()`:
+
+| Category | Source | Default | Notes |
+|---|---|---|---|
+| `nomination_reminder` | `remindPendingNominations`, a 5-minute job | push + email | Halfway through the window, once (`task_nomination.reminded_at`, claimed in the `UPDATE` that checks it). Reuses the first push's `tag`. Email has no answer buttons (the original tokens can't be reissued) and points at the Dashboard. |
+| `join_request` | `claimOrRequestToJoin`, after commit | push | To whoever `canResolveJoinRequest` allows, found by asking that rule of the holders and the scope's coordinators, never by restating it. |
+| `tier_request` | `requestTier`, after the insert | **off** | To the tier's members and Admins holders. **A deviation from §5's table**, which said push: a tier can have dozens of members, and ringing all of them per request is not a direct ask. |
+| `shift_starting_soon` | `remindUpcomingShifts`, a 5-minute job | push | An hour ahead, once (`shift_signup.reminded_at`); window `(now, now + 1h]` so a deploy can't reach back at old shifts. Names the shift, not its time. |
+
+- **A fifth source, added after being asked about it:** `application_received`. The spec says "on
+  submission, everyone subscribed to recruitment notifications is alerted with a link", which had only
+  ever been a dashboard flag, and §5's table missed it. Sent after the application is stored, to active
+  subscribers and holders of a recruitment task that covers the application's cycle; it says only that
+  one is waiting, never who from. Push only, default on (the recipients opted in or hold the duty), in a
+  new *Recruitment* group that "Just the essentials" includes. Both submission paths call it; only the
+  public form has a test.
+- **A sixth and seventh, added the same way:** `support_request` (being asked to vouch for someone
+  joining, the one member-facing email with no push; push default on, email still always, since it
+  always was, and `notify()` now returns `reachedIds` so `pokeForSupport` can still report who could
+  not be reached) and two input-round pushes, `input_round_open` and `input_round_closing`, both off by
+  default in a new *Questions to answer* group. The closing one needs care: a round only closes when
+  the next replaces it and an empty cutoff makes no round, so it is sent only when something is queued
+  behind the current round, once (`input_round.closing_reminded_at`), within 24h of the cutoff, to members
+  who have answered none of it and didn't ask all of it. The spec's "a day ahead: get your questions in"
+  reminder, aimed at people who *ask*, is a third, unbuilt option. Of the emails, nothing else is a push
+  candidate: login link and address verification are sensitive, and the rest go to applicants.
+- **`noEmail`** is a new catalogue flag for categories that only exist as a push: the matrix shows a
+  dash, nothing is stored, nothing is ever emailed.
+- **Groups were rearranged** so the presets are honest: *Asked of you* (nomination, reminder, join
+  request), *Coming up* (shift), *Messages and news* (messages, announcements, accompanier named),
+  *Holding a duty* (backstop, tier request). "Just the essentials" (the first preset, renamed from "Only
+  things asked of me") is exactly the default state, and `tests/notify.test.ts` holds it there.
+- **Not built:** *input round opened*, *assembly voting open*, *placement invite / moved*, *emergency
+  access used on you*, *mediation / conflict duty*. Each is "dashboard only" today and needs its own
+  source found and its own call on whether a push belongs there; the last three would be the generic
+  lock-screen categories, so `lockScreen: "generic"` still has no member in the catalogue and the
+  fixed-generic rule is covered only by the member-level switch's tests. *Interview invite / confirmed*
+  go to applicants, who are not members and have no device, so they don't belong here at all.
+- **Slice D** (quiet hours with held delivery, the app badge, a daily digest, declarative Web Push) is
+  unchanged and unscoped.

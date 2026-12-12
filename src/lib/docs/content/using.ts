@@ -426,6 +426,58 @@ export const using: DocSection = {
       ],
     },
     {
+      slug: "notifications",
+      title: "Getting notifications on your phone",
+      summary: "Turning notifications on for a phone or computer, and choosing what rings you.",
+      blocks: [
+        {
+          kind: "para",
+          text: "A notification is a nudge toward something that is already waiting for you on your Dashboard. It never holds anything you couldn't find there, and nothing about it is urgent unless you decide it is: you choose what is allowed to ring you, and the default is almost nothing.",
+        },
+        {
+          kind: "heading",
+          text: "Turning it on",
+        },
+        {
+          kind: "list",
+          items: [
+            "iPhone or iPad: Orchard has to be on your Home Screen first. In Safari, tap Share, then Add to Home Screen, and open Orchard from the new icon (not from Safari). This needs iOS 16.4 or newer. Then go to Profile, Notifications, and tap Turn on.",
+            "Android: open Profile, Notifications in Chrome or Firefox and tap Turn on. Adding it to your Home Screen is optional.",
+            "A computer: the same, in Chrome, Firefox, Edge or Safari. Your browser has to be running for a notification to arrive, and your computer's own notification settings have to allow that browser, which is the usual reason a test never shows up.",
+          ],
+        },
+        {
+          kind: "para",
+          text: "Each phone or computer is turned on separately, and the page lists them so you can remove one. Use \"Send a test notification\" to check that one works. Signing out turns notifications off on the device you sign out of, so the next person to use it doesn't see yours.",
+        },
+        {
+          kind: "heading",
+          text: "Choosing what you get",
+        },
+        {
+          kind: "para",
+          text: "Below your devices is a table with a row for each kind of thing and two columns, push and email. Tick what you want. The four buttons above it set the push column in one go: just the essentials, plus messages, everything, or nothing. They leave your email choices alone.",
+        },
+        {
+          kind: "list",
+          items: [
+            "Out of the box, only things that need you ring your phone: a task someone asks you to take (and a reminder if you haven't answered), a request to join a task you can approve, someone asking you to vouch for a person joining, a new application if you're subscribed to recruitment alerts or hold a recruitment task, and a shift you signed up for, about an hour before it starts. Everything else is email only until you tick push. That includes two about the weekly questions: when a round opens, and a reminder, within a day of it being replaced, if you haven't answered any of it.",
+            "\"Email me the things I've ticked above\" is the master switch for email. Turn it off and nothing is emailed to you, with one exception: a task someone asks you to take is always emailed, because it has a few days to answer and the email carries the answer buttons.",
+            "\"Hide details on my lock screen\" makes every notification say only that something needs your attention. The page it opens is the same.",
+          ],
+        },
+        {
+          kind: "callout",
+          title: "Why a notification never has a Yes button on it",
+          text: "Accepting or declining a task is a real decision, and a button on a lock screen is one stray tap from making it. A notification only takes you to the page; the page asks you.",
+        },
+        {
+          kind: "see-also",
+          slugs: ["your-dashboard", "privacy-and-access"],
+        },
+      ],
+    },
+    {
       slug: "joining",
       title: "Joining and coming to an event",
       summary: "Getting in, and what changes once you're in.",

@@ -55,4 +55,8 @@ export const taskNomination = pgTable("task_nomination", {
   respondByDeadline: timestamp("respond_by_deadline", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   respondedAt: timestamp("responded_at", { withTimezone: true }),
+  // When the halfway reminder went out, so the job that sends it can't send it
+  // twice. Null = not reminded. The spec: "a reminder goes out partway through
+  // the window".
+  remindedAt: timestamp("reminded_at", { withTimezone: true }),
 });

@@ -56,7 +56,6 @@ export async function updateProfile(formData: FormData) {
     .split(",")
     .map((t) => t.trim())
     .filter(Boolean);
-  const emailNotificationsEnabled = formData.get("emailNotificationsEnabled") === "on";
   const hasDateDisplayMode = formData.has("dateDisplayMode");
   const dateDisplayModeRaw = String(formData.get("dateDisplayMode") ?? "inherit");
   if (!["inherit", "exact", "period"].includes(dateDisplayModeRaw)) {
@@ -85,7 +84,7 @@ export async function updateProfile(formData: FormData) {
   // button, so saving a name or some tags can't change what a member holds.
   await db
     .update(member)
-    .set({ name, tags, emailNotificationsEnabled, ...(hasDateDisplayMode && { dateDisplayMode }), ...(hasTimeZone && { timeZone: timeZoneRaw || null }) })
+    .set({ name, tags, ...(hasDateDisplayMode && { dateDisplayMode }), ...(hasTimeZone && { timeZone: timeZoneRaw || null }) })
     .where(eq(member.id, current.id));
   revalidatePath("/profile");
 }

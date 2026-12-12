@@ -13,10 +13,11 @@ export async function register() {
   const { registerJob } = await import("@/lib/scheduler");
   const { recomputeAttentionLevels } = await import("@/lib/attention");
   const { resolveBrowsePeriods } = await import("@/lib/tasks");
-  const { resolveInputRounds } = await import("@/lib/input-rounds");
+  const { resolveInputRounds, remindInputRoundClosing } = await import("@/lib/input-rounds");
   const { closeDueChecks } = await import("@/lib/recruitment");
   const { runAccompaniments } = await import("@/lib/accompaniment");
-  const { resolveTaskNominationDeadlines } = await import("@/lib/tasks");
+  const { resolveTaskNominationDeadlines, remindPendingNominations } = await import("@/lib/tasks");
+  const { remindUpcomingShifts } = await import("@/lib/shifts/reminders");
   const { logCallSummaryUnreadEngagementEvents } = await import("@/lib/engagement");
 
   // "polled every few minutes" — see CONTRIBUTING.md's "Architecture" section.
@@ -27,6 +28,9 @@ export async function register() {
   // Cuts a new Input round whenever a Community's cadence clock comes
   // due — see src/lib/input-rounds/scheduler.ts.
   registerJob("input-round-cutoff", "*/5 * * * *", resolveInputRounds);
+  // A day before that cutoff replaces the current round, a nudge for anyone who
+  // hasn't answered any of it and has asked to be nudged.
+  registerJob("input-round-closing-reminder", "*/5 * * * *", remindInputRoundClosing);
   // The one community check (docs/plans/admission-flow.md §5): looks at every open
   // window and does what its record says is due — passes one whose deadline went
   // by with no concern, and finishes any outcome whose last step failed. A concern
@@ -40,6 +44,11 @@ export async function register() {
   // response deadline passes with no reply — see
   // src/lib/tasks/nominations.ts.
   registerJob("task-nomination-deadline", "*/5 * * * *", resolveTaskNominationDeadlines);
+  // The halfway reminder for a nomination nobody has answered, and the
+  // "your shift starts within the hour" notification — both one-shot per row
+  // (a marker column), both through notify() so a member's own choices apply.
+  registerJob("task-nomination-reminder", "*/5 * * * *", remindPendingNominations);
+  registerJob("shift-reminder", "*/5 * * * *", remindUpcomingShifts);
   // Logs an engagement event for anyone who hasn't read a published,
   // require_read CallSummary once its read window passes — see
   // src/lib/engagement.ts.

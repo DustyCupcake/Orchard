@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-11",
+    title: "Choose what gets sent to your phone, and what comes by email",
+    summary:
+      "There is now a Notifications page on your profile where you decide, for each kind of thing, whether it rings your phone or computer, arrives by email, both, or neither.",
+    points: [
+      "On an iPhone, add Orchard to your Home Screen first (Share, then Add to Home Screen) and open it from there; then turn notifications on from Profile, Notifications. Android and desktop browsers work without installing anything.",
+      "Out of the box only things that need you ring your phone: someone asking you to take a task (and a reminder halfway through if you haven't answered), someone asking to join a task you can approve, someone asking you to vouch for a person joining, a new application (if you're subscribed to recruitment alerts or hold a recruitment task), and a shift you signed up for, about an hour before it starts. Everything else is opt-in (including a round of questions opening, and a nudge before it closes if you haven't answered), and four buttons at the top (just the essentials, plus messages, everything, nothing) set it in one tap.",
+      "\"Hide details on my lock screen\" makes every notification say only that something needs your attention, so nobody glancing at your phone can read what it is about.",
+      "The email box that was on your profile now lives on this page, as \"Email me the things I've ticked above\". A task someone asks you to take is still always emailed, because it has a few days to answer and the email has the answer buttons.",
+      "Your Dashboard still shows everything. A notification only nudges you toward it.",
+    ],
+    source: "notifications can be chosen per kind, by email or on your phone",
+  },
+  {
+    date: "2026-12-11",
     title: "Tell us about a problem or an idea without leaving the app",
     summary:
       "The bug icon in the sidebar now opens a short form instead of sending you to GitHub, so you don't need an account anywhere to be heard.",

@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { member, tier, tierRequest } from "@/db/schema";
+import { member, taskAssignment, tier, tierRequest } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { memberHasTier } from "./eligibility";
 import { isAdmin } from "./settings/admins";
+import { notify } from "./notifications/dispatch";
+import { isModuleOpenToEveryone, listGrantingTaskIds } from "./permissions";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -61,7 +63,55 @@ export async function requestTier(actor: Member, tierId: string) {
     throw new ConflictError("You've already asked for that tier — it's waiting for someone to confirm it");
   }
   const [created] = await db.insert(tierRequest).values({ memberId: actor.id, tierId }).returning();
+  await notifyTierConfirmers(actor, tierId, created.id);
   return created;
+}
+
+// Who `canConfirmTier` would say yes to, as far as can be listed: the members
+// already in the tier, and whoever holds an Admins task. When Admin is open to
+// everyone (or has no grant yet) every member can confirm, and naming them all
+// would be a broadcast, so only the tier's own members are told then.
+async function listTierConfirmerIds(communityId: string, tierId: string): Promise<string[]> {
+  const inTier = await db
+    .select({ id: member.id })
+    .from(member)
+    .where(and(eq(member.communityId, communityId), sql`${tierId} = ANY(${member.tierIds})`));
+
+  const ids = new Set(inTier.map((m) => m.id));
+  if (!(await isModuleOpenToEveryone(communityId, "admin"))) {
+    const grantingTaskIds = await listGrantingTaskIds(communityId, "admin");
+    if (grantingTaskIds.length > 0) {
+      const holders = await db
+        .select({ memberId: taskAssignment.memberId })
+        .from(taskAssignment)
+        .where(and(inArray(taskAssignment.taskId, grantingTaskIds), eq(taskAssignment.isShadow, false)));
+      for (const h of holders) ids.add(h.memberId);
+    }
+  }
+  return [...ids];
+}
+
+// After the request is stored, and best-effort: a request nobody was rung about
+// still stands and is on the confirmers' Dashboard.
+async function notifyTierConfirmers(requester: Member, tierId: string, requestId: string) {
+  try {
+    const [tierRow] = await db.select({ name: tier.name }).from(tier).where(eq(tier.id, tierId));
+    if (!tierRow) return;
+    await notify({
+      category: "tier_request",
+      recipientIds: await listTierConfirmerIds(requester.communityId, tierId),
+      actorId: requester.id,
+      push: {
+        title: `${requester.name} asked for the ${tierRow.name} tier`,
+        body: "Waiting for someone to confirm it.",
+        // The Dashboard lists the requests this member can decide.
+        url: "/dashboard",
+        tag: `tier-request:${requestId}`,
+      },
+    });
+  } catch (err) {
+    console.error("[tier-requests] could not tell the confirmers", err);
+  }
 }
 
 export async function withdrawTierRequest(actor: Member, requestId: string) {

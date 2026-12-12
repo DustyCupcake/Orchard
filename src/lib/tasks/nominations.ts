@@ -1,4 +1,4 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { community, member, task, taskAssignment, taskNomination } from "@/db/schema";
@@ -6,8 +6,9 @@ import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isCoordinationHolder } from "../coordination";
 import { issueActionToken, consumeActionToken } from "../notifications";
-import { sendTaskNominationEmail } from "../mailer";
-import { resolvePrimaryEmail } from "../contact-methods";
+import { sendNominationReminderEmail, sendTaskNominationEmail } from "../mailer";
+import { publicAppUrl } from "../public-url";
+import { notify } from "../notifications/dispatch";
 import { logEngagementEvent, resolveEngagementForMember } from "../engagement";
 import { assignmentCount, loadTaskForUpdate, performClaimInTx, releaseAssignmentInTx } from "./lifecycle";
 
@@ -63,52 +64,58 @@ export const nominateForTaskInput = z.object({
 });
 export type NominateForTaskInput = z.infer<typeof nominateForTaskInput>;
 
-// The one address this member's own email goes to — see
-// `resolvePrimaryEmail`. Was a bare `memberIdentity` read, which meant a
-// nomination landed at the login address even after a member had moved
-// their delivery somewhere else on purpose.
-async function findMemberEmail(memberId: string): Promise<string | null> {
-  return resolvePrimaryEmail(memberId);
-}
-
 function buildResponseUrl(appUrl: string, token: string): string {
   const url = new URL("/api/task-nominations/respond", appUrl);
   url.searchParams.set("token", token);
   return url.toString();
 }
 
-// Best-effort — a missing identity/email, or a failed send, never
-// blocks the nomination itself from standing (the assignment is
-// already real by the time this runs; the nominee can still respond
-// from their own Dashboard either way). Not awaited by the caller for
-// its own success/failure, just for ordering.
-async function sendNominationEmailIfPossible(
-  nominatorName: string,
+// Best-effort — a failed send, or a member nobody can reach, never blocks the
+// nomination itself from standing (the assignment is already real by the time
+// this runs; the nominee can still respond from their own Dashboard either way).
+// Goes through `notify` so the nominee's push choice applies. The email half
+// is always sent, because the nomination has a reply window running against
+// them and the email carries the one-tap answers (the catalogue marks the
+// category `emailRequired`).
+async function notifyNominee(
+  nominator: Member,
   targetMemberId: string,
   taskTitle: string,
   nomination: TaskNominationRow,
   responseDays: number,
   appUrl: string,
 ) {
-  const email = await findMemberEmail(targetMemberId);
-  if (!email) return;
+  await notify({
+    category: "task_nomination",
+    recipientIds: [targetMemberId],
+    actorId: nominator.id,
+    push: {
+      title: `${nominator.name} thinks this is a fit for you`,
+      body: taskTitle,
+      // Where the pending nomination can be answered, and where the email's
+      // buttons end up too.
+      url: "/dashboard",
+      tag: `nomination:${nomination.id}`,
+    },
+    email: async ({ address }) => {
+      const ttlMs = Math.max(nomination.respondByDeadline.getTime() - Date.now(), 60_000);
+      const payloadFor = (response: NominationResponseKind) => ({ nominationId: nomination.id, response });
+      const [acceptToken, declineToken, notNowToken] = await Promise.all([
+        issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("accepted"), ttlMs),
+        issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("declined"), ttlMs),
+        issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("not_now"), ttlMs),
+      ]);
 
-  const ttlMs = Math.max(nomination.respondByDeadline.getTime() - Date.now(), 60_000);
-  const payloadFor = (response: NominationResponseKind) => ({ nominationId: nomination.id, response });
-  const [acceptToken, declineToken, notNowToken] = await Promise.all([
-    issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("accepted"), ttlMs),
-    issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("declined"), ttlMs),
-    issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("not_now"), ttlMs),
-  ]);
-
-  await sendTaskNominationEmail(email, {
-    nominatorName,
-    taskTitle,
-    message: nomination.message,
-    responseDays,
-    acceptUrl: buildResponseUrl(appUrl, acceptToken),
-    declineUrl: buildResponseUrl(appUrl, declineToken),
-    notNowUrl: buildResponseUrl(appUrl, notNowToken),
+      await sendTaskNominationEmail(address, {
+        nominatorName: nominator.name,
+        taskTitle,
+        message: nomination.message,
+        responseDays,
+        acceptUrl: buildResponseUrl(appUrl, acceptToken),
+        declineUrl: buildResponseUrl(appUrl, declineToken),
+        notNowUrl: buildResponseUrl(appUrl, notNowToken),
+      });
+    },
   });
 }
 
@@ -207,8 +214,8 @@ export async function nominateForTask(
     return { updatedTask, nomination };
   });
 
-  await sendNominationEmailIfPossible(
-    actor.name,
+  await notifyNominee(
+    actor,
     targetMember.id,
     taskRow.title,
     nomination,
@@ -302,7 +309,7 @@ export async function respondToNomination(
 
 // The one-click email path — public, no actor, no login. Each token
 // was already issued bound to exactly one response (see
-// sendNominationEmailIfPossible above), so consuming it is the only
+// notifyNominee above), so consuming it is the only
 // authorization this needs — the same "possessing the token is the
 // proof" posture a magic link already relies on. Returns null (rather
 // than throwing) for an invalid/expired/already-used token or a
@@ -397,4 +404,72 @@ export async function resolveTaskNominationDeadlines() {
     if (updated) expired++;
   }
   return { checked: due.length, expired };
+}
+
+// Scheduled job (see src/instrumentation.ts): a nominee who hasn't answered by
+// the time half their window has gone gets one reminder, which is what the spec
+// says happens ("a reminder goes out partway through the window"). Once, ever:
+// the marker is claimed in the same statement that checks it, before anything is
+// sent, so two overlapping runs can't both send and a failed send is not
+// retried every five minutes. A nomination that has since been answered or has
+// expired is never reminded. Goes through `notify`, so the nominee's own push
+// and email choices apply.
+export async function remindPendingNominations() {
+  const now = new Date();
+  const due = await db
+    .select({
+      id: taskNomination.id,
+      taskId: taskNomination.taskId,
+      nominatedMemberId: taskNomination.nominatedMemberId,
+      nominatedBy: taskNomination.nominatedBy,
+    })
+    .from(taskNomination)
+    .where(
+      and(
+        eq(taskNomination.status, "pending"),
+        isNull(taskNomination.remindedAt),
+        gt(taskNomination.respondByDeadline, now),
+        // Half the window has gone. In SQL so the filter is one query, and with
+        // the database's own clock so it needs no date bound into a raw fragment.
+        sql`${taskNomination.createdAt} + (${taskNomination.respondByDeadline} - ${taskNomination.createdAt}) / 2 <= now()`,
+      ),
+    );
+
+  let reminded = 0;
+  for (const n of due) {
+    const [claimed] = await db
+      .update(taskNomination)
+      .set({ remindedAt: now })
+      .where(and(eq(taskNomination.id, n.id), eq(taskNomination.status, "pending"), isNull(taskNomination.remindedAt)))
+      .returning({ id: taskNomination.id });
+    if (!claimed) continue;
+
+    const [[taskRow], [nominator]] = await Promise.all([
+      db.select({ title: task.title }).from(task).where(eq(task.id, n.taskId)),
+      db.select({ name: member.name }).from(member).where(eq(member.id, n.nominatedBy)),
+    ]);
+    if (!taskRow) continue;
+    const nominatorName = nominator?.name ?? "Someone";
+
+    await notify({
+      category: "nomination_reminder",
+      recipientIds: [n.nominatedMemberId],
+      push: {
+        title: `${nominatorName} is still waiting on your answer`,
+        body: taskRow.title,
+        url: "/dashboard",
+        // The same tag as the first push, so the reminder replaces it on a
+        // device that still shows it instead of stacking beside it.
+        tag: `nomination:${n.id}`,
+      },
+      email: ({ address }) =>
+        sendNominationReminderEmail(address, {
+          nominatorName,
+          taskTitle: taskRow.title,
+          dashboardUrl: `${publicAppUrl()}/dashboard`,
+        }),
+    });
+    reminded++;
+  }
+  return { checked: due.length, reminded };
 }

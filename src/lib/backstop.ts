@@ -4,7 +4,7 @@ import { member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError } from "./errors";
 import { sendBackstopHardFlagEmail } from "./mailer";
-import { resolvePrimaryEmail } from "./contact-methods";
+import { notify } from "./notifications/dispatch";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -124,9 +124,11 @@ export async function listBackstopHoldersForScopes(
 // D7 — the only backstop notification: when a critical task in a scope
 // hard-flags (unclaimed past the deadline staleness tolerates), its
 // scope's backstop is told. Browse-close is deliberately un-notified —
-// the duty view and board marker already show it. Emails only a holder
-// who has opted into email delivery and actually has a login email to
-// reach; a community/evergreen scope resolves cycleId null the same way.
+// the duty view and board marker already show it. Told by email unless they
+// have turned email off, and by push if they have asked to be rung for it;
+// `notify` applies those choices, and skips the email for a holder with no
+// address to reach. A community/evergreen scope resolves cycleId null the
+// same way.
 export async function notifyBackstopOfHardFlag(input: {
   communityId: string;
   cycleId: string | null;
@@ -134,13 +136,21 @@ export async function notifyBackstopOfHardFlag(input: {
   taskTitle: string;
 }): Promise<void> {
   const holder = await resolveBackstopHolder(input.communityId, input.cycleId);
-  if (!holder || !holder.emailNotificationsEnabled) return;
+  if (!holder) return;
 
-  const address = await resolvePrimaryEmail(holder.id);
-  if (!address) return;
-
-  await sendBackstopHardFlagEmail(address, {
-    taskTitle: input.taskTitle,
-    taskUrl: `/tasks/${input.taskId}`,
+  await notify({
+    category: "backstop_hard_flag",
+    recipientIds: [holder.id],
+    push: {
+      title: "A critical task has no one on it",
+      body: input.taskTitle,
+      url: `/tasks/${input.taskId}`,
+      tag: `backstop:${input.taskId}`,
+    },
+    email: ({ address }) =>
+      sendBackstopHardFlagEmail(address, {
+        taskTitle: input.taskTitle,
+        taskUrl: `/tasks/${input.taskId}`,
+      }),
   });
 }
