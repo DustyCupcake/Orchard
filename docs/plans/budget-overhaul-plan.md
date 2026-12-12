@@ -2,8 +2,9 @@
 
 **Status:** planned 2026-12-12. **Slice A (cents) built 2026-12-12** (migration `0129`, merged). **Slice B (sections,
 lines and tiers) built 2026-12-12** on `feat/budget-sections` (migration `0130`). **Slice C (expenses against lines,
-who's owed) built 2026-12-12** on `feat/budget-expenses`, cut from B (migration `0131`). See the "as built" sections at
-the end. Slices D–H not started. Replaces
+who's owed) built 2026-12-12** on `feat/budget-expenses`, cut from B (migration `0131`). **Slice D (import and
+export) built 2026-12-12** on `feat/budget-import`, cut from C (no migration). See the "as built" sections at the end.
+Slices E–H not started. Replaces
 [`archive/budget-ledger-and-settle-up-plan.md`](archive/budget-ledger-and-settle-up-plan.md) (2026-12-08), which kept
 the old proposal-and-backing frame and read "ad-hoc" as a bill splitter. That plan's cents, import/export, editable
 pending entries, loans and settle-up arithmetic carry over here; the rest of it is dropped.
@@ -395,3 +396,39 @@ kitchen's shopping list costs into the food line automatically (a natural follow
   invented), entered against lines, give its column B per line, and the people still owed are the five its
   Reimbursements sheet and "Reimbursed?" column leave unpaid. Its playspace figure counts the shade pole bowls twice
   (also under Wood); the test says so. The loan row is slice E's.
+
+## Slice D as built
+
+- **No migration.** Import and export read and write through the existing functions: `previewImport` and
+  `importRows` (`src/lib/budget/import.ts`) and `exportBudgetCsv` (`src/lib/budget/export.ts`). Each imported row
+  goes through `recordEntry` (and `payBack` for a row marked reimbursed, `createBudgetLine` and
+  `createBudgetSection` for a plan), so the trust rule and every check are the form's own.
+- **Two steps, no staging table.** The preview writes nothing; the import reads the same text again with the
+  preview's choices (a line per row, a row ticked or not) and refuses the whole import if any ticked row has a
+  problem. The page is a client component calling two Server Actions; `POST /api/budget-cycles/[id]/import` (with
+  `dryRun` for the preview) does the same over the API.
+- **Problems and warnings.** A problem leaves a row out and can't be ticked (an unreadable date or amount, no amount,
+  money both in and out, a payer who isn't a member, a row the person couldn't enter by hand, money in that looks like
+  a loan until slice E). A warning leaves it out unless ticked: same kind, amount and date as an earlier row, or as an
+  entry already in the ledger, so pasting a sheet twice imports nothing the second time.
+- **The two known-bad rows** of the 2026 In-and-Out sheet are the loan (money in with no one named, a problem) and
+  the second 386 on 3 July, which looks like the build fruit and veg entered twice (a warning; the workbook counts
+  both, so the test ticks it). The plan named "two known-bad rows" without saying which; these are the two the
+  sheet itself gives reason to doubt.
+- **Lines are guessed.** The sheet's categories are coarser than the plan's lines, so a row whose category isn't a
+  line's name gets the line sharing the most words with its description and category; a row matched only by its
+  category follows the line most of that category's other rows matched by their own words. On the 2026 sheet 29 of
+  35 rows land on the treasurer's line; the six that don't are filed under a different heading in the sheet (the
+  cords under Power, the cart under Marketing, and so on). The guess is shown and can be changed per row.
+- **Columns** are found by header, case and punctuation ignored, in English and a few Dutch words; dates day first
+  or ISO; "Paid by" matches a member's full name, then a unique first name, then the event's or community's own name
+  or a word like "pot" for the event's account. "Deducted from contribution" in a Reimbursed column becomes the
+  offset of B12; "yes" becomes a pay-back.
+- **A section's manager now sees their sections' entries** on the Money tab and in the CSV, as §5's table has it
+  (`managedLineIds`, used by `listBudgetEntries`). Before this they saw only their own.
+- **CSV out**: lines (estimate, actual, counts as, left, done), the ledger (oldest first, with section, line, paid
+  by, receipt, status) and who is owed. Amounts are plain decimals with a point; a text cell starting with `=`, `+`,
+  `-` or `@` is prefixed with `'` so a spreadsheet doesn't run it; the file starts with a byte-order mark so Excel
+  reads accents. `GET /api/budget-cycles/[id]/export?what=lines|ledger|owed`; links on the Money tab.
+- Event budgets only: the community's own budget has no lines to import against.
+

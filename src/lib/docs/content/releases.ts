@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Paste a spreadsheet into the budget, and download it again",
+    summary:
+      "Kept your expenses in a spreadsheet? Paste them into an event's budget, check what each row becomes, and only then import. You can also download the budget as a spreadsheet.",
+    points: [
+      "The import page shows every row before anything is saved: the date, the amount, who paid and which line it goes against. Change the line where the guess is wrong.",
+      "Rows it can't read, or that look like something already entered, are left out and say why. Pasting the same sheet twice adds nothing the second time.",
+      "Your rows go in the way they would if you typed them, so they wait for the budget holder unless they're for a section you manage.",
+      "From the Money tab, download the lines, the ledger and who is owed. You get the same rows the page shows you.",
+      "If you manage a section, you now see everything spent in it.",
+    ],
+    source: "budgets take a spreadsheet in, and give one back",
+  },
+  {
+    date: "2026-12-12",
     title: "Expenses go against a line, and you can see what you're owed",
     summary:
       "When you add an expense, say which line of the budget it's for, and the budget keeps track of who paid for what and who still needs paying back.",

@@ -11,7 +11,7 @@ import { holdsBudgetGrant } from "./owner";
 import { formatMoney } from "../money";
 import { requireEventTakingPart } from "./proposals";
 
-import { managesLineSection, requireEntryLine } from "./sections";
+import { managedLineIds, managesLineSection, requireEntryLine } from "./sections";
 
 type Member = typeof memberTable.$inferSelect;
 type EntryRow = typeof budgetEntry.$inferSelect;
@@ -547,7 +547,8 @@ export interface BudgetEntryView {
   reversedBy: string | null;
 }
 
-// The entries the actor may see: all of them for the scope's holder, and for
+// The entries the actor may see: all of them for the scope's holder; for a
+// section's manager, the entries against their sections' lines; and for
 // anyone else only the ones they put in or that are about them — "a member sees
 // their own expenses and what became of them" (D8). Nobody else's amounts, and
 // not an Admin's by virtue of being one.
@@ -564,7 +565,11 @@ export async function listBudgetEntries(
     .where(scopeCondition(actor.communityId, scope.cycleId))
     .orderBy(desc(budgetEntry.occurredOn), desc(budgetEntry.createdAt));
 
-  const visible = asHolder ? rows : rows.filter((r) => r.submittedBy === actor.id || r.memberId === actor.id);
+  // A section's manager also sees what was spent in their own sections (§5).
+  const managed = asHolder || scope.cycleId === null ? new Set<string>() : await managedLineIds(actor, scope.cycleId);
+  const visible = asHolder
+    ? rows
+    : rows.filter((r) => r.submittedBy === actor.id || r.memberId === actor.id || (r.lineId !== null && managed.has(r.lineId)));
   if (visible.length === 0) return { entries: [], asHolder };
 
   const members = await db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, actor.communityId));

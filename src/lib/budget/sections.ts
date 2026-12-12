@@ -63,6 +63,25 @@ export async function canManageSection(
   return Boolean(row);
 }
 
+/** The lines of an event's sections the actor manages through their tasks (not as holder). */
+export async function managedLineIds(actor: Member, cycleId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ id: budgetLine.id })
+    .from(budgetLine)
+    .innerJoin(budgetSection, eq(budgetSection.id, budgetLine.sectionId))
+    .innerJoin(budgetCycle, eq(budgetCycle.id, budgetSection.budgetCycleId))
+    .innerJoin(taskAssignment, eq(taskAssignment.taskId, budgetSection.taskId))
+    .where(
+      and(
+        eq(budgetCycle.cycleId, cycleId),
+        eq(budgetLine.communityId, actor.communityId),
+        eq(taskAssignment.memberId, actor.id),
+        eq(taskAssignment.isShadow, false),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
 /**
  * Whether the actor manages the section a line is in through its task — the
  * task-holder half of canManageSection, without the holder. Money uses this, not

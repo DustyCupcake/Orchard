@@ -8,6 +8,20 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## budgets take a spreadsheet in, and give one back
+
+Slice D of the budget overhaul ([`docs/plans/budget-overhaul-plan.md`](docs/plans/budget-overhaul-plan.md), decision B15; "Slice D as built" there records every choice). The 2026 budget lived in a workbook whose expense log and plan disagreed because they were kept in step by hand; this lets that log come in as it is, and lets the holder take the app's numbers back out into a sheet.
+
+**Import** (`src/lib/budget/import.ts`). `previewImport` reads a paste (tab-separated) or a CSV (comma or semicolon, quoted cells) and says, per row, what it would become and what is wrong with it, writing nothing; `importRows` reads it again with the preview's choices and refuses the whole import if a ticked row has a problem. Columns are found by header (Date, Category or Line, Description, Amount or Amount in / Amount out, Paid by, Receipt, Reimbursed?), dates are day first or ISO, and the event's or community's name under "Paid by" means the event's account. The line is the row's category when that is a line's name, otherwise a guess from its words (`guessLine`, and a pass over the whole sheet so a category's odd row follows its siblings), shown and changeable. Problems leave a row out (an unreadable date or amount, a payer who isn't a member, a loan, a row the person couldn't add by hand); warnings leave it out unless ticked (same amount and date as another row, or as an entry already there). Every row goes through `recordEntry`, `payBack`, `createBudgetLine` or `createBudgetSection`, so the trust rule applies unchanged. A plan's lines import too (Section, Line, Estimate).
+
+**Export** (`src/lib/budget/export.ts`). `exportBudgetCsv` gives the lines (estimate against actual), the ledger and who is owed as CSV, each through the page's own read functions, so nobody gets more in a file than on the page. Amounts are plain decimals; text that a spreadsheet would read as a formula is prefixed with `'`.
+
+**A section's manager sees their sections' entries** (`managedLineIds` in `src/lib/budget/sections.ts`, used by `listBudgetEntries`), as the plan's roles table has it; before, only their own.
+
+**Pages and API.** A new `/[cycleScope]/budget/import` page (paste or upload, then the preview table with a line picker and a tick per row); the Money tab links to it and to the three downloads. `POST /api/budget-cycles/[id]/import` (with `dryRun` for the preview) and `GET /api/budget-cycles/[id]/export?what=lines|ledger|owed`.
+
+Checked: `tsc` clean, ESLint clean on the changed files. New `tests/budget-import.test.ts` (9 tests): reading tabs, commas, semicolons and quotes; dates; line guesses; the 2026 In-and-Out sheet pasted as it is, flagging only the loan and the second 386 on 3 July, guessing 29 of 35 lines, and importing (with the other six corrected) to the workbook's realisation per line and the same five people owed, with a second paste importing nothing; refusing a ticked row with a problem; the trust rule row by row; problems with unreadable rows; a plan's lines; and each person's CSV. Full suite against an isolated Postgres. In the browser against a scratch database: as holder, pasting the sheet, changing two lines and ticking row 34, importing 35 rows, and the three downloads; as the kitchen task's holder, her section's entries on the Money tab and in her CSV; as a member, importing his own row (it waits) while a row paid by someone else was refused.
+
 ## expenses go against lines, and the budget knows who it owes
 
 Slice C of the budget overhaul ([`docs/plans/budget-overhaul-plan.md`](docs/plans/budget-overhaul-plan.md), decisions B4, B10–B12; "Slice C as built" there records every choice). Before this, a member's expense was a claim the holder confirmed and then ticked "paid back"; there was no partial repayment, no way to count it as a contribution, and nothing told the holder what was waiting on them.

@@ -76,6 +76,10 @@ export type BudgetSearchParams = {
   flagged?: string;
   unflagged?: string;
   entryEdited?: string;
+  imported?: string;
+  importWaiting?: string;
+  importedLines?: string;
+  importSections?: string;
   proposalClosed?: string;
   requested?: string;
   settled?: string;
@@ -108,6 +112,7 @@ const NOTICE_TABS: [keyof BudgetSearchParams, BudgetTab][] = [
   ["flagged", "money"],
   ["unflagged", "money"],
   ["entryEdited", "money"],
+  ["imported", "money"],
   ["settled", "money"],
   ["settling", "money"],
   ["requested", "money"],
@@ -326,6 +331,19 @@ export default async function BudgetScreen({
         }))
     : [];
 
+  // A section's manager also sees the spending in their sections (§5).
+  const manages = (todo?.managedSectionIds.length ?? 0) > 0;
+  const count = (n: string | undefined) => Number.parseInt(n ?? "", 10) || 0;
+  const importNotice = searchParams.imported
+    ? `Imported ${count(searchParams.imported)} ${count(searchParams.imported) === 1 ? "row" : "rows"}${
+        count(searchParams.importWaiting) > 0 ? `; ${count(searchParams.importWaiting)} ${count(searchParams.importWaiting) === 1 ? "waits" : "wait"} for the budget's holder` : ""
+      }.`
+    : searchParams.importedLines
+      ? `Imported ${count(searchParams.importedLines)} ${count(searchParams.importedLines) === 1 ? "line" : "lines"}${
+          count(searchParams.importSections) > 0 ? `, in ${count(searchParams.importSections)} new ${count(searchParams.importSections) === 1 ? "section" : "sections"}` : ""
+        }.`
+      : null;
+
   const headerAction = composing ? undefined : (
     <>
       {moduleOn && (
@@ -430,6 +448,12 @@ export default async function BudgetScreen({
                   <Banner tone="success">{text}</Banner>
                 </div>
               ),
+          )}
+
+          {importNotice && (
+            <div className="mt-4">
+              <Banner tone="success">{importNotice}</Banner>
+            </div>
           )}
 
           {!hasBudget && (
@@ -730,7 +754,13 @@ export default async function BudgetScreen({
 
                   {ledger && (ledgerHolder || ledger.entries.length > 0 || (!isCommunityBudget && takingPart)) && (
                     <>
-                      <SubHeading>{ledgerHolder ? "Money in and out" : "Your payments and expenses"}</SubHeading>
+                      <SubHeading>
+                        {ledgerHolder
+                          ? "Money in and out"
+                          : manages
+                            ? "Your payments and expenses, and your sections' spending"
+                            : "Your payments and expenses"}
+                      </SubHeading>
                       <EntryList
                         entries={ledger.entries}
                         asHolder={ledgerHolder}
@@ -740,6 +770,33 @@ export default async function BudgetScreen({
                         viewerId={viewing.id}
                       />
                     </>
+                  )}
+
+                  {currentCycle && !isCommunityBudget && (
+                    <p className="mt-6 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                      Spreadsheets:{" "}
+                      {takingPart && !finished && (
+                        <>
+                          <Link href={`${backHref}/import`} className="text-[var(--accent-1)] underline">
+                            import rows from a sheet
+                          </Link>
+                          {" · "}
+                        </>
+                      )}
+                      download{" "}
+                      <a href={`/api/budget-cycles/${currentCycle.id}/export?what=ledger`} className="text-[var(--accent-1)] underline">
+                        {ledgerHolder ? "the ledger" : manages ? "your rows and your sections'" : "your rows"}
+                      </a>
+                      {", "}
+                      <a href={`/api/budget-cycles/${currentCycle.id}/export?what=lines`} className="text-[var(--accent-1)] underline">
+                        the lines
+                      </a>
+                      {", "}
+                      <a href={`/api/budget-cycles/${currentCycle.id}/export?what=owed`} className="text-[var(--accent-1)] underline">
+                        {ledgerHolder ? "who is owed" : "what you're owed"}
+                      </a>{" "}
+                      (CSV).
+                    </p>
                   )}
 
                   {currentCycle && settlement && (
