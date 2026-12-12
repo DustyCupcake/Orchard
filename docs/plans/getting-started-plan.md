@@ -1,16 +1,17 @@
 # Getting started: a guided first login and a "what's left" checklist
 
-**Status:** **slices A and B built (2026-12-12)**. A: the computed checklist, the Dashboard card,
+**Status:** **slices A, B and C built (2026-12-12)**. A: the computed checklist, the Dashboard card,
 the sidebar progress box, the skip link and `member.profile_confirmed_at` (migration `0130`). B: the
 guided walkthrough at `/getting-started`, the new login redirect, the S5 "help welcome new people"
-step with D7 and D8 (migration `0131`), and the old onboarding panel and `/welcome` retired. Slice C
-(the new-event notification) is not built. Written 2026-12-12 after reading `src/lib/first-login.ts`, `src/app/welcome/`, the dashboard's
+step with D7 and D8 (migration `0131`), and the old onboarding panel and `/welcome` retired. C: a
+`new_event` notification when an event opens. Slice D (an organiser view) is deliberately not
+planned here. Written 2026-12-12 after reading `src/lib/first-login.ts`, `src/app/welcome/`, the dashboard's
 onboarding panel, `src/lib/onboarding.ts`, `src/lib/profile-questions/answers.ts`,
 `src/lib/participation.ts`, `src/lib/dashboard.ts`, `src/lib/shifts/signups.ts`,
 `src/components/EventParticipation.tsx`, `src/components/nav/AppShell.tsx` and `docs/spec.md`
 §Member onboarding & first session and §Dashboard. Mock-ups: the "Orchard first-login walkthrough
-mock-ups" design canvas. Section 9's questions were all answered on 2026-12-12. "Slice A as built"
-and "Slice B as built", at the end, say where the code differs from this text.
+mock-ups" design canvas. Section 9's questions were all answered on 2026-12-12. The "as built" sections at the end
+say where the code differs from this text.
 
 **What the product owner asked for (2026-12-12):**
 
@@ -321,4 +322,23 @@ on each walkthrough page in the verification step, plus a manual VoiceOver run.
   now also shows its `?error=` messages, which it never did.
 - **Not done:** the axe pass and the VoiceOver run from §8 (keyboard and structure were checked in
   the browser instead).
+
+## Slice C as built (2026-12-12)
+
+- **`new_event`** is a new notification category in "Messages and news": **email on, push off by
+  default**. The plan said "push/email per the existing preferences". The push plan's rule is
+  that the default is quiet, and only things asked of you or about to happen ring a phone. So this
+  follows `community_announcement`: it goes to everyone, and a member opts into the ring.
+- **Who:** every member of the community except whoever opened the event. "People in its window"
+  was not applied, for the same reason as slice A: the checklist asks every member about every
+  open event, and the two must agree.
+- **When:** right after the event is created, from all three places one can be (a blank event, a
+  clone, a task-pack import), in `notifyEventOpened` (`src/lib/cycles/notify-opened.ts`). An event
+  has no other way to open, so "sent once" needs no marker or migration. It is best-effort and
+  never fails the creation.
+- **What:** the push says "{event} is open" with the dates and "Are you coming?". The email
+  (`sendEventOpenedEmail`) says the same. Both link to the walkthrough's step for that event.
+- `formatEventDates` moved to `src/lib/event-dates.ts`, so the cycle code can use it without
+  importing the checklist, which imports the cycle code.
+- The task-pack path is wired the same way but has no test of its own; the blank and clone paths do.
 

@@ -1,3 +1,4 @@
+import { notifyEventOpened } from "./notify-opened";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, type DbOrTx, type Tx } from "@/db";
@@ -246,6 +247,7 @@ export async function createCycle(actor: Member, input: CreateCycleInput) {
     );
     // A clone's budget starts from the cloned event's fixed costs.
     await ensureNewEventBudget(actor, newCycle.id, { fixedCostsFromCycleId: sourceCycleId });
+    await notifyEventOpened(newCycle, actor.id);
     return newCycle;
   }
 
@@ -260,6 +262,8 @@ export async function createCycle(actor: Member, input: CreateCycleInput) {
 
   // An event's budget is made with it, when Budget is on — with a clean slate.
   await ensureNewEventBudget(actor, created.id);
+  // Everyone is told it's open (getting-started slice C).
+  await notifyEventOpened(created, actor.id);
   return created;
 }
 

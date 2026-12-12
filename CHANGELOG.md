@@ -8,6 +8,22 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## everyone hears when a new event opens
+
+Slice C of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md). Creating an event now tells every member except whoever created it, through a new notification category, `new_event` ("A new event opens", under Messages and news). It applies to all three ways of creating an event: blank, cloned, or from a task pack.
+
+- It defaults to **email on, push off**, like a community announcement, following the push plan's "the default is quiet". Members change it on their notification settings like any other category.
+- The push and the email (`sendEventOpenedEmail`) both name the event and its dates and link to the walkthrough's step for it, `/getting-started/event/<id>`.
+- It's sent after the event is committed, and is best-effort. Creation is the only way an event opens, so it's sent once without needing a marker.
+- `formatEventDates` moved to `src/lib/event-dates.ts` to keep the cycle code from importing the checklist.
+
+Checked: `tsc` and ESLint clean. New `tests/event-opened-notify.test.ts` (3 tests):
+- The creator isn't told, and the right push and email go to the others.
+- The default is email only, and a member's own settings win.
+- A cloned event notifies too, with a shorter message when it has no dates.
+
+`notify`, `notify-send-sites`, `cycles`, `cycles-lifecycle`, `cycle-types`, `task-packs` and the getting-started tests pass, and so does the full suite: 2,940 tests. On the notification settings page the new row shows push unticked and email ticked, with no console errors.
+
 ## a guided walkthrough for getting started, and a step for welcoming new people
 
 Slice B of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md) ("Slice B as built" there lists where it differs from the plan).

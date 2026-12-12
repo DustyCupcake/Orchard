@@ -30,6 +30,16 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Hear when a new event opens",
+    summary: "When a new event opens, you get an email with a link straight to saying whether you're coming.",
+    points: [
+      "The link opens the getting-started step for that event, so you can answer and pick something to do in one go.",
+      "It comes by email unless you turn it off. To have your phone ring for it too, turn on “A new event opens” under Notifications on your profile.",
+    ],
+    source: "everyone hears when a new event opens",
+  },
+  {
+    date: "2026-12-12",
     title: "A guided walkthrough for getting started",
     summary:
       "The first time you log in, and the first time after a new event opens, you're taken through what's left to do one step at a time.",

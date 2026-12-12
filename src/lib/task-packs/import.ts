@@ -1,3 +1,4 @@
+import { notifyEventOpened } from "../cycles/notify-opened";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
@@ -380,5 +381,7 @@ export async function commitPackImport(actor: Member, input: CommitPackImportInp
 
   // An event's budget is made with it, when Budget is on.
   await ensureNewEventBudget(actor, created.id);
+  // Everyone is told it's open (getting-started slice C).
+  await notifyEventOpened(created, actor.id);
   return created;
 }
