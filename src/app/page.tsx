@@ -6,6 +6,7 @@ import { healthCheck } from "@/db/schema";
 import { getCurrentMember } from "@/lib/session";
 import { getOrCreateCommunity } from "@/lib/community";
 import { BUTTON_PRIMARY } from "@/components/ui/kit";
+import CommunityLogo from "@/components/CommunityLogo";
 
 // DB access must happen per-request, not be baked in at build time.
 export const dynamic = "force-dynamic";
@@ -47,10 +48,12 @@ export default async function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-6 py-16">
       <div className="flex flex-col items-center gap-3 text-center">
-        {community.logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a community-supplied external URL, not an optimizable local/remote-pattern asset
-          <img src={community.logoUrl} alt={community.name} className="h-16 w-16 rounded-[var(--radius-md)] object-cover" />
-        ) : null}
+        <CommunityLogo
+          name={community.name}
+          logoUrl={community.logoUrl}
+          logoUrlDark={community.logoUrlDark}
+          className="h-16 w-auto max-w-[320px] rounded-[var(--radius-md)] object-contain"
+        />
         {/* The app's front door, so the community's name is set as a name
             — display face, tight tracking — rather than as another
             32px-semibold heading. The tagline below it stays in the body

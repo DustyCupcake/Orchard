@@ -57,6 +57,7 @@ describe("settings change log", () => {
       onsiteModeEnabled: false,
       accentPrimary: null,
       logoUrl: null,
+      logoUrlDark: null,
     });
 
     expect(await allChanges()).toHaveLength(afterFirstSave);
@@ -88,6 +89,17 @@ describe("settings change log", () => {
     expect(cleared.field).toBe("logoUrl");
     expect(cleared.valuesWithheld).toBe(false);
     expect(cleared.oldValue).toBe("https://example.test/logo.png");
+  });
+
+  it("records the light and dark logos as separate fields", async () => {
+    const { alice } = await createFixtures();
+    await updateCommunity(alice, {
+      logoUrl: "https://example.test/light.png",
+      logoUrlDark: "https://example.test/dark.png",
+    });
+
+    const rows = await allChanges();
+    expect(rows.map((r) => r.field).sort()).toEqual(["logoUrl", "logoUrlDark"]);
   });
 
   it("records an array and an object field as themselves", async () => {

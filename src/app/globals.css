@@ -230,6 +230,34 @@
 }
 
 /*
+ * Community logos can differ between light and dark (see
+ * src/components/CommunityLogo.tsx). When both are configured, both images
+ * are rendered and these rules show exactly one: an explicit data-theme
+ * always wins, and absent one the device preference decides — the same
+ * precedence as the two dark-token blocks above.
+ */
+.orchard-logo-light {
+  display: block;
+}
+.orchard-logo-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .orchard-logo-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .orchard-logo-dark {
+    display: block;
+  }
+}
+:root[data-theme="dark"] .orchard-logo-light {
+  display: none;
+}
+:root[data-theme="dark"] .orchard-logo-dark {
+  display: block;
+}
+
+/*
  * Everything below is a BASE rule, and it has to stay inside @layer base
  * for that to mean anything.
  *

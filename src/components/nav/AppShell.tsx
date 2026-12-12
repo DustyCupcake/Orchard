@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Eye, Warning } from "@phosphor-icons/react";
+import CommunityLogo from "@/components/CommunityLogo";
 import { NavIcon } from "./phosphor-icon-map";
 import CycleSwitcher from "./CycleSwitcher";
 import { GettingStartedBox, GettingStartedTopBarLink } from "./GettingStartedProgress";
@@ -365,10 +366,24 @@ function SidebarNavList({
   );
 }
 
-function BrandMark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
-  if (logoUrl) {
-    // eslint-disable-next-line @next/next/no-img-element -- a community-supplied external URL, not an optimizable local/remote-pattern asset
-    return <img src={logoUrl} alt={name} className="h-7 w-7 shrink-0 rounded-[var(--radius-sm)] object-cover" />;
+function BrandMark({
+  name,
+  logoUrl,
+  logoUrlDark,
+}: {
+  name: string;
+  logoUrl: string | null;
+  logoUrlDark: string | null;
+}) {
+  if (logoUrl || logoUrlDark) {
+    return (
+      <CommunityLogo
+        name={name}
+        logoUrl={logoUrl}
+        logoUrlDark={logoUrlDark}
+        className="h-7 w-auto max-w-[180px] shrink-0 rounded-[var(--radius-sm)] object-contain"
+      />
+    );
   }
   // Set in the display face, and the one place in the app where the
   // community's name is treated as a name rather than as a string in a
@@ -388,6 +403,7 @@ function SidebarHeader({
   variant,
   communityName,
   communityLogoUrl,
+  communityLogoUrlDark,
   onToggleCollapsed,
   onCloseMobile,
 }: {
@@ -395,12 +411,15 @@ function SidebarHeader({
   variant: "desktop" | "mobile";
   communityName: string;
   communityLogoUrl: string | null;
+  communityLogoUrlDark: string | null;
   onToggleCollapsed?: () => void;
   onCloseMobile?: () => void;
 }) {
   return (
     <div className={`flex items-center border-b border-[var(--border)] px-3 py-3 ${collapsed ? "justify-center" : "justify-between"}`}>
-      {!collapsed && <BrandMark name={communityName} logoUrl={communityLogoUrl} />}
+      {!collapsed && (
+        <BrandMark name={communityName} logoUrl={communityLogoUrl} logoUrlDark={communityLogoUrlDark} />
+      )}
       {variant === "desktop" ? (
         <button onClick={onToggleCollapsed} className={ICON_BUTTON} aria-label={collapsed ? "Expand menu" : "Collapse menu"}>
           <NavIcon name={collapsed ? "chevronRight" : "chevronLeft"} size={16} />
@@ -687,7 +706,11 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
           <NavIcon name="menu" size={20} />
         </button>
         <span className="ml-2">
-          <BrandMark name={ctx.communityName} logoUrl={ctx.communityLogoUrl} />
+          <BrandMark
+            name={ctx.communityName}
+            logoUrl={ctx.communityLogoUrl}
+            logoUrlDark={ctx.communityLogoUrlDark}
+          />
         </span>
         {ctx.gettingStarted && <GettingStartedTopBarLink progress={ctx.gettingStarted} />}
       </div>
@@ -700,6 +723,7 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
               variant="mobile"
               communityName={ctx.communityName}
               communityLogoUrl={ctx.communityLogoUrl}
+              communityLogoUrlDark={ctx.communityLogoUrlDark}
               onCloseMobile={() => setMobileOpen(false)}
             />
             <CycleSwitcher ctx={ctx.cycleSwitcher} urlScope={urlScope} subPath={cycleSubPath} collapsed={false} />
@@ -721,6 +745,7 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
           variant="desktop"
           communityName={ctx.communityName}
           communityLogoUrl={ctx.communityLogoUrl}
+          communityLogoUrlDark={ctx.communityLogoUrlDark}
           onToggleCollapsed={() => setCollapsed((v) => !v)}
         />
         <CycleSwitcher ctx={ctx.cycleSwitcher} urlScope={urlScope} subPath={cycleSubPath} collapsed={collapsed} />

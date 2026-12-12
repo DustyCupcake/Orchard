@@ -241,12 +241,17 @@ export const community = pgTable("community", {
   // "Data model changes needed". Hex strings (e.g. "#3a6cd9"), null
   // until a community sets its own; the design tokens fall back to the
   // README's own documented defaults (cobalt/plum) when null — see
-  // src/app/layout.tsx. logoUrl is still a plain hosted-image URL: the
-  // sidebar logo and the app icon are different things, and this feature
-  // only built storage for the latter (see community_icon).
+  // src/app/layout.tsx. The two logo columns are plain hosted-image URLs,
+  // one per theme: logoUrl is what a light-mode visitor sees, logoUrlDark
+  // what a dark-mode one sees. Either may be null, and a null dark logo
+  // falls back to the light one (and vice versa) — see
+  // src/components/CommunityLogo.tsx. The sidebar logo and the app icon are
+  // different things, and this feature only built storage for the latter
+  // (see community_icon).
   accentPrimary: text("accent_primary"),
   accentSecondary: text("accent_secondary"),
   logoUrl: text("logo_url"),
+  logoUrlDark: text("logo_url_dark"),
   // The app icon (browser tab, home screen, install prompt) is generated
   // from one uploaded PNG and stored in community_icon. These two columns
   // are the cheap presence/version check every page's <head> needs without

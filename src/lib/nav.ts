@@ -111,11 +111,12 @@ export type ParticipationStatus = typeof participation.$inferSelect["status"];
 export type NavContext = {
   memberName: string;
   // Community branding for the sidebar wordmark/logo slot — see
-  // design_handoff_conventions/README.md's Sidebar component. logoUrl
-  // null means "no logo set," not "still loading" — the sidebar falls
-  // back to communityName in that case.
+  // design_handoff_conventions/README.md's Sidebar component. Either logo
+  // null means "no logo set for that theme," not "still loading" — the
+  // sidebar falls back to communityName when both are unset.
   communityName: string;
   communityLogoUrl: string | null;
+  communityLogoUrlDark: string | null;
   // The two-center attention split (Communication Inbox vs the task
   // feed): the old single badgeCount split into two scoped counts so
   // each sidebar surface's badge reflects exactly its own center's
@@ -414,6 +415,7 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
     memberName: actor.name,
     communityName: community.name,
     communityLogoUrl: community.logoUrl,
+    communityLogoUrlDark: community.logoUrlDark,
     communicationBadgeCount,
     taskBadgeCount,
     communityBadgeCount: openAssemblies.filter((a) => a.needsMyAnswer).length,

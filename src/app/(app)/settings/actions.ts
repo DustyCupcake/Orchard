@@ -180,6 +180,7 @@ export async function updateBrandingAction(formData: FormData) {
           accentPrimary: optionalText(formData, "accentPrimary"),
           accentSecondary: optionalText(formData, "accentSecondary"),
           logoUrl: optionalText(formData, "logoUrl"),
+          logoUrlDark: optionalText(formData, "logoUrlDark"),
         }),
       ),
     );

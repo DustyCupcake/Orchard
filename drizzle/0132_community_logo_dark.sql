@@ -1,0 +1,1 @@
+ALTER TABLE "community" ADD COLUMN "logo_url_dark" text;

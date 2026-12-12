@@ -925,6 +925,13 @@
       "when": 1797089444823,
       "tag": "0131_getting_started_welcome_step",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797096425976,
+      "tag": "0132_community_logo_dark",
+      "breakpoints": true
     }
   ]
 }
