@@ -932,6 +932,34 @@
       "when": 1797096425976,
       "tag": "0132_community_logo_dark",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1797096426976,
+      "tag": "0133_budget_sections_and_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1797096427976,
+      "tag": "0134_budget_expenses_and_owed",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797096428976,
+      "tag": "0135_budget_projects_and_loans",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797096429976,
+      "tag": "0136_budget_shared_mode",
+      "breakpoints": true
     }
   ]
 }

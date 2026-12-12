@@ -30,6 +30,78 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Split an event's costs among the people at it",
+    summary:
+      "An event's budget can now be shared instead of pooled: no one is asked for a contribution, everything spent is split among the people coming, and everyone settles up with whoever paid.",
+    points: [
+      "The budget holder chooses pooled or shared on the budget page, before anything is entered.",
+      "Everyone marked coming shares the costs. The holder can add or remove people.",
+      "Say \"I didn't have this\" on a line or an expense and you're left out of its split.",
+      "The page shows what you owe or are owed, and the fewest payments that square everyone. A payment counts once whoever was paid says it arrived.",
+      "Everyone sharing can see every expense and every balance.",
+      "If someone is still owed after the event's books are closed, the community fund's holder can pay them. Whoever hasn't paid then owes the community fund.",
+    ],
+    source: "an event's costs can be shared among the people at it",
+  },
+  {
+    date: "2026-12-12",
+    title: "Borrow for a big project, and ask the community fund for what you need",
+    summary:
+      "A big project can now be part paid for with a loan, so its cost is spread over two years. Proposals no longer need a number of backers before they can be approved.",
+    points: [
+      "Say \"I'd like this\" on a project you want. The budget holder sees how many people want it, and decides.",
+      "The holder can fund part of a project with a loan. Only the rest counts towards what everyone is asked for.",
+      "The holder records who lent the money and pays them back from a later budget. The next event's budget starts with a \"Loan payoff\" line for what is still owed.",
+      "Everyone can see how much the community owes. Only the budget holders and the lender can see who lent it.",
+      "An event's holder can ask the community fund for any amount, with a reason. The fund's holder approves or declines it.",
+    ],
+    source: "projects can be part funded by a loan, and the community fund is simply asked",
+  },
+  {
+    date: "2026-12-12",
+    title: "Paste a spreadsheet into the budget, and download it again",
+    summary:
+      "Kept your expenses in a spreadsheet? Paste them into an event's budget, check what each row becomes, and only then import. You can also download the budget as a spreadsheet.",
+    points: [
+      "The import page shows every row before anything is saved: the date, the amount, who paid and which line it goes against. Change the line where the guess is wrong.",
+      "Rows it can't read, or that look like something already entered, are left out and say why. Pasting the same sheet twice adds nothing the second time.",
+      "Your rows go in the way they would if you typed them, so they wait for the budget holder unless they're for a section you manage.",
+      "From the Money tab, download the lines, the ledger and who is owed. You get the same rows the page shows you.",
+      "If you manage a section, you now see everything spent in it.",
+    ],
+    source: "budgets take a spreadsheet in, and give one back",
+  },
+  {
+    date: "2026-12-12",
+    title: "Expenses go against a line, and you can see what you're owed",
+    summary:
+      "When you add an expense, say which line of the budget it's for, and the budget keeps track of who paid for what and who still needs paying back.",
+    points: [
+      "If you manage a section through your task, your expenses in it count straight away. Everyone else's wait for the budget holder, and you can change yours until they decide.",
+      "Tick \"this line is done\" when nothing more will be spent on it, and it counts at exactly what was spent.",
+      "Say whether you have the receipt. Uploading it comes later.",
+      "Paid for something yourself? It's on your new My money page until you're paid back, in full or in part. Or ask for it to count as your contribution instead.",
+      "The budget holder sees what's waiting on them at the top of the budget, and a section's manager sees anything in their sections that needs an estimate or has gone over.",
+    ],
+    source: "expenses go against lines, and the budget knows who it owes",
+  },
+  {
+    date: "2026-12-12",
+    title: "Budgets in sections, and the ask in three figures",
+    summary:
+      "An event's budget is now a set of sections, like the kitchen or the build, each with its own lines, and the page works out what everyone would need to give on average to cover it.",
+    points: [
+      "A line can be a plain amount, or so much per person or per person per day, so the food line follows how many people have said they're coming.",
+      "Tie a section to a task, and whoever holds that task keeps its lines up to date. Mark a line done once its real cost is known and it counts at exactly that.",
+      "The overview shows three averages: what covers the base costs, what covers the approved proposals too, and what covers everything proposed.",
+      "The budget holder publishes the ask, and sees when the plan has moved since. Nothing is locked: the numbers keep updating.",
+      "When you add an expense, say which line it's for.",
+      "Pledges are no longer asked for. A new event starts with a section for each branch, and a cloned event copies the sections and lines of the one it came from.",
+    ],
+    source: "an event's budget is sections of lines, and the ask comes in tiers",
+  },
+  {
+    date: "2026-12-12",
     title: "Hear when a new event opens",
     summary: "When a new event opens, you get an email with a link straight to saying whether you're coming.",
     points: [

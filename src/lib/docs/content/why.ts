@@ -189,7 +189,7 @@ export const why: DocSection = {
       blocks: [
         {
           kind: "para",
-          text: "Results come back. Nothing is applied. A community assembly closes and publishes what was said; the actual change to a rule, a branch, or a setting is a separate thing somebody does afterwards. Members back the budget proposals they want funded; the person holding the budget approves what has been backed, or declines with a reason.",
+          text: "Results come back. Nothing is applied. A community assembly closes and publishes what was said; the actual change to a rule, a branch, or a setting is a separate thing somebody does afterwards. Members say which budget proposals they'd like funded; the person holding the budget approves them, or declines with a reason.",
         },
         {
           kind: "heading",

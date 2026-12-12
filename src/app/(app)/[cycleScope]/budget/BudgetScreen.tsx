@@ -13,13 +13,19 @@ import {
   ensureEventBudget,
   getAllocationOutlook,
   getBudgetMoney,
+  getBudgetTodo,
+  getCommunityLoans,
+  getSharedBalances,
+  getOwed,
+  getBudgetSections,
   getContributionSummary,
-  getBudgetPledges,
-  getEventPlan,
   getSettlementState,
   isBudgetOwner,
   listBudgetEntries,
+  listBudgetLineChoices,
   listBudgetProposalViews,
+  listLinkableTasks,
+  publishedAskOf,
 } from "@/lib/budget";
 import type { BudgetLineItem } from "@/lib/budget";
 import { resolveSingleCycleScope } from "@/lib/cycles";
@@ -28,10 +34,11 @@ import PageHeader from "@/components/ui/PageHeader";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import SelectField from "@/components/ui/SelectField";
 import Tabs from "@/components/ui/Tabs";
-import { setBudgetPledgeAction, submitBudgetProposalAction } from "./actions";
-import { budgetByBranch, formatAmount, formatLineItemDetail } from "./format";
-import { moneyInputValue } from "@/lib/money";
-import { ContributionsCard, EntryForm, EntryList, FundingCard, MoneyCard, SettlementCard } from "./LedgerSection";
+import { submitBudgetProposalAction } from "./actions";
+import { formatAmount } from "./format";
+import { AskCard, SectionsCard, TodoStrip } from "./PlanOverview";
+import { ContributionsCard, EntryForm, EntryList, FundingCard, LoansCard, MoneyCard, OwedCard, SettlementCard } from "./LedgerSection";
+import SharingCard, { ModeCard } from "./SharingCard";
 import LineItemsEditor from "./LineItemsEditor";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "./paths";
 import ProposalCard from "./ProposalCard";
@@ -60,13 +67,31 @@ export type BudgetSearchParams = {
   withdrawn?: string;
   approved?: string;
   declined?: string;
-  pledged?: string;
   cycleUpdated?: string;
+  askPublished?: string;
+  sectionsAdded?: string;
+  sectionDeleted?: string;
   recorded?: string;
   entryConfirmed?: string;
   entryRejected?: string;
   entryReversed?: string;
-  reimbursed?: string;
+  paidBack?: string;
+  flagged?: string;
+  unflagged?: string;
+  entryEdited?: string;
+  imported?: string;
+  importWaiting?: string;
+  importedLines?: string;
+  importSections?: string;
+  loanShareSet?: string;
+  loanRecorded?: string;
+  loanRepaid?: string;
+  modeSet?: string;
+  sharersSet?: string;
+  optOutSet?: string;
+  paymentRecorded?: string;
+  paymentConfirmed?: string;
+  paymentRejected?: string;
   proposalClosed?: string;
   requested?: string;
   settled?: string;
@@ -91,12 +116,24 @@ const NOTICE_TABS: [keyof BudgetSearchParams, BudgetTab][] = [
   ["approved", "proposals"],
   ["declined", "proposals"],
   ["proposalClosed", "proposals"],
-  ["pledged", "overview"],
   ["recorded", "money"],
   ["entryConfirmed", "money"],
   ["entryRejected", "money"],
   ["entryReversed", "money"],
-  ["reimbursed", "money"],
+  ["paidBack", "money"],
+  ["flagged", "money"],
+  ["unflagged", "money"],
+  ["entryEdited", "money"],
+  ["imported", "money"],
+  ["loanShareSet", "proposals"],
+  ["loanRecorded", "money"],
+  ["loanRepaid", "money"],
+  ["modeSet", "overview"],
+  ["sharersSet", "overview"],
+  ["optOutSet", "overview"],
+  ["paymentRecorded", "overview"],
+  ["paymentConfirmed", "overview"],
+  ["paymentRejected", "overview"],
   ["settled", "money"],
   ["settling", "money"],
   ["requested", "money"],
@@ -108,8 +145,10 @@ const NOTICES: [keyof BudgetSearchParams, string][] = [
   ["withdrawn", "Proposal withdrawn."],
   ["approved", "Proposal approved."],
   ["declined", "Proposal declined."],
-  ["pledged", "Your pledge was saved."],
   ["cycleUpdated", "Budget updated."],
+  ["askPublished", "The ask is published — everyone sees it at the top of the budget."],
+  ["sectionsAdded", "Sections added, one for each branch. Open one to add its lines."],
+  ["sectionDeleted", "Section removed."],
   ["requested", "Request made — it's listed in the community's budget for people to back."],
   ["settled", "Settled — this budget's books are closed."],
   ["settling", "Settling has begun: this event overspent, so the community's budget has been asked to cover it. The books stay open until it decides."],
@@ -117,14 +156,27 @@ const NOTICES: [keyof BudgetSearchParams, string][] = [
   ["entryConfirmed", "Entry confirmed — it counts now."],
   ["entryRejected", "Entry rejected."],
   ["entryReversed", "Entry reversed — an opposite entry cancels it, and the original stays visible."],
-  ["reimbursed", "Marked as paid back."],
+  ["paidBack", "Paid back — it's recorded, and what they're owed has gone down."],
+  ["flagged", "Flagged. It still counts; clear the flag once it's sorted."],
+  ["unflagged", "Flag cleared."],
+  ["entryEdited", "Changed. What it said before is kept."],
+  ["loanShareSet", "Loan share saved — only the rest of the project counts towards the ask."],
+  ["loanRecorded", "Loan recorded."],
+  ["loanRepaid", "Repayment recorded — what the community owes that lender has gone down."],
+  ["modeSet", "Saved — that's how this event is paid for."],
+  ["sharersSet", "Saved — the split follows who is sharing."],
+  ["optOutSet", "Saved — the split has been worked out again."],
+  ["paymentRecorded", "Payment recorded. If it was paid to someone else, it counts once they say it arrived."],
+  ["paymentConfirmed", "Confirmed — the balances include it."],
+  ["paymentRejected", "Marked as not arrived — it doesn't count."],
   ["proposalClosed", "Proposal closed — what was left of it is free again."],
 ];
 
 // See docs/spec.md's Budget and docs/plans/archive/budget-funds-plan.md: proposals are
 // always open, in an event's budget and in the community's own; members back
 // them, and the holder of the budget approves up to what the backers cover. An
-// event's plan is its fixed costs plus what has been approved.
+// event's plan is its sections of lines plus what has been approved
+// (docs/plans/budget-overhaul-plan.md).
 //
 // Moved under /[cycleScope]/ in Phase 65 — Budget is the one
 // single-owner-per-cycle page that phase touches, so it needs a real "which
@@ -217,11 +269,11 @@ export default async function BudgetScreen({
         })()
       : Promise.resolve(null);
 
-  const [branches, proposalViews, plan, pledges, isHolder, allMembers, money, ledger, contributions, outlook, settlement, kitchenView] = await Promise.all([
+  const [branches, proposalViews, plan, lineChoices, isHolder, allMembers, money, ledger, contributions, outlook, settlement, kitchenView, owed, todo, loans, shared] = await Promise.all([
     moduleOn ? listBranches(viewing) : Promise.resolve([]),
     hasBudget ? listBudgetProposalViews(viewing, resolvedCycleId) : Promise.resolve([]),
-    currentCycle ? getEventPlan(viewing, currentCycle.id) : Promise.resolve(null),
-    currentCycle ? getBudgetPledges(viewing, currentCycle.id) : Promise.resolve(null),
+    currentCycle ? getBudgetSections(viewing, currentCycle.id) : Promise.resolve(null),
+    currentCycle ? listBudgetLineChoices(viewing, currentCycle.id) : Promise.resolve([]),
     hasBudget ? isBudgetOwner(viewing, { cycleId: resolvedCycleId }) : Promise.resolve(false),
     hasBudget ? db.select().from(member).where(eq(member.communityId, viewing.communityId)) : Promise.resolve([]),
     hasBudget ? getBudgetMoney(viewing, currentCycle?.id ?? null) : Promise.resolve(null),
@@ -230,15 +282,23 @@ export default async function BudgetScreen({
     currentCycle ? getAllocationOutlook(viewing, currentCycle.id) : Promise.resolve(null),
     currentCycle ? getSettlementState(viewing, currentCycle.id) : Promise.resolve(null),
     kitchen,
+    hasBudget ? getOwed(viewing, currentCycle?.id ?? null) : Promise.resolve([]),
+    currentCycle ? getBudgetTodo(viewing, currentCycle.id) : Promise.resolve(null),
+    currentCycle ? getCommunityLoans(viewing, currentCycle.cycleId) : Promise.resolve(null),
+    currentCycle?.mode === "shared" ? getSharedBalances(viewing, currentCycle.id) : Promise.resolve(null),
   ]);
+  const isShared = currentCycle?.mode === "shared";
   // Money is the grant's holder's and nobody else's: `isHolder` above says who
   // may decide proposals (an open Budget module makes that everyone), while
   // `ledgerHolder` says who actually holds the grant and so confirms, and sees,
   // everyone's entries.
   const ledgerHolder = ledger?.asHolder ?? false;
   const memberNameById = new Map(allMembers.map((m) => [m.id, m.name] as const));
-  const branchNameById = new Map(branches.map((b) => [b.id, b.name] as const));
-  const attendeeCount = plan?.attendeeCount ?? null;
+  const attendeeCount = plan ? plan.people.coming : null;
+  const linkableTasks = currentCycle && isHolder ? await listLinkableTasks(viewing, currentCycle.id) : [];
+  const published = currentCycle
+    ? publishedAskOf(currentCycle, currentCycle.publishedBy ? (memberNameById.get(currentCycle.publishedBy) ?? null) : null)
+    : null;
 
   const open = proposalViews.filter((v) => v.proposal.status === "open");
   const approved = proposalViews.filter((v) => v.proposal.status === "approved");
@@ -253,18 +313,6 @@ export default async function BudgetScreen({
     (v) => v.proposal.kind === "spending" && (v.proposal.status === "approved" || v.proposal.status === "closed"),
   );
   const approvedTotal = decidedInFavour.reduce((sum, v) => sum + (v.proposal.approvedAmount ?? 0), 0);
-
-  const fixedCosts = (currentCycle?.fixedCosts as BudgetLineItem[] | undefined) ?? [];
-  const branchTotals = budgetByBranch(
-    fixedCosts,
-    decidedInFavour.map((v) => ({
-      branchId: v.proposal.branchId,
-      lineItems: v.proposal.lineItems as BudgetLineItem[],
-      totalAmount: v.proposal.totalAmount,
-      approvedAmount: v.proposal.approvedAmount,
-    })),
-    attendeeCount,
-  );
 
   // A set deadline stops new proposals after it, though members can still back
   // and the owner still decide what is there.
@@ -283,6 +331,7 @@ export default async function BudgetScreen({
   const entryLabel = ledgerHolder ? "Record an entry" : isCommunityBudget ? "Record a contribution" : "Add an expense or payment";
   const approvedProposals = approved.map((v) => ({ id: v.proposal.id, title: v.proposal.title }));
   const proposalTitleById = new Map(approvedProposals.map((p) => [p.id, p.title] as const));
+  const lineLabelById = new Map(lineChoices.map((l) => [l.id, `${l.sectionName} › ${l.label}`] as const));
   const hasOpeningBalance = (ledger?.entries ?? []).some((e) => e.entry.kind === "opening_balance");
   const spentByProposal = new Map((money?.proposals ?? []).map((p) => [p.proposalId, p.spent] as const));
 
@@ -298,10 +347,10 @@ export default async function BudgetScreen({
   const statusLine = finished
     ? "Done — the books are closed, so these figures are now a record and editing is locked."
     : eventClosed
-      ? "This event is closed — proposals, entries and pledges are read-only. The holder can still correct the budget's title, fixed costs, deadline and ask."
+      ? "This event is closed — proposals and entries are read-only. The holder can still correct the sections and lines, and settle the books."
       : deadlinePassed
-        ? "The proposal deadline has passed: no new proposals, but the ones already in can still be backed and decided."
-        : "Open — members can propose spending, and the holder can change the fixed costs, deadline and ask.";
+        ? "The proposal deadline has passed: no new proposals, but the ones already in can still be decided."
+        : null;
   // Shopping lines are quantities, never prices (Kitchen has no price data).
   // Prefill labels only; an amount of 1 (100 cents) is a placeholder the
   // proposer replaces.
@@ -315,11 +364,24 @@ export default async function BudgetScreen({
         }))
     : [];
 
+  // A section's manager also sees the spending in their sections (§5).
+  const manages = (todo?.managedSectionIds.length ?? 0) > 0;
+  const count = (n: string | undefined) => Number.parseInt(n ?? "", 10) || 0;
+  const importNotice = searchParams.imported
+    ? `Imported ${count(searchParams.imported)} ${count(searchParams.imported) === 1 ? "row" : "rows"}${
+        count(searchParams.importWaiting) > 0 ? `; ${count(searchParams.importWaiting)} ${count(searchParams.importWaiting) === 1 ? "waits" : "wait"} for the budget's holder` : ""
+      }.`
+    : searchParams.importedLines
+      ? `Imported ${count(searchParams.importedLines)} ${count(searchParams.importedLines) === 1 ? "line" : "lines"}${
+          count(searchParams.importSections) > 0 ? `, in ${count(searchParams.importSections)} new ${count(searchParams.importSections) === 1 ? "section" : "sections"}` : ""
+        }.`
+      : null;
+
   const headerAction = composing ? undefined : (
     <>
       {moduleOn && (
         <Link href="/budget/contributions" className={BUTTON_GHOST}>
-          My contributions
+          My money
         </Link>
       )}
       {moduleOn && isCommunityBudget && (
@@ -344,7 +406,7 @@ export default async function BudgetScreen({
       )}
       {canPropose && (
         <Link href={`${backHref}?compose=proposal`} className={BUTTON_PRIMARY}>
-          Propose spending
+          {isCommunityBudget ? "Propose spending" : "Propose a project"}
         </Link>
       )}
     </>
@@ -361,11 +423,11 @@ export default async function BudgetScreen({
     : composing
       ? isCommunityBudget
         ? "Proposing spending from the community's own budget"
-        : `Proposing spending in ${currentCycle?.title}`
+        : `Proposing a project for ${currentCycle?.title}`
       : isCommunityBudget
-        ? "The community's own budget, outside any event. Anyone can propose spending; other members back it, and the budget's owner approves what has been backed."
+        ? "The community's own budget, outside any event. Anyone can propose spending, others say they'd like it, and the budget's owner approves or declines it."
         : eventName
-          ? `${eventName}. Anyone can propose spending; other members back it, and the budget's owner approves what has been backed.`
+          ? `${eventName}. Anyone can propose a project, others say they'd like it, and the budget's owner approves or declines it.`
           : undefined;
 
   const cardProps = {
@@ -393,7 +455,7 @@ export default async function BudgetScreen({
   return (
     <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
       <PageHeader
-        title={composing === "entry" ? entryLabel : composing ? "Propose spending" : isCommunityBudget ? "Community budget" : "Budget"}
+        title={composing === "entry" ? entryLabel : composing ? (isCommunityBudget ? "Propose spending" : "Propose a project") : isCommunityBudget ? "Community budget" : "Budget"}
         description={headerDescription}
         actions={headerAction}
       />
@@ -421,6 +483,12 @@ export default async function BudgetScreen({
               ),
           )}
 
+          {importNotice && (
+            <div className="mt-4">
+              <Banner tone="success">{importNotice}</Banner>
+            </div>
+          )}
+
           {!hasBudget && (
             <p className="mt-6 text-[length:var(--text-body)] text-[var(--text-muted)]">
               This event has no budget — it was closed before it had one, so there is none to keep.
@@ -441,6 +509,8 @@ export default async function BudgetScreen({
                 isCommunityBudget={isCommunityBudget}
                 canEnterOpeningBalance={!hasOpeningBalance}
                 approvedProposals={approvedProposals}
+                lines={lineChoices}
+                managedSectionIds={todo?.managedSectionIds ?? []}
                 members={allMembers.map((m) => ({ id: m.id, name: m.name }))}
                 today={new Date().toISOString().slice(0, 10)}
                 backHref={backHref}
@@ -502,7 +572,7 @@ export default async function BudgetScreen({
                     branches={branches}
                     minItems={1}
                     allowPerAttendee={!isCommunityBudget}
-                    attendeeCount={plan?.attendeeCount ?? null}
+                    attendeeCount={attendeeCount}
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -536,7 +606,10 @@ export default async function BudgetScreen({
               )}
 
               <div className="mt-5">
-                <Tabs tabs={BUDGET_TABS} active={activeTab} hrefFor={(key) => `${backHref}?tab=${key}`} />
+                <Tabs
+                  // An event's proposals are its projects (B6); the community budget's stay proposals.
+                  tabs={isCommunityBudget ? BUDGET_TABS : BUDGET_TABS.map((t) => (t.key === "proposals" ? { ...t, label: "Projects" } : t))}
+                  active={activeTab} hrefFor={(key) => `${backHref}?tab=${key}`} />
               </div>
 
               {activeTab === "overview" && (
@@ -564,131 +637,67 @@ export default async function BudgetScreen({
                     </div>
                   )}
 
-                  {currentCycle && (
-                    <div className={`mt-5 ${CARD}`}>
-                      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Where things stand</h3>
-                      <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">{statusLine}</p>
-                      <div className="mt-3 flex flex-col gap-1 text-[length:var(--text-body)] text-[var(--text)]">
-                        <p>
-                          {open.length === 0
-                            ? "No proposals are waiting for a decision."
-                            : `${open.length} proposal${open.length === 1 ? "" : "s"} waiting for a decision, asking ${formatAmount(pendingProposalsTotal)} between them. `}
-                          <Link href={`${backHref}?tab=proposals`} className="text-[var(--accent-1)] underline">
-                            See proposals
-                          </Link>
-                        </p>
-                        <p>
-                          {contributions?.ask !== null && contributions?.ask !== undefined
-                            ? `${formatAmount(contributions.paidIn)} paid in against an ask of ${formatAmount(contributions.ask)} per person. `
-                            : `${formatAmount(contributions?.paidIn ?? 0)} paid in — no ask set yet. `}
-                          {pendingEntries > 0 && `${pendingEntries} entr${pendingEntries === 1 ? "y is" : "ies are"} waiting for a decision. `}
-                          <Link href={`${backHref}?tab=money`} className="text-[var(--accent-1)] underline">
-                            See the money
-                          </Link>
-                        </p>
-                      </div>
-                      {currentCycle && isHolder && !finished && (
-                        <p className="mt-3 text-[length:var(--text-meta)]">
-                          <Link href={`${backHref}/edit`} className="text-[var(--accent-1)] underline">
-                            Edit fixed costs, deadline and ask
-                          </Link>
-                        </p>
+                  {currentCycle && plan && contributions && (
+                    <>
+                      {statusLine && (
+                        <p className="mt-5 text-[length:var(--text-body)] text-[var(--text-muted)]">{statusLine}</p>
                       )}
-                    </div>
-                  )}
-
-              {currentCycle && plan && (
-                <div className={`mt-4 ${CARD}`}>
-                  <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">The plan so far</h3>
-                  <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">
-                    {formatAmount(plan.fixedTotal)} fixed costs + {formatAmount(plan.approvedTotal)} approved ={" "}
-                    <span className="font-semibold">{formatAmount(plan.planTotal)}</span>
-                  </p>
-                  {plan.perMember !== null && plan.planTotal > 0 && (
-                    <p className="mt-0.5 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                      About {formatAmount(plan.perMember)} each over {plan.contributorCount}{" "}
-                      {plan.attendeeCount && plan.attendeeCount > 0 ? "people coming" : "members"}.
-                    </p>
-                  )}
-                  {pledges && (
-                    <div className="mt-3 border-t border-[var(--border)] pt-3">
-                      <p className="text-[length:var(--text-body)] text-[var(--text)]">
-                        {pledges.count === 0
-                          ? "Nobody has said what they'd contribute yet."
-                          : pledges.count === 1
-                            ? `1 person has pledged ${formatAmount(pledges.total)}.`
-                            : `${pledges.count} people have pledged ${formatAmount(pledges.total)} between them.`}
+                      {todo && !finished && <TodoStrip todo={todo} budgetHref={backHref} />}
+                      {ledgerHolder && !finished && ledger && ledger.entries.length === 0 && (
+                        <ModeCard
+                          mode={currentCycle.mode}
+                          cycleScope={cycleScope}
+                          budgetCycleId={currentCycle.id}
+                          hasAsk={currentCycle.contributionPerMember !== null}
+                        />
+                      )}
+                      {shared ? (
+                        <SharingCard
+                          shared={shared}
+                          cycleScope={cycleScope}
+                          viewerId={viewing.id}
+                          members={allMembers.map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name))}
+                          canEdit={!currentCycle.settledAt}
+                          today={new Date().toISOString().slice(0, 10)}
+                        />
+                      ) : (
+                      <AskCard
+                        plan={plan}
+                        published={published}
+                        publishedOn={published?.publishedAt ? clock.date(published.publishedAt) : null}
+                        contributions={contributions}
+                        cycleScope={cycleScope}
+                        budgetCycleId={currentCycle.id}
+                        canEdit={isHolder && !finished}
+                      />
+                      )}
+                      <SectionsCard
+                        plan={plan}
+                        cycleScope={cycleScope}
+                        budgetCycleId={currentCycle.id}
+                        canEdit={isHolder && !finished}
+                        branches={branches}
+                        tasks={linkableTasks}
+                      />
+                      <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">
+                        {open.length === 0
+                          ? "No proposals are waiting for a decision. "
+                          : `${open.length} proposal${open.length === 1 ? "" : "s"} waiting for a decision, asking ${formatAmount(pendingProposalsTotal)} between them. `}
+                        <Link href={`${backHref}?tab=proposals`} className="text-[var(--accent-1)] underline">
+                          See proposals
+                        </Link>
+                        {pendingEntries > 0 && (
+                          <>
+                            {" "}
+                            · {pendingEntries} entr{pendingEntries === 1 ? "y is" : "ies are"} waiting for a decision.{" "}
+                            <Link href={`${backHref}?tab=money`} className="text-[var(--accent-1)] underline">
+                              See the money
+                            </Link>
+                          </>
+                        )}
                       </p>
-                      {takingPart && (
-                        <form action={setBudgetPledgeAction} className="mt-2 flex flex-wrap items-end gap-2">
-                          <input type="hidden" name="budgetCycleId" value={currentCycle.id} />
-                          <input type="hidden" name="cycleScope" value={cycleScope} />
-                          <label className="flex flex-col gap-1">
-                            <span className={LABEL}>How much would you contribute?</span>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              name="amount"
-                              defaultValue={moneyInputValue(pledges.mine)}
-                              placeholder="Not pledged"
-                              className={`${INPUT} w-36`}
-                            />
-                          </label>
-                          <button type="submit" className={BUTTON_SECONDARY}>
-                            Save
-                          </button>
-                          <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                            Only you and the owner see what you put. Empty it to take it back.
-                          </span>
-                        </form>
-                      )}
-                      {pledges.entries && pledges.entries.length > 0 && (
-                        <ul className="mt-2 flex flex-col gap-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                          {pledges.entries.map((p) => (
-                            <li key={p.memberId}>
-                              {p.name}: {formatAmount(p.amount)}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                    </>
                   )}
-                </div>
-              )}
-
-              {currentCycle && (
-                <>
-                  <SubHeading>
-                    Fixed costs {fixedCosts.length > 0 && <>({formatAmount(plan?.fixedTotal ?? 0)} total)</>}
-                  </SubHeading>
-                  {fixedCosts.length === 0 && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">None entered.</p>}
-                  {fixedCosts.length > 0 && (
-                    <ul className="mt-1 flex flex-col gap-0.5 text-[length:var(--text-body)] text-[var(--text)]">
-                      {fixedCosts.map((c, i) => (
-                        <li key={i}>
-                          {c.label}: {formatLineItemDetail(c, attendeeCount)}
-                          {c.branchId && <> · {branchNameById.get(c.branchId) ?? "—"}</>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-
-              {branchTotals.size > 0 && decidedInFavour.length + fixedCosts.length > 0 && (
-                <>
-                  <SubHeading>Planned, by branch</SubHeading>
-                  <ul className="mt-1 flex flex-col gap-0.5 text-[length:var(--text-body)] text-[var(--text)]">
-                    {[...branchTotals.entries()]
-                      .sort((a, b) => b[1] - a[1])
-                      .map(([branchId, total]) => (
-                        <li key={branchId ?? "unassigned"}>
-                          {branchId ? (branchNameById.get(branchId) ?? "—") : "Unassigned"}: {formatAmount(total)}
-                        </li>
-                      ))}
-                  </ul>
-                </>
-              )}
 
               {isCommunityBudget && decidedInFavour.length > 0 && (
                 <p className="mt-4 text-[length:var(--text-body)] text-[var(--text)]">
@@ -771,20 +780,50 @@ export default async function BudgetScreen({
 
               {activeTab === "money" && (
                 <>
-                  {contributions && (
+                  {contributions && !isShared && (
                     <ContributionsCard
                       summary={contributions}
                       isCommunityBudget={isCommunityBudget}
                       ledgerHolder={ledgerHolder}
                       canEditAsk={Boolean(currentCycle) && isHolder && !finished}
-                      editHref={currentCycle && isHolder && !finished ? `${backHref}/edit` : undefined}
+                      editHref={currentCycle && isHolder && !finished ? `${backHref}?tab=overview` : undefined}
                       canRecord={canRecord}
                       recordHref={`${backHref}?compose=entry`}
-                      pledgedTotal={pledges?.total ?? null}
                     />
                   )}
 
                   {money && <MoneyCard money={money} isCommunityBudget={isCommunityBudget} />}
+
+                  {!isShared && (
+                  <OwedCard
+                    owed={owed}
+                    asHolder={ledgerHolder}
+                    cycleScope={cycleScope}
+                    budgetCycleId={currentCycle?.id ?? null}
+                    canPayBack={!currentCycle?.settledAt}
+                    isCommunityBudget={isCommunityBudget}
+                  />
+                  )}
+
+                  {currentCycle && loans && money && !isShared && (
+                    <LoansCard
+                      loans={loans}
+                      borrowedHere={money.borrowed}
+                      isHolder={ledgerHolder && !finished && !eventClosed}
+                      cycleScope={cycleScope}
+                      budgetCycleId={currentCycle.id}
+                      members={allMembers.map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name))}
+                      projects={proposalViews
+                        .filter((v) => v.proposal.status === "approved" && v.proposal.kind === "spending" && v.proposal.loanBp > 0)
+                        .map((v) => ({
+                          id: v.proposal.id,
+                          title: v.proposal.title,
+                          toBorrow: Math.round(((v.proposal.approvedAmount ?? 0) * v.proposal.loanBp) / 10000),
+                        }))}
+                      payoffLines={(plan?.sections ?? []).flatMap((sec) => sec.lines.filter((l) => l.line.loanPayoff).map((l) => ({ id: l.line.id, label: `${sec.section.name}: ${l.line.label}` })))}
+                      today={new Date().toISOString().slice(0, 10)}
+                    />
+                  )}
 
                   {currentCycle && outlook && (
                     <FundingCard outlook={outlook} isHolder={ledgerHolder && !finished} cycleScope={cycleScope} budgetCycleId={currentCycle.id} />
@@ -792,14 +831,51 @@ export default async function BudgetScreen({
 
                   {ledger && (ledgerHolder || ledger.entries.length > 0 || (!isCommunityBudget && takingPart)) && (
                     <>
-                      <SubHeading>{ledgerHolder ? "Money in and out" : "Your payments and expenses"}</SubHeading>
+                      <SubHeading>
+                        {ledgerHolder
+                          ? "Money in and out"
+                          : shared?.canSee
+                            ? "Everything spent and paid"
+                            : manages
+                            ? "Your payments and expenses, and your sections' spending"
+                            : "Your payments and expenses"}
+                      </SubHeading>
                       <EntryList
                         entries={ledger.entries}
                         asHolder={ledgerHolder}
                         cycleScope={cycleScope}
                         proposalTitleById={proposalTitleById}
+                        lineLabelById={lineLabelById}
+                        viewerId={viewing.id}
                       />
                     </>
+                  )}
+
+                  {currentCycle && !isCommunityBudget && (
+                    <p className="mt-6 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                      Spreadsheets:{" "}
+                      {takingPart && !finished && (
+                        <>
+                          <Link href={`${backHref}/import`} className="text-[var(--accent-1)] underline">
+                            import rows from a sheet
+                          </Link>
+                          {" · "}
+                        </>
+                      )}
+                      download{" "}
+                      <a href={`/api/budget-cycles/${currentCycle.id}/export?what=ledger`} className="text-[var(--accent-1)] underline">
+                        {ledgerHolder ? "the ledger" : manages ? "your rows and your sections'" : "your rows"}
+                      </a>
+                      {", "}
+                      <a href={`/api/budget-cycles/${currentCycle.id}/export?what=lines`} className="text-[var(--accent-1)] underline">
+                        the lines
+                      </a>
+                      {", "}
+                      <a href={`/api/budget-cycles/${currentCycle.id}/export?what=owed`} className="text-[var(--accent-1)] underline">
+                        {ledgerHolder ? "who is owed" : "what you're owed"}
+                      </a>{" "}
+                      (CSV).
+                    </p>
                   )}
 
                   {currentCycle && settlement && (

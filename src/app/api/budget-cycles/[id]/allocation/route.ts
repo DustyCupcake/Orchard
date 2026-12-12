@@ -19,14 +19,15 @@ export async function GET(_request: NextRequest, { params }: Params) {
   }
 }
 
-// The event budget's owner asks the community's budget for the plan's shortfall,
-// as a proposal the community backs. Owner-only, enforced inside
-// requestEventAllocation.
-export async function POST(_request: NextRequest, { params }: Params) {
+// The event budget's owner asks the community's budget for an amount in cents
+// (`{ amount?, note? }`; the plan's shortfall when no amount is given). Owner-only,
+// enforced inside requestEventAllocation.
+export async function POST(request: NextRequest, { params }: Params) {
   try {
     const actor = await requireWriteMember();
     const { id } = await params;
-    return NextResponse.json({ proposal: await requestEventAllocation(actor, id) }, { status: 201 });
+    const body = await request.json().catch(() => ({}));
+    return NextResponse.json({ proposal: await requestEventAllocation(actor, id, body ?? {}) }, { status: 201 });
   } catch (err) {
     return errorResponse(err);
   }

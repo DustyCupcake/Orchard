@@ -237,7 +237,7 @@ export async function createCycle(actor: Member, input: CreateCycleInput) {
   }
 
   if (input.source === "clone_previous") {
-    const { newCycle, sourceCycleId } = await cloneMostRecentCycle(
+    const { newCycle, sourceCycleId, taskIdMap } = await cloneMostRecentCycle(
       actor,
       input.name,
       input.cycleTypeId ?? null,
@@ -245,8 +245,8 @@ export async function createCycle(actor: Member, input: CreateCycleInput) {
       input.startDate ?? null,
       input.endDate ?? null,
     );
-    // A clone's budget starts from the cloned event's fixed costs.
-    await ensureNewEventBudget(actor, newCycle.id, { fixedCostsFromCycleId: sourceCycleId });
+    // A clone's budget starts from the cloned event's sections and lines.
+    await ensureNewEventBudget(actor, newCycle.id, { sectionsFromCycleId: sourceCycleId, taskIdMap });
     await notifyEventOpened(newCycle, actor.id);
     return newCycle;
   }
@@ -417,7 +417,7 @@ async function cloneMostRecentCycle(
     // one when the previous cycle predates the module.
     await ensureCloneHasBackstop(tx, actor, newCycle.id);
 
-    return { newCycle, sourceCycleId: previous.id };
+    return { newCycle, sourceCycleId: previous.id, taskIdMap };
   });
 }
 

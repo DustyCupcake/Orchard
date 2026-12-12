@@ -7,18 +7,27 @@ import { revalidatePath } from "next/cache";
 import { requireMember as requireRealMember } from "@/lib/api";
 import { assertNotViewingAs } from "@/lib/view-as";
 import {
+  confirmPayment,
+  recordPayment,
+  rejectPayment,
+  setBudgetMode,
+  setOptOut,
+  setSharer,
+  setProjectLoanShare,
   approveBudgetProposal,
   closeBudgetProposal,
   confirmEntry,
   declineBudgetProposal,
   getBudgetCycle,
-  markEntryReimbursed,
+  editPendingEntry,
+  flagEntry,
+  payBack,
+  publishBudgetAsk,
   recordEntry,
   recordEntryInput,
   rejectEntry,
   requestEventAllocation,
   reverseEntry,
-  setBudgetPledge,
   settleEventBudget,
   setBudgetProposalSupport,
   submitBudgetProposal,
@@ -108,9 +117,8 @@ async function requireMember() {
   return actor;
 }
 
-// Owner-only, enforced inside updateBudgetCycle — lets the title/fixed
-// costs/deadline be corrected after creation. Fields are left out of the update
-// entirely, not overwritten with empty values, when their raw input is blank.
+// Owner-only, enforced inside updateBudgetCycle — lets the title and deadline
+// be corrected after creation. A blank title is left as it was.
 export async function updateBudgetCycleAction(formData: FormData) {
   const actor = await requireMember();
   const budgetCycleId = String(formData.get("budgetCycleId"));
@@ -122,22 +130,13 @@ export async function updateBudgetCycleAction(formData: FormData) {
     // "No deadline" is a real choice, not an absent field: it clears one
     // that was set. A blank date field alone still means "leave it".
     const noDeadline = formData.get("noDeadline") === "on";
-    // LineItemsEditor is always pre-loaded with the current fixed costs, so
-    // its payload is always the full, deliberately-edited set — sent
-    // unconditionally, same as title.
-    // The ask now lives only on the edit screen. Only include it when that
-    // field was actually submitted, so this action stays safe for callers that
-    // only edit title/costs/deadline.
-    const contributionPerMember = parseAskField(formData.get("contributionPerMember"));
     const input = updateBudgetCycleInput.parse({
       title: titleRaw || undefined,
-      fixedCosts: parseLineItemsJson(String(formData.get("fixedCostsJson") ?? "")),
       proposalDeadline: noDeadline
         ? null
         : deadlineRaw
           ? await eventInstantFromLocal(actor.communityId, (await getBudgetCycle(actor, budgetCycleId)).cycleId, deadlineRaw)
           : undefined,
-      contributionPerMember,
     });
     await updateBudgetCycle(actor, budgetCycleId, input);
   } catch (err) {
@@ -146,6 +145,40 @@ export async function updateBudgetCycleAction(formData: FormData) {
 
   revalidatePath(budgetPath(cycleScope));
   revalidatePath(`${budgetPath(cycleScope)}/edit`);
+  redirect(`${budgetPath(cycleScope)}?cycleUpdated=1`);
+}
+
+// The holder publishes the average asked (docs/plans/budget-overhaul-plan.md
+// B9). An empty field takes the ask back.
+export async function publishBudgetAskAction(formData: FormData) {
+  const actor = await requireMember();
+  const budgetCycleId = String(formData.get("budgetCycleId"));
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await publishBudgetAsk(actor, budgetCycleId, { amount: parseAskField(formData.get("amount") ?? "") ?? null });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?askPublished=1`);
+}
+
+// Who the plan is spread over (B8). Empty goes back to counting who's coming.
+export async function setBudgetPeopleAction(formData: FormData) {
+  const actor = await requireMember();
+  const budgetCycleId = String(formData.get("budgetCycleId"));
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    const raw = String(formData.get("people") ?? "").trim();
+    const people = raw === "" ? null : Number(raw);
+    if (people !== null && (!Number.isInteger(people) || people < 1)) {
+      throw new AppError("Spread it over a whole number of people, at least one — or leave it empty to count who's coming");
+    }
+    await updateBudgetCycle(actor, budgetCycleId, { peopleOverride: people });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
   redirect(`${budgetPath(cycleScope)}?cycleUpdated=1`);
 }
 
@@ -266,24 +299,6 @@ export async function declineBudgetProposalAction(formData: FormData) {
   redirect(`${budgetPath(cycleScope)}?declined=1`);
 }
 
-// "How much would you contribute?" — set, replace, or (blank) withdraw the
-// caller's own pledge for this event.
-export async function setBudgetPledgeAction(formData: FormData) {
-  const actor = await requireMember();
-  const budgetCycleId = String(formData.get("budgetCycleId"));
-  const cycleScope = String(formData.get("cycleScope") ?? "active");
-
-  try {
-    const raw = String(formData.get("amount") ?? "").trim();
-    await setBudgetPledge(actor, budgetCycleId, { amount: raw === "" ? null : parseMoneyOrThrow(raw, "your pledge") });
-  } catch (err) {
-    redirectWithError(cycleScope, err);
-  }
-
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?pledged=1`);
-}
-
 // Settling an event's budget closes its books: a surplus returns to the community's
 // budget, and an overspend opens a proposal the community decides (D7, D14). The
 // owner's, or once the event has closed the community budget's holder's,
@@ -306,8 +321,8 @@ export async function settleEventBudgetAction(formData: FormData) {
   redirect(`${budgetPath(cycleScope)}?${outcome}`);
 }
 
-// The event's owner asks the community's budget for the plan's shortfall, as a
-// proposal the community backs (D9). Owner-only, enforced inside
+// The event's owner asks the community's budget for an amount, the shortfall
+// unless they say otherwise (B17). Owner-only, enforced inside
 // requestEventAllocation.
 export async function requestEventAllocationAction(formData: FormData) {
   const actor = await requireMember();
@@ -315,7 +330,11 @@ export async function requestEventAllocationAction(formData: FormData) {
   const cycleScope = String(formData.get("cycleScope") ?? "active");
 
   try {
-    await requestEventAllocation(actor, budgetCycleId);
+    const amountRaw = String(formData.get("amount") ?? "").trim();
+    await requestEventAllocation(actor, budgetCycleId, {
+      amount: amountRaw ? parseMoneyOrThrow(amountRaw, "the amount to ask for") : undefined,
+      note: String(formData.get("note") ?? "").trim() || null,
+    });
   } catch (err) {
     redirectWithError(cycleScope, err);
   }
@@ -347,7 +366,11 @@ export async function recordEntryAction(formData: FormData) {
       occurredOn: String(formData.get("occurredOn") ?? ""),
       receiptNote: String(formData.get("receiptNote") ?? "").trim() || null,
       proposalId: String(formData.get("proposalId") ?? "").trim() || null,
-      memberId: String(formData.get("memberId") ?? "").trim() || null,
+      lineId: String(formData.get("lineId") ?? "").trim() || null,
+      ...paidByFields(actor.id, String(formData.get("paidBy") ?? formData.get("memberId") ?? "").trim()),
+      receipt: receiptField(formData),
+      lineDone: formData.get("lineDone") === "on",
+      asContribution: formData.get("asContribution") === "on",
     });
     await recordEntry(actor, budgetCycleId, input);
   } catch (err) {
@@ -395,20 +418,74 @@ export async function reverseEntryAction(formData: FormData) {
   redirect(`${budgetPath(cycleScope)}?entryReversed=1`);
 }
 
-export async function reimburseEntryAction(formData: FormData) {
+// Who paid an expense, as the form says it: "me", "pot" (the event's own
+// account), or a member's id (the holder, entering for someone).
+function paidByFields(actorId: string, paidBy: string) {
+  if (paidBy === "pot") return { paidFromPot: true, memberId: null };
+  if (paidBy === "me") return { memberId: actorId };
+  return { memberId: paidBy || null };
+}
+
+function receiptField(formData: FormData) {
+  const r = String(formData.get("receipt") ?? "");
+  return r === "have" || r === "missing" ? r : null;
+}
+
+// The holder pays someone back what they're owed, in part or in full, or counts
+// it as their contribution.
+export async function payBackAction(formData: FormData) {
   const actor = await requireMember();
+  const budgetCycleId = String(formData.get("budgetCycleId") ?? "").trim() || null;
   const cycleScope = String(formData.get("cycleScope") ?? "active");
   try {
-    await markEntryReimbursed(actor, String(formData.get("entryId")));
+    await payBack(actor, budgetCycleId, {
+      memberId: String(formData.get("memberId") ?? ""),
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim(), "the amount paid back"),
+      how: formData.get("how") === "contribution" ? "contribution" : "paid",
+      note: String(formData.get("note") ?? "").trim() || null,
+    });
   } catch (err) {
     redirectWithError(cycleScope, err);
   }
   revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?reimbursed=1`);
+  redirect(`${budgetPath(cycleScope)}?paidBack=1`);
 }
 
-// An approved proposal has been spent or abandoned: close it, releasing what is
-// left. The budget's holder only, enforced inside closeBudgetProposal.
+// Flag a counted entry to look at again, or (with no note and `clear`) unflag it.
+export async function flagEntryAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const entryId = String(formData.get("entryId"));
+  try {
+    await flagEntry(actor, entryId, formData.get("clear") ? null : { note: String(formData.get("note") ?? "") });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?${formData.get("clear") ? "unflagged" : "flagged"}=1`);
+}
+
+// Whoever entered a waiting entry changes it.
+export async function editEntryAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const entryId = String(formData.get("entryId"));
+  try {
+    await editPendingEntry(actor, entryId, {
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim()),
+      description: String(formData.get("description") ?? ""),
+      occurredOn: String(formData.get("occurredOn") ?? ""),
+      receipt: receiptField(formData),
+      receiptNote: String(formData.get("receiptNote") ?? "").trim() || null,
+      ...(formData.has("lineId") ? { lineId: String(formData.get("lineId") ?? "").trim() || null } : {}),
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?entryEdited=1`);
+}
+
 export async function closeBudgetProposalAction(formData: FormData) {
   const actor = await requireMember();
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -419,4 +496,142 @@ export async function closeBudgetProposalAction(formData: FormData) {
   }
   revalidatePath(budgetPath(cycleScope));
   redirect(`${budgetPath(cycleScope)}?proposalClosed=1`);
+}
+
+// The holder sets how much of a project a loan covers (B7), as a percentage.
+export async function setLoanShareAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    const percent = Number(String(formData.get("loanPercent") ?? "0").replace(",", "."));
+    if (!Number.isFinite(percent)) throw new AppError("Give the loan share as a percentage, like 50");
+    await setProjectLoanShare(actor, String(formData.get("proposalId")), { loanBp: Math.round(percent * 100) });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?tab=proposals&loanShareSet=1`);
+}
+
+// A lender, as the loan forms give it: a member's id, or a name typed for
+// someone outside the community.
+function lenderFields(formData: FormData) {
+  // A repayment's lender arrives as one value: "m:<member id>" or "n:<name>".
+  const lender = String(formData.get("lender") ?? "");
+  if (lender.startsWith("m:")) return { lenderMemberId: lender.slice(2), lenderName: null };
+  if (lender.startsWith("n:")) return { lenderMemberId: null, lenderName: lender.slice(2) || null };
+  const memberId = String(formData.get("lenderMemberId") ?? "").trim();
+  const name = String(formData.get("lenderName") ?? "").trim();
+  return memberId ? { lenderMemberId: memberId, lenderName: null } : { lenderMemberId: null, lenderName: name || null };
+}
+
+// The holder records money lent to the event (B7), or paid back to a lender.
+export async function recordLoanAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const repayment = formData.get("repayment") === "1";
+  try {
+    await recordEntry(actor, String(formData.get("budgetCycleId")), {
+      kind: repayment ? "loan_repayment" : "loan",
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim()),
+      description: String(formData.get("description") ?? "").trim() || (repayment ? "Loan paid back" : "Loan"),
+      occurredOn: String(formData.get("occurredOn") ?? ""),
+      proposalId: repayment ? null : String(formData.get("proposalId") ?? "") || null,
+      lineId: repayment ? String(formData.get("lineId") ?? "") || null : null,
+      ...lenderFields(formData),
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?tab=money&${repayment ? "loanRepaid" : "loanRecorded"}=1`);
+}
+
+// Shared mode (docs/plans/budget-overhaul-plan.md §6) ------------------------
+
+// The holder chooses pooled or shared, while nothing is entered.
+export async function setBudgetModeAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await setBudgetMode(actor, String(formData.get("budgetCycleId")), {
+      mode: formData.get("mode") === "shared" ? "shared" : "pooled",
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?modeSet=1`);
+}
+
+// The holder puts someone in or out of the split.
+export async function setSharerAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await setSharer(actor, String(formData.get("budgetCycleId")), {
+      memberId: String(formData.get("memberId") ?? ""),
+      sharing: formData.get("sharing") === "1",
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?sharersSet=1#sharing`);
+}
+
+// "I didn't have this", or taking it back; the holder can say it for someone.
+export async function setOptOutAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    const target = String(formData.get("target") ?? "");
+    await setOptOut(actor, String(formData.get("budgetCycleId")), {
+      lineId: target.startsWith("line:") ? target.slice(5) : null,
+      entryId: target.startsWith("entry:") ? target.slice(6) : null,
+      memberId: String(formData.get("memberId") ?? "") || null,
+      out: formData.get("out") === "1",
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?optOutSet=1#sharing`);
+}
+
+// A payment made to settle up.
+export async function recordPaymentAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  try {
+    await recordPayment(actor, String(formData.get("budgetCycleId")), {
+      from: String(formData.get("from") ?? ""),
+      to: String(formData.get("to") ?? ""),
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim(), "the amount paid"),
+      occurredOn: String(formData.get("occurredOn") ?? "") || new Date().toISOString().slice(0, 10),
+      note: String(formData.get("note") ?? "").trim() || null,
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
+  redirect(`${budgetPath(cycleScope)}?paymentRecorded=1#sharing`);
+}
+
+// Whoever was paid confirms the payment arrived, or says it didn't.
+export async function decidePaymentAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const confirm = formData.get("decision") === "confirm";
+  try {
+    const entryId = String(formData.get("entryId"));
+    if (confirm) await confirmPayment(actor, entryId);
+    else await rejectPayment(actor, entryId, { note: String(formData.get("note") ?? "").trim() || null });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
+  redirect(`${budgetPath(cycleScope)}?${confirm ? "paymentConfirmed" : "paymentRejected"}=1#sharing`);
 }

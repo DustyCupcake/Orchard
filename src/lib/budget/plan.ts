@@ -1,40 +1,41 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { budgetPledge, budgetProposal, member } from "@/db/schema";
+import { budgetCycle, budgetPledge, member } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { AppError } from "../errors";
-import { roundUpToWholeUnit } from "../money";
+import { AppError, ConflictError } from "../errors";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
-import { getBudgetCycle, getBudgetCycleAttendeeCount, sumLineItems } from "./cycles";
-import type { BudgetLineItem } from "./cycles";
-import { holdsBudgetGrant } from "./owner";
+import { getBudgetCycle } from "./cycles";
+import type { Tiers } from "./estimates";
+import { holdsBudgetGrant, requireBudgetOwner } from "./owner";
+import { getBudgetSections } from "./sections";
 import { requireEventTakingPart } from "./proposals";
 
 type Member = typeof memberTable.$inferSelect;
 
-// An event's plan is its fixed costs plus whatever has been approved
-// (docs/plans/archive/budget-funds-plan.md D15). There is no ranking and no funded set:
-// what the event will cost is what has been decided, and the ask per member
-// follows from that total.
+// An event's plan is its sections' lines plus whatever has been approved
+// (docs/plans/budget-overhaul-plan.md B1, B8). What the event will cost is what
+// the lines say it will, and the ask per person follows from that total, as
+// three tiers: the base, with the approved proposals, with everything proposed.
 
 export interface EventPlan {
-  /** Fixed costs, counted against the current attendee count. */
-  fixedTotal: number;
+  /** What the sections need (with contingency, less income), plus unplanned spending. */
+  baseTotal: number;
   /** The sum of everything approved so far, each at the amount it was approved for. */
   approvedTotal: number;
-  /** fixedTotal + approvedTotal. */
+  /** baseTotal + approvedTotal. */
   planTotal: number;
   /** Members declared "coming", or null when the budget isn't tied to an event. */
   attendeeCount: number | null;
-  /** Who the plan is spread over: the attendees if there are any, otherwise every member. */
+  /** Who the plan is spread over: the holder's figure, else those coming, else every member. */
   contributorCount: number;
-  /** planTotal over contributorCount, rounded up to a whole unit; null with nobody to spread it over. */
+  /** The "with approved proposals" tier: planTotal per person, rounded up to a whole unit; null with nobody to spread it over. */
   perMember: number | null;
   /** Open proposals still waiting on a decision, and what they would add if approved in full. */
   pendingCount: number;
   pendingTotal: number;
+  tiers: Tiers | null;
 }
 
 export async function getEventPlan(actor: Member, budgetCycleId: string): Promise<EventPlan> {
@@ -42,37 +43,78 @@ export async function getEventPlan(actor: Member, budgetCycleId: string): Promis
   if (budget.cycleId === null) {
     throw new AppError("A plan belongs to an event's budget");
   }
-  const attendeeCount = await getBudgetCycleAttendeeCount(actor, budget);
-
-  const fixedTotal = sumLineItems(budget.fixedCosts as BudgetLineItem[], attendeeCount);
-
-  const [totals] = await db
-    .select({
-      // A closed proposal was approved and is still part of the plan: closing it
-      // only releases what was not spent.
-      approved: sql<number>`coalesce(sum(case when ${budgetProposal.status} in ('approved', 'closed') then ${budgetProposal.approvedAmount} end), 0)::int`,
-      pendingCount: sql<number>`count(*) filter (where ${budgetProposal.status} = 'open')::int`,
-      pendingTotal: sql<number>`coalesce(sum(case when ${budgetProposal.status} = 'open' then ${budgetProposal.totalAmount} end), 0)::int`,
-    })
-    .from(budgetProposal)
-    .where(and(eq(budgetProposal.communityId, actor.communityId), eq(budgetProposal.cycleId, budget.cycleId)));
-
-  const [{ count: memberCount }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(member)
-    .where(eq(member.communityId, actor.communityId));
-  const contributorCount = attendeeCount && attendeeCount > 0 ? attendeeCount : memberCount;
-
-  const planTotal = fixedTotal + totals.approved;
+  const sections = await getBudgetSections(actor, budgetCycleId);
   return {
-    fixedTotal,
-    approvedTotal: totals.approved,
-    planTotal,
-    attendeeCount,
-    contributorCount,
-    perMember: contributorCount > 0 ? roundUpToWholeUnit(planTotal / contributorCount) : null,
-    pendingCount: totals.pendingCount,
-    pendingTotal: totals.pendingTotal,
+    baseTotal: sections.baseTotal,
+    approvedTotal: sections.approvedTotal,
+    planTotal: sections.baseTotal + sections.approvedTotal,
+    attendeeCount: sections.people.coming,
+    contributorCount: sections.people.counted,
+    perMember: sections.tiers?.withApproved ?? null,
+    pendingCount: sections.waitingCount,
+    pendingTotal: sections.waitingTotal,
+    tiers: sections.tiers,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The published ask (B9)
+// ---------------------------------------------------------------------------
+
+export const publishAskInput = z.object({
+  // In cents per person; null takes the ask back.
+  amount: z.number().int("The ask is in whole cents").nonnegative("The ask is an amount, zero or more").nullable(),
+});
+export type PublishAskInput = z.infer<typeof publishAskInput>;
+
+/**
+ * The holder states the average contribution needed. It records the tiers and
+ * the people counted at that moment, so the page can say how far things have
+ * moved since; it never locks anything.
+ */
+export async function publishBudgetAsk(actor: Member, budgetCycleId: string, input: PublishAskInput) {
+  const { amount } = publishAskInput.parse(input);
+  const budget = await getBudgetCycle(actor, budgetCycleId);
+  if (budget.cycleId === null) throw new AppError("Only an event's budget has an ask");
+  if (budget.mode === "shared" && input.amount !== null) {
+    throw new ConflictError("This budget is shared: there is no ask, what is spent is split among the people sharing it");
+  }
+  await requireBudgetOwner(actor, budget);
+  if (budget.status !== "proposals_open") {
+    throw new ConflictError("This budget is finished — it can't be changed any more");
+  }
+  const plan = amount === null ? null : await getEventPlan(actor, budgetCycleId);
+  const [row] = await db
+    .update(budgetCycle)
+    .set({
+      contributionPerMember: amount,
+      publishedTiers: plan?.tiers ?? null,
+      publishedPeople: plan?.contributorCount ?? null,
+      publishedAt: amount === null ? null : new Date(),
+      publishedBy: amount === null ? null : actor.id,
+    })
+    .where(eq(budgetCycle.id, budgetCycleId))
+    .returning();
+  return row;
+}
+
+export interface PublishedAsk {
+  amount: number;
+  /** The tiers when it was published; null for an ask set before tiers existed. */
+  tiers: Tiers | null;
+  people: number | null;
+  publishedAt: Date | null;
+  publishedBy: string | null;
+}
+
+export function publishedAskOf(budget: typeof budgetCycle.$inferSelect, publishedByName: string | null): PublishedAsk | null {
+  if (budget.contributionPerMember === null) return null;
+  return {
+    amount: budget.contributionPerMember,
+    tiers: (budget.publishedTiers as Tiers | null) ?? null,
+    people: budget.publishedPeople,
+    publishedAt: budget.publishedAt,
+    publishedBy: publishedByName,
   };
 }
 

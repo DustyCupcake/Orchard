@@ -15,7 +15,8 @@ import {
   listBudgetEntries,
   listBudgetNeedsAction,
   settleEventBudget,
-  markEntryReimbursed,
+  getOwed,
+  payBack,
   recordEntry,
   rejectEntry,
   reverseEntry,
@@ -398,21 +399,24 @@ describe("Reimbursing", () => {
     await resetDatabase();
   });
 
-  it("marks a confirmed out-of-pocket expense as paid back, once", async () => {
+  it("pays back a confirmed out-of-pocket expense, never more than is owed", async () => {
     const { alice, bob, budget } = await setUp();
     const claim = await recordEntry(bob, budget.id, expense(40));
-    await expect(markEntryReimbursed(alice, claim.id)).rejects.toThrow(ConflictError);
+    // Waiting, so not owed yet.
+    await expect(payBack(alice, budget.id, { memberId: bob.id, amount: 40 })).rejects.toThrow(ConflictError);
 
     await confirmEntry(alice, claim.id);
-    await expect(markEntryReimbursed(bob, claim.id)).rejects.toThrow(ForbiddenError);
-    expect((await markEntryReimbursed(alice, claim.id)).reimbursedAt).not.toBeNull();
-    await expect(markEntryReimbursed(alice, claim.id)).rejects.toThrow(ConflictError);
+    await expect(payBack(bob, budget.id, { memberId: bob.id, amount: 40 })).rejects.toThrow(ForbiddenError);
+    await expect(payBack(alice, budget.id, { memberId: bob.id, amount: 41 })).rejects.toThrow(AppError);
+    await payBack(alice, budget.id, { memberId: bob.id, amount: 40 });
+    expect((await getOwed(alice, budget.id))[0]).toMatchObject({ fronted: 40, paidBack: 40, owed: 0 });
+    await expect(payBack(alice, budget.id, { memberId: bob.id, amount: 1 })).rejects.toThrow(ConflictError);
   });
 
   it("does not apply to an expense paid from the budget", async () => {
     const { alice, budget } = await setUp();
-    const direct = await recordEntry(alice, budget.id, expense(40));
-    await expect(markEntryReimbursed(alice, direct.id)).rejects.toThrow(ConflictError);
+    await recordEntry(alice, budget.id, expense(40));
+    expect(await getOwed(alice, budget.id)).toEqual([]);
   });
 });
 

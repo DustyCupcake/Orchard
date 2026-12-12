@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-// An event's plan: its fixed costs plus what has been approved, and the ask
-// per member that follows. Open to every member, like the Budget page.
+// An event's plan: its sections' lines plus what has been approved, and the ask
+// per person that follows, as tiers. Open to every member, like the Budget page.
 export async function GET(_request: NextRequest, { params }: Params) {
   try {
     const actor = await requireMember();

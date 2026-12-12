@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-// The budget's owner only, and only up to what the backers cover — both
-// enforced inside approveBudgetProposal.
+// The budget's owner only, for up to what was asked, and optionally setting the
+// project's loan share (`loanBp`) — enforced inside approveBudgetProposal.
 export async function POST(request: NextRequest, { params }: Params) {
   try {
     const actor = await requireWriteMember();

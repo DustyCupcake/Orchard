@@ -42,9 +42,15 @@ export const updateBudgetProposalInput = submitBudgetProposalInput.partial();
 export type UpdateBudgetProposalInput = z.infer<typeof updateBudgetProposalInput>;
 
 export const approveBudgetProposalInput = z.object({
-  // Defaults to everything the backers cover, up to what was asked.
+  // Defaults to everything that was asked.
   amount: z.number().int().positive().optional(),
   note: z.string().nullable().optional(),
+  // The project's loan share, in basis points (B7); left as it is when absent.
+  loanBp: z.number().int().min(0).max(10000).optional(),
+});
+
+export const loanShareInput = z.object({
+  loanBp: z.number().int().min(0, "A loan share can't be negative").max(10000, "A loan share is at most 100%"),
 });
 export type ApproveBudgetProposalInput = z.infer<typeof approveBudgetProposalInput>;
 
@@ -95,9 +101,11 @@ export function backingFor(
   };
 }
 
-async function perBackerFor(actor: Member): Promise<number | null> {
-  return (await getCommunity(actor)).fundSupportPerBacker ?? null;
-}
+// Backing no longer limits what the holder can approve (B6): supporting a
+// project is a plain "I'd like this", and the community's per-backer amount is
+// no longer read (its column goes in the clean-up slice). backingFor stays for
+// the shape of the views until then, always with nothing required.
+const NO_BACKING_REQUIRED = null;
 
 // ---------------------------------------------------------------------------
 // Scope
@@ -330,6 +338,31 @@ export async function setBudgetProposalSupport(actor: Member, proposalId: string
 // Deciding
 // ---------------------------------------------------------------------------
 
+// Only an event's project can be part funded by a loan: the event borrows, and
+// a later event pays it back (B7).
+function requireLoanable(proposal: ProposalRow, loanBp: number) {
+  if (loanBp > 0 && (proposal.kind !== "spending" || proposal.cycleId === null)) {
+    throw new AppError("Only an event's project can be part funded by a loan");
+  }
+}
+
+/**
+ * The holder sets how much of a project a loan covers (B7), while it waits or
+ * once approved: only the rest counts towards the ask.
+ */
+export async function setProjectLoanShare(actor: Member, proposalId: string, input: z.input<typeof loanShareInput>) {
+  const { loanBp } = loanShareInput.parse(input);
+  const proposalRow = await getBudgetProposal(actor, proposalId);
+  await requireHolder(actor, proposalRow);
+  await scopeOf(actor, proposalRow);
+  if (proposalRow.status !== "open" && proposalRow.status !== "approved") {
+    throw new ConflictError("This project is no longer waiting or running");
+  }
+  requireLoanable(proposalRow, loanBp);
+  const [updated] = await db.update(budgetProposal).set({ loanBp }).where(eq(budgetProposal.id, proposalId)).returning();
+  return updated;
+}
+
 async function requireHolder(actor: Member, proposal: ProposalRow) {
   if (!(await isBudgetOwner(actor, { cycleId: proposal.cycleId }))) {
     throw new ForbiddenError("Only this budget's owner can decide proposals");
@@ -362,17 +395,16 @@ async function backersBesides(proposal: ProposalRow) {
   return { explicit, comingOnly, count: explicit.length + comingOnly.length };
 }
 
-// Approves for any amount up to what the backers cover, which is also the
-// default. Backing never approves by itself: this is the holder's act, and the
-// holder can approve less than was asked, or decline. A direct caller is held
-// to the same limit as the page.
+// Approves for any amount up to what was asked, which is also the default.
+// Support never approves by itself: this is the holder's act, and the holder can
+// approve less than was asked, or decline (B6).
 export async function approveBudgetProposal(actor: Member, proposalId: string, input: ApproveBudgetProposalInput = {}) {
   const proposalRow = await getBudgetProposal(actor, proposalId);
   await requireHolder(actor, proposalRow);
   requireOpen(proposalRow);
   await scopeOf(actor, proposalRow);
 
-  const backing = backingFor(proposalRow, (await backersBesides(proposalRow)).count, await perBackerFor(actor));
+  const backing = backingFor(proposalRow, (await backersBesides(proposalRow)).count, NO_BACKING_REQUIRED);
   const amount = input.amount ?? backing.approvable;
   if (amount > proposalRow.totalAmount) {
     throw new AppError(`That is more than was asked (${formatMoney(proposalRow.totalAmount)})`);
@@ -385,6 +417,7 @@ export async function approveBudgetProposal(actor: Member, proposalId: string, i
   if (amount <= 0) {
     throw new AppError("There is nothing to approve — the proposal has no amount");
   }
+  if (input.loanBp !== undefined) requireLoanable(proposalRow, input.loanBp);
 
   // A request about an event moves money the moment it is approved, where an
   // ordinary approval only sets it aside: the event is going to spend this itself.
@@ -408,6 +441,7 @@ export async function approveBudgetProposal(actor: Member, proposalId: string, i
         decidedBy: actor.id,
         decidedAt: new Date(),
         decisionNote: input.note?.trim() || null,
+        ...(input.loanBp !== undefined ? { loanBp: input.loanBp } : {}),
       })
       .where(eq(budgetProposal.id, proposalId))
       .returning();
@@ -538,7 +572,7 @@ export async function listBudgetProposalViews(actor: Member, scopeCycleId: strin
     .orderBy(asc(budgetProposal.submittedAt));
   if (proposals.length === 0) return [];
 
-  const perBacker = await perBackerFor(actor);
+  const perBacker = NO_BACKING_REQUIRED;
   const holder = await isBudgetOwner(actor, { cycleId: scopeCycleId });
   const support = await db
     .select({

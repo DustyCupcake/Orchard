@@ -8,7 +8,8 @@ import { formatMoney } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getBudgetCycle } from "./cycles";
-import { countPendingEntries, holdsBudgetGrant, isBudgetOwner, scopeHasHolder } from "./owner";
+import { cashEffect, effectiveKind, owedFrom } from "./ledger";
+import { countPendingEntries, holdsBudgetGrant, isBudgetOwner, scopeHasHolder, touchesAccount } from "./owner";
 import { postTransfer } from "./transfers";
 
 type Member = typeof memberTable.$inferSelect;
@@ -29,12 +30,16 @@ type Member = typeof memberTable.$inferSelect;
 // The event's own contributions and income reach the community's budget only here,
 // as part of a surplus: they are never moved earlier (D11).
 
-async function eventBalance(communityId: string, cycleId: string) {
+// What is in the event's account: its confirmed entries, by the same cash rule
+// as the page's balance (cashEffect: paying someone back moves nothing, and in a
+// shared budget neither does what members paid for themselves).
+async function eventBalance(communityId: string, cycleId: string, shared: boolean) {
   const rows = await db
-    .select({ amount: budgetEntry.amount })
+    .select()
     .from(budgetEntry)
-    .where(and(eq(budgetEntry.communityId, communityId), eq(budgetEntry.cycleId, cycleId), eq(budgetEntry.status, "confirmed")));
-  return rows.reduce((sum, r) => sum + r.amount, 0);
+    .where(and(eq(budgetEntry.communityId, communityId), eq(budgetEntry.cycleId, cycleId)));
+  const byId = new Map(rows.map((r) => [r.id, r] as const));
+  return rows.reduce((sum, r) => sum + cashEffect(r, effectiveKind(r, byId), shared), 0);
 }
 
 async function openDeficit(communityId: string, eventCycleId: string) {
@@ -88,7 +93,7 @@ export async function getSettlementState(actor: Member, budgetCycleId: string): 
   const budget = await getBudgetCycle(actor, budgetCycleId);
   if (budget.cycleId === null) throw new AppError("Only an event's budget is settled");
   const [eventRow] = await db.select({ closedAt: cycle.closedAt }).from(cycle).where(eq(cycle.id, budget.cycleId));
-  const balance = await eventBalance(actor.communityId, budget.cycleId);
+  const balance = await eventBalance(actor.communityId, budget.cycleId, budget.mode === "shared");
   const awaiting = await openDeficit(actor.communityId, budget.cycleId);
   const entries = await db.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.cycleId, budget.cycleId)).limit(1);
   const role = await settlerRole(actor, budget.cycleId, Boolean(eventRow?.closedAt), entries.length === 0);
@@ -139,7 +144,21 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
     );
   }
 
-  const balance = await eventBalance(actor.communityId, eventCycleId);
+  // Someone still owed would be left out of pocket once the books close, and
+  // the surplus would go to the community with their money in it. The owner
+  // pays them back first (or counts it as their contribution).
+  if (!orphaned && budget.mode !== "shared") {
+    const entries = await db.select().from(budgetEntry).where(eq(budgetEntry.cycleId, eventCycleId));
+    const owed = [...owedFrom(entries).values()].filter((o) => o.owed > 0);
+    if (owed.length > 0) {
+      const total = owed.reduce((sum, o) => sum + o.owed, 0);
+      throw new ConflictError(
+        `${owed.length} ${owed.length === 1 ? "person is" : "people are"} still owed ${formatMoney(total)} for things they paid for — pay them back first`,
+      );
+    }
+  }
+
+  const balance = await eventBalance(actor.communityId, eventCycleId, budget.mode === "shared");
 
   return db.transaction(async (tx) => {
     if (waiting > 0) {
@@ -151,7 +170,7 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
           confirmedAt: new Date(),
           decisionNote: "Not confirmed before the budget's books were closed.",
         })
-        .where(and(eq(budgetEntry.cycleId, eventCycleId), eq(budgetEntry.status, "pending")));
+        .where(and(eq(budgetEntry.cycleId, eventCycleId), eq(budgetEntry.status, "pending"), touchesAccount));
     }
 
     let deficitProposal: typeof budgetProposal.$inferSelect | null = null;

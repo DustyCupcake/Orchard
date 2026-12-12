@@ -1,18 +1,13 @@
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { budgetCycle, budgetEntry, budgetProposal, cycle, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { AppError, ConflictError, ForbiddenError } from "../errors";
+import { ConflictError, ForbiddenError } from "../errors";
 import { isModuleOpenToEveryone } from "../permissions";
 import { isAdmin } from "../settings/admins";
 import type { NeedsAction } from "../needs-action";
-import {
-  getBudgetCycle,
-  lineItemInput,
-  listActiveBudgetCycles,
-  requireValidLineItems,
-} from "./cycles";
+import { getBudgetCycle, listActiveBudgetCycles } from "./cycles";
 
 type Member = typeof memberTable.$inferSelect;
 type BudgetCycleRow = typeof budgetCycle.$inferSelect;
@@ -70,54 +65,53 @@ export async function requireBudgetOwner(actor: Member, cycleRow: Pick<BudgetCyc
 }
 
 export const updateBudgetCycleInput = z.object({
-  title: z.string().min(1).optional(),
-  fixedCosts: z.array(lineItemInput).optional(),
+  title: z.string().trim().min(1, "The budget needs a title").optional(),
   // null clears the deadline: proposals then stay open until the owner closes them.
   proposalDeadline: z.string().datetime().nullable().optional(),
-  // The ask: what each person is asked to contribute to this event, in cents.
-  // null clears it. An average, not a bill, and it need not match what the plan
-  // implies (docs/plans/archive/budget-funds-plan.md 3b).
-  contributionPerMember: z.number().int().nonnegative().nullable().optional(),
+  // Who the plan is spread over, when the holder knows better than the sign-ups
+  // (docs/plans/budget-overhaul-plan.md B8). null goes back to counting them.
+  peopleOverride: z.number().int().positive("Spread it over at least one person").max(100000).nullable().optional(),
 });
 export type UpdateBudgetCycleInput = z.infer<typeof updateBudgetCycleInput>;
 
-// Lets the owner correct a title/fixed-costs/deadline mistake — including a
+// Lets the owner correct a title or deadline mistake — including a
 // proposalDeadline that was only ever a guess, or one that is no longer wanted
-// (null clears it) — without having to get it exactly right up front. Only
+// (null clears it) — and say how many people the plan is spread over. Only
 // while the budget is open: once it is finished, what it decided is history.
+// The ask is published separately (publishBudgetAsk), and what the event costs
+// lives in its sections.
 export async function updateBudgetCycle(actor: Member, budgetCycleId: string, input: UpdateBudgetCycleInput) {
+  const parsed = updateBudgetCycleInput.parse(input);
   const cycleRow = await getBudgetCycle(actor, budgetCycleId);
   await requireBudgetOwner(actor, cycleRow);
   if (cycleRow.status !== "proposals_open") {
     throw new ConflictError("This budget is finished — it can't be changed any more");
   }
-  if (input.fixedCosts !== undefined) {
-    await requireValidLineItems(actor.communityId, input.fixedCosts);
-  }
-  // Re-checked here, not just in the schema, so a direct lib caller is held to
-  // it too.
-  if (
-    input.contributionPerMember !== undefined &&
-    input.contributionPerMember !== null &&
-    (!Number.isInteger(input.contributionPerMember) || input.contributionPerMember < 0)
-  ) {
-    throw new AppError("The ask is an amount, zero or more");
-  }
 
   const [updated] = await db
     .update(budgetCycle)
     .set({
-      ...(input.title !== undefined && { title: input.title }),
-      ...(input.fixedCosts !== undefined && { fixedCosts: input.fixedCosts }),
-      ...(input.proposalDeadline !== undefined && {
-        proposalDeadline: input.proposalDeadline === null ? null : new Date(input.proposalDeadline),
+      ...(parsed.title !== undefined && { title: parsed.title }),
+      ...(parsed.proposalDeadline !== undefined && {
+        proposalDeadline: parsed.proposalDeadline === null ? null : new Date(parsed.proposalDeadline),
       }),
-      ...(input.contributionPerMember !== undefined && { contributionPerMember: input.contributionPerMember }),
+      ...(parsed.peopleOverride !== undefined && { peopleOverride: parsed.peopleOverride }),
     })
     .where(eq(budgetCycle.id, budgetCycleId))
     .returning();
   return updated;
 }
+
+// Entries that are the scope's holder's business: everything but a payment
+// between two members of a shared budget (§6), which the member paid confirms
+// and which can still be made after the books close.
+export const touchesAccount = or(
+  ne(budgetEntry.kind, "payment"),
+  eq(budgetEntry.payerParty, "pot"),
+  eq(budgetEntry.payeeParty, "pot"),
+  eq(budgetEntry.payerParty, "fund"),
+  eq(budgetEntry.payeeParty, "fund"),
+)!;
 
 // Entries waiting for the scope's holder, in one scope.
 export async function countPendingEntries(communityId: string, cycleId: string | null) {
@@ -129,6 +123,7 @@ export async function countPendingEntries(communityId: string, cycleId: string |
         eq(budgetEntry.communityId, communityId),
         eq(budgetEntry.status, "pending"),
         cycleId === null ? isNull(budgetEntry.cycleId) : eq(budgetEntry.cycleId, cycleId),
+        touchesAccount,
       ),
     );
   return rows.length;

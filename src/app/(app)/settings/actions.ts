@@ -47,7 +47,6 @@ import { removeEmptyMember } from "@/lib/sign-in/remove-member";
 import { linkSignInToMember, turnAwaySignIn } from "@/lib/sign-in/unmatched";
 import type { AdmissionLaneRule } from "@/lib/recruitment/lane-rules";
 import { checkboxGroup, checkboxOf, defined, number, optionalText, text } from "./form-values";
-import { parseOptionalMoney } from "@/lib/money";
 import { KITCHEN_SIGNALS } from "@/db/schema";
 import {
   addKitchenStarterQuestion,
@@ -423,25 +422,6 @@ export async function updateModulesSettingsAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
-}
-
-// Modules → Budget: how much money each backer of a proposal stands behind.
-// Blank (or 0) clears it, which asks for no backing at all.
-export async function updateBudgetSettingsAction(formData: FormData) {
-  const actor = await requireMember();
-  try {
-    await requireAdmins(actor);
-    await updateCommunity(
-      actor,
-      updateCommunityInput.parse({
-        fundSupportPerBacker: parseOptionalMoney(formData.get("fundSupportPerBacker"), "how much each person stands behind"),
-      }),
-    );
-  } catch (err) {
-    redirectWithError(err, "operations");
-  }
-  revalidatePath("/settings");
-  revalidatePath("/budget");
 }
 
 export async function updatePostCycleFeedbackAction(formData: FormData) {
