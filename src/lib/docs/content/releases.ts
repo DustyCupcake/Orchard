@@ -29,6 +29,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-12",
+    title: "Closing an event clears it off your dashboard",
+    summary:
+      "Once an event is closed, nothing from it shows up as something to do any more: not on your dashboard, not in the counts in the sidebar, and no reminders about it.",
+    points: [
+      "Its tasks, check-ins, requests, nominations, shifts and the rest are all still there, exactly as they were when it closed. To look back at them, pick the closed event in the event switcher, or search for it under Find a closed event.",
+      "The one thing still asked after an event closes is settling its budget: confirming what was spent and closing its books.",
+      "A new event's budget now starts with no fixed costs. Only an event you clone from an earlier one copies that event's fixed costs as a starting point.",
+    ],
+    source: "a closed event leaves the dashboard, and a new event's budget starts clean",
+  },
+  {
     date: "2026-12-11",
     title: "Choose what gets sent to your phone, and what comes by email",
     summary:

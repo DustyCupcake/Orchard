@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import {
   admission,
   community,
@@ -682,7 +683,14 @@ export async function listMediationActionItems(actor: Member): Promise<NeedsActi
     .from(communityCheckConcern)
     .innerJoin(communityCheck, eq(communityCheck.id, communityCheckConcern.checkId))
     .innerJoin(admission, eq(admission.id, communityCheck.arrivalId))
-    .where(and(eq(communityCheckConcern.communityId, actor.communityId), eq(communityCheckConcern.resolution, "standing")))
+    .where(
+      and(
+        eq(communityCheckConcern.communityId, actor.communityId),
+        eq(communityCheckConcern.resolution, "standing"),
+        // An arrival for an event that has since closed is no longer anyone's duty item.
+        notInClosedEvent(admission.cycleId),
+      ),
+    )
     .orderBy(communityCheckConcern.raisedAt);
 
   const items: MediationActionItem[] = rows.map((row) => ({

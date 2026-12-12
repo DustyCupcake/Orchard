@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { branch, community, inputRound, question, questionResponse, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 
@@ -24,7 +25,15 @@ export async function getCurrentRound(communityId: string) {
 // Sorted "by proximity to its own deadline and then by priority" per
 // spec — soonest deadline first (no deadline sorts last), priority-
 // flagged questions first within that.
-export async function listCurrentRoundQuestions(actor: Member) {
+//
+// openEventsOnly leaves out questions on a closed event's tasks — for
+// the dashboard and inbox count, where an unanswered one would otherwise
+// sit as an action item nobody can usefully take any more. The round's
+// own page still shows the whole round.
+export async function listCurrentRoundQuestions(
+  actor: Member,
+  { openEventsOnly = false }: { openEventsOnly?: boolean } = {},
+) {
   const currentRound = await getCurrentRound(actor.communityId);
   if (!currentRound) return { round: null, questions: [] };
 
@@ -38,7 +47,7 @@ export async function listCurrentRoundQuestions(actor: Member) {
     .from(question)
     .innerJoin(task, eq(question.taskId, task.id))
     .innerJoin(branch, eq(task.branchId, branch.id))
-    .where(eq(question.roundId, currentRound.id))
+    .where(and(eq(question.roundId, currentRound.id), openEventsOnly ? notInClosedEvent(task.cycleId) : undefined))
     .orderBy(asc(question.deadline), desc(question.priority));
 
   const myResponses =

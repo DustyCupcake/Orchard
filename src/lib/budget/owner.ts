@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { budgetCycle, budgetEntry, budgetProposal, cycle, permissionGrant, task, taskAssignment } from "@/db/schema";
@@ -191,15 +191,40 @@ export async function listBudgetNeedsAction(actor: Member): Promise<NeedsAction<
   const shared: BudgetNeedsAction[] = [];
   const admin = await isAdmin(actor);
 
-  const scopes: { scopeCycleId: string | null; title: string }[] = (await listActiveBudgetCycles(actor))
-    .filter((row) => row.cycleId !== null)
-    .map((row) => ({ scopeCycleId: row.cycleId, title: row.title }));
-  scopes.push({ scopeCycleId: null, title: "Community budget" });
+  const eventBudgets = (await listActiveBudgetCycles(actor)).filter((row) => row.cycleId !== null);
+  // A closed event's proposals can no longer be decided (closing locks the
+  // event), so they stop being anyone's item. Its money is different:
+  // confirming what was spent is how its books get settled after the close,
+  // so confirm_entries and no_holder still ask.
+  const closedEventIds = new Set(
+    eventBudgets.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: cycle.id })
+            .from(cycle)
+            .where(
+              and(
+                inArray(
+                  cycle.id,
+                  eventBudgets.map((row) => row.cycleId!),
+                ),
+                isNotNull(cycle.closedAt),
+              ),
+            )
+        ).map((r) => r.id),
+  );
+  const scopes: { scopeCycleId: string | null; title: string; closed: boolean }[] = eventBudgets.map((row) => ({
+    scopeCycleId: row.cycleId,
+    title: row.title,
+    closed: closedEventIds.has(row.cycleId!),
+  }));
+  scopes.push({ scopeCycleId: null, title: "Community budget", closed: false });
 
   for (const scope of scopes) {
     const holds = await holdsBudgetGrant(actor, { cycleId: scope.scopeCycleId });
 
-    if (holds || (await isBudgetOwner(actor, { cycleId: scope.scopeCycleId }))) {
+    if (!scope.closed && (holds || (await isBudgetOwner(actor, { cycleId: scope.scopeCycleId })))) {
       const open = await db
         .select({ id: budgetProposal.id })
         .from(budgetProposal)

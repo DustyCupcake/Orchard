@@ -192,7 +192,7 @@ describe("An event's budget is made with the event", () => {
   });
 });
 
-describe("carrying fixed costs forward to a new event's budget", () => {
+describe("fixed costs on a new event's budget", () => {
   beforeEach(async () => {
     await resetDatabase();
   });
@@ -205,7 +205,21 @@ describe("carrying fixed costs forward to a new event's budget", () => {
     expect((await getBudgetCycleForCycle(alice, first.id))?.fixedCosts).toEqual([]);
   });
 
-  it("carries the previous event's fixed costs forward but never its owner authority", async () => {
+  it("starts a blank event with a clean slate, even when an earlier event has fixed costs", async () => {
+    const { alice, branch: testBranch } = await createFixtures();
+    await updateCommunity(alice, { modulesEnabled: ["budget"], cyclesEnabled: true });
+    const previousCycle = await createCycle(alice, { source: "blank", name: "Last season" });
+    const ownerTask = await insertOwnerTask(alice.communityId, testBranch.id, alice.id, previousCycle.id);
+    await claimTask(alice, ownerTask.id);
+    const previous = (await getBudgetCycleForCycle(alice, previousCycle.id))!;
+    await updateBudgetCycle(alice, previous.id, { fixedCosts: [{ label: "Site fee", amount: 2000 }] });
+    await closeCycle(alice, previousCycle.id, { overrideBudgetWarning: true });
+
+    const newCycle = await createCycle(alice, { source: "blank", name: "Next season" });
+    expect((await getBudgetCycleForCycle(alice, newCycle.id))?.fixedCosts).toEqual([]);
+  });
+
+  it("carries the cloned event's fixed costs into a clone but never its owner authority", async () => {
     const { alice, branch: testBranch } = await createFixtures();
     await updateCommunity(alice, { modulesEnabled: ["budget"], cyclesEnabled: true });
     const previousCycle = await createCycle(alice, { source: "blank", name: "Last season" });
@@ -216,7 +230,7 @@ describe("carrying fixed costs forward to a new event's budget", () => {
     expect(await isBudgetOwner(alice, previous)).toBe(true);
 
     // The previous event is still open, so starting another asks to be confirmed.
-    const newCycle = await createCycle(alice, { source: "blank", name: "Next season", confirmed: true });
+    const newCycle = await createCycle(alice, { source: "clone_previous", name: "Next season", confirmed: true });
     const started = (await getBudgetCycleForCycle(alice, newCycle.id))!;
     expect(started.cycleId).toBe(newCycle.id);
     expect(started.title).toBe("Next season Budget");

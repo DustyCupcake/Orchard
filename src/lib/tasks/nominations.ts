@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { community, member, task, taskAssignment, taskNomination } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -362,7 +363,13 @@ export async function listMyPendingNominations(actor: Member) {
     .from(taskNomination)
     .innerJoin(task, eq(taskNomination.taskId, task.id))
     .innerJoin(member, eq(taskNomination.nominatedBy, member.id))
-    .where(and(eq(taskNomination.nominatedMemberId, actor.id), eq(taskNomination.status, "pending")))
+    .where(
+      and(
+        eq(taskNomination.nominatedMemberId, actor.id),
+        eq(taskNomination.status, "pending"),
+        notInClosedEvent(task.cycleId),
+      ),
+    )
     .orderBy(desc(taskNomination.createdAt));
 }
 
@@ -381,7 +388,13 @@ export async function listMyExpiredNominations(actor: Member) {
     .from(taskNomination)
     .innerJoin(task, eq(taskNomination.taskId, task.id))
     .innerJoin(member, eq(taskNomination.nominatedMemberId, member.id))
-    .where(and(eq(taskNomination.nominatedBy, actor.id), eq(taskNomination.status, "expired")))
+    .where(
+      and(
+        eq(taskNomination.nominatedBy, actor.id),
+        eq(taskNomination.status, "expired"),
+        notInClosedEvent(task.cycleId),
+      ),
+    )
     .orderBy(desc(taskNomination.respondedAt))
     .limit(5);
 }
@@ -392,11 +405,21 @@ export async function listMyExpiredNominations(actor: Member) {
 // job) all flip status away from `pending` in the same transaction as
 // the release, so this never needs to defensively handle "already
 // released" the way a human-triggered path might.
+//
+// A nomination on a closed event's task is left exactly as it was:
+// closing locks the event, so nothing about it changes afterwards.
 export async function resolveTaskNominationDeadlines() {
   const due = await db
     .select({ id: taskNomination.id })
     .from(taskNomination)
-    .where(and(eq(taskNomination.status, "pending"), lt(taskNomination.respondByDeadline, new Date())));
+    .innerJoin(task, eq(task.id, taskNomination.taskId))
+    .where(
+      and(
+        eq(taskNomination.status, "pending"),
+        lt(taskNomination.respondByDeadline, new Date()),
+        notInClosedEvent(task.cycleId),
+      ),
+    );
 
   let expired = 0;
   for (const row of due) {
@@ -412,8 +435,8 @@ export async function resolveTaskNominationDeadlines() {
 // the marker is claimed in the same statement that checks it, before anything is
 // sent, so two overlapping runs can't both send and a failed send is not
 // retried every five minutes. A nomination that has since been answered or has
-// expired is never reminded. Goes through `notify`, so the nominee's own push
-// and email choices apply.
+// expired is never reminded, and neither is one on a closed event's task. Goes
+// through `notify`, so the nominee's own push and email choices apply.
 export async function remindPendingNominations() {
   const now = new Date();
   const due = await db
@@ -424,11 +447,13 @@ export async function remindPendingNominations() {
       nominatedBy: taskNomination.nominatedBy,
     })
     .from(taskNomination)
+    .innerJoin(task, eq(task.id, taskNomination.taskId))
     .where(
       and(
         eq(taskNomination.status, "pending"),
         isNull(taskNomination.remindedAt),
         gt(taskNomination.respondByDeadline, now),
+        notInClosedEvent(task.cycleId),
         // Half the window has gone. In SQL so the filter is one query, and with
         // the database's own clock so it needs no date bound into a raw fragment.
         sql`${taskNomination.createdAt} + (${taskNomination.respondByDeadline} - ${taskNomination.createdAt}) / 2 <= now()`,

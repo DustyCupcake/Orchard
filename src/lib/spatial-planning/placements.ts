@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { member, placement, placementMember, placementRevertNotice, plot, task, taskAssignment, zone } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -347,7 +348,8 @@ export async function revertPendingPlacement(actor: Member, placementId: string,
 
 // Holder-only — every Placement currently awaiting review, across
 // every Plot in the Community (a Community realistically has very few
-// Plots at once, so no cycle-scoping is worth the complexity it'd add).
+// Plots at once, so no cycle-scoping is worth the complexity it'd add),
+// except a closed event's Plots: that layout is history now.
 export async function listPendingPlacementReviews(actor: Member) {
   const communityRow = await getCommunityRow(actor.communityId);
   await requireSpatialPlanningHolder(actor, communityRow);
@@ -356,7 +358,9 @@ export async function listPendingPlacementReviews(actor: Member) {
     .from(placement)
     .innerJoin(plot, eq(plot.id, placement.plotId))
     .innerJoin(member, eq(member.id, placement.pendingByMemberId))
-    .where(and(eq(plot.communityId, actor.communityId), eq(placement.status, "pending")));
+    .where(
+      and(eq(plot.communityId, actor.communityId), eq(placement.status, "pending"), notInClosedEvent(plot.cycleId)),
+    );
 }
 
 // --- Phase 38: shared placements — invite → accept/decline ---
@@ -478,6 +482,7 @@ export async function listMyPlacementInvites(actor: Member) {
         eq(placementMember.memberId, actor.id),
         eq(placementMember.status, "invited"),
         eq(plot.communityId, actor.communityId),
+        notInClosedEvent(plot.cycleId),
       ),
     );
 }
@@ -499,6 +504,7 @@ export async function listMyLinkedPendingPlacements(actor: Member) {
         eq(placement.status, "pending"),
         eq(placementMember.memberId, actor.id),
         eq(plot.communityId, actor.communityId),
+        notInClosedEvent(plot.cycleId),
       ),
     );
 
@@ -517,6 +523,7 @@ export async function listMyLinkedPendingPlacements(actor: Member) {
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
         eq(plot.communityId, actor.communityId),
+        notInClosedEvent(plot.cycleId),
       ),
     );
 
@@ -532,9 +539,14 @@ export async function listMyRevertNotices(actor: Member) {
     .select({ notice: placementRevertNotice, placementLabel: placement.label, revertedByName: member.name })
     .from(placementRevertNotice)
     .innerJoin(placement, eq(placement.id, placementRevertNotice.placementId))
+    .innerJoin(plot, eq(plot.id, placement.plotId))
     .innerJoin(member, eq(member.id, placementRevertNotice.revertedBy))
     .where(
-      and(eq(placementRevertNotice.recipientMemberId, actor.id), isNull(placementRevertNotice.acknowledgedAt)),
+      and(
+        eq(placementRevertNotice.recipientMemberId, actor.id),
+        isNull(placementRevertNotice.acknowledgedAt),
+        notInClosedEvent(plot.cycleId),
+      ),
     );
 }
 

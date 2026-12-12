@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { foodIdea, menuPlan, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
@@ -52,7 +53,10 @@ export async function listKitchenNeedsAction(actor: Member): Promise<NeedsAction
   if (!(await isKitchenOwner(actor))) return { personal: [], shared: [] };
 
   const ownedScopes = await ownedKitchenScopeIds(actor);
-  const plans = await db.select().from(menuPlan).where(eq(menuPlan.communityId, actor.communityId));
+  const plans = await db
+    .select()
+    .from(menuPlan)
+    .where(and(eq(menuPlan.communityId, actor.communityId), notInClosedEvent(menuPlan.cycleId)));
   const drafts = plans.filter((p) => !p.publishedAt && ownedScopes.has(p.cycleId));
   const results: KitchenNeedsAction[] = [];
 

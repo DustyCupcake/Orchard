@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import { getEventClocks } from "../cycles/time-zone";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { cycle, member, shiftOccurrence, shiftSeries, shiftSignup } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -135,14 +136,21 @@ export async function listSignupNamesForOccurrences(
 // to show "your past shifts" alongside a mark-completed prompt, without
 // a second round of per-occurrence lookups. Same community-scoping
 // argument as listMySignups above (a member's own signups can only
-// ever point at their own community's occurrences).
-export async function listMySignupsWithOccurrence(actor: Member) {
+// ever point at their own community's occurrences). openEventsOnly
+// leaves out shifts from an event that has since closed, for the
+// dashboard's "mark it complete" prompt: those are history, not chores.
+export async function listMySignupsWithOccurrence(
+  actor: Member,
+  { openEventsOnly = false }: { openEventsOnly?: boolean } = {},
+) {
   return db
     .select({ signup: shiftSignup, occurrence: shiftOccurrence, series: shiftSeries })
     .from(shiftSignup)
     .innerJoin(shiftOccurrence, eq(shiftSignup.occurrenceId, shiftOccurrence.id))
     .innerJoin(shiftSeries, eq(shiftOccurrence.seriesId, shiftSeries.id))
-    .where(eq(shiftSignup.memberId, actor.id))
+    .where(
+      and(eq(shiftSignup.memberId, actor.id), openEventsOnly ? notInClosedEvent(shiftSeries.cycleId) : undefined),
+    )
     .orderBy(desc(shiftOccurrence.startsAt));
 }
 
@@ -244,6 +252,7 @@ export async function listShiftCoordinatorNeedsAction(actor: Member): Promise<Ne
         inArray(shiftOccurrence.seriesId, coordinated),
         lt(shiftOccurrence.endsAt, new Date()),
         eq(shiftSignup.status, "signed_up"),
+        notInClosedEvent(shiftSeries.cycleId),
       ),
     );
 

@@ -1,6 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
+import { notInClosedEvent } from "./cycles/open-filter";
 import { branch, calendarEvent, calendarEventInvite, cycle, member, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
@@ -328,7 +329,13 @@ export async function listMyCalendarEventInvites(actor: Member) {
     .from(calendarEventInvite)
     .innerJoin(calendarEvent, eq(calendarEvent.id, calendarEventInvite.eventId))
     .innerJoin(member, eq(member.id, calendarEventInvite.invitedBy))
-    .where(and(eq(calendarEventInvite.memberId, actor.id), eq(calendarEventInvite.status, "invited")));
+    .where(
+      and(
+        eq(calendarEventInvite.memberId, actor.id),
+        eq(calendarEventInvite.status, "invited"),
+        notInClosedEvent(calendarEvent.cycleId),
+      ),
+    );
 }
 
 // Creator-only — the full roster for managing an event, invited or

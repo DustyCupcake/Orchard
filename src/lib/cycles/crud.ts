@@ -235,26 +235,30 @@ export async function createCycle(actor: Member, input: CreateCycleInput) {
     }
   }
 
-  const created =
-    input.source === "clone_previous"
-      ? await cloneMostRecentCycle(
-          actor,
-          input.name,
-          input.cycleTypeId ?? null,
-          input.cloneSpatialPlan ?? false,
-          input.startDate ?? null,
-          input.endDate ?? null,
-        )
-      : await createBlankCycle(
-          actor,
-          input.name,
-          input.startDate ?? null,
-          input.endDate ?? null,
-          input.cycleTypeId ?? null,
-          input.phases ?? [],
-        );
+  if (input.source === "clone_previous") {
+    const { newCycle, sourceCycleId } = await cloneMostRecentCycle(
+      actor,
+      input.name,
+      input.cycleTypeId ?? null,
+      input.cloneSpatialPlan ?? false,
+      input.startDate ?? null,
+      input.endDate ?? null,
+    );
+    // A clone's budget starts from the cloned event's fixed costs.
+    await ensureNewEventBudget(actor, newCycle.id, { fixedCostsFromCycleId: sourceCycleId });
+    return newCycle;
+  }
 
-  // An event's budget is made with it, when Budget is on.
+  const created = await createBlankCycle(
+    actor,
+    input.name,
+    input.startDate ?? null,
+    input.endDate ?? null,
+    input.cycleTypeId ?? null,
+    input.phases ?? [],
+  );
+
+  // An event's budget is made with it, when Budget is on — with a clean slate.
   await ensureNewEventBudget(actor, created.id);
   return created;
 }
@@ -409,7 +413,7 @@ async function cloneMostRecentCycle(
     // one when the previous cycle predates the module.
     await ensureCloneHasBackstop(tx, actor, newCycle.id);
 
-    return newCycle;
+    return { newCycle, sourceCycleId: previous.id };
   });
 }
 

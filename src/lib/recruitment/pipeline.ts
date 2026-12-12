@@ -1,5 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { admission } from "@/db/schema";
 import type { community as communityTable, member as memberTable, recruitmentDecision } from "@/db/schema";
 import { getCompositionBreakdown } from "../composition";
@@ -96,11 +97,24 @@ async function toCandidate(arrival: typeof admission.$inferSelect, communityRow:
 // first. A lane that admits at once, or runs only a community check, has no
 // evaluation to wait on and is not a recruitment candidate; the person's own page
 // and the mediation queue already cover them.
-async function listCandidates(communityRow: CommunityRow): Promise<RecruitmentCandidate[]> {
+//
+// openEventsOnly drops arrivals for an event that has since closed: the
+// pipeline view still lists them (it is the record), but they are no
+// longer anybody's action item.
+async function listCandidates(
+  communityRow: CommunityRow,
+  { openEventsOnly = false }: { openEventsOnly?: boolean } = {},
+): Promise<RecruitmentCandidate[]> {
   const arrivals = await db
     .select()
     .from(admission)
-    .where(and(eq(admission.communityId, communityRow.id), eq(admission.requiredEvaluation, true)))
+    .where(
+      and(
+        eq(admission.communityId, communityRow.id),
+        eq(admission.requiredEvaluation, true),
+        openEventsOnly ? notInClosedEvent(admission.cycleId) : undefined,
+      ),
+    )
     .orderBy(desc(admission.createdAt));
   return Promise.all(arrivals.map((arrival) => toCandidate(arrival, communityRow)));
 }
@@ -137,7 +151,7 @@ export async function listRecruitmentActionItems(actor: Member): Promise<NeedsAc
   const communityRow = await getCommunityRow(actor.communityId);
   requireModuleEnabled(communityRow, "recruitment");
 
-  const candidates = await listCandidates(communityRow);
+  const candidates = await listCandidates(communityRow, { openEventsOnly: true });
   const items = candidates.filter((c) => c.needsAction);
 
   // An open module reaches this gate for every member, so the same

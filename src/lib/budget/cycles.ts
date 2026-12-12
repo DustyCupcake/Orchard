@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { branch, budgetCycle, community, cycle } from "@/db/schema";
@@ -189,13 +189,20 @@ export async function listActiveBudgetCycles(actor: Member) {
 // this), including concurrently: the unfinished-per-event unique index lets
 // exactly one insert win and the others read what it wrote.
 //
-// Titled after the event. Fixed costs are carried forward from the most
-// recent *other event's* budget as a starting point — a recipe, not an
-// inheritance of authority: Budget ownership is configured independently for
-// the new event's scope under Settings → Access & permissions. There is no
-// deadline, because there is no honest date to invent (D2); the owner can set
-// one if the event wants it.
-export async function ensureEventBudget(actor: Member, cycleId: string) {
+// Titled after the event. A new event starts with a clean slate: no fixed
+// costs. Only an event cloned from another one copies that event's fixed
+// costs, as a starting point (fixedCostsFromCycleId, passed by the clone
+// path) — a recipe, not an inheritance of authority: Budget ownership is
+// configured independently for the new event's scope under Settings →
+// Access & permissions. An event whose budget is made lazily, on its Budget
+// page's first visit, starts clean too: by then there is no clone to copy
+// from. There is no deadline, because there is no honest date to invent
+// (D2); the owner can set one if the event wants it.
+export async function ensureEventBudget(
+  actor: Member,
+  cycleId: string,
+  { fixedCostsFromCycleId = null }: { fixedCostsFromCycleId?: string | null } = {},
+) {
   const communityRow = await getCommunityRow(actor.communityId);
   if (!isModuleEnabled(communityRow, "budget")) return null;
 
@@ -211,18 +218,17 @@ export async function ensureEventBudget(actor: Member, cycleId: string) {
   }
   if (eventRow.closedAt) return null;
 
-  const [previous] = await db
-    .select({ fixedCosts: budgetCycle.fixedCosts })
-    .from(budgetCycle)
-    .where(
-      and(
-        eq(budgetCycle.communityId, actor.communityId),
-        isNotNull(budgetCycle.cycleId),
-        ne(budgetCycle.cycleId, cycleId),
-      ),
-    )
-    .orderBy(desc(budgetCycle.createdAt))
-    .limit(1);
+  const [source] =
+    fixedCostsFromCycleId && fixedCostsFromCycleId !== cycleId
+      ? await db
+          .select({ fixedCosts: budgetCycle.fixedCosts })
+          .from(budgetCycle)
+          .where(
+            and(eq(budgetCycle.communityId, actor.communityId), eq(budgetCycle.cycleId, fixedCostsFromCycleId)),
+          )
+          .orderBy(desc(budgetCycle.createdAt))
+          .limit(1)
+      : [];
 
   const [created] = await db
     .insert(budgetCycle)
@@ -230,7 +236,7 @@ export async function ensureEventBudget(actor: Member, cycleId: string) {
       communityId: actor.communityId,
       cycleId,
       title: `${eventRow.name} Budget`,
-      fixedCosts: previous?.fixedCosts ?? [],
+      fixedCosts: source?.fixedCosts ?? [],
       proposalDeadline: null,
       createdBy: eventRow.startedBy ?? actor.id,
     })
@@ -244,9 +250,13 @@ export async function ensureEventBudget(actor: Member, cycleId: string) {
 // itself failed to start, so it is swallowed — the event's Budget page makes
 // the budget on first visit (ensureEventBudget is idempotent), which is why
 // nothing is lost by letting this one be best-effort.
-export async function ensureNewEventBudget(actor: Member, cycleId: string) {
+export async function ensureNewEventBudget(
+  actor: Member,
+  cycleId: string,
+  options: { fixedCostsFromCycleId?: string | null } = {},
+) {
   try {
-    await ensureEventBudget(actor, cycleId);
+    await ensureEventBudget(actor, cycleId, options);
   } catch {
     // Made lazily instead; see above.
   }

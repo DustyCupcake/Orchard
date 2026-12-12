@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { branch, member, participation, schedulingEntry, task, taskAssignment, taskJoinRequest } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { listOpenCycles } from "./cycles";
+import { notInClosedEvent } from "./cycles/open-filter";
 import { isCoordinationHolder, listCoordinationScopeIds } from "./coordination";
 import { canResolveJoinRequest } from "./tasks/join-requests";
 import { getCompositionBreakdown } from "./composition";
@@ -68,6 +69,9 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
         eq(taskAssignment.isShadow, false),
         eq(task.communityId, actor.communityId),
         ne(task.status, "done"),
+        // A closed event's unfinished tasks stay on its own (read-only)
+        // board; they are nobody's to act on any more.
+        notInClosedEvent(task.cycleId),
       ),
     );
 
@@ -173,6 +177,7 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
               eq(task.communityId, actor.communityId),
               eq(taskJoinRequest.status, "pending"),
               ne(taskJoinRequest.memberId, actor.id),
+              notInClosedEvent(task.cycleId),
               or(...requestSources),
             ),
           )
@@ -263,7 +268,7 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
     : { personal: [], shared: [] };
   const shiftsOn = isModuleEnabled(communityRow, "shifts");
   const [shiftCoordinatorNeedsAction, myPastShiftsWithOccurrence] = shiftsOn
-    ? await Promise.all([listShiftCoordinatorNeedsAction(actor), listMySignupsWithOccurrence(actor)])
+    ? await Promise.all([listShiftCoordinatorNeedsAction(actor), listMySignupsWithOccurrence(actor, { openEventsOnly: true })])
     : [
         { personal: [], shared: [] },
         [],
@@ -308,7 +313,7 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
   //
   // Input rounds — the current round's questions the actor hasn't
   // answered yet (answered ones drop off; no open round → empty).
-  const inboxUnansweredQuestions = (await listCurrentRoundQuestions(actor)).questions
+  const inboxUnansweredQuestions = (await listCurrentRoundQuestions(actor, { openEventsOnly: true })).questions
     .filter((q) => !q.myResponse)
     .map(({ question, taskTitle, branchName }) => ({
       id: question.id,

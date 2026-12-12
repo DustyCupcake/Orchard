@@ -1,5 +1,6 @@
 import { and, eq, gt, isNull, lte } from "drizzle-orm";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { shiftOccurrence, shiftSeries, shiftSignup } from "@/db/schema";
 import { notify } from "../notifications/dispatch";
 
@@ -32,6 +33,7 @@ export async function remindUpcomingShifts() {
         eq(shiftSignup.status, "signed_up"),
         isNull(shiftSignup.remindedAt),
         isNull(shiftSeries.archivedAt),
+        notInClosedEvent(shiftSeries.cycleId),
         gt(shiftOccurrence.startsAt, now),
         lte(shiftOccurrence.startsAt, horizon),
       ),

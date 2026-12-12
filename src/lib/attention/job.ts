@@ -1,5 +1,6 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { community, phase, task, taskAssignment, taskDependency } from "@/db/schema";
 import { computeAttentionLevel } from "./compute";
 import { logEngagementEvent } from "../engagement";
@@ -8,7 +9,10 @@ import { notifyBackstopOfHardFlag } from "../backstop";
 // Recomputes attention_level for every not-done task across every
 // Community, writing back only the rows whose level actually changed.
 // Called on a schedule (see src/instrumentation.ts) and, for
-// verification, from POST /api/attention/recompute.
+// verification, from POST /api/attention/recompute. A closed event's
+// tasks are left out: closing locks the event, so their flags stay as
+// they were at the close, and nobody is told (or logged as ignoring a
+// nudge) about work that can no longer be done.
 export async function recomputeAttentionLevels(): Promise<{ checked: number; updated: number }> {
   const communities = await db.select().from(community);
   const communityById = new Map(communities.map((c) => [c.id, c]));
@@ -31,7 +35,7 @@ export async function recomputeAttentionLevels(): Promise<{ checked: number; upd
     })
     .from(task)
     .leftJoin(phase, eq(task.phaseId, phase.id))
-    .where(ne(task.status, "done"));
+    .where(and(ne(task.status, "done"), notInClosedEvent(task.cycleId)));
 
   if (tasks.length === 0) {
     return { checked: 0, updated: 0 };

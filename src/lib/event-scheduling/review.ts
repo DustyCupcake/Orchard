@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
+import { notInClosedEvent } from "../cycles/open-filter";
 import { eventProposal, eventProposalConflictPing } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError } from "../errors";
@@ -117,7 +118,13 @@ export async function listEventSchedulingNeedsAction(actor: Member): Promise<Nee
   const proposals = await db
     .select()
     .from(eventProposal)
-    .where(and(eq(eventProposal.communityId, actor.communityId), isNull(eventProposal.publishedAt)));
+    .where(
+      and(
+        eq(eventProposal.communityId, actor.communityId),
+        isNull(eventProposal.publishedAt),
+        notInClosedEvent(eventProposal.cycleId),
+      ),
+    );
 
   const items = proposals
     .filter((p) => p.status === "conflict" || (p.status === "proposed" && !p.confirmedSlot))
