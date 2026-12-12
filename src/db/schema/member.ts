@@ -104,9 +104,11 @@ export const member = pgTable("member", {
   // Phase 56) — a nudge, never a gate: cleared either by finishing the
   // tutorial/suggestions sequence or by explicitly skipping it, same
   // "never blocks access behind a required flow" posture this codebase
-  // takes everywhere else. Gates Dashboard's onboarding panel only.
+  // takes everywhere else. Since the getting-started walkthrough: "has seen
+  // its three intro cards" — /getting-started shows them until this is set.
   hasCompletedOnboarding: boolean("has_completed_onboarding").notNull().default(false),
-  // The first-login screen (`/welcome`) — the one place a member is asked
+  // The first-login screen (once `/welcome`, now the walkthrough's
+  // `/getting-started/about`) — the one place a member is asked
   // for the profile values the rest of the app assumes are real: their
   // name, who may read their contact details, and what languages they
   // speak. Every path that creates a Member derives `name` from something
@@ -121,19 +123,34 @@ export const member = pgTable("member", {
   // lives; folding this into it would mean finishing here silently
   // deletes the task suggestions. Two different questions, two flags.
   //
-  // Set on submit *or* on skip, which is what makes it "redirect on
-  // entry, once" rather than a gate: there is no layout-level guard
-  // reading this, so a member who walks away from /welcome is in the app
-  // like anyone else, and simply never sees it again.
+  // Set on submit (and, before the walkthrough, on skip). Nothing reads it
+  // to route a login any more — gettingStartedShownAt below does that — but
+  // it still records when someone first went through the screen.
   profileCompletedAt: timestamp("profile_completed_at", { withTimezone: true }),
   // When the member *confirmed* the values above (their name, above all) —
-  // set only by finishing /welcome or saving a name on /profile, never by
+  // set only by saving the about step or a name on /profile, never by
   // skipping. The getting-started checklist reads this ("About you" is done
   // when it is set), which is why it has to be a second column rather than
   // `profileCompletedAt` above: that one is set on skip too, so it answers
   // "was this person offered the screen", not "did they tell us what to
   // call them". See docs/plans/getting-started-plan.md D3.
   profileConfirmedAt: timestamp("profile_confirmed_at", { withTimezone: true }),
+  // The admission that *created* this member, when one did — i.e. they came
+  // in through the application process rather than already being a member
+  // (an account made in Zitadel, a roster import, a magic link). Set in the
+  // same insert that creates the member in admission.ts; an existing member
+  // merely linked to an arrival keeps null. The getting-started checklist's
+  // "help welcome new people" step reads it: it is for existing members, and
+  // for someone admitted only from their second event on
+  // (docs/plans/getting-started-plan.md D7, Q1b). Plain uuid, not an FK:
+  // admission.ts sits downstream of this file in the import graph (via
+  // cycle.ts, which imports member.ts), same reason as lastViewedCycleId.
+  joinedViaAdmissionId: uuid("joined_via_admission_id"),
+  // When a login last sent this member into the getting-started walkthrough
+  // (src/lib/first-login.ts). A login goes there again only once the checklist
+  // has something new on it — an event opened since — so it's the walkthrough
+  // the first time, and after that the dashboard card and the sidebar box.
+  gettingStartedShownAt: timestamp("getting_started_shown_at", { withTimezone: true }),
   // The nav switcher's persisted selection (Phase 65) — null means the
   // aggregate "all active cycles" default. Plain uuid, NOT a real FK:
   // cycle.ts already imports member.ts (for started_by/closed_by), so

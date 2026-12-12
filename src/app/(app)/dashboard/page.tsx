@@ -13,29 +13,11 @@ import { CheckCircle, Tree, Users, ChartLineUp, Warning } from "@phosphor-icons/
 import { getViewingContext } from "@/lib/view-as";
 import { getCommunitySnapshot, getPersonalFeed } from "@/lib/dashboard";
 import { resolveDefaultScopeSegment, resolveViewScopeFromSegment } from "@/lib/cycles";
-import {
-  listOnceEverAnswers,
-  listOutstandingQuestions,
-  listOutstandingRequiredQuestions,
-} from "@/lib/profile-questions";
-import { listTaskFitSuggestions, ONBOARDING_CARDS } from "@/lib/onboarding";
-import { toFieldShape } from "@/lib/field-shape";
-import { listOutstandingOnboardingAxes } from "@/lib/trait-axes";
-import { listAudiencesForQuestions, type Audience } from "@/lib/sensitive-data";
+import { listOutstandingRequiredQuestions } from "@/lib/profile-questions";
 import { ATTENTION_STYLES } from "@/lib/format";
 import { Tag, type Tone, ATTENTION_TONE, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
-import AxisScaleField from "@/components/AxisScaleField";
-import ProfileQuestionForm from "@/components/ProfileQuestionForm";
 import { EventComingRibbon, EventParticipationCards } from "@/components/EventParticipation";
-import PrefilledAnswersReview from "./PrefilledAnswersReview";
-import {
-  completeOnboardingAction,
-  decideTierRequestAction,
-  declareEventStatusAction,
-  submitOnboardingAnswerAction,
-  submitOnboardingAxisAction,
-  submitOnboardingPrefilledAnswersAction,
-} from "./actions";
+import { decideTierRequestAction, declareEventStatusAction } from "./actions";
 import { requestTime } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
@@ -289,53 +271,6 @@ function SnapshotSection({
   );
 }
 
-// The shared ProfileQuestionForm, wrapped in this panel's own boxed
-// chrome. The wrapper stays here rather than moving into the shared
-// component because /profile and /questions both render that form
-// directly on a CARD and would get a second, redundant box.
-function OnboardingQuestionForm({
-  questionId,
-  question,
-  allowDeferral,
-  allowPreferNotToSay,
-  audiences,
-}: {
-  questionId: string;
-  // The whole question rather than loose shape props, so this wrapper
-  // stays a wrapper — FieldShapeEditor-shaped props here would be a
-  // second place to forget a new type.
-  question: Parameters<typeof toFieldShape>[0] & {
-    allowDeferral: boolean;
-    allowPreferNotToSay: boolean;
-    sensitive: boolean;
-    emergencyAccess: boolean;
-    publishedAsIndicator: boolean;
-  };
-  allowDeferral: boolean;
-  allowPreferNotToSay: boolean;
-  // The audiences on this question, named. Passed in rather than read here
-  // because the panel renders several forms at once and would otherwise
-  // issue one audience query per question instead of one for the panel.
-  audiences: Audience[];
-}) {
-  return (
-    <div className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-      <ProfileQuestionForm
-        action={submitOnboardingAnswerAction}
-        questionId={questionId}
-        shape={toFieldShape(question)}
-        allowDeferral={allowDeferral}
-        allowPreferNotToSay={allowPreferNotToSay}
-        publishedAsIndicator={question.publishedAsIndicator}
-        emergencyAccess={question.emergencyAccess}
-        access={
-          question.sensitive ? { kind: "restricted", audiences } : { kind: "public" }
-        }
-      />
-    </div>
-  );
-}
-
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -391,29 +326,6 @@ export default async function DashboardPage({
   const displayedMemberCount = showingThisCycle
     ? snapshot.activeMemberCount.thisCycle
     : snapshot.activeMemberCount.general;
-
-  // Member onboarding & first session (docs/plans/development-plan.md's
-  // Phase 56) — a nudge, never a gate, so this panel only ever renders
-  // until hasCompletedOnboarding is set (finished or skipped) and never
-  // blocks anything else on this page.
-  const [onboardingQuestions, onboardingSuggestions, onboardingAxes, prefilledAnswers] = viewing.hasCompletedOnboarding
-    ? [[], [], [], []]
-    : await Promise.all([
-        listOutstandingQuestions(viewing, { surface: "onboarding" }),
-        listTaskFitSuggestions(viewing, { limit: 3 }),
-        listOutstandingOnboardingAxes(viewing),
-        listOnceEverAnswers(viewing, { surface: "onboarding" }),
-      ]);
-
-  // Who may read each onboarding question, named, so the panel can ask for
-  // consent per audience like every other answering surface. One batched
-  // read for the panel rather than one per form — the same reason
-  // /questions batches it, and the reason this is a page-level read rather
-  // than something the wrapper does itself.
-  const onboardingAudiences = await listAudiencesForQuestions(
-    viewing.communityId,
-    onboardingQuestions.map(({ question }) => question.id),
-  );
 
   // Required questions this member still owes a real answer to. Lives  // here rather than on a nav item or a shell-wide banner: every other
   // outstanding thing in this app already surfaces on this page, and
@@ -518,114 +430,6 @@ export default async function DashboardPage({
       <AccompanyInvitations viewing={viewing} />
 
       <AccompanimentCard viewing={viewing} />
-
-      {!viewing.hasCompletedOnboarding && (
-        <section className="mt-8 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-5">
-          <h2 className="mb-1 text-[length:var(--text-title)] font-semibold text-[var(--text)]">
-            Welcome — a few things to get you oriented
-          </h2>
-          <p className="mb-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            Nothing here is required — skip it any time and it won&rsquo;t come back.
-          </p>
-
-          <div className="mb-5 grid gap-3 sm:grid-cols-2">
-            {ONBOARDING_CARDS.map((card) => (
-              <div key={card.title} className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                <h3 className="mb-1 text-[length:var(--text-body)] font-medium text-[var(--text)]">{card.title}</h3>
-                <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">{card.body}</p>
-              </div>
-            ))}
-          </div>
-
-          {prefilledAnswers.length > 0 && (
-            <PrefilledAnswersReview answers={prefilledAnswers} action={submitOnboardingPrefilledAnswersAction} />
-          )}
-
-          {onboardingQuestions.length > 0 && (
-            <div className="mb-5">
-              <h3 className="mb-2 text-[length:var(--text-heading)] font-medium text-[var(--text)]">A couple of quick questions</h3>
-              <div className="flex flex-col gap-2">
-                {onboardingQuestions.map(({ question }) => (
-                  <div key={question.id}>
-                    <p className="mb-1 text-[length:var(--text-body)] text-[var(--text)]">
-                      {question.label}
-                      {question.required && <span className="text-[var(--danger)]"> *</span>}
-                    </p>
-                    <OnboardingQuestionForm
-                      questionId={question.id}
-                      question={question}
-                      allowDeferral={question.allowDeferral}
-                      allowPreferNotToSay={question.allowPreferNotToSay}
-                      audiences={onboardingAudiences.get(question.id) ?? []}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {onboardingAxes.length > 0 && (
-            <div className="mb-5">
-              <h3 className="mb-2 text-[length:var(--text-heading)] font-medium text-[var(--text)]">How do you like to work?</h3>
-              <p className="-mt-1 mb-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                Helps surface tasks that fit you — never shown to anyone else, never used to assign you
-                anything. A few more of these are settable any time at /profile.
-              </p>
-              <div className="flex flex-col gap-3">
-                {onboardingAxes.map((axis) => (
-                  <form
-                    key={axis.id}
-                    action={submitOnboardingAxisAction}
-                    className="rounded-[var(--radius-md)] border border-[var(--border)] p-3"
-                  >
-                    <input type="hidden" name="axisId" value={axis.id} />
-                    <AxisScaleField axis={axis} name="value" />
-                    <button
-                      type="submit"
-                      className="mt-2 rounded-[var(--radius-md)] bg-[var(--accent-1)] px-3 py-1.5 text-[length:var(--text-meta)] font-medium text-[var(--accent-1-fg)] hover:bg-[var(--accent-1-hover)]"
-                    >
-                      Save
-                    </button>
-                  </form>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="mb-5">
-            <h3 className="mb-2 text-[length:var(--text-heading)] font-medium text-[var(--text)]">Open tasks that might fit you</h3>
-            {onboardingSuggestions.length === 0 ? (
-              <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
-                Nothing obviously matching yet —{" "}
-                <Link href="/board" className="text-[var(--accent-1)] hover:underline">
-                  browse the full board
-                </Link>{" "}
-                instead.
-              </p>
-            ) : (
-              <>
-                <ul>
-                  {onboardingSuggestions.map((t) => (
-                    <FeedRow key={t.id} href={`/tasks/${t.id}`} title={t.title} meta={t.branchName} />
-                  ))}
-                </ul>
-                <Link href="/board" className="mt-1 inline-block text-[length:var(--text-meta)] font-medium text-[var(--accent-1)] hover:underline">
-                  See everything else on the board →
-                </Link>
-              </>
-            )}
-          </div>
-
-          <form action={completeOnboardingAction}>
-            <button
-              type="submit"
-              className="rounded-[var(--radius-md)] border border-[var(--border)] px-3 py-1.5 text-[length:var(--text-meta)] font-medium text-[var(--text)] hover:bg-[var(--neutral-100)]"
-            >
-              I&rsquo;m all set — don&rsquo;t show this again
-            </button>
-          </form>
-        </section>
-      )}
 
       {/* How much you're carrying, and the two ways in — deliberately one
           line, not a list. This page is the app's attention surface (the

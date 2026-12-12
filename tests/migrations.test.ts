@@ -770,4 +770,33 @@ describe("migrating a database that already has data", () => {
     expect(rows.every((r) => r.interview_offer_inviter === true)).toBe(true);
     expect(await sql`select 1 from interview_companion`).toHaveLength(0);
   });
+
+  it("0131 marks the members an admission created, and counts the first-login screen as the walkthrough shown", async () => {
+    db = await createScratchDatabase();
+    await db.migrateBefore("0131_getting_started_welcome_step");
+    const sql = db.sql;
+    const [communityId, lane, form, respA, respB, existing, created, arrA, arrB] = Array.from({ length: 9 }, uuid);
+    await sql`insert into community (id, name) values (${communityId}, 'C')`;
+    // Existing joined long before applying; created joined after its arrival.
+    await sql`insert into member (id, community_id, name, joined_at, profile_completed_at) values
+      (${existing}, ${communityId}, 'Old hand', now() - interval '1 year', now() - interval '6 months'),
+      (${created}, ${communityId}, 'Newcomer', now(), null)`;
+    await sql`insert into admission_lane (id, community_id, name, kind) values (${lane}, ${communityId}, 'Open', 'public')`;
+    await sql`insert into form (id, community_id, title, created_by, fields) values (${form}, ${communityId}, 'A', ${existing}, '[]'::jsonb)`;
+    await sql`insert into form_response (id, form_id, values) values (${respA}, ${form}, '{}'::jsonb), (${respB}, ${form}, '{}'::jsonb)`;
+    await sql`insert into admission (id, community_id, email, name, lane_id, route, form_response_id, token, support_token, admitted_member_id, created_at) values
+      (${arrA}, ${communityId}, 'a@example.com', 'A', ${lane}, 'application', ${respA}, 'ta', 'sa', ${existing}, now() - interval '1 day'),
+      (${arrB}, ${communityId}, 'b@example.com', 'B', ${lane}, 'application', ${respB}, 'tb', 'sb', ${created}, now() - interval '1 day')`;
+
+    await db.migrateRemaining();
+
+    const rows = await sql`select id, joined_via_admission_id, getting_started_shown_at, profile_completed_at from member`;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(byId.get(existing)?.joined_via_admission_id).toBeNull();
+    expect(byId.get(created)?.joined_via_admission_id).toBe(arrB);
+    expect(byId.get(existing)?.getting_started_shown_at).not.toBeNull();
+    expect(String(byId.get(existing)?.getting_started_shown_at)).toBe(String(byId.get(existing)?.profile_completed_at));
+    expect(byId.get(created)?.getting_started_shown_at).toBeNull();
+    expect(await sql`select 1 from accompaniment_offer`).toHaveLength(0);
+  });
 });

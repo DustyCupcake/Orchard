@@ -10,10 +10,10 @@ type Progress = NonNullable<NavContext["gettingStarted"]>;
 // anything, though — a link in the sidebar, not a banner or an overlay.
 //
 // Progress is always said in words ("2 of 5 done"), with the bar alongside
-// it; the bar alone would be colour carrying meaning. The dashboard holds the
-// full list, so this links there.
+// it; the bar alone would be colour carrying meaning. It links to the
+// walkthrough, which resumes at the first unfinished step.
 
-const HREF = "/dashboard#getting-started";
+const HREF = "/getting-started";
 
 function label(p: Progress) {
   return `Getting started: ${p.doneCount} of ${p.totalCount} done. Next: ${p.nextTitle}`;

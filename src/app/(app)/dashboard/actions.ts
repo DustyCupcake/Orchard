@@ -6,17 +6,13 @@ import { revalidatePath } from "next/cache";
 import { requireMember as requireRealMember } from "@/lib/api";
 import { assertNotViewingAs } from "@/lib/view-as";
 import { respondToNomination, respondToNominationInput } from "@/lib/tasks";
-import { completeOnboarding } from "@/lib/onboarding";
 import { askForSomeoneElse, setMyShares } from "@/lib/accompaniment";
 import { dismissMySuggestion } from "@/lib/tasks/suggestions";
 import { claimTask } from "@/lib/tasks";
 import { setTaskMilestoneDone } from "@/lib/tasks/milestones";
 import { answerCompanionRequest } from "@/lib/recruitment/interview-companions";
-import { answerProfileQuestion, getProfileQuestion, listProfileQuestionsByIds } from "@/lib/profile-questions";
-import { fieldValueFromFormData, toFieldShape } from "@/lib/field-shape";
 import { listOutstandingQuestions } from "@/lib/profile-questions/answers";
 import { declareParticipation, declareParticipationInput } from "@/lib/participation";
-import { upsertMemberAxisValue } from "@/lib/trait-axes";
 import { decideTierRequest } from "@/lib/tier-requests";
 import { AppError } from "@/lib/errors";
 
@@ -57,17 +53,6 @@ export async function respondToNominationAction(formData: FormData) {
 
   revalidatePath("/dashboard");
   revalidatePath("/board");
-}
-
-// docs/plans/development-plan.md's Phase 56 — "skipping is always available,
-// a nudge, never a gate": finishing the tutorial/suggestions sequence
-// and explicitly skipping it both just clear the same flag, same
-// "one flag, no separate completed-vs-skipped state" the dev plan
-// itself describes.
-export async function completeOnboardingAction() {
-  const actor = await requireMember();
-  await completeOnboarding(actor);
-  revalidatePath("/dashboard");
 }
 
 // The one-click declare-joining control on this page's event cards and
@@ -115,97 +100,6 @@ export async function declareEventStatusAction(formData: FormData) {
   if (eventQuestions > 0) {
     redirect(`/questions?cycle=${encodeURIComponent(cycleId)}`);
   }
-}
-
-// The onboarding panel's own answer form — a thin mirror of
-// /profile's submitProfileAnswerAction, kept as its own action (rather
-// than imported cross-page) so it revalidates /dashboard, not /profile,
-// matching every other page's actions.ts owning its own revalidation.
-export async function submitOnboardingAnswerAction(formData: FormData) {
-  const actor = await requireMember();
-  const questionId = String(formData.get("questionId"));
-  const status = String(formData.get("status")) === "deferred" ? "deferred" : "answered";
-  // No "declined" here: this panel is the first-week onboarding flow, and
-  // a member declining an onboarding question still needs to get through
-  // it, so the option isn't offered on this surface at all. The same
-  // reasoning applies to /profile's "Your answers" editor. Only /questions
-  // — where the question is actually being asked of you — offers it.
-  //
-  // The row is read only to interpret the submitted inputs — see
-  // fieldValueFromFormData, the same read the Form path uses.
-  const question = await getProfileQuestion(actor, questionId);
-  const value = fieldValueFromFormData(toFieldShape(question), formData, "value");
-
-  try {
-    await answerProfileQuestion(actor, questionId, {
-      status,
-      value: status === "answered" ? value : undefined,
-      // One id per audience box ticked, and only on a restricted question
-      // — see /questions' own action for why the empty marker is filtered
-      // out rather than trusted.
-      shareRuleIds: question.sensitive
-        ? formData.getAll("shareRuleIds").map(String).filter(Boolean)
-        : undefined,
-    });
-  } catch (err) {
-    redirectWithError(err);
-  }
-
-  revalidatePath("/dashboard");
-}
-
-// The onboarding panel's trait-axis form — one axis per submit, same
-// small-form-per-item shape as submitOnboardingAnswerAction above.
-export async function submitOnboardingAxisAction(formData: FormData) {
-  const actor = await requireMember();
-  const axisId = String(formData.get("axisId"));
-  const value = Number(formData.get("value"));
-
-  try {
-    await upsertMemberAxisValue(actor, axisId, value);
-  } catch (err) {
-    redirectWithError(err);
-  }
-
-  revalidatePath("/dashboard");
-  revalidatePath("/profile");
-}
-
-// PrefilledAnswersReview.tsx's own "Apply" step — several once-ever
-// answers reviewed together as one confirmation, unlike every other
-// profile-question form here which is deliberately one question per
-// submit (ProfileQuestion is always independently answerable per
-// spec). This bundles the submit only because the review UI presents
-// them together; each answer is still validated and written
-// individually via answerProfileQuestion, same as anywhere else. Each
-// reviewed question contributes its own "questionId" hidden input, so
-// formData.getAll recovers exactly the set the member was shown.
-export async function submitOnboardingPrefilledAnswersAction(formData: FormData) {
-  const actor = await requireMember();
-  const questionIds = formData.getAll("questionId").map(String);
-
-  try {
-    // The shapes are read up front so each field's submission can be
-    // interpreted the same way a single-question form's is — a
-    // multi_choice submits several values under one name, and a choice
-    // field with an escape hatch has a second sibling input.
-    const rows = await listProfileQuestionsByIds(actor, questionIds);
-    const shapeById = new Map(rows.map((r) => [r.id, toFieldShape(r)]));
-    for (const questionId of questionIds) {
-      const shape = shapeById.get(questionId);
-      // A stale id in a form the member submitted means that question is
-      // no longer answerable; answerProfileQuestion's own lookup would
-      // reject it, and there's nothing to write.
-      if (!shape) continue;
-      const value = fieldValueFromFormData(shape, formData, `value_${questionId}`);
-      await answerProfileQuestion(actor, questionId, { status: "answered", value });
-    }
-  } catch (err) {
-    redirectWithError(err);
-  }
-
-  revalidatePath("/dashboard");
-  revalidatePath("/profile");
 }
 
 // Confirming or declining someone's request for a manual tier. The lib

@@ -1,27 +1,60 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { contactMethod, member, memberIdentity } from "@/db/schema";
+import { contactMethod, cycle, member, memberIdentity } from "@/db/schema";
 import { firstLoginDestination, firstLoginDestinationFor, markProfileCompleted } from "@/lib/first-login";
 import { verifyOwnContactMethodByValue } from "@/lib/contact-methods";
 import { findExistingMemberByLoginEmail } from "@/lib/member";
 import { createFixtures, resetDatabase } from "./helpers";
 
 describe("firstLoginDestination", () => {
-  // The rule itself is one line; these two are here because both halves of
-  // it are load-bearing and a null/undefined mix-up would be invisible.
-  it("sends a member who has never been asked to /welcome", () => {
-    expect(firstLoginDestination({ profileCompletedAt: null })).toBe("/welcome");
+  beforeEach(async () => {
+    await resetDatabase();
   });
 
-  it("sends a member who has been asked, or has skipped, to the dashboard", () => {
-    expect(firstLoginDestination({ profileCompletedAt: new Date() })).toBe("/dashboard");
+  async function row(id: string) {
+    const [m] = await db.select().from(member).where(eq(member.id, id));
+    return m;
+  }
+
+  // docs/plans/getting-started-plan.md §3: the walkthrough on a first login,
+  // and again only once the checklist has something new on it.
+  it("sends a member who has never been shown the walkthrough there, and remembers it", async () => {
+    const { alice } = await createFixtures();
+    expect(await firstLoginDestination(await row(alice.id))).toBe("/getting-started");
+    expect((await row(alice.id)).gettingStartedShownAt).not.toBeNull();
+    // Still unfinished, but nothing new since: the dashboard card and the
+    // sidebar box carry it from here.
+    expect(await firstLoginDestination(await row(alice.id))).toBe("/dashboard");
+  });
+
+  it("sends a member with nothing left to do to the dashboard", async () => {
+    const { alice } = await createFixtures();
+    await db.update(member).set({ profileConfirmedAt: new Date() }).where(eq(member.id, alice.id));
+    expect(await firstLoginDestination(await row(alice.id))).toBe("/dashboard");
+    expect((await row(alice.id)).gettingStartedShownAt).toBeNull();
+  });
+
+  it("sends them back once when an event opens after they were last shown it", async () => {
+    const fx = await createFixtures();
+    const shownAt = new Date(Date.now() - 60_000);
+    await db.update(member).set({ profileConfirmedAt: new Date(), gettingStartedShownAt: shownAt }).where(eq(member.id, fx.alice.id));
+    await db.insert(cycle).values({ communityId: fx.community.id, name: "Autumn", startedAt: new Date() });
+    expect(await firstLoginDestination(await row(fx.alice.id))).toBe("/getting-started");
+    expect(await firstLoginDestination(await row(fx.alice.id))).toBe("/dashboard");
+  });
+
+  it("does not send them back for an event that opened before they were last shown it", async () => {
+    const fx = await createFixtures();
+    await db.insert(cycle).values({ communityId: fx.community.id, name: "Autumn", startedAt: new Date(Date.now() - 60_000) });
+    await db.update(member).set({ profileConfirmedAt: new Date(), gettingStartedShownAt: new Date() }).where(eq(member.id, fx.alice.id));
+    expect(await firstLoginDestination(await row(fx.alice.id))).toBe("/dashboard");
   });
 
   // Invite redemption holds a Member *id*, not a row, and an id that
   // resolves to nothing must not produce a redirect to nowhere.
-  it("sends an unresolvable id to /welcome rather than nowhere", async () => {
-    expect(await firstLoginDestinationFor("00000000-0000-0000-0000-000000000000")).toBe("/welcome");
+  it("sends an unresolvable id to the walkthrough rather than nowhere", async () => {
+    expect(await firstLoginDestinationFor("00000000-0000-0000-0000-000000000000")).toBe("/getting-started");
   });
 });
 
@@ -53,11 +86,6 @@ describe("markProfileCompleted", () => {
     expect(after.profileCompletedAt?.getTime()).toBe(first?.profileCompletedAt?.getTime());
   });
 
-  it("is what makes skip permanent — a skipped member is not asked again", async () => {
-    const { alice } = await createFixtures();
-    await markProfileCompleted(alice.id, { onlyIfUnset: true });
-    expect(await firstLoginDestinationFor(alice.id)).toBe("/dashboard");
-  });
 });
 
 describe("verifyOwnContactMethodByValue", () => {
@@ -129,7 +157,7 @@ describe("a new member is offered first-login setup", () => {
       .values({ communityId: testCommunity.id, name: "someone" })
       .returning();
     expect(created.profileCompletedAt).toBeNull();
-    expect(await firstLoginDestinationFor(created.id)).toBe("/welcome");
+    expect(await firstLoginDestinationFor(created.id)).toBe("/getting-started");
   });
 
   it("every member in a fresh community starts unasked", async () => {

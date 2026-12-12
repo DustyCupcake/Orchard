@@ -22,10 +22,12 @@ import {
 } from "@/lib/recruitment";
 import { listPairings, listSharedInterviewOffers } from "@/lib/recruitment/pairs";
 import { listLanes } from "@/lib/recruitment/admission-lanes";
-import { answerSharedInterviewAction, linkArrivalsAction } from "./actions";
+import { answerSharedInterviewAction, linkArrivalsAction, setAccompanimentOfferAction } from "./actions";
+import { accompanimentOffer, ACCOMPANIMENT_OFFER_MAX } from "@/db/schema";
+import SelectField from "@/components/ui/SelectField";
 import { ForbiddenError } from "@/lib/errors";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
-import { Banner, BUTTON_SECONDARY, CARD, Tag } from "@/components/ui/kit";
+import { Banner, BUTTON_SECONDARY, CARD, INPUT, Tag } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
 import { getViewerClock } from "@/lib/view-clock";
 
@@ -95,7 +97,12 @@ const MAX_EVENT_ROWS = 6;
 // deliberate — a member who can't hold the task is the common case and
 // gets the most useful content; the pipeline is the last section, not the
 // page's premise.
-export default async function RecruitmentHubPage() {
+export default async function RecruitmentHubPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; offerSaved?: string }>;
+}) {
+  const { error, offerSaved } = await searchParams;
   const clock = await getViewerClock();
   const { real, viewing } = await getViewingContext();
   if (!real || !viewing) {
@@ -133,6 +140,17 @@ export default async function RecruitmentHubPage() {
       .where(and(eq(cycle.communityId, viewing.communityId), isNull(cycle.closedAt)))
       .orderBy(cycle.startedAt),
   ]);
+
+  // How many newcomers this member could accompany at each open event
+  // (docs/plans/getting-started-plan.md D8) — the same answer the
+  // getting-started walkthrough asks for, changeable here any time.
+  const offers = communityRow.accompanimentEnabled
+    ? await db
+        .select({ cycleId: accompanimentOffer.cycleId, capacity: accompanimentOffer.capacity })
+        .from(accompanimentOffer)
+        .where(eq(accompanimentOffer.memberId, viewing.id))
+    : [];
+  const offerByCycle = new Map(offers.map((o) => [o.cycleId, o.capacity]));
 
   const shownCycles = openCycles.slice(0, MAX_EVENT_ROWS);
   const hiddenCycleCount = openCycles.length - shownCycles.length;
@@ -200,6 +218,12 @@ export default async function RecruitmentHubPage() {
         title="Recruitment"
         description="How people get into this Community — the doors that are open, and who is looking after the applications that come through them."
       />
+
+      {error && (
+        <div className="mt-4">
+          <Banner tone="danger">{error}</Banner>
+        </div>
+      )}
 
       {/* 1. The shared, always-true part. Every member can act on all of
           this, which is the point: the old page had nothing here. */}
@@ -451,6 +475,51 @@ export default async function RecruitmentHubPage() {
               </>
             )}
           </p>
+        )}
+
+        {communityRow.accompanimentEnabled && openCycles.length > 0 && (
+          <div className="mt-5" id="accompanying">
+            <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Accompanying newcomers</h3>
+            <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+              How many new people could you accompany at each event? About an hour a week each. Nobody is assigned from
+              this — it puts your name forward when someone joins, until you&rsquo;re accompanying that many.
+            </p>
+            {offerSaved && (
+              <div className="mt-2" role="status">
+                <Banner tone="success">Saved.</Banner>
+              </div>
+            )}
+            <ul className="mt-2 flex flex-col gap-2">
+              {openCycles.map((c) => (
+                <li key={c.id}>
+                  <form action={setAccompanimentOfferAction} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="cycleId" value={c.id} />
+                    <label htmlFor={`offer-${c.id}`} className="min-w-[10rem] text-[length:var(--text-body)] text-[var(--text)]">
+                      {c.name}
+                    </label>
+                    <SelectField
+                      id={`offer-${c.id}`}
+                      name="capacity"
+                      defaultValue={offerByCycle.has(c.id) ? String(offerByCycle.get(c.id)) : ""}
+                      className={`${INPUT} w-fit`}
+                    >
+                      <option value="" disabled>
+                        Not answered
+                      </option>
+                      {Array.from({ length: ACCOMPANIMENT_OFFER_MAX + 1 }, (_, n) => (
+                        <option key={n} value={String(n)}>
+                          {n === 0 ? "None this time" : n === 1 ? "1 person" : `${n} people`}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <button type="submit" className={BUTTON_SECONDARY}>
+                      Save
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 

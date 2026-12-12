@@ -1,15 +1,16 @@
 # Getting started: a guided first login and a "what's left" checklist
 
-**Status:** **slice A built (2026-12-12)**: the computed checklist, the Dashboard card, the sidebar
-progress box, the skip link and `member.profile_confirmed_at` (migration `0130`). Slices B (the guided
-walkthrough and the S5 "help welcome" step, with D7 and D8) and C (the new-event notification) are not
-built. Written 2026-12-12 after reading `src/lib/first-login.ts`, `src/app/welcome/`, the dashboard's
+**Status:** **slices A and B built (2026-12-12)**. A: the computed checklist, the Dashboard card,
+the sidebar progress box, the skip link and `member.profile_confirmed_at` (migration `0130`). B: the
+guided walkthrough at `/getting-started`, the new login redirect, the S5 "help welcome new people"
+step with D7 and D8 (migration `0131`), and the old onboarding panel and `/welcome` retired. Slice C
+(the new-event notification) is not built. Written 2026-12-12 after reading `src/lib/first-login.ts`, `src/app/welcome/`, the dashboard's
 onboarding panel, `src/lib/onboarding.ts`, `src/lib/profile-questions/answers.ts`,
 `src/lib/participation.ts`, `src/lib/dashboard.ts`, `src/lib/shifts/signups.ts`,
 `src/components/EventParticipation.tsx`, `src/components/nav/AppShell.tsx` and `docs/spec.md`
 §Member onboarding & first session and §Dashboard. Mock-ups: the "Orchard first-login walkthrough
-mock-ups" design canvas. Section 9's questions were all answered on 2026-12-12. "Slice A as built",
-at the end, says where the code differs from this text.
+mock-ups" design canvas. Section 9's questions were all answered on 2026-12-12. "Slice A as built"
+and "Slice B as built", at the end, say where the code differs from this text.
 
 **What the product owner asked for (2026-12-12):**
 
@@ -267,3 +268,57 @@ on each walkthrough page in the verification step, plus a manual VoiceOver run.
 - **D5:** the shell's cost is one questions query, plus `listOutstandingQuestions` narrowed to the
   checklist's questions, per event, plus two `selectDistinct` lookups for tasks and shifts across
   all events. It was not measured under load.
+
+## Slice B as built (2026-12-12)
+
+- **Pages.** `/getting-started` (the three intro cards; once seen, it resumes at the first
+  unfinished step), `/about`, `/questions` (with `?cycle=` for an event's), `/event/[cycleId]`,
+  `/task/[cycleId]`, `/help` (with `?cycle=`), and `/done`. They sit outside the app shell, in one
+  frame (`WalkthroughFrame.tsx`): the step list with a `<progress>` beside the step on a wide
+  screen, folded into a "All steps" disclosure above it on a phone; "Go to the dashboard — finish
+  later" in the header; a skip link; focus moved to the step's `<h1>` on load; saves confirmed in a
+  polite live region. Every checklist step's link now points into the walkthrough, and so does the
+  sidebar box.
+- **"Do this later" moves on, not back.** `nextHrefAfter` returns the next *unfinished step after
+  this one*, so skipping never loops; with nothing after it, the finish page, which lists whatever
+  was skipped.
+- **The about step is the old `/welcome` form**, moved (`git mv`). Its skip button is gone; "Do this
+  later" is a plain link. `/welcome` redirects to `/getting-started/about`. Answers carried over
+  from an application (`PrefilledAnswersReview`) are reviewed on this step.
+- **The questions step** reuses `/questions`' list, extracted to `src/components/QuestionGroup.tsx`,
+  narrowed to the questions the checklist counts and to those still owed. It stays on the page
+  until every question on it has an answer, then moves on.
+- **The event step** asks status and dates only. It leaves out times, meals and the note, which
+  `declareParticipation` reads as "keep what's there".
+- **The task step** shows up to three fitted suggestions (`listTaskFitSuggestions` now takes a
+  `cycleId`), topped up to five with the event's newest open tasks (`listOpenTasksForEvent`), since
+  a newcomer with no tags or axis answers has no fit signal at all. Claiming goes through
+  `claimOrRequestToJoin`, so a task that needs approval becomes a request and the step stays open.
+  The "how do you like to work?" axes from the old panel are an optional disclosure here.
+- **The login redirect** (§3) needed a column: `member.getting_started_shown_at`, stamped when a
+  login is sent to the walkthrough. A login goes there when the checklist isn't finished and either
+  it has never been shown, or a group with unfinished steps belongs to an event whose `started_at`
+  is later than that stamp. A draft event (no `started_at`) never triggers it. The backfill copies
+  `profile_completed_at`, so everyone who saw the old screen is sent to the walkthrough once, on the
+  first login after an event opens. `firstLoginDestination` is now async and takes the whole member
+  row.
+- **The old onboarding panel is gone** from the Dashboard, with its four actions.
+  `hasCompletedOnboarding` now means "has seen the intro cards", which are cut to three.
+- **S5 (D6–D8).** Recruitment mode is asked once ever when the module is on, but not of someone who
+  holds a recruitment-granting task, because they are alerted to every application anyway. Where
+  Recruitment is open to everyone it *is* asked, since only subscribers are alerted there. The
+  accompanying question is asked per event of members who said coming or maybe (not of someone who
+  hasn't answered yet), when `community.accompaniment_enabled`. For a member the application process
+  created, both wait for an event that started after their admission. Both questions share one page;
+  "Do this later" skips both.
+- **D7's backfill** sets `joined_via_admission_id` from the earliest admission whose
+  `admitted_member_id` is the member and whose `created_at` is not after the member's `joined_at`
+  (the member table has no `created_at`).
+- **D8.** `accompaniment_offer` has a check constraint for 0–3 and cascades with its event.
+  `ensureAccompaniment` reads offers for the arrival's event, else the next open event with a start
+  date still ahead, and adds everyone whose capacity exceeds the open accompaniments they hold
+  (across all events). The Recruitment page has the same control, one row per open event, and
+  now also shows its `?error=` messages, which it never did.
+- **Not done:** the axe pass and the VoiceOver run from §8 (keyboard and structure were checked in
+  the browser instead).
+

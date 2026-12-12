@@ -6,6 +6,8 @@ import { requireMember as requireRealMember } from "@/lib/api";
 import { assertNotViewingAs } from "@/lib/view-as";
 import { AppError } from "@/lib/errors";
 import { answerSharedInterviewOffer, linkArrivalsManually, sharedInterviewInput } from "@/lib/recruitment/pairs";
+import { setMyAccompanimentOffer } from "@/lib/accompaniment-offers";
+import { revalidatePath } from "next/cache";
 
 async function requireMember() {
   const actor = await requireRealMember();
@@ -56,4 +58,17 @@ export async function linkArrivalsAction(formData: FormData) {
     redirectWithError(err);
   }
   redirect("/recruitment");
+}
+
+// How many newcomers this member could accompany at an event
+// (docs/plans/getting-started-plan.md D8). The walkthrough asks the same.
+export async function setAccompanimentOfferAction(formData: FormData) {
+  const actor = await requireMember();
+  try {
+    await setMyAccompanimentOffer(actor, String(formData.get("cycleId") ?? ""), Number(formData.get("capacity")));
+  } catch (err) {
+    redirectWithError(err);
+  }
+  revalidatePath("/", "layout");
+  redirect("/recruitment?offerSaved=1#accompanying");
 }

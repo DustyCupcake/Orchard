@@ -170,7 +170,7 @@ describe("getting-started checklist", () => {
 
     let gs = await getGettingStarted(alice);
     expect(step(gs, "you", "about_questions")).toBeUndefined();
-    expect(step(gs, event.id, "event_questions")).toMatchObject({ done: false, href: `/questions?cycle=${event.id}` });
+    expect(step(gs, event.id, "event_questions")).toMatchObject({ done: false, href: `/getting-started/questions?cycle=${event.id}` });
 
     await db.insert(profileAnswer).values({ memberId: alice.id, questionId: travel.id, value: "Train", status: "answered", cycleId: event.id });
     gs = await getGettingStarted(alice);

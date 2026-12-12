@@ -75,7 +75,7 @@ export default function ProfileQuestionForm({
 }: {
   // The page's own server action, passed in rather than imported: each
   // page's actions.ts owns its own revalidation (same reason
-  // dashboard/actions.ts keeps submitOnboardingAnswerAction separate from
+  // the getting-started walkthrough keeps its answer action separate from
   // profile's), and a server action can be handed to a server component
   // as a plain prop the way PrefilledAnswersReview already takes one.
   action: (formData: FormData) => Promise<void>;

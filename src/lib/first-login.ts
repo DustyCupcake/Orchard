@@ -1,51 +1,61 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { member, type member as memberTable } from "@/db/schema";
+import { computeGettingStarted } from "./getting-started";
 
 type Member = typeof memberTable.$inferSelect;
 
 /**
- * Where a login lands: `/welcome` once, then the Dashboard for ever.
+ * Where a login lands: the getting-started walkthrough when there's something
+ * new on the member's checklist, otherwise the Dashboard.
  *
  * Every entry point that starts a session calls this, which is what makes
- * the first-login screen reachable for all five provisioning paths without
- * any of them knowing about it. Two of them (application conversion and
- * admin roster import) create a Member *days* before the person logs in, so
- * "did this login create the account?" is not a question any entry point
- * can answer — the column is.
+ * the walkthrough reachable for all five provisioning paths without any of
+ * them knowing about it. Two of them (application conversion and admin
+ * roster import) create a Member *days* before the person logs in, so "did
+ * this login create the account?" is not a question any entry point can
+ * answer — the columns are.
  *
- * The one exception: when the visitor was bounced to the login page from
- * an app page, that page's destination (see login-destination.ts) wins
- * over this answer, so the rule here is what lands when there is no such
- * destination.
+ * "Something new" (docs/plans/getting-started-plan.md §3): the checklist
+ * isn't finished, and either the member has never been sent to the
+ * walkthrough, or an event with unfinished steps has opened since they last
+ * were. So it's the walkthrough on a first login and on the first login after
+ * a new event opens, and the dashboard card and the sidebar box the rest of
+ * the time. Sending them stamps `gettingStartedShownAt`.
  *
- * Deliberately a redirect on entry and nothing more. There is no
- * layout-level guard reading `profileCompletedAt`, so a member who closes
- * the tab on `/welcome` is in the app on their next click like anybody
- * else, and the screen cannot become the thing standing between somebody
- * and their own community — the posture this codebase takes everywhere
- * else, and the reason `hasCompletedOnboarding` is a nudge too.
+ * The one exception: when the visitor was bounced to the login page from an
+ * app page, that page's destination (see login-destination.ts) wins over this
+ * answer, and the indicator follows them there.
+ *
+ * Deliberately a redirect on entry and nothing more. There is no layout-level
+ * guard, so a member who closes the tab on the walkthrough is in the app on
+ * their next click like anybody else, and it cannot become the thing standing
+ * between somebody and their own community — the posture this codebase takes
+ * everywhere else.
  */
-export function firstLoginDestination(memberRow: Pick<Member, "profileCompletedAt">): "/welcome" | "/dashboard" {
-  return memberRow.profileCompletedAt ? "/dashboard" : "/welcome";
+export async function firstLoginDestination(memberRow: Member): Promise<"/getting-started" | "/dashboard"> {
+  const gs = await computeGettingStarted(memberRow);
+  if (!gs.next) return "/dashboard";
+  const shownAt = memberRow.gettingStartedShownAt;
+  const somethingNew =
+    shownAt === null ||
+    gs.groups.some((g) => g.openedAt !== null && g.openedAt > shownAt && g.steps.some((step) => !step.done));
+  if (!somethingNew) return "/dashboard";
+  await db.update(member).set({ gettingStartedShownAt: new Date() }).where(eq(member.id, memberRow.id));
+  return "/getting-started";
 }
 
 /**
  * The same answer, for a caller holding only an id.
  *
  * Invite redemption is the reason this exists: it produces a Member id and
- * nothing else, and the alternative was either threading the whole row
- * out of the transaction that just made it or re-reading it. A member
- * with no row at all is treated as "send them to /welcome", which is both
- * the right answer and the only one that can't get anyone locked out —
- * the page itself bounces them onward if they've already been through it.
+ * nothing else. A member with no row at all is sent to the walkthrough, which
+ * is the only answer that can't get anyone locked out — it sends them to log
+ * in if there's no session.
  */
-export async function firstLoginDestinationFor(memberId: string): Promise<"/welcome" | "/dashboard"> {
-  const [row] = await db
-    .select({ profileCompletedAt: member.profileCompletedAt })
-    .from(member)
-    .where(eq(member.id, memberId));
-  return row ? firstLoginDestination(row) : "/welcome";
+export async function firstLoginDestinationFor(memberId: string): Promise<"/getting-started" | "/dashboard"> {
+  const [row] = await db.select().from(member).where(eq(member.id, memberId));
+  return row ? firstLoginDestination(row) : "/getting-started";
 }
 
 /**

@@ -8,6 +8,50 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## a guided walkthrough for getting started, and a step for welcoming new people
+
+Slice B of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md) ("Slice B as built" there lists where it differs from the plan).
+
+**The walkthrough.** `/getting-started` takes a member through their checklist one step per page: three intro cards the first time, then their name and contact details, the questions the checklist counts, "Are you coming?" with dates, "Pick something to do", and "Help welcome new people", ending on a finish page that lists anything skipped. Every page is server-rendered and works without JavaScript. Each has "Do this later", which moves to the next unfinished step rather than looping, and "Go to the dashboard — finish later" in the header. The step list and a `<progress>` sit beside the step, folded above it on a phone. Focus moves to the step's heading, and a save is announced in a polite live region. Coming back resumes at the first unfinished step, and the sidebar box and every Dashboard checklist link now open the walkthrough.
+
+- The about step is the old `/welcome` form, moved; `/welcome` redirects there. Answers carried over from an application are reviewed on it.
+- The questions step reuses `/questions`' list, now `src/components/QuestionGroup.tsx`, narrowed to what the checklist counts.
+- The event step asks status and dates; the times, meals and note on the row are left as they were.
+- The task step offers up to three fitted suggestions for the event (`listTaskFitSuggestions` takes a `cycleId`), topped up with the event's newest open tasks, each claimable in place through `claimOrRequestToJoin`. Shifts and the board are linked, and the "how do you like to work?" axes are an optional disclosure.
+
+**The login redirect.** `firstLoginDestination` (now async) sends a login to the walkthrough when the checklist isn't finished and either the member has never been sent there, or an event with unfinished steps started after they last were. Otherwise it's the Dashboard. A stored destination still wins.
+
+**Help welcome new people (S5).** Two optional questions on one page. Recruitment mode (the existing subscription) is asked once, when the module is on, of anyone who doesn't hold a recruitment-granting task. How many newcomers you could accompany at an event (none, 1, 2 or 3) is asked per event, of members coming or maybe, when accompaniment is on. Neither is asked of someone the application process created until an event that started after their admission. When an accompaniment is made, everyone who offered for the newcomer's event (else the next open one) and holds fewer open accompaniments than they offered is added to its suggestions with the new reason `offered`. Nobody is assigned. The Recruitment page has the same control per open event, and now shows its error messages.
+
+**Migration `0131_getting_started_welcome_step`:**
+- `member.joined_via_admission_id`, set when an admission creates the member. The backfill takes the earliest admission that admitted the member no later than they joined.
+- `member.getting_started_shown_at`, backfilled from `profile_completed_at`.
+- The `accompaniment_offer` table, with a 0–3 check.
+- `offered` added to `task_suggestion_reason`.
+
+**Removed:** the Dashboard's onboarding panel and its four actions. `hasCompletedOnboarding` now means "has seen the intro cards", which are cut from four to three.
+
+Checked: `tsc` clean; ESLint clean on the changed files. New `tests/getting-started-welcome.test.ts` has 11 tests:
+- D7 is stamped at admission.
+- Who is asked which S5 question (existing member, recruitment holder, not coming, accompaniment off, module off, an applicant before and after their second event).
+- Any answer completes it.
+- Offers: 0–3 on an open event only, a newcomer suggested to those with room, and nobody once they're full, the next open event's offers when the arrival has none, and none for "none this time".
+- The step order.
+
+`first-login` was rewritten for the new rule (never shown, nothing left, a newer event, an older event), and `migrations` has a 0131 backfill test. These and the related files (accompaniment, dashboard, onboarding, recruitment, task suggestions, sign-in, OIDC, profile questions, participation, migration lint) passed on an isolated database: 366 tests. The full suite passes: 2,937 tests.
+
+In the browser, against a throwaway database, an unconfirmed existing member went through every step:
+- Intro, then a saved name, then an answered question, then "coming".
+- "Coming" added "Accompanying newcomers", 3 of 6.
+- A task claimed in place, then recruitment mode on with 2 newcomers, ending at "You're all set", 6 of 6.
+- The Dashboard then had no card, no sidebar box and no old panel. The Recruitment page showed "2" for the event, and `/welcome` landed on the about step.
+- Opening a second event brought the card back at 6 of 8, and `/getting-started` resumed at that event's step.
+- On a 375px phone, "Do this later" twice reached the finish page listing the two open steps.
+- Focus lands on each step's heading.
+- No errors in the console apart from the dev server's hot-reload socket.
+
+Not done: an axe pass and a VoiceOver run (§8 of the plan). Slice C, a notification when an event opens, is not built.
+
 ## a getting-started checklist that stays until it's done
 
 Slice A of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md): a checklist of what a member still has to do, for the community and for each open event. It shows as a card at the top of the Dashboard and as a progress box in the sidebar (in the top bar on a phone) on every page. Neither can be dismissed. Both go away once the last step is done, and nothing is ever locked behind them (D2).

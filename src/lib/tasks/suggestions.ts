@@ -21,6 +21,7 @@ export const SUGGESTION_REASON_LABEL: Record<SuggestionReason, string> = {
   proposed: "named when the task was proposed",
   shadowed: "shadowed this last time",
   suggested: "suggested",
+  offered: "offered to accompany at this event",
 };
 
 /** How the same reason reads to the person it is about. */
@@ -31,6 +32,7 @@ export const SUGGESTION_REASON_TO_THEM: Record<SuggestionReason, string> = {
   proposed: "you were named when the task was proposed",
   shadowed: "you shadowed this last time",
   suggested: "somebody thought you would fit",
+  offered: "you offered to accompany newcomers at this event",
 };
 
 export function joinReasons(reasons: SuggestionReason[], labels: Record<SuggestionReason, string>): string {

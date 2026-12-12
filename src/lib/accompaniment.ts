@@ -15,6 +15,7 @@ import { notify } from "./notifications/dispatch";
 import { publicAppUrl } from "./public-url";
 import { effectiveTimeZone, localDateInZone } from "./dates";
 import { planCheckIns } from "./accompaniment-check-ins";
+import { listOfferersWithRoom, offerEventFor } from "./accompaniment-offers";
 import { effectiveShares, getOpenAccompanimentOf, type Shares } from "./accompaniment-access";
 import { AXIS_SCALE_MAX, AXIS_SCALE_MIN, listMemberAxisValues, listTraitAxes } from "./trait-axes";
 import { getContributionBreakdown } from "./contribution";
@@ -128,6 +129,13 @@ export async function ensureAccompaniment(arrival: Arrival, memberId: string, op
   // those who said yes after the interview, whoever invited them, and whoever vouched for them.
   // Nobody is assigned and nobody is ranked; the people who might say yes are put where they
   // can see it, and where coordination can see them if nobody does.
+  // Plus anyone who offered to accompany at the newcomer's event and still has
+  // room (docs/plans/getting-started-plan.md D8), so this doesn't always fall on
+  // the people who did the interviews. Read before the accompaniment row below
+  // exists, so the count of what they already hold doesn't include this one.
+  const offerEventId = await offerEventFor(arrival, localDateInZone(new Date().toISOString(), effectiveTimeZone(null, communityRow)));
+  const offerers = offerEventId ? await listOfferersWithRoom(offerEventId) : [];
+
   const [yes, supporters, inviterId] = await Promise.all([
     db
       .select({ memberId: evaluation.evaluatorId })
@@ -140,6 +148,7 @@ export async function ensureAccompaniment(arrival: Arrival, memberId: string, op
     ...yes.map((r) => ({ taskId: created.id, memberId: r.memberId, reason: "said_yes" as const })),
     ...(inviterId ? [{ taskId: created.id, memberId: inviterId, reason: "invited" as const }] : []),
     ...supporters.map((r) => ({ taskId: created.id, memberId: r.memberId, reason: "supported" as const })),
+    ...offerers.map((offererId) => ({ taskId: created.id, memberId: offererId, reason: "offered" as const })),
   ].filter((e) => e.memberId !== memberId));
 
   const now = new Date();

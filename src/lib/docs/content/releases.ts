@@ -30,6 +30,22 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "A guided walkthrough for getting started",
+    summary:
+      "The first time you log in, and the first time after a new event opens, you're taken through what's left to do one step at a time.",
+    points: [
+      "Each step is one short page: your name and contact details, a few questions, whether you're coming, and something to do.",
+      "Every step has “Do this later”, and the dashboard is always one click away. When you come back, you pick up where you left off.",
+      "You can pick a task right there from a few suggestions for the event, or sign up for a shift instead.",
+      "If you've been around a while, there's a step about welcoming new people: turning on recruitment alerts, and how many newcomers you could accompany at this event (none is a fine answer).",
+      "When someone new joins, people who said they could accompany them, and still have room, are suggested for it. Nobody is assigned.",
+      "You can change how many newcomers you could accompany at any time on the Recruitment page.",
+      "The sidebar box now opens the walkthrough at your next step.",
+    ],
+    source: "a guided walkthrough for getting started, and a step for welcoming new people",
+  },
+  {
+    date: "2026-12-12",
     title: "A checklist for getting started",
     summary:
       "Your dashboard now lists what's left to do: for you, and for each event that's open. It stays until everything on it is done.",

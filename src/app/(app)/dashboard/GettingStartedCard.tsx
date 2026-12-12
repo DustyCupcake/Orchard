@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CheckCircle, Circle } from "@phosphor-icons/react/dist/ssr";
-import type { GettingStarted } from "@/lib/getting-started";
+import { formatEventDates, type GettingStarted } from "@/lib/getting-started";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 
 // The full getting-started checklist, at the top of the Dashboard
@@ -13,12 +13,6 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 // <progress> with a visible label. Only the *first* unfinished step gets the
 // primary button, so there is one obvious next thing and the rest are
 // secondary (the design conventions' one-primary-per-surface rule).
-
-function formatRange(start: string | null, end: string | null) {
-  if (!start) return null;
-  const fmt = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
-  return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
-}
 
 export default function GettingStartedCard({ gettingStarted }: { gettingStarted: GettingStarted }) {
   const { groups, doneCount, totalCount, next } = gettingStarted;
@@ -56,7 +50,7 @@ export default function GettingStartedCard({ gettingStarted }: { gettingStarted:
       </div>
 
       {groups.map((group) => {
-        const dates = formatRange(group.startDate, group.endDate);
+        const dates = formatEventDates(group.startDate, group.endDate);
         const headingId = `getting-started-${group.key}`;
         // A finished group folds to one line, so a returning member's list
         // for a new event isn't buried under last time's ticks.

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { branch, member, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -18,7 +18,9 @@ type Member = typeof memberTable.$inferSelect;
 // docs/plans/development-plan.md's Phase 56 — "a handful of static cards,
 // not a manual," the same hardcoded-per-use posture Forms' own MVP
 // fields already take. No CMS/authoring UI; editing these is a code
-// change, deliberately, until real use ever asks for more.
+// change, deliberately, until real use ever asks for more. Three since the
+// getting-started walkthrough shows them as its intro
+// (docs/plans/getting-started-plan.md §3: "no more than three").
 export const ONBOARDING_CARDS: { title: string; body: string }[] = [
   {
     title: "Work, not roles",
@@ -29,14 +31,10 @@ export const ONBOARDING_CARDS: { title: string; body: string }[] = [
     body: "See something open that fits your time or skills? Claim it. Stuck on something you're already holding? Park it with a note — nobody's watching a clock.",
   },
   {
-    title: "Start small, take on more",
-    body: "A task's detail page always shows what it actually needs — description, requirements, who else is on it. Finishing one nudges you toward related ones.",
+    title: "Your dashboard is home",
+    body: "What you're holding, what's waiting on you, and this checklist all live on your dashboard. Every task has a way to ask for help — you're never expected to figure it out alone.",
   },
-  {
-    title: "Ask when you're stuck",
-    body: "Every task has a \"talk to my coordinator\" button and a wiki for notes others left. You're never expected to figure it out alone.",
-  },
-];
+]
 
 export async function completeOnboarding(actor: Member) {
   await db.update(member).set({ hasCompletedOnboarding: true }).where(eq(member.id, actor.id));
@@ -65,15 +63,23 @@ const AXIS_SCALE_RANGE = AXIS_SCALE_MAX - AXIS_SCALE_MIN;
 // own right.
 export async function listTaskFitSuggestions(
   actor: Member,
-  options: { excludeTaskId?: string; limit?: number } = {},
+  options: { excludeTaskId?: string; limit?: number; cycleId?: string } = {},
 ): Promise<TaskFitSuggestion[]> {
   const limit = options.limit ?? 3;
 
+  // `cycleId` narrows to one event's tasks — the getting-started walkthrough's
+  // "pick something to do" step is about a specific event.
   const candidates = await db
     .select({ id: task.id, title: task.title, tags: task.tags, effort: task.effort, branchName: branch.name })
     .from(task)
     .innerJoin(branch, eq(task.branchId, branch.id))
-    .where(and(eq(task.communityId, actor.communityId), eq(task.status, "unclaimed")));
+    .where(
+      and(
+        eq(task.communityId, actor.communityId),
+        eq(task.status, "unclaimed"),
+        options.cycleId ? eq(task.cycleId, options.cycleId) : undefined,
+      ),
+    );
 
   const relevantCandidates = options.excludeTaskId
     ? candidates.filter((c) => c.id !== options.excludeTaskId)
@@ -133,4 +139,26 @@ export async function listTaskFitSuggestions(
 
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map(({ id, title, branchName }) => ({ id, title, branchName }));
+}
+
+/**
+ * A few unclaimed tasks of one event, newest first, for the getting-started
+ * walkthrough's task step when the fitted suggestions above come up short —
+ * someone with no tags or axis answers yet has no fit signal at all, and
+ * should still see something they can pick up there and then.
+ */
+export async function listOpenTasksForEvent(
+  actor: Member,
+  cycleId: string,
+  options: { excludeTaskIds?: string[]; limit?: number } = {},
+): Promise<TaskFitSuggestion[]> {
+  const rows = await db
+    .select({ id: task.id, title: task.title, branchName: branch.name })
+    .from(task)
+    .innerJoin(branch, eq(task.branchId, branch.id))
+    .where(and(eq(task.communityId, actor.communityId), eq(task.cycleId, cycleId), eq(task.status, "unclaimed")))
+    .orderBy(desc(task.createdAt))
+    .limit((options.limit ?? 5) + (options.excludeTaskIds?.length ?? 0));
+  const exclude = new Set(options.excludeTaskIds ?? []);
+  return rows.filter((r) => !exclude.has(r.id)).slice(0, options.limit ?? 5);
 }

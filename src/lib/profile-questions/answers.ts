@@ -504,7 +504,7 @@ export function stillOwesAnswer({ question, existingAnswer }: OutstandingQuestio
 // src/lib/recruitment/decisions.ts) rather than anything the member
 // typed into this platform directly. Shown as a compact, editable
 // summary rather than re-asked from scratch — see
-// src/app/(app)/dashboard/PrefilledAnswersReview.tsx.
+// src/app/getting-started/PrefilledAnswersReview.tsx.
 // Changed mind about a decline, or want to revisit a deferral: the
 // "Your answers" editor on /profile needs to surface those rows, not just
 // the answered ones. It stays a "your standing facts" list either way —

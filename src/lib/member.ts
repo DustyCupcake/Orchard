@@ -16,7 +16,7 @@ import { seedPrimaryContactMethod } from "./contact-methods";
  * the order that best answers "what does this person want to be called",
  * and only falls back to the email's local part when nothing did. That
  * last case is not a naming scheme: `t.doe` is a placeholder, which is
- * why `/welcome` now asks before anyone else sees it.
+ * why the getting-started walkthrough asks before anyone else sees it.
  *
  * `email` is required rather than defaulted, because the local part is
  * the one fallback that is always available and the only thing four of

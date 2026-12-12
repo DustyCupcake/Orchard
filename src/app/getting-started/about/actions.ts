@@ -7,12 +7,13 @@ import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getCurrentMember } from "@/lib/session";
 import { markProfileCompleted } from "@/lib/first-login";
+import { computeGettingStarted, nextHrefAfter } from "@/lib/getting-started";
 import { addMemberLanguage, MEMBER_LANGUAGE_LEVELS } from "@/lib/member-languages";
 import { CONTACT_METHOD_VISIBILITIES, createContactMethod, updateContactMethod } from "@/lib/contact-methods";
 
 function redirectWithError(err: unknown): never {
   const message = err instanceof Error ? err.message : "Something went wrong — try again.";
-  redirect(`/welcome?error=${encodeURIComponent(message)}`);
+  redirect(`/getting-started/about?error=${encodeURIComponent(message)}`);
 }
 
 // `getCurrentMember`, never `getViewingContext`, and the difference is
@@ -123,21 +124,11 @@ export async function completeProfileSetupAction(formData: FormData) {
   // half-applied profile.
   await markProfileCompleted(current.id, { onlyIfUnset: true });
 
-  revalidatePath("/dashboard");
-  redirect("/dashboard");
-}
-
-/**
- * Take the "I'll do this later" out of the way.
- *
- * Marks the column exactly as submitting does, which is what makes the
- * screen genuinely once-only instead of a thing that follows somebody
- * around the app. The honest cost is that it never comes back on its own —
- * so the copy on the button is a promise, and everything on this page
- * stays editable at /profile, and that is the deal being made.
- */
-export async function skipProfileSetupAction() {
-  const current = await requireMember();
-  await markProfileCompleted(current.id, { onlyIfUnset: true });
-  redirect("/dashboard");
+  revalidatePath("/", "layout");
+  // On to the next unfinished step of the walkthrough, read after the write
+  // so this one is no longer counted.
+  const fresh = (await getCurrentMember()) ?? current;
+  const gs = await computeGettingStarted(fresh);
+  const next = nextHrefAfter(gs, "about", null);
+  redirect(`${next}${next.includes("?") ? "&" : "?"}saved=about`);
 }
