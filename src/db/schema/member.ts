@@ -126,6 +126,14 @@ export const member = pgTable("member", {
   // reading this, so a member who walks away from /welcome is in the app
   // like anyone else, and simply never sees it again.
   profileCompletedAt: timestamp("profile_completed_at", { withTimezone: true }),
+  // When the member *confirmed* the values above (their name, above all) —
+  // set only by finishing /welcome or saving a name on /profile, never by
+  // skipping. The getting-started checklist reads this ("About you" is done
+  // when it is set), which is why it has to be a second column rather than
+  // `profileCompletedAt` above: that one is set on skip too, so it answers
+  // "was this person offered the screen", not "did they tell us what to
+  // call them". See docs/plans/getting-started-plan.md D3.
+  profileConfirmedAt: timestamp("profile_confirmed_at", { withTimezone: true }),
   // The nav switcher's persisted selection (Phase 65) — null means the
   // aggregate "all active cycles" default. Plain uuid, NOT a real FK:
   // cycle.ts already imports member.ts (for started_by/closed_by), so

@@ -65,7 +65,7 @@ export async function completeProfileSetupAction(formData: FormData) {
     // overwrite them with empties.
     await db
       .update(member)
-      .set({ name, emailNotificationsEnabled })
+      .set({ name, emailNotificationsEnabled, profileConfirmedAt: new Date() })
       .where(eq(member.id, current.id));
 
     // Visibility per existing method. `visibility_<id>` rather than a

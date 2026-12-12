@@ -5,6 +5,8 @@ import AccompanimentCard from "./AccompanimentCard";
 import AccompanyInvitations from "./AccompanyInvitations";
 import CheckInsDue from "./CheckInsDue";
 import CompanionRequests from "./CompanionRequests";
+import GettingStartedCard from "./GettingStartedCard";
+import { getGettingStarted } from "@/lib/getting-started";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { CheckCircle, Tree, Users, ChartLineUp, Warning } from "@phosphor-icons/react/dist/ssr";
@@ -380,6 +382,7 @@ export default async function DashboardPage({
         ? "cycle"
         : "general";
 
+  const gettingStarted = await getGettingStarted(viewing);
   const [feed, snapshot] = await Promise.all([
     getPersonalFeed(viewing),
     getCommunitySnapshot(viewing, { cycleIds: scopeCycleIds, singleCycleId: singleScopeCycle?.id ?? null }),
@@ -473,7 +476,12 @@ export default async function DashboardPage({
         </div>
       )}
 
-      {outstandingRequiredQuestions.length > 0 && (
+      <GettingStartedCard gettingStarted={gettingStarted} />
+
+      {/* While the checklist is up it already lists these questions (required
+          ones count on it, docs/plans/getting-started-plan.md Q4), so the
+          strip would say the same thing twice. */}
+      {outstandingRequiredQuestions.length > 0 && !gettingStarted.next && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] px-4 py-3">
           <p className="text-[length:var(--text-body)] text-[var(--warning)]">
             {outstandingRequiredQuestions.length === 1

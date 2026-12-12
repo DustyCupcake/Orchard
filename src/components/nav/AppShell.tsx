@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Eye, Warning } from "@phosphor-icons/react";
 import { NavIcon } from "./phosphor-icon-map";
 import CycleSwitcher from "./CycleSwitcher";
+import { GettingStartedBox, GettingStartedTopBarLink } from "./GettingStartedProgress";
 import { forgetThisDevice } from "@/lib/push-client";
 import FeedbackDialog from "./FeedbackDialog";
 import {
@@ -672,6 +673,15 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
 
   return (
     <>
+      {/* The first thing a keyboard or screen-reader user reaches: past the
+          sidebar's dozens of links straight to the page. Hidden until it has
+          focus. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-[var(--radius-md)] focus:bg-[var(--surface)] focus:px-4 focus:py-3 focus:font-semibold focus:text-[var(--accent-1)] focus:shadow-[var(--shadow-md)]"
+      >
+        Skip to content
+      </a>
       <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center border-b border-[var(--border)] bg-[var(--surface)] px-3 md:hidden">
         <button onClick={() => setMobileOpen(true)} className="-ml-2 p-2 text-[var(--text-muted)]" aria-label="Open menu">
           <NavIcon name="menu" size={20} />
@@ -679,6 +689,7 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
         <span className="ml-2">
           <BrandMark name={ctx.communityName} logoUrl={ctx.communityLogoUrl} />
         </span>
+        {ctx.gettingStarted && <GettingStartedTopBarLink progress={ctx.gettingStarted} />}
       </div>
 
       {mobileOpen && (
@@ -692,6 +703,7 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
               onCloseMobile={() => setMobileOpen(false)}
             />
             <CycleSwitcher ctx={ctx.cycleSwitcher} urlScope={urlScope} subPath={cycleSubPath} collapsed={false} />
+            {ctx.gettingStarted && <GettingStartedBox progress={ctx.gettingStarted} collapsed={false} />}
             <SidebarNavList collapsed={false} {...navListProps} />
             <UserBlock memberName={ctx.memberName} collapsed={false} />
           </div>
@@ -712,12 +724,15 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
           onToggleCollapsed={() => setCollapsed((v) => !v)}
         />
         <CycleSwitcher ctx={ctx.cycleSwitcher} urlScope={urlScope} subPath={cycleSubPath} collapsed={collapsed} />
+        {ctx.gettingStarted && <GettingStartedBox progress={ctx.gettingStarted} collapsed={collapsed} />}
         <SidebarNavList collapsed={collapsed} {...navListProps} />
         <UserBlock memberName={ctx.memberName} collapsed={collapsed} />
       </div>
 
       <main
-        className={`bg-[var(--bg)] pt-14 transition-[margin] duration-150 md:pt-0 ${collapsed ? "md:ml-16" : "md:ml-64"}`}
+        id="main-content"
+        tabIndex={-1}
+        className={`bg-[var(--bg)] pt-14 focus:outline-none transition-[margin] duration-150 md:pt-0 ${collapsed ? "md:ml-16" : "md:ml-64"}`}
       >
         {ctx.viewAs && (
           <div className="flex flex-wrap items-center justify-center gap-2 border-b border-[var(--accent-1-border)] bg-[var(--accent-1-soft)] px-4 py-2 text-center text-sm text-[var(--accent-1)]">

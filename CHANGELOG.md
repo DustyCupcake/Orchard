@@ -8,6 +8,31 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## a getting-started checklist that stays until it's done
+
+Slice A of [`docs/plans/getting-started-plan.md`](docs/plans/getting-started-plan.md): a checklist of what a member still has to do, for the community and for each open event. It shows as a card at the top of the Dashboard and as a progress box in the sidebar (in the top bar on a phone) on every page. Neither can be dismissed. Both go away once the last step is done, and nothing is ever locked behind them (D2).
+
+The steps are computed, never stored (D1), by `getGettingStarted` in `src/lib/getting-started.ts`, which is cached per request and read by both the shell and the Dashboard:
+
+- **About you:** your name and contact details (done when `member.profile_confirmed_at` is set), then the once-ever questions the community tagged for onboarding or marked required. A deferral counts as an answer, by the same rule as the required-questions badge: `stillOwesAnswer` was extracted from `listOutstandingRequiredQuestions` so the two can't disagree.
+- **Each open event, soonest first:** "Are you coming?" (a participation row exists), that event's tagged or required questions, and "Pick something to do", which a non-shadow claim on one of the event's tasks or a sign-up for one of its shifts both satisfy. Answering "not coming" drops the last two.
+- A new event brings the list back by itself, because there is no participation row yet. A finished group folds to a single "All done" line so last time's ticks don't bury the new steps.
+
+**Migration `0130_profile_confirmed_at`** adds `member.profile_confirmed_at`. `/welcome`'s "Save and continue" and a name save on `/profile` set it, and skipping does not. `profile_completed_at` still marks "was offered /welcome" and still drives the one-time login redirect. `/welcome` now only bounces someone away if they have *confirmed*, so the checklist can link a skipper back to it. The backfill confirms every existing member except those whose name is still exactly the local part of one of their login emails (case-insensitive).
+
+Also:
+- An app-wide "Skip to content" link, the first thing Tab reaches.
+- The Dashboard's "You have N questions you still need to answer" strip is hidden while the checklist is up, because the checklist lists the same questions.
+- Progress bars use a `.progress-accent` class in `globals.css`, because `accent-color` on `<progress>` was ignored in the browser this was checked in and the bar came out green.
+
+`listOutstandingQuestions` takes an optional `include` filter that applies before the per-question answer lookups, so the checklist pays only for the few questions it asks about.
+
+Checked: `tsc` clean; ESLint clean on the changed files (the four warnings that remain were already there, in files this doesn't touch). New `tests/getting-started.test.ts` has 9 tests: no event, complete, a new event re-opening the list, not coming, shadow and other-event claims, shifts, tagged and required questions with deferrals, event-scoped questions, and event order. Those, plus `first-login`, `dashboard`, `profile-questions`, `participation` and `migration-lint`, pass: 143 tests on an isolated database. The full suite passes too: 2,924 tests. The backfill was run by hand on sample rows: `t.doe` with login `T.Doe@…` stays unconfirmed, while "Toby" and "Sam" are confirmed.
+
+In the browser, against a throwaway database, a fresh member saw 0 of 5. Skipping `/welcome` left that step open, and saving a name closed it. "Coming" on the event card ticked its step. Deferring both questions ticked theirs. Claiming the event's task from the board made the card and the sidebar box disappear. Opening a second event brought both back at 5 of 8, with the finished groups folded. On a 375px phone the top-bar link showed "5 of 8", and the first Tab reached "Skip to content". There were no console errors.
+
+Not in this slice: the guided `/getting-started` walkthrough, the "help welcome new people" step (recruitment mode and accompanying), and a notification when an event opens. Those are slices B and C of the plan.
+
 ## budget amounts can have cents
 
 Slice A of the budget overhaul ([`docs/plans/budget-overhaul-plan.md`](docs/plans/budget-overhaul-plan.md), decision B14). Every amount in the Budget module was a whole number of currency units; 21 of the 36 expense rows in the 2026 camp workbook have cents, so a real receipt could not be entered as it was. Amounts are now integer **cents** everywhere: in the database, between library functions and over the API. Only the edges see anything else, through one helper, `src/lib/money.ts`:

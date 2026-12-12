@@ -39,11 +39,14 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
     redirect("/login");
   }
 
-  // The "you've already been here" bounce. Keeps a bookmarked or shared
+  // The "you've already done this" bounce. Keeps a bookmarked or shared
   // /welcome link from parking somebody on a form for a profile that's
-  // already set up — and it's the reason the screen can be a genuine
-  // one-time redirect rather than a permanent destination.
-  if (current.profileCompletedAt) {
+  // already set up. It reads the *confirmed* column, not the offered one:
+  // someone who skipped this screen still has "About you" on their
+  // getting-started checklist, and that checklist links here
+  // (docs/plans/getting-started-plan.md D3). The login redirect itself
+  // still fires only once — firstLoginDestination reads profileCompletedAt.
+  if (current.profileConfirmedAt) {
     redirect("/dashboard");
   }
 

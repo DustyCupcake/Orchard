@@ -314,15 +314,19 @@ export type OutstandingQuestion = {
 // ever arrives from a query string on a page the member can already read.
 export async function listOutstandingQuestions(
   actor: Member,
-  options: { surface?: string; cycleId?: string | null } = {},
+  options: { surface?: string; cycleId?: string | null; include?: (question: ProfileQuestion) => boolean } = {},
 ): Promise<OutstandingQuestion[]> {
   const allQuestions = await db
     .select()
     .from(profileQuestion)
     .where(and(eq(profileQuestion.communityId, actor.communityId), isNull(profileQuestion.archivedAt)));
-  const questions = options.surface
-    ? allQuestions.filter((q) => q.surfaces.includes(options.surface!))
-    : allQuestions;
+  // `include` narrows before the per-question answer lookups below, so a
+  // caller that only cares about a few questions (the getting-started
+  // checklist, on every page) pays for those and not for every question
+  // the community has.
+  const questions = allQuestions.filter(
+    (q) => (!options.surface || q.surfaces.includes(options.surface)) && (!options.include || options.include(q)),
+  );
 
   // The member's own declared cycle (Phase 65) — not the nav's
   // view-scope switcher — so glancing at a different cycle never hides
@@ -452,30 +456,39 @@ export async function listOutstandingRequiredQuestions(actor: Member): Promise<O
 
   const now = new Date();
   const outstanding = await listOutstandingQuestions(actor);
-  return outstanding.filter(({ question, existingAnswer }) => {
-    if (!question.required) return false;
-    // Never answered at all.
-    if (!existingAnswer) return true;
+  return outstanding.filter((item) => item.question.required && stillOwesAnswer(item, now));
+}
 
-    // A refusal is a real answer and the end of it — no due date, no nag,
-    // no way to talk someone into it. (Only ever reached for a question
-    // that has since withdrawn the option; listOutstandingQuestions
-    // above keeps every other declined row off the list entirely.)
-    if (existingAnswer.status === "declined") return true;
+/**
+ * Whether an outstanding item still lacks a real answer, by the rules the
+ * comment above listOutstandingRequiredQuestions gives: a deferral counts as
+ * answered unless the question no longer offers one or its `requiredBy` date
+ * has passed. Shared with the getting-started checklist
+ * (src/lib/getting-started.ts), which counts a question as done by the same
+ * rules, so the two can never disagree about whether something is owed.
+ */
+export function stillOwesAnswer({ question, existingAnswer }: OutstandingQuestion, now: Date = new Date()): boolean {
+  // Never answered at all.
+  if (!existingAnswer) return true;
 
-    // Same for a deferral on a question with no "not yet" (a date of
-    // birth, a legal name): stored before the flag was switched off, so
-    // not an answer the community ever solicited.
-    if (existingAnswer.status === "deferred" && !question.allowDeferral) return true;
+  // A refusal is a real answer and the end of it — no due date, no nag,
+  // no way to talk someone into it. (Only ever reached for a question
+  // that has since withdrawn the option; listOutstandingQuestions
+  // above keeps every other declined row off the list entirely.)
+  if (existingAnswer.status === "declined") return true;
 
-    if (existingAnswer.status !== "deferred") return false;
-    // Deferred, but the date the community said it needed a real answer
-    // by has now passed — back on the list. A deferral with no due date
-    // stays satisfied forever, which is the point: "I don't know yet" is
-    // the right answer for a standing emergency-contact question and the
-    // wrong one for a bed count two weeks out.
-    return Boolean(question.requiredBy && new Date(question.requiredBy) <= now);
-  });
+  // Same for a deferral on a question with no "not yet" (a date of
+  // birth, a legal name): stored before the flag was switched off, so
+  // not an answer the community ever solicited.
+  if (existingAnswer.status === "deferred" && !question.allowDeferral) return true;
+
+  if (existingAnswer.status !== "deferred") return false;
+  // Deferred, but the date the community said it needed a real answer
+  // by has now passed — back on the list. A deferral with no due date
+  // stays satisfied forever, which is the point: "I don't know yet" is
+  // the right answer for a standing emergency-contact question and the
+  // wrong one for a bed count two weeks out.
+  return Boolean(question.requiredBy && new Date(question.requiredBy) <= now);
 }
 
 // Once-ever answers a member has already given — shown/editable

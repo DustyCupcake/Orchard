@@ -1,3 +1,4 @@
+import { getGettingStarted } from "./getting-started";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { cycle, participation, task, taskAssignment } from "@/db/schema";
@@ -160,6 +161,11 @@ export type NavContext = {
   // member would see it — this field is only here for the banner text
   // and the "End View-as" button.
   viewAs: { targetId: string; targetName: string } | null;
+  // The getting-started checklist's progress, for the sidebar's progress box
+  // (docs/plans/getting-started-plan.md §4). Null once every step is done,
+  // which is what makes the box leave the shell: it can't be dismissed, only
+  // finished.
+  gettingStarted: { doneCount: number; totalCount: number; nextTitle: string; nextGroupTitle: string } | null;
   // The global cycle-switcher's own data (docs/plans/development-plan.md's
   // Phase 65) — CycleSwitcher.tsx renders from this directly rather
   // than fetching anything itself.
@@ -315,6 +321,7 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
   // a second "what's the current phase" resolution. Never bypasses
   // Community.modulesEnabled — only promotes an already-visible module.
   const outstandingRequiredQuestions = await listOutstandingRequiredQuestions(actor);
+  const gettingStarted = await getGettingStarted(actor);
 
   const currentPhase = await getCurrentPhase(actor.communityId);
   if (currentPhase?.highlightModuleKey) {
@@ -396,6 +403,14 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
   const statusByCycleId = new Map(myOpenStatusRows.map((r) => [r.cycleId, r.status]));
 
   return {
+    gettingStarted: gettingStarted.next
+      ? {
+          doneCount: gettingStarted.doneCount,
+          totalCount: gettingStarted.totalCount,
+          nextTitle: gettingStarted.next.title,
+          nextGroupTitle: gettingStarted.next.groupTitle,
+        }
+      : null,
     memberName: actor.name,
     communityName: community.name,
     communityLogoUrl: community.logoUrl,

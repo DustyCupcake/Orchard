@@ -30,6 +30,21 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "A checklist for getting started",
+    summary:
+      "Your dashboard now lists what's left to do: for you, and for each event that's open. It stays until everything on it is done.",
+    points: [
+      "It covers telling us your name, answering the questions your community asks everyone, saying whether you're coming, and picking a task or a shift.",
+      "A small box in the sidebar (at the top of the screen on a phone) shows how far along you are and links to the list.",
+      "When a new event opens, its steps appear on the list by themselves.",
+      "If you're not coming to an event, you won't be asked to pick a task for it.",
+      "Nothing is locked while the list is open: it's a reminder, not a gate.",
+      "Press Tab on any page to reach a new “Skip to content” link.",
+    ],
+    source: "a getting-started checklist that stays until it's done",
+  },
+  {
+    date: "2026-12-12",
     title: "Budget amounts can have cents",
     summary:
       "Every amount in the budget, from an expense to the ask, can now be entered with cents, so a receipt goes in exactly as it reads.",
