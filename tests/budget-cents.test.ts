@@ -18,6 +18,7 @@ import {
   settleEventBudget,
   submitBudgetProposal,
   lineItemInput,
+  payBack,
 } from "@/lib/budget";
 import { createCycle } from "@/lib/cycles";
 import { setPermissionGrant } from "@/lib/permissions";
@@ -73,6 +74,10 @@ describe("Amounts in cents", () => {
     expect((await getBudgetMoney(alice, budget.id)).balance).toBe(10000);
 
     await recordEntry(alice, budget.id, { kind: "expense", amount: 7495, description: "Power cord", occurredOn: TODAY, memberId: bob.id });
+    expect((await getBudgetMoney(alice, budget.id)).balance).toBe(2505);
+
+    // Bob is paid back to the cent, and paying him moves no balance.
+    await payBack(alice, budget.id, { memberId: bob.id, amount: 7495 });
     expect((await getBudgetMoney(alice, budget.id)).balance).toBe(2505);
 
     // The surplus goes back to the community's budget to the cent.

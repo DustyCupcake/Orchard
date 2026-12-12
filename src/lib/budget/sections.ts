@@ -63,6 +63,30 @@ export async function canManageSection(
   return Boolean(row);
 }
 
+/**
+ * Whether the actor manages the section a line is in through its task — the
+ * task-holder half of canManageSection, without the holder. Money uses this, not
+ * canManageSection: an open Budget module makes everyone an "owner" for
+ * proposals, and that must never make everyone's expenses count at once.
+ */
+export async function managesLineSection(actor: Member, lineId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ taskId: taskAssignment.taskId })
+    .from(budgetLine)
+    .innerJoin(budgetSection, eq(budgetSection.id, budgetLine.sectionId))
+    .innerJoin(taskAssignment, eq(taskAssignment.taskId, budgetSection.taskId))
+    .where(
+      and(
+        eq(budgetLine.id, lineId),
+        eq(budgetLine.communityId, actor.communityId),
+        eq(taskAssignment.memberId, actor.id),
+        eq(taskAssignment.isShadow, false),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 async function requireSectionManager(actor: Member, budget: BudgetCycleRow, section: SectionRow) {
   if (!(await canManageSection(actor, budget, section))) {
     throw new ForbiddenError("Only the budget holder or this section's manager can change it");
@@ -649,7 +673,14 @@ export async function setBudgetLineDone(actor: Member, lineId: string, done: boo
 /** Lines an entry can be made against, labelled with their section, in page order. */
 export async function listBudgetLineChoices(actor: Member, budgetCycleId: string) {
   return db
-    .select({ id: budgetLine.id, label: budgetLine.label, direction: budgetLine.direction, sectionName: budgetSection.name })
+    .select({
+      id: budgetLine.id,
+      label: budgetLine.label,
+      direction: budgetLine.direction,
+      sectionId: budgetSection.id,
+      sectionName: budgetSection.name,
+      done: sql<boolean>`${budgetLine.doneAt} is not null`,
+    })
     .from(budgetLine)
     .innerJoin(budgetSection, eq(budgetSection.id, budgetLine.sectionId))
     .where(and(eq(budgetLine.budgetCycleId, budgetCycleId), eq(budgetLine.communityId, actor.communityId)))

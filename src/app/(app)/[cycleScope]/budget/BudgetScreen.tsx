@@ -13,6 +13,8 @@ import {
   ensureEventBudget,
   getAllocationOutlook,
   getBudgetMoney,
+  getBudgetTodo,
+  getOwed,
   getBudgetSections,
   getContributionSummary,
   getSettlementState,
@@ -32,8 +34,8 @@ import SelectField from "@/components/ui/SelectField";
 import Tabs from "@/components/ui/Tabs";
 import { submitBudgetProposalAction } from "./actions";
 import { formatAmount } from "./format";
-import { AskCard, SectionsCard } from "./PlanOverview";
-import { ContributionsCard, EntryForm, EntryList, FundingCard, MoneyCard, SettlementCard } from "./LedgerSection";
+import { AskCard, SectionsCard, TodoStrip } from "./PlanOverview";
+import { ContributionsCard, EntryForm, EntryList, FundingCard, MoneyCard, OwedCard, SettlementCard } from "./LedgerSection";
 import LineItemsEditor from "./LineItemsEditor";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "./paths";
 import ProposalCard from "./ProposalCard";
@@ -70,7 +72,10 @@ export type BudgetSearchParams = {
   entryConfirmed?: string;
   entryRejected?: string;
   entryReversed?: string;
-  reimbursed?: string;
+  paidBack?: string;
+  flagged?: string;
+  unflagged?: string;
+  entryEdited?: string;
   proposalClosed?: string;
   requested?: string;
   settled?: string;
@@ -99,7 +104,10 @@ const NOTICE_TABS: [keyof BudgetSearchParams, BudgetTab][] = [
   ["entryConfirmed", "money"],
   ["entryRejected", "money"],
   ["entryReversed", "money"],
-  ["reimbursed", "money"],
+  ["paidBack", "money"],
+  ["flagged", "money"],
+  ["unflagged", "money"],
+  ["entryEdited", "money"],
   ["settled", "money"],
   ["settling", "money"],
   ["requested", "money"],
@@ -122,7 +130,10 @@ const NOTICES: [keyof BudgetSearchParams, string][] = [
   ["entryConfirmed", "Entry confirmed — it counts now."],
   ["entryRejected", "Entry rejected."],
   ["entryReversed", "Entry reversed — an opposite entry cancels it, and the original stays visible."],
-  ["reimbursed", "Marked as paid back."],
+  ["paidBack", "Paid back — it's recorded, and what they're owed has gone down."],
+  ["flagged", "Flagged. It still counts; clear the flag once it's sorted."],
+  ["unflagged", "Flag cleared."],
+  ["entryEdited", "Changed. What it said before is kept."],
   ["proposalClosed", "Proposal closed — what was left of it is free again."],
 ];
 
@@ -223,7 +234,7 @@ export default async function BudgetScreen({
         })()
       : Promise.resolve(null);
 
-  const [branches, proposalViews, plan, lineChoices, isHolder, allMembers, money, ledger, contributions, outlook, settlement, kitchenView] = await Promise.all([
+  const [branches, proposalViews, plan, lineChoices, isHolder, allMembers, money, ledger, contributions, outlook, settlement, kitchenView, owed, todo] = await Promise.all([
     moduleOn ? listBranches(viewing) : Promise.resolve([]),
     hasBudget ? listBudgetProposalViews(viewing, resolvedCycleId) : Promise.resolve([]),
     currentCycle ? getBudgetSections(viewing, currentCycle.id) : Promise.resolve(null),
@@ -236,6 +247,8 @@ export default async function BudgetScreen({
     currentCycle ? getAllocationOutlook(viewing, currentCycle.id) : Promise.resolve(null),
     currentCycle ? getSettlementState(viewing, currentCycle.id) : Promise.resolve(null),
     kitchen,
+    hasBudget ? getOwed(viewing, currentCycle?.id ?? null) : Promise.resolve([]),
+    currentCycle ? getBudgetTodo(viewing, currentCycle.id) : Promise.resolve(null),
   ]);
   // Money is the grant's holder's and nobody else's: `isHolder` above says who
   // may decide proposals (an open Budget module makes that everyone), while
@@ -317,7 +330,7 @@ export default async function BudgetScreen({
     <>
       {moduleOn && (
         <Link href="/budget/contributions" className={BUTTON_GHOST}>
-          My contributions
+          My money
         </Link>
       )}
       {moduleOn && isCommunityBudget && (
@@ -440,6 +453,7 @@ export default async function BudgetScreen({
                 canEnterOpeningBalance={!hasOpeningBalance}
                 approvedProposals={approvedProposals}
                 lines={lineChoices}
+                managedSectionIds={todo?.managedSectionIds ?? []}
                 members={allMembers.map((m) => ({ id: m.id, name: m.name }))}
                 today={new Date().toISOString().slice(0, 10)}
                 backHref={backHref}
@@ -568,6 +582,7 @@ export default async function BudgetScreen({
                       {statusLine && (
                         <p className="mt-5 text-[length:var(--text-body)] text-[var(--text-muted)]">{statusLine}</p>
                       )}
+                      {todo && !finished && <TodoStrip todo={todo} budgetHref={backHref} />}
                       <AskCard
                         plan={plan}
                         published={published}
@@ -700,6 +715,15 @@ export default async function BudgetScreen({
 
                   {money && <MoneyCard money={money} isCommunityBudget={isCommunityBudget} />}
 
+                  <OwedCard
+                    owed={owed}
+                    asHolder={ledgerHolder}
+                    cycleScope={cycleScope}
+                    budgetCycleId={currentCycle?.id ?? null}
+                    canPayBack={!currentCycle?.settledAt}
+                    isCommunityBudget={isCommunityBudget}
+                  />
+
                   {currentCycle && outlook && (
                     <FundingCard outlook={outlook} isHolder={ledgerHolder && !finished} cycleScope={cycleScope} budgetCycleId={currentCycle.id} />
                   )}
@@ -713,6 +737,7 @@ export default async function BudgetScreen({
                         cycleScope={cycleScope}
                         proposalTitleById={proposalTitleById}
                         lineLabelById={lineLabelById}
+                        viewerId={viewing.id}
                       />
                     </>
                   )}

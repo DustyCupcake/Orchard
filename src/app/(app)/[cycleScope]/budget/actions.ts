@@ -12,7 +12,9 @@ import {
   confirmEntry,
   declineBudgetProposal,
   getBudgetCycle,
-  markEntryReimbursed,
+  editPendingEntry,
+  flagEntry,
+  payBack,
   publishBudgetAsk,
   recordEntry,
   recordEntryInput,
@@ -354,7 +356,10 @@ export async function recordEntryAction(formData: FormData) {
       receiptNote: String(formData.get("receiptNote") ?? "").trim() || null,
       proposalId: String(formData.get("proposalId") ?? "").trim() || null,
       lineId: String(formData.get("lineId") ?? "").trim() || null,
-      memberId: String(formData.get("memberId") ?? "").trim() || null,
+      ...paidByFields(actor.id, String(formData.get("paidBy") ?? formData.get("memberId") ?? "").trim()),
+      receipt: receiptField(formData),
+      lineDone: formData.get("lineDone") === "on",
+      asContribution: formData.get("asContribution") === "on",
     });
     await recordEntry(actor, budgetCycleId, input);
   } catch (err) {
@@ -402,20 +407,74 @@ export async function reverseEntryAction(formData: FormData) {
   redirect(`${budgetPath(cycleScope)}?entryReversed=1`);
 }
 
-export async function reimburseEntryAction(formData: FormData) {
+// Who paid an expense, as the form says it: "me", "pot" (the event's own
+// account), or a member's id (the holder, entering for someone).
+function paidByFields(actorId: string, paidBy: string) {
+  if (paidBy === "pot") return { paidFromPot: true, memberId: null };
+  if (paidBy === "me") return { memberId: actorId };
+  return { memberId: paidBy || null };
+}
+
+function receiptField(formData: FormData) {
+  const r = String(formData.get("receipt") ?? "");
+  return r === "have" || r === "missing" ? r : null;
+}
+
+// The holder pays someone back what they're owed, in part or in full, or counts
+// it as their contribution.
+export async function payBackAction(formData: FormData) {
   const actor = await requireMember();
+  const budgetCycleId = String(formData.get("budgetCycleId") ?? "").trim() || null;
   const cycleScope = String(formData.get("cycleScope") ?? "active");
   try {
-    await markEntryReimbursed(actor, String(formData.get("entryId")));
+    await payBack(actor, budgetCycleId, {
+      memberId: String(formData.get("memberId") ?? ""),
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim(), "the amount paid back"),
+      how: formData.get("how") === "contribution" ? "contribution" : "paid",
+      note: String(formData.get("note") ?? "").trim() || null,
+    });
   } catch (err) {
     redirectWithError(cycleScope, err);
   }
   revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?reimbursed=1`);
+  redirect(`${budgetPath(cycleScope)}?paidBack=1`);
 }
 
-// An approved proposal has been spent or abandoned: close it, releasing what is
-// left. The budget's holder only, enforced inside closeBudgetProposal.
+// Flag a counted entry to look at again, or (with no note and `clear`) unflag it.
+export async function flagEntryAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const entryId = String(formData.get("entryId"));
+  try {
+    await flagEntry(actor, entryId, formData.get("clear") ? null : { note: String(formData.get("note") ?? "") });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?${formData.get("clear") ? "unflagged" : "flagged"}=1`);
+}
+
+// Whoever entered a waiting entry changes it.
+export async function editEntryAction(formData: FormData) {
+  const actor = await requireMember();
+  const cycleScope = String(formData.get("cycleScope") ?? "active");
+  const entryId = String(formData.get("entryId"));
+  try {
+    await editPendingEntry(actor, entryId, {
+      amount: parseMoneyOrThrow(String(formData.get("amount") ?? "").trim()),
+      description: String(formData.get("description") ?? ""),
+      occurredOn: String(formData.get("occurredOn") ?? ""),
+      receipt: receiptField(formData),
+      receiptNote: String(formData.get("receiptNote") ?? "").trim() || null,
+      ...(formData.has("lineId") ? { lineId: String(formData.get("lineId") ?? "").trim() || null } : {}),
+    });
+  } catch (err) {
+    redirectWithError(cycleScope, err);
+  }
+  revalidatePath(budgetPath(cycleScope));
+  redirect(`${budgetPath(cycleScope)}?entryEdited=1`);
+}
+
 export async function closeBudgetProposalAction(formData: FormData) {
   const actor = await requireMember();
   const cycleScope = String(formData.get("cycleScope") ?? "active");

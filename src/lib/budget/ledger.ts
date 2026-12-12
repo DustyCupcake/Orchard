@@ -1,16 +1,17 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { budgetEntry, budgetProposal, member } from "@/db/schema";
+import { budgetEntry, budgetEntryEdit, budgetLine, budgetProposal, member } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getBudgetCycle } from "./cycles";
 import { holdsBudgetGrant } from "./owner";
+import { formatMoney } from "../money";
 import { requireEventTakingPart } from "./proposals";
 
-import { requireEntryLine } from "./sections";
+import { managesLineSection, requireEntryLine } from "./sections";
 
 type Member = typeof memberTable.$inferSelect;
 type EntryRow = typeof budgetEntry.$inferSelect;
@@ -63,6 +64,15 @@ export const recordEntryInput = z.object({
   // Who paid an expense out of their own pocket, or who paid a contribution in.
   // Only the owner can set it; a member's own claim is always about themselves.
   memberId: z.string().uuid().nullable().optional(),
+  // An expense paid from the event's own account rather than anyone's pocket:
+  // the holder (leaving memberId empty) or a section's manager, in their section.
+  paidFromPot: z.boolean().optional(),
+  // An expense's receipt: have it, or missing (B11).
+  receipt: z.enum(["have", "missing"]).nullable().optional(),
+  // "This line is done" (B4): applied when the expense counts.
+  lineDone: z.boolean().optional(),
+  // "Count it towards my contribution instead of paying me back" (B12).
+  asContribution: z.boolean().optional(),
 });
 export type RecordEntryInput = z.infer<typeof recordEntryInput>;
 
@@ -103,6 +113,9 @@ function scopeCondition(communityId: string, cycleId: string | null) {
 //                        income, an expense, or a contribution a member paid in
 //                        — born confirmed, since the person who confirms is the
 //                        person recording it.
+//   a section's manager  an expense against a line of their own section (B11's
+//                        trust rule), paid by themselves or from the event's
+//                        account — born confirmed; the holder can flag it.
 //   any other member     an expense on an open event's budget, or a contribution
 //                        to an event or to the community's own budget, always
 //                        about themselves: they paid something out of pocket and
@@ -151,8 +164,25 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
   // Whose pocket an expense came out of, or who paid a contribution in. A
   // member's own claim is about them; the owner may name someone, and must for a
   // contribution, since a contribution is always somebody's.
+  // A section's manager entering an expense against their own section's line
+  // counts at once, like the holder (B11).
+  const manager =
+    !holder && parsed.kind === "expense" && Boolean(parsed.lineId) && scope.cycleId !== null
+      ? await managesLineSection(actor, parsed.lineId!)
+      : false;
+  const countsNow = holder || manager;
+
+  if (parsed.paidFromPot && !countsNow) {
+    throw new ForbiddenError("Only the budget's holder or the section's manager can enter what the event's account paid for");
+  }
+  if (parsed.paidFromPot && parsed.kind !== "expense") {
+    throw new AppError("Only an expense is paid from the event's account");
+  }
+
   let memberId: string | null = null;
-  if (!holder) {
+  if (parsed.paidFromPot) {
+    if (parsed.memberId) throw new AppError("Say who paid it, or that the event's account did, not both");
+  } else if (!holder) {
     memberId = actor.id;
   } else if (parsed.kind === "contribution" && !parsed.memberId) {
     throw new AppError("Say who paid it");
@@ -166,6 +196,15 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
   }
   if (parsed.kind !== "expense" && parsed.kind !== "contribution" && memberId !== null) {
     throw new AppError("Only an expense or a contribution is about a member");
+  }
+  if (parsed.lineDone && (parsed.kind !== "expense" || !parsed.lineId)) {
+    throw new AppError("Only an expense against a line can mark the line done");
+  }
+  if (parsed.asContribution && (parsed.kind !== "expense" || memberId === null)) {
+    throw new AppError("Only an expense someone paid out of their own pocket can count towards their contribution");
+  }
+  if (parsed.receipt && parsed.kind !== "expense") {
+    throw new AppError("Only an expense has a receipt to keep");
   }
 
   if (parsed.lineId) {
@@ -203,11 +242,14 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
       cycleId: scope.cycleId,
       kind: parsed.kind,
       amount: signed,
-      status: holder ? "confirmed" : "pending",
+      status: countsNow ? "confirmed" : "pending",
       memberId,
       submittedBy: actor.id,
-      confirmedBy: holder ? actor.id : null,
-      confirmedAt: holder ? new Date() : null,
+      confirmedBy: countsNow ? actor.id : null,
+      confirmedAt: countsNow ? new Date() : null,
+      receipt: parsed.kind === "expense" ? (parsed.receipt ?? null) : null,
+      closesLine: parsed.lineDone ?? false,
+      asContribution: parsed.asContribution ?? false,
       description: parsed.description || "Contribution",
       occurredOn: parsed.occurredOn,
       receiptNote: parsed.receiptNote || null,
@@ -215,7 +257,45 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
       lineId: parsed.lineId ?? null,
     })
     .returning();
+  if (countsNow) await applyWhenCounted(actor, created);
   return created;
+}
+
+// What an expense asked for that waits until it counts: closing its line, and
+// offsetting it against the payer's contribution.
+async function applyWhenCounted(actor: Member, entry: EntryRow) {
+  if (entry.closesLine && entry.lineId) {
+    await db
+      .update(budgetLine)
+      .set({ doneAt: new Date(), doneBy: actor.id })
+      .where(and(eq(budgetLine.id, entry.lineId), isNull(budgetLine.doneAt)));
+  }
+  if (entry.asContribution && entry.memberId) {
+    await writeOffset(actor, entry.cycleId, entry.memberId, -entry.amount, entry.occurredOn, `Counted as a contribution: ${entry.description}`);
+  }
+}
+
+// Money owed to a member, settled by counting it as what they paid in (B12): a
+// reimbursement and a contribution for the same amount, written as one pair.
+// No cash moves; what they're owed falls and what they've contributed rises.
+async function writeOffset(actor: Member, cycleId: string | null, memberId: string, amount: number, occurredOn: string, description: string) {
+  const offsetId = crypto.randomUUID();
+  const common = {
+    communityId: actor.communityId,
+    cycleId,
+    status: "confirmed" as const,
+    memberId,
+    submittedBy: actor.id,
+    confirmedBy: actor.id,
+    confirmedAt: new Date(),
+    description,
+    occurredOn,
+    offsetId,
+  };
+  await db.insert(budgetEntry).values([
+    { ...common, kind: "reimbursement", amount: -amount },
+    { ...common, kind: "contribution", amount },
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -251,6 +331,7 @@ export async function confirmEntry(actor: Member, entryId: string) {
     .set({ status: "confirmed", confirmedBy: actor.id, confirmedAt: new Date() })
     .where(eq(budgetEntry.id, entryId))
     .returning();
+  await applyWhenCounted(actor, updated);
   return updated;
 }
 
@@ -293,46 +374,164 @@ export async function reverseEntry(actor: Member, entryId: string, input: z.infe
   }
 
   const today = new Date().toISOString().slice(0, 10);
+  // The two halves of an offset are undone together, so what a member is owed
+  // and what they contributed never disagree.
+  if (entry.offsetId) {
+    const halves = await db.select().from(budgetEntry).where(eq(budgetEntry.offsetId, entry.offsetId));
+    const partner = halves.find((h) => h.id !== entry.id && !h.reversesEntryId);
+    if (partner) {
+      const [partnerReversed] = await db.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.reversesEntryId, partner.id));
+      if (!partnerReversed) await insertReversal(actor, partner, parsed.note, today);
+    }
+  }
+  return insertReversal(actor, entry, parsed.note, today);
+}
+
+async function insertReversal(actor: Member, entry: EntryRow, note: string, today: string) {
   const [created] = await db
     .insert(budgetEntry)
     .values({
       communityId: actor.communityId,
       cycleId: entry.cycleId,
-      kind: "adjustment",
+      // A reimbursement's reversal is a reimbursement too, so everything that
+      // leaves reimbursements out of a balance leaves it out as well.
+      kind: entry.kind === "reimbursement" ? "reimbursement" : "adjustment",
       amount: -entry.amount,
       status: "confirmed",
       memberId: entry.memberId,
       submittedBy: actor.id,
       confirmedBy: actor.id,
       confirmedAt: new Date(),
-      decisionNote: parsed.note,
+      decisionNote: note,
       description: `Reversal of: ${entry.description}`,
       occurredOn: today,
       proposalId: entry.proposalId,
       lineId: entry.lineId,
-      reversesEntryId: entryId,
+      reversesEntryId: entry.id,
     })
     .returning();
   return created;
 }
 
-// "Who is still owed": an expense a member paid out of their own pocket, once
-// the owner has paid them back.
-export async function markEntryReimbursed(actor: Member, entryId: string) {
+export const payBackInput = z.object({
+  memberId: z.string().uuid(),
+  amount: z.number().int("Amounts are in whole cents").positive("Enter what was paid back"),
+  // Paid back in money, or counted towards their contribution instead (B12).
+  how: z.enum(["paid", "contribution"]).default("paid"),
+  occurredOn: isoDate.optional(),
+  note: z.string().trim().max(300).nullable().optional(),
+});
+
+/**
+ * The holder pays a member back some or all of what they're owed (B12). It is a
+ * reimbursement entry, partial allowed but never more than is owed; or, with
+ * `how: "contribution"`, the amount counts as what they paid in instead.
+ */
+export async function payBack(actor: Member, budgetCycleId: string | null, input: z.input<typeof payBackInput>) {
+  const scope = await resolveScope(actor, budgetCycleId);
+  const parsed = payBackInput.parse(input);
+  if (!(await holdsBudgetGrant(actor, { cycleId: scope.cycleId }))) {
+    throw new ForbiddenError("Only this budget's owner can pay people back");
+  }
+  if (scope.budgetCycle?.settledAt) {
+    throw new ConflictError("This budget is settled; its books are closed");
+  }
+  const owed = (await getOwed(actor, budgetCycleId)).find((o) => o.memberId === parsed.memberId);
+  if (!owed || owed.owed <= 0) throw new ConflictError("They aren't owed anything from this budget");
+  if (parsed.amount > owed.owed) {
+    throw new AppError(`They're owed ${formatMoney(owed.owed)}; pay back no more than that`);
+  }
+  const occurredOn = parsed.occurredOn ?? new Date().toISOString().slice(0, 10);
+  if (parsed.how === "contribution") {
+    await writeOffset(actor, scope.cycleId, parsed.memberId, parsed.amount, occurredOn, parsed.note || "Counted as a contribution from what they were owed");
+    return;
+  }
+  await db.insert(budgetEntry).values({
+    communityId: actor.communityId,
+    cycleId: scope.cycleId,
+    kind: "reimbursement",
+    amount: -parsed.amount,
+    status: "confirmed",
+    memberId: parsed.memberId,
+    submittedBy: actor.id,
+    confirmedBy: actor.id,
+    confirmedAt: new Date(),
+    description: parsed.note || "Paid back",
+    occurredOn,
+  });
+}
+
+export const flagEntryInput = z.object({ note: z.string().trim().min(1, "Say what to look at").max(300) });
+
+// The holder marks a counted entry to look at again (B11's other half of the
+// trust rule). It still counts; the flag is a note, cleared when settled.
+export async function flagEntry(actor: Member, entryId: string, input: z.infer<typeof flagEntryInput> | null) {
   const entry = await getEntry(actor, entryId);
   await requireEntryHolder(actor, entry);
-  if (entry.kind !== "expense" || entry.status !== "confirmed" || entry.memberId === null) {
-    throw new ConflictError("Only a confirmed expense that a member paid out of pocket can be marked reimbursed");
+  if (input === null) {
+    const [updated] = await db
+      .update(budgetEntry)
+      .set({ flaggedAt: null, flaggedBy: null, flagNote: null })
+      .where(eq(budgetEntry.id, entryId))
+      .returning();
+    return updated;
   }
-  if (entry.reimbursedAt) {
-    throw new ConflictError("That has already been marked reimbursed");
-  }
+  const parsed = flagEntryInput.parse(input);
+  if (entry.status !== "confirmed") throw new ConflictError("Only a counted entry can be flagged — a waiting one can be rejected");
   const [updated] = await db
     .update(budgetEntry)
-    .set({ reimbursedAt: new Date() })
+    .set({ flaggedAt: new Date(), flaggedBy: actor.id, flagNote: parsed.note })
     .where(eq(budgetEntry.id, entryId))
     .returning();
   return updated;
+}
+
+export const editPendingEntryInput = z.object({
+  amount: z.number().int("Amounts are in whole cents").positive("Enter the amount as a positive number").optional(),
+  description: z.string().trim().min(1, "Say what it was for").max(300).optional(),
+  occurredOn: isoDate.optional(),
+  receipt: z.enum(["have", "missing"]).nullable().optional(),
+  receiptNote: z.string().trim().max(500).nullable().optional(),
+  lineId: z.string().uuid().nullable().optional(),
+});
+
+/**
+ * Whoever entered a pending entry can change it until it is decided (B11), and
+ * each change keeps what it was before in `budget_entry_edit`. A counted entry
+ * is corrected by a reversal, as ever.
+ */
+export async function editPendingEntry(actor: Member, entryId: string, input: z.input<typeof editPendingEntryInput>) {
+  const entry = await getEntry(actor, entryId);
+  if (entry.submittedBy !== actor.id) throw new ForbiddenError("Only whoever entered it can change it");
+  if (entry.status !== "pending") throw new ConflictError("It has been decided; ask the budget's holder to correct it");
+  const parsed = editPendingEntryInput.parse(input);
+  if (parsed.lineId) await requireEntryLine(actor, entry.cycleId, parsed.lineId, entry.kind);
+  if (parsed.lineId === null && entry.closesLine) throw new AppError("It marks its line done; keep a line, or untick that first");
+  if (parsed.receipt !== undefined && entry.kind !== "expense") throw new AppError("Only an expense has a receipt to keep");
+
+  const next: Partial<EntryRow> = {};
+  if (parsed.amount !== undefined) next.amount = entry.kind === "expense" ? -parsed.amount : parsed.amount;
+  if (parsed.description !== undefined) next.description = parsed.description;
+  if (parsed.occurredOn !== undefined) next.occurredOn = parsed.occurredOn;
+  if (parsed.receipt !== undefined) next.receipt = parsed.receipt;
+  if (parsed.receiptNote !== undefined) next.receiptNote = parsed.receiptNote || null;
+  if (parsed.lineId !== undefined) next.lineId = parsed.lineId;
+  const before = Object.fromEntries(
+    Object.entries(next)
+      .filter(([k, v]) => entry[k as keyof EntryRow] !== v)
+      .map(([k]) => [k, entry[k as keyof EntryRow]]),
+  );
+  if (Object.keys(before).length === 0) return entry;
+  await db.insert(budgetEntryEdit).values({ entryId, editedBy: actor.id, before });
+  const [updated] = await db.update(budgetEntry).set(next).where(eq(budgetEntry.id, entryId)).returning();
+  return updated;
+}
+
+export async function listEntryEdits(actor: Member, entryId: string) {
+  const entry = await getEntry(actor, entryId);
+  const holder = await holdsBudgetGrant(actor, { cycleId: entry.cycleId });
+  if (!holder && entry.submittedBy !== actor.id && entry.memberId !== actor.id) throw new NotFoundError("Entry not found");
+  return db.select().from(budgetEntryEdit).where(eq(budgetEntryEdit.entryId, entryId)).orderBy(desc(budgetEntryEdit.editedAt));
 }
 
 // ---------------------------------------------------------------------------
@@ -389,6 +588,63 @@ function effectiveKind(row: EntryRow, byId: Map<string, EntryRow>) {
   return row.reversesEntryId ? (byId.get(row.reversesEntryId)?.kind ?? row.kind) : row.kind;
 }
 
+export interface Owed {
+  memberId: string;
+  name: string;
+  /** What they paid out of pocket that counts, net of reversals. */
+  fronted: number;
+  /** What has been paid back, or counted as their contribution. */
+  paidBack: number;
+  /** fronted − paidBack: what they're still owed (negative if paid back too much). */
+  owed: number;
+  /** Their expenses still waiting for the holder. */
+  waiting: number;
+}
+
+/**
+ * What each member is owed by a budget (B12). An expense marked paid back
+ * before reimbursements were entries (`reimbursed_at` with no reimbursement
+ * written) is left out, since it was settled the old way.
+ */
+export function owedFrom(rows: EntryRow[]): Map<string, Omit<Owed, "name">> {
+  const byId = new Map(rows.map((r) => [r.id, r] as const));
+  const out = new Map<string, Omit<Owed, "name">>();
+  const of = (memberId: string) => {
+    const o = out.get(memberId) ?? { memberId, fronted: 0, paidBack: 0, owed: 0, waiting: 0 };
+    out.set(memberId, o);
+    return o;
+  };
+  for (const r of rows) {
+    if (!r.memberId) continue;
+    const kind = effectiveKind(r, byId);
+    if (r.status === "pending" && kind === "expense") of(r.memberId).waiting -= r.amount;
+    if (r.status !== "confirmed") continue;
+    if (kind === "expense" && !r.reimbursedAt) of(r.memberId).fronted -= r.amount;
+    if (r.kind === "reimbursement") of(r.memberId).paidBack -= r.amount;
+  }
+  for (const o of out.values()) o.owed = o.fronted - o.paidBack;
+  return out;
+}
+
+/**
+ * Who this budget owes, and how much. The holder sees everyone; anyone else only
+ * themselves (D8). Only people with something owed, paid back or waiting.
+ */
+export async function getOwed(actor: Member, budgetCycleId: string | null): Promise<Owed[]> {
+  const scope = await resolveScope(actor, budgetCycleId);
+  const holder = await holdsBudgetGrant(actor, { cycleId: scope.cycleId });
+  const rows = await db.select().from(budgetEntry).where(scopeCondition(actor.communityId, scope.cycleId));
+  const owed = [...owedFrom(rows).values()].filter(
+    (o) => (holder || o.memberId === actor.id) && (o.owed !== 0 || o.waiting !== 0 || o.fronted !== 0),
+  );
+  if (owed.length === 0) return [];
+  const members = await db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, actor.communityId));
+  const nameOf = new Map(members.map((m) => [m.id, m.name] as const));
+  return owed
+    .map((o) => ({ ...o, name: nameOf.get(o.memberId) ?? "—" }))
+    .sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name));
+}
+
 export interface BudgetMoney {
   /** The sum of confirmed entries. */
   balance: number;
@@ -404,6 +660,8 @@ export interface BudgetMoney {
   transfers: number;
   /** Money recorded as spent, net of anything reversed. */
   spent: number;
+  /** What members are still owed for things they paid for, in total. Names no one. */
+  owed: number;
   /** Entries waiting for the holder, or null for anyone who isn't one. */
   pendingCount: number | null;
   /** Per approved proposal: what was approved and what has been spent against it. */
@@ -420,7 +678,9 @@ export async function getBudgetMoney(actor: Member, budgetCycleId: string | null
   const scope = await resolveScope(actor, budgetCycleId);
   const rows = await db.select().from(budgetEntry).where(scopeCondition(actor.communityId, scope.cycleId));
   const byId = new Map(rows.map((r) => [r.id, r] as const));
-  const confirmed = rows.filter((r) => r.status === "confirmed");
+  // Paying someone back settles what the budget already counted as spent, so it
+  // never moves the balance or the spending.
+  const confirmed = rows.filter((r) => r.status === "confirmed" && r.kind !== "reimbursement");
 
   const balance = confirmed.reduce((sum, r) => sum + r.amount, 0);
   const income = confirmed.filter((r) => effectiveKind(r, byId) === "income").reduce((sum, r) => sum + r.amount, 0);
@@ -458,6 +718,7 @@ export async function getBudgetMoney(actor: Member, budgetCycleId: string | null
     contributed,
     transfers,
     spent,
+    owed: [...owedFrom(rows).values()].reduce((sum, o) => sum + Math.max(0, o.owed), 0),
     pendingCount: holder ? rows.filter((r) => r.status === "pending").length : null,
     proposals,
     committed,

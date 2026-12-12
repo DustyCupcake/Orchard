@@ -1,8 +1,9 @@
 # Budget overhaul: sections of lines, an ask in tiers, and a shared mode for settling up
 
 **Status:** planned 2026-12-12. **Slice A (cents) built 2026-12-12** (migration `0129`, merged). **Slice B (sections,
-lines and tiers) built 2026-12-12** on `feat/budget-sections` (migration `0130`). See "Slice A as built" and "Slice B
-as built" at the end. Slices C–H not started. Replaces
+lines and tiers) built 2026-12-12** on `feat/budget-sections` (migration `0130`). **Slice C (expenses against lines,
+who's owed) built 2026-12-12** on `feat/budget-expenses`, cut from B (migration `0131`). See the "as built" sections at
+the end. Slices D–H not started. Replaces
 [`archive/budget-ledger-and-settle-up-plan.md`](archive/budget-ledger-and-settle-up-plan.md) (2026-12-08), which kept
 the old proposal-and-backing frame and read "ad-hoc" as a bill splitter. That plan's cents, import/export, editable
 pending entries, loans and settle-up arithmetic carry over here; the rest of it is dropped.
@@ -358,3 +359,39 @@ kitchen's shopping list costs into the food line automatically (a natural follow
 - **The 2026 workbook** is the acceptance test in `tests/budget-sections.test.ts`, entered as sections with invented
   line names: 6,910.57 base over 31 people, 223 each. The workbook's own SUM is 22.08 lower, because its Blossom
   contingency cell holds text and is skipped; its projects (2,100) are slice E's.
+
+## Slice C as built
+
+- **Migration `0131`**: `budget_entry` gains `receipt` (have/missing), `flagged_at`/`flagged_by`/`flag_note`,
+  `closes_line`, `as_contribution` and `offset_id`; a `reimbursement` entry kind; and `budget_entry_edit` (the
+  before-values of each change to a pending entry). No `paid_by` column: an expense with no member was paid from the
+  account, as before. No `counterparty_member_id`: payments between members are shared mode's (slice F).
+- **Old "paid back" marks are not converted.** Postgres can't use an enum value in the transaction that adds it, and
+  the migrator runs every pending migration in one, so `0131` can't write reimbursement entries for expenses marked
+  `reimbursed_at` earlier. Instead such an expense is left out of what is owed (it was settled the old way), and
+  `reimbursed_at` is no longer set; slice H can convert and drop it. This differs from §8.
+- **Owed** (`owedFrom`, `getOwed`): per member, the counted expenses they paid for (net of reversals, less old
+  paid-back ones) minus the reimbursements to them. A reimbursement is negative and is left out of the balance, the
+  spending, the plan and the close-time warning; its reversal is a reimbursement too, so one `kind <> 'reimbursement'`
+  covers both. `getBudgetMoney` adds the total owed (naming no one). Paying back never exceeds what is owed.
+- **Offset (B12)**: "count it as their contribution" writes a reimbursement and a contribution sharing an
+  `offset_id`; reversing either half reverses both. It can be asked for on the expense (applied when it counts) or
+  chosen by the holder when paying back.
+- **Trust rule (B11)**: an expense counts at once for the real holder (`holdsBudgetGrant`) or for the holder of the
+  section's task entering it against that section's line (`managesLineSection`, deliberately not `canManageSection`,
+  whose `isBudgetOwner` an open module grants to everyone). Only they can say the event's account paid. Everyone
+  else's waits. "This line is done" is stored on the expense and applied when it counts, so a rejected claim never
+  closes a line.
+- **Flags, receipts, edits**: the holder flags a counted entry with a note (still counts) and clears it; receipts are
+  have/missing on expenses; whoever entered a pending entry edits amount, text, date, receipt and line.
+- **Settling refuses while anyone is owed**, except when the community's holder closes an ownerless event's books.
+- **Pages**: the expense form asks who paid, the receipt, "this line is done" and "count towards my contribution"
+  (marking the sections the person manages); the entry list shows receipts missing, flags, paid back and offsets,
+  with flag and change forms; a "Who is owed" card with a pay-back form; the to-do strip on the overview; and
+  `/budget/contributions` became **My money**. New API routes: `/api/budget-owed` (GET, POST to pay back),
+  `/api/budget-entries/[id]` (GET edits, PATCH a pending entry), `/api/budget-entries/[id]/flag`; the `reimburse`
+  route is gone.
+- **The 2026 workbook** is the acceptance test in `tests/budget-expenses.test.ts`: its In-and-Out rows (names
+  invented), entered against lines, give its column B per line, and the people still owed are the five its
+  Reimbursements sheet and "Reimbursed?" column leave unpaid. Its playspace figure counts the shade pole bowls twice
+  (also under Wood); the test says so. The loan row is slice E's.

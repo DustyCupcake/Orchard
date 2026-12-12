@@ -1,17 +1,20 @@
 import Link from "next/link";
-import type { AllocationOutlook, BudgetEntryView, BudgetMoney, ContributionSummary, SettlementState } from "@/lib/budget";
+import type { AllocationOutlook, BudgetEntryView, BudgetMoney, ContributionSummary, Owed, SettlementState } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
   confirmEntryAction,
+  editEntryAction,
+  flagEntryAction,
+  payBackAction,
   recordEntryAction,
-  reimburseEntryAction,
   rejectEntryAction,
   requestEventAllocationAction,
   reverseEntryAction,
   settleEventBudgetAction,
 } from "./actions";
+import { moneyInputValue } from "@/lib/money";
 import { formatAmount } from "./format";
 
 // What a negative amount looks like: a real minus sign, and money out in words.
@@ -68,6 +71,11 @@ export function MoneyCard({ money, isCommunityBudget }: { money: BudgetMoney; is
               : `${formatAmount(-money.transfers)} was returned to the community's budget.`}
         </p>
       )}
+      {money.owed > 0 && (
+        <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+          {formatAmount(money.owed)} of what was spent is still owed to people who paid for it themselves.
+        </p>
+      )}
       {money.pendingCount !== null && money.pendingCount > 0 && (
         <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
           {money.pendingCount} {money.pendingCount === 1 ? "entry is" : "entries are"} waiting for you to confirm below, and not counted yet.
@@ -89,6 +97,7 @@ export function EntryForm({
   canEnterOpeningBalance,
   approvedProposals,
   lines = [],
+  managedSectionIds = [],
   members,
   today,
   backHref,
@@ -100,7 +109,9 @@ export function EntryForm({
   canEnterOpeningBalance: boolean;
   approvedProposals: { id: string; title: string }[];
   /** The budget's lines, for an expense (a cost line) or income (an income line) to go against. */
-  lines?: { id: string; label: string; direction: "cost" | "income"; sectionName: string }[];
+  lines?: { id: string; label: string; direction: "cost" | "income"; sectionId: string; sectionName: string; done: boolean }[];
+  /** Sections the person manages through their task: an expense there counts at once (B11). */
+  managedSectionIds?: string[];
   members: { id: string; name: string }[];
   today: string;
   backHref: string;
@@ -144,9 +155,10 @@ export function EntryForm({
       {!isHolder && (
         <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
           {isCommunityBudget
-            ? "Money you've given to the community's budget."
-            : "Something you paid for out of your own pocket, or money you've paid in."}{" "}
-          The budget&rsquo;s owner confirms it before it counts{isCommunityBudget ? "" : ", and marks an expense paid back once you've been reimbursed"}.
+            ? "Money you've given to the community's budget. The budget's owner confirms it before it counts."
+            : managedSectionIds.length > 0
+              ? "Something bought for the event, or money you've paid in. An expense against a line in a section you manage counts at once; anything else waits for the budget's owner to confirm it."
+              : "Something you paid for out of your own pocket, or money you've paid in. The budget's owner confirms it before it counts, and pays you back."}
         </p>
       )}
       <label className="flex flex-col gap-1">
@@ -165,11 +177,22 @@ export function EntryForm({
         <span className={LABEL}>Date</span>
         <input type="date" name="occurredOn" required defaultValue={today} className={`${INPUT} w-fit`} />
       </label>
+      {!onlyContribution && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className={LABEL}>The receipt (expenses)</legend>
+          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+            <input type="radio" name="receipt" value="have" defaultChecked /> I have it
+          </label>
+          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+            <input type="radio" name="receipt" value="missing" /> It&rsquo;s missing
+          </label>
+        </fieldset>
+      )}
       <label className="flex flex-col gap-1">
-        <span className={LABEL}>Receipt or reference (optional)</span>
+        <span className={LABEL}>Reference (optional)</span>
         <input type="text" name="receiptNote" placeholder="a shop, an invoice number, where the receipt is" className={INPUT} />
         <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-          Just a note for now — there&rsquo;s no upload. Keep the receipt itself somewhere you can find it.
+          There&rsquo;s no upload yet. Keep the receipt itself somewhere you can find it.
         </span>
       </label>
       {lines.length > 0 && !onlyContribution && (
@@ -177,21 +200,35 @@ export function EntryForm({
           <span className={LABEL}>Which line is it for? (expenses and income)</span>
           <SelectField name="lineId" defaultValue="" className={INPUT}>
             <option value="">Not on any line</option>
-            {[...new Set(lines.map((l) => l.sectionName))].map((section) => (
-              <optgroup key={section} label={section}>
-                {lines
-                  .filter((l) => l.sectionName === section)
-                  .map((l) => (
+            {[...new Set(lines.map((l) => l.sectionId))].map((sectionId) => {
+              const inSection = lines.filter((l) => l.sectionId === sectionId);
+              const yours = managedSectionIds.includes(sectionId);
+              return (
+                <optgroup key={sectionId} label={`${inSection[0].sectionName}${yours ? " (yours)" : ""}`}>
+                  {inSection.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.label}
                       {l.direction === "income" ? " (income)" : ""}
+                      {l.done ? " (done)" : ""}
                     </option>
                   ))}
-              </optgroup>
-            ))}
+                </optgroup>
+              );
+            })}
           </SelectField>
           <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
             An expense goes against a cost line, income against an income line. Pick a line or a proposal below, not both.
+          </span>
+        </label>
+      )}
+      {lines.length > 0 && !onlyContribution && (
+        <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+          <input type="checkbox" name="lineDone" className="mt-1" />
+          <span>
+            This line is done: nothing more will be spent on it
+            <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">
+              It then counts at exactly what was spent, and its contingency drops out. If the expense waits to be confirmed, the line is marked done when it is.
+            </span>
           </span>
         </label>
       )}
@@ -208,17 +245,39 @@ export function EntryForm({
           </SelectField>
         </label>
       )}
-      {isHolder && (
+      {isHolder ? (
         <label className="flex flex-col gap-1">
           <span className={LABEL}>Who paid it? (an expense paid out of pocket, or a contribution)</span>
-          <SelectField name="memberId" defaultValue="" className={INPUT}>
-            <option value="">Nobody — it was paid from the budget</option>
+          <SelectField name="paidBy" defaultValue="pot" className={INPUT}>
+            <option value="pot">{isCommunityBudget ? "The community's account" : "The event's account"}</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
             ))}
           </SelectField>
+        </label>
+      ) : (
+        managedSectionIds.length > 0 &&
+        !onlyContribution && (
+          <fieldset className="flex flex-col gap-1">
+            <legend className={LABEL}>Who paid it? (expenses)</legend>
+            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+              <input type="radio" name="paidBy" value="me" defaultChecked /> I did, out of my own pocket
+            </label>
+            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+              <input type="radio" name="paidBy" value="pot" /> The event&rsquo;s account (in a section I manage)
+            </label>
+          </fieldset>
+        )
+      )}
+      {!isCommunityBudget && !onlyContribution && (
+        <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+          <input type="checkbox" name="asContribution" className="mt-1" />
+          <span>
+            {isHolder ? "Count it towards their contribution instead of paying them back" : "Count it towards my contribution instead of paying me back"}
+            <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">For an expense someone paid out of their own pocket.</span>
+          </span>
         </label>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -243,12 +302,15 @@ export function EntryList({
   cycleScope,
   proposalTitleById,
   lineLabelById = new Map(),
+  viewerId,
 }: {
   entries: BudgetEntryView[];
   asHolder: boolean;
   cycleScope: string;
   proposalTitleById: Map<string, string>;
   lineLabelById?: Map<string, string>;
+  /** Whoever is looking: they can change a waiting entry they entered. */
+  viewerId?: string;
 }) {
   if (entries.length === 0) {
     return (
@@ -260,7 +322,8 @@ export function EntryList({
   return (
     <ul className="mt-2 flex flex-col gap-2">
       {entries.map(({ entry, memberName, submitterName, reversedBy }) => {
-        const owed = entry.kind === "expense" && entry.status === "confirmed" && entry.memberId !== null && !entry.reimbursedAt && !reversedBy;
+        const canEdit = viewerId !== undefined && entry.submittedBy === viewerId && entry.status === "pending";
+        const canFlag = asHolder && entry.status === "confirmed" && !entry.reversesEntryId && !reversedBy;
         const canReverse = asHolder && entry.status === "confirmed" && !entry.reversesEntryId && entry.kind !== "opening_balance" && !reversedBy;
         return (
           <li key={entry.id} className={CARD}>
@@ -270,8 +333,12 @@ export function EntryList({
               <Tag tone={STATUS_TONE[entry.status]}>{entry.status === "pending" ? "Waiting" : entry.status === "confirmed" ? "Counted" : "Rejected"}</Tag>
               {reversedBy && <Tag tone="neutral">Reversed</Tag>}
               {entry.reversesEntryId && <Tag tone="neutral">Reversal</Tag>}
-              {owed && <Tag tone="warning">Owed to {memberName}</Tag>}
-              {entry.reimbursedAt && <Tag tone="success">Paid back</Tag>}
+              {entry.kind === "reimbursement" && !entry.reversesEntryId && (
+                <Tag tone="success">{entry.offsetId ? `Counted as ${memberName}'s contribution` : `Paid back to ${memberName}`}</Tag>
+              )}
+              {entry.kind === "expense" && entry.reimbursedAt && <Tag tone="success">Paid back</Tag>}
+              {entry.kind === "expense" && entry.receipt === "missing" && <Tag tone="warning">Receipt missing</Tag>}
+              {entry.flaggedAt && <Tag tone="danger">Flagged</Tag>}
             </div>
             <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
               {entry.occurredOn}
@@ -282,6 +349,9 @@ export function EntryList({
               {entry.lineId && lineLabelById.get(entry.lineId) && <> · {lineLabelById.get(entry.lineId)}</>}
               {entry.receiptNote && <> · {entry.receiptNote}</>}
             </p>
+            {entry.flaggedAt && entry.flagNote && (
+              <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">Flagged: “{entry.flagNote}”</p>
+            )}
             {entry.decisionNote && (
               <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
                 {entry.status === "rejected" ? "Reason given" : "Note"}: “{entry.decisionNote}”
@@ -311,12 +381,71 @@ export function EntryList({
               </div>
             )}
 
-            {asHolder && owed && (
-              <form action={reimburseEntryAction} className="mt-2">
+            {canEdit && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Change it</summary>
+                <form action={editEntryAction} className="mt-2 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="entryId" value={entry.id} />
+                  <input type="hidden" name="cycleScope" value={cycleScope} />
+                  <label className="flex flex-col gap-1">
+                    <span className={LABEL}>Amount</span>
+                    <input type="text" inputMode="decimal" name="amount" required defaultValue={moneyInputValue(Math.abs(entry.amount))} className={`${INPUT} w-28`} />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className={LABEL}>What was it for?</span>
+                    <input type="text" name="description" required defaultValue={entry.description} className={`${INPUT} w-64`} />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className={LABEL}>Date</span>
+                    <input type="date" name="occurredOn" required defaultValue={entry.occurredOn} className={`${INPUT} w-fit`} />
+                  </label>
+                  {entry.kind === "expense" && (
+                    <label className="flex flex-col gap-1">
+                      <span className={LABEL}>Receipt</span>
+                      <SelectField name="receipt" defaultValue={entry.receipt ?? "have"} className={INPUT}>
+                        <option value="have">I have it</option>
+                        <option value="missing">It&rsquo;s missing</option>
+                      </SelectField>
+                    </label>
+                  )}
+                  <label className="flex flex-col gap-1">
+                    <span className={LABEL}>Reference</span>
+                    <input type="text" name="receiptNote" defaultValue={entry.receiptNote ?? ""} className={`${INPUT} w-56`} />
+                  </label>
+                  <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
+                    Save
+                  </SubmitButton>
+                  <span className="basis-full text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                    You can change it until the budget&rsquo;s owner decides; what it said before is kept.
+                  </span>
+                </form>
+              </details>
+            )}
+
+            {canFlag && !entry.flaggedAt && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Flag it to look at again</summary>
+                <form action={flagEntryAction} className="mt-2 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="entryId" value={entry.id} />
+                  <input type="hidden" name="cycleScope" value={cycleScope} />
+                  <label className="flex flex-col gap-1">
+                    <span className={LABEL}>What needs looking at?</span>
+                    <input type="text" name="note" required className={`${INPUT} w-72`} />
+                  </label>
+                  <SubmitButton className={BUTTON_GHOST} pendingLabel="Flagging…">
+                    Flag it
+                  </SubmitButton>
+                  <span className="basis-full text-[length:var(--text-meta)] text-[var(--text-muted)]">It still counts. Correct it with a reversal if it&rsquo;s wrong.</span>
+                </form>
+              </details>
+            )}
+            {canFlag && entry.flaggedAt && (
+              <form action={flagEntryAction} className="mt-2">
                 <input type="hidden" name="entryId" value={entry.id} />
                 <input type="hidden" name="cycleScope" value={cycleScope} />
-                <button type="submit" className={BUTTON_SECONDARY}>
-                  Mark as paid back to {memberName}
+                <input type="hidden" name="clear" value="1" />
+                <button type="submit" className={BUTTON_GHOST}>
+                  Clear the flag
                 </button>
               </form>
             )}
@@ -344,6 +473,83 @@ export function EntryList({
         );
       })}
     </ul>
+  );
+}
+
+// Who this budget owes for things they paid for themselves (B12). The holder
+// sees everyone and pays them back, in part or in full, or counts it as their
+// contribution; anyone else sees only their own line.
+export function OwedCard({
+  owed,
+  asHolder,
+  cycleScope,
+  budgetCycleId,
+  canPayBack,
+  isCommunityBudget,
+}: {
+  owed: Owed[];
+  asHolder: boolean;
+  cycleScope: string;
+  budgetCycleId: string | null;
+  canPayBack: boolean;
+  isCommunityBudget: boolean;
+}) {
+  const stillOwed = owed.filter((o) => o.owed > 0);
+  if (owed.length === 0) return null;
+  return (
+    <div className={`mt-4 ${CARD}`} id="owed">
+      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">{asHolder ? "Who is owed" : "What you're owed"}</h3>
+      {asHolder && stillOwed.length === 0 && (
+        <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">Everyone who paid for something has been paid back.</p>
+      )}
+      <ul className="mt-2 flex flex-col gap-3">
+        {owed.map((o) => (
+          <li key={o.memberId} className="border-t border-[var(--border)] pt-2 first:border-t-0 first:pt-0">
+            <p className="text-[length:var(--text-body)] text-[var(--text)]">
+              {asHolder && <span className="font-medium">{o.name}: </span>}
+              {o.owed > 0 ? (
+                <>
+                  {asHolder ? "owed" : "You're owed"} <span className="font-semibold">{formatAmount(o.owed)}</span>
+                </>
+              ) : o.owed < 0 ? (
+                <>paid back {formatAmount(-o.owed)} more than counts now</>
+              ) : (
+                <>{asHolder ? "paid back in full" : "You've been paid back in full"}</>
+              )}
+              <span className="text-[var(--text-muted)]">
+                {" "}
+                · paid for {formatAmount(o.fronted)}
+                {o.paidBack > 0 && <>, {formatAmount(o.paidBack)} paid back</>}
+                {o.waiting > 0 && <>, {formatAmount(o.waiting)} waiting to be confirmed</>}
+              </span>
+            </p>
+            {asHolder && canPayBack && o.owed > 0 && (
+              <form action={payBackAction} className="mt-2 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="budgetCycleId" value={budgetCycleId ?? ""} />
+                <input type="hidden" name="cycleScope" value={cycleScope} />
+                <input type="hidden" name="memberId" value={o.memberId} />
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>Amount</span>
+                  <input type="text" inputMode="decimal" name="amount" required defaultValue={moneyInputValue(o.owed)} className={`${INPUT} w-28`} />
+                </label>
+                {!isCommunityBudget && (
+                  <label className="flex flex-col gap-1">
+                    <span className={LABEL}>How</span>
+                    <SelectField name="how" defaultValue="paid" className={INPUT}>
+                      <option value="paid">Paid back</option>
+                      <option value="contribution">Count it as their contribution</option>
+                    </SelectField>
+                  </label>
+                )}
+                <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
+                  Record it
+                </SubmitButton>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -426,7 +632,7 @@ export function ContributionsCard({
           </Link>
         )}
         <Link href="/budget/contributions" className={BUTTON_GHOST}>
-          All my contributions
+          My money
         </Link>
       </div>
 

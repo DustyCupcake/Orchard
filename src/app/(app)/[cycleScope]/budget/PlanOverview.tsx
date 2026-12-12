@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { BudgetSections, ContributionSummary, PublishedAsk } from "@/lib/budget";
+import type { BudgetSections, BudgetTodo, ContributionSummary, PublishedAsk } from "@/lib/budget";
 import { moneyInputValue } from "@/lib/money";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
 import SelectField from "@/components/ui/SelectField";
@@ -377,5 +377,55 @@ function MoveButtons({ cycleScope, sectionId, first, last }: { cycleScope: strin
         </form>
       ))}
     </span>
+  );
+}
+
+// The to-do strip (plan §5): for the holder, what is waiting on them; for a
+// section's manager, what in their own sections wants an estimate or has gone
+// over. Nothing for anyone else, and nothing at all when there's nothing to do.
+export function TodoStrip({ todo, budgetHref }: { todo: BudgetTodo; budgetHref: string }) {
+  const items: { key: string; text: string; href: string }[] = [];
+  const h = todo.holder;
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (h) {
+    if (h.expensesToConfirm > 0) items.push({ key: "exp", text: `${count(h.expensesToConfirm, "expense", "expenses")} to confirm`, href: `${budgetHref}?tab=money` });
+    if (h.contributionsToConfirm > 0)
+      items.push({ key: "con", text: `${count(h.contributionsToConfirm, "contribution", "contributions")} to confirm`, href: `${budgetHref}?tab=money` });
+    if (h.owed.count > 0)
+      items.push({ key: "owed", text: `${count(h.owed.count, "person is", "people are")} owed ${formatAmount(h.owed.total)}`, href: `${budgetHref}?tab=money#owed` });
+    if (h.flagged > 0) items.push({ key: "flag", text: `${count(h.flagged, "flagged entry", "flagged entries")} to look at`, href: `${budgetHref}?tab=money` });
+    if (h.missingReceipts > 0)
+      items.push({ key: "rec", text: `${count(h.missingReceipts, "expense has", "expenses have")} no receipt`, href: `${budgetHref}?tab=money` });
+    if (h.sectionsWithoutManager.length > 0)
+      items.push({
+        key: "man",
+        text: `No one manages ${h.sectionsWithoutManager.length === 1 ? h.sectionsWithoutManager[0] : `${h.sectionsWithoutManager.length} sections`}`,
+        href: `${budgetHref}#sections`,
+      });
+  }
+  for (const m of todo.managed) {
+    if (m.noEstimate.length > 0)
+      items.push({
+        key: `est-${m.sectionId}`,
+        text: `${m.name}: ${m.noEstimate.length === 1 ? `${m.noEstimate[0]} has` : `${m.noEstimate.length} lines have`} no estimate`,
+        href: `${budgetHref}/sections/${m.sectionId}`,
+      });
+    for (const o of m.over)
+      items.push({ key: `over-${m.sectionId}-${o.label}`, text: `${m.name}: ${o.label} is ${formatAmount(o.by)} over`, href: `${budgetHref}/sections/${m.sectionId}` });
+  }
+  if (items.length === 0) return null;
+  return (
+    <div className={`mt-5 ${CARD} border-[var(--warning)]`}>
+      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">{h ? "Waiting on you" : "In your sections"}</h3>
+      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        {items.map((i) => (
+          <li key={i.key} className={BODY}>
+            <Link href={i.href} className="text-[var(--accent-1)] underline">
+              {i.text}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

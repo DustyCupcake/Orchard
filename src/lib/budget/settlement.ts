@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { budgetCycle, budgetEntry, budgetProposal, cycle } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -8,6 +8,7 @@ import { formatMoney } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getBudgetCycle } from "./cycles";
+import { owedFrom } from "./ledger";
 import { countPendingEntries, holdsBudgetGrant, isBudgetOwner, scopeHasHolder } from "./owner";
 import { postTransfer } from "./transfers";
 
@@ -33,7 +34,15 @@ async function eventBalance(communityId: string, cycleId: string) {
   const rows = await db
     .select({ amount: budgetEntry.amount })
     .from(budgetEntry)
-    .where(and(eq(budgetEntry.communityId, communityId), eq(budgetEntry.cycleId, cycleId), eq(budgetEntry.status, "confirmed")));
+    .where(
+      and(
+        eq(budgetEntry.communityId, communityId),
+        eq(budgetEntry.cycleId, cycleId),
+        eq(budgetEntry.status, "confirmed"),
+        // Paying someone back settles what was already counted as spent.
+        ne(budgetEntry.kind, "reimbursement"),
+      ),
+    );
   return rows.reduce((sum, r) => sum + r.amount, 0);
 }
 
@@ -137,6 +146,20 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
     throw new ConflictError(
       `${waiting} ${waiting === 1 ? "entry is" : "entries are"} still waiting for the budget's owner to confirm or reject — resolve ${waiting === 1 ? "it" : "them"} first`,
     );
+  }
+
+  // Someone still owed would be left out of pocket once the books close, and
+  // the surplus would go to the community with their money in it. The owner
+  // pays them back first (or counts it as their contribution).
+  if (!orphaned) {
+    const entries = await db.select().from(budgetEntry).where(eq(budgetEntry.cycleId, eventCycleId));
+    const owed = [...owedFrom(entries).values()].filter((o) => o.owed > 0);
+    if (owed.length > 0) {
+      const total = owed.reduce((sum, o) => sum + o.owed, 0);
+      throw new ConflictError(
+        `${owed.length} ${owed.length === 1 ? "person is" : "people are"} still owed ${formatMoney(total)} for things they paid for — pay them back first`,
+      );
+    }
   }
 
   const balance = await eventBalance(actor.communityId, eventCycleId);

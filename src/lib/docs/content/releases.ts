@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-12",
+    title: "Expenses go against a line, and you can see what you're owed",
+    summary:
+      "When you add an expense, say which line of the budget it's for, and the budget keeps track of who paid for what and who still needs paying back.",
+    points: [
+      "If you manage a section through your task, your expenses in it count straight away. Everyone else's wait for the budget holder, and you can change yours until they decide.",
+      "Tick \"this line is done\" when nothing more will be spent on it, and it counts at exactly what was spent.",
+      "Say whether you have the receipt. Uploading it comes later.",
+      "Paid for something yourself? It's on your new My money page until you're paid back, in full or in part. Or ask for it to count as your contribution instead.",
+      "The budget holder sees what's waiting on them at the top of the budget, and a section's manager sees anything in their sections that needs an estimate or has gone over.",
+    ],
+    source: "expenses go against lines, and the budget knows who it owes",
+  },
+  {
+    date: "2026-12-12",
     title: "Budgets in sections, and the ask in three figures",
     summary:
       "An event's budget is now a set of sections, like the kitchen or the build, each with its own lines, and the page works out what everyone would need to give on average to cover it.",

@@ -356,7 +356,15 @@ export const budgetEntryKindEnum = pgEnum("budget_entry_kind", [
   "allocation",
   "settlement",
   "adjustment",
+  // Money paid back to a member who paid for something out of pocket (B12).
+  // It moves cash and settles what they're owed in one, so it is left out of a
+  // budget's balance, its spending and every plan total; a reversal of one is a
+  // reimbursement too, so a plain "kind <> reimbursement" leaves out both.
+  "reimbursement",
 ]);
+
+// Whether whoever paid an expense has the receipt (B11). Upload comes later.
+export const budgetEntryReceiptEnum = pgEnum("budget_entry_receipt", ["have", "missing"]);
 
 export const budgetEntryStatusEnum = pgEnum("budget_entry_status", ["pending", "confirmed", "rejected"]);
 
@@ -401,7 +409,24 @@ export const budgetEntry = pgTable(
     lineId: uuid("line_id").references(() => budgetLine.id),
     // Set by the owner on an expense a member paid out of pocket, so the list
     // can say who is still owed.
+    // Set on a member's expenses once they're owed nothing more for this budget.
     reimbursedAt: timestamp("reimbursed_at", { withTimezone: true }),
+    // An expense's receipt: have it, or missing. Null for anything else, and for
+    // expenses entered before it was asked.
+    receipt: budgetEntryReceiptEnum("receipt"),
+    // The holder can flag a counted entry to look at again; it still counts.
+    flaggedAt: timestamp("flagged_at", { withTimezone: true }),
+    flaggedBy: uuid("flagged_by").references(() => member.id),
+    flagNote: text("flag_note"),
+    // "This line is done": applied to the line when the expense counts, which is
+    // at once for the holder or the section's manager, else on confirmation.
+    closesLine: boolean("closes_line").notNull().default(false),
+    // "Count it towards my contribution instead of paying me back": when the
+    // expense counts, a reimbursement and a contribution are written as a pair.
+    asContribution: boolean("as_contribution").notNull().default(false),
+    // Shared by a reimbursement and the contribution it was offset against, so
+    // they are read, and reversed, together.
+    offsetId: uuid("offset_id"),
     // Shared by the two halves of a transfer between scopes.
     transferId: uuid("transfer_id"),
     // Entries are never edited or deleted. A correction is an `adjustment`
@@ -419,4 +444,23 @@ export const budgetEntry = pgTable(
       .on(t.reversesEntryId)
       .where(sql`${t.reversesEntryId} is not null`),
   ],
+);
+
+// The history of a pending entry's edits (B11): whoever entered it can change it
+// until it is decided, and each change keeps what it was before.
+export const budgetEntryEdit = pgTable(
+  "budget_entry_edit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => budgetEntry.id, { onDelete: "cascade" }),
+    editedBy: uuid("edited_by")
+      .notNull()
+      .references(() => member.id),
+    editedAt: timestamp("edited_at", { withTimezone: true }).notNull().defaultNow(),
+    // The fields that changed, as they were.
+    before: jsonb("before").$type<Record<string, unknown>>().notNull(),
+  },
+  (t) => [index("budget_entry_edit_entry_idx").on(t.entryId)],
 );

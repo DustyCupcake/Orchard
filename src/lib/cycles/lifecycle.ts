@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { budgetEntry, cycle } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -64,7 +64,7 @@ export async function closeCycle(
           await db
             .select({ amount: budgetEntry.amount })
             .from(budgetEntry)
-            .where(and(eq(budgetEntry.cycleId, cycleId), eq(budgetEntry.status, "confirmed")))
+            .where(and(eq(budgetEntry.cycleId, cycleId), eq(budgetEntry.status, "confirmed"), ne(budgetEntry.kind, "reimbursement")))
         ).reduce((sum, r) => sum + r.amount, 0);
         const holds =
           balance > 0

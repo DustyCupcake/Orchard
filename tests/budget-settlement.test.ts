@@ -23,6 +23,7 @@ import {
   submitBudgetProposal,
   updateBudgetProposal,
   withdrawBudgetProposal, publishBudgetAsk,
+  payBack,
 } from "@/lib/budget";
 import { closeCycle, createCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
@@ -408,6 +409,9 @@ describe("Settling an event's budget", () => {
     await expect(settleEventBudget(alice, budget.id)).rejects.toThrow(/waiting/);
     await confirmEntry(alice, claim.id);
     await recordEntry(alice, budget.id, income(100));
+    // Bob paid for it himself, so he's owed it before the books close.
+    await expect(settleEventBudget(alice, budget.id)).rejects.toThrow(/still owed/);
+    await payBack(alice, budget.id, { memberId: bob.id, amount: 20 });
     await settleEventBudget(alice, budget.id);
     await expect(recordEntry(bob, budget.id, expense(5))).rejects.toThrow(ConflictError);
     await expect(settleEventBudget(alice, budget.id)).rejects.toThrow(ConflictError);
