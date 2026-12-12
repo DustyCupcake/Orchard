@@ -13,6 +13,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { updateBudgetCycleAction } from "../actions";
 import { formatAmount, toDatetimeLocal } from "../format";
+import { moneyInputValue } from "@/lib/money";
 import LineItemsEditor from "../LineItemsEditor";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "../paths";
 
@@ -89,7 +90,7 @@ export default async function BudgetEditPage({
         <div className="flex flex-col gap-1">
           <span className={LABEL}>Fixed costs</span>
           <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-            The non-negotiable floor. Each line is a whole number, optionally multiplied by a fixed quantity or by the
+            The non-negotiable floor. Each line is an amount, with cents if it has any, optionally multiplied by a fixed quantity or by the
             people coming — the running total updates as you edit.
           </p>
           <LineItemsEditor
@@ -121,12 +122,11 @@ export default async function BudgetEditPage({
         <label className="flex flex-col gap-1">
           <span className={LABEL}>Ask, per person (optional)</span>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             name="contributionPerMember"
-            min={0}
-            step={1}
-            defaultValue={currentCycle.contributionPerMember ?? ""}
-            placeholder={contributions?.suggestedAsk !== null && contributions?.suggestedAsk !== undefined ? String(contributions.suggestedAsk) : "Not set"}
+            defaultValue={moneyInputValue(currentCycle.contributionPerMember)}
+            placeholder={contributions?.suggestedAsk !== null && contributions?.suggestedAsk !== undefined ? moneyInputValue(contributions.suggestedAsk) : "Not set"}
             className={`${INPUT} w-36`}
           />
           <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">

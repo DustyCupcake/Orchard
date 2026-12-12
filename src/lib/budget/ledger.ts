@@ -48,7 +48,7 @@ export const recordEntryInput = z.object({
   // An expense, income or contribution is entered as a positive amount: the kind
   // says which way the money went. An opening balance is whatever the balance
   // was, which is normally positive and is allowed to be anything.
-  amount: z.number().int(),
+  amount: z.number().int("Amounts are in whole cents"), // cents (src/lib/money.ts)
   // Required for everything but a contribution, which defaults to "Contribution".
   description: z.string().trim().max(300),
   occurredOn: isoDate,

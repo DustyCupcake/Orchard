@@ -30,6 +30,7 @@ import SelectField from "@/components/ui/SelectField";
 import Tabs from "@/components/ui/Tabs";
 import { setBudgetPledgeAction, submitBudgetProposalAction } from "./actions";
 import { budgetByBranch, formatAmount, formatLineItemDetail } from "./format";
+import { moneyInputValue } from "@/lib/money";
 import { ContributionsCard, EntryForm, EntryList, FundingCard, MoneyCard, SettlementCard } from "./LedgerSection";
 import LineItemsEditor from "./LineItemsEditor";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "./paths";
@@ -302,14 +303,15 @@ export default async function BudgetScreen({
         ? "The proposal deadline has passed: no new proposals, but the ones already in can still be backed and decided."
         : "Open — members can propose spending, and the holder can change the fixed costs, deadline and ask.";
   // Shopping lines are quantities, never prices (Kitchen has no price data).
-  // Prefill labels only; amount 1 is a placeholder the proposer replaces.
+  // Prefill labels only; an amount of 1 (100 cents) is a placeholder the
+  // proposer replaces.
   const kitchenLineItems: BudgetLineItem[] = kitchenView?.holder
     ? kitchenView.rows
         .filter((r) => r.amount !== null)
         .slice(0, 12)
         .map((r) => ({
           label: `${r.mealLabel}: ${r.name}${r.unit ? ` (${r.unit})` : ""}`,
-          amount: 1,
+          amount: 100,
         }))
     : [];
 
@@ -624,10 +626,10 @@ export default async function BudgetScreen({
                           <label className="flex flex-col gap-1">
                             <span className={LABEL}>How much would you contribute?</span>
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="decimal"
                               name="amount"
-                              min={0}
-                              defaultValue={pledges.mine ?? ""}
+                              defaultValue={moneyInputValue(pledges.mine)}
                               placeholder="Not pledged"
                               className={`${INPUT} w-36`}
                             />

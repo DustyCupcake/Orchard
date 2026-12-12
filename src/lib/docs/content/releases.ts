@@ -29,6 +29,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-12",
+    title: "Budget amounts can have cents",
+    summary:
+      "Every amount in the budget, from an expense to the ask, can now be entered with cents, so a receipt goes in exactly as it reads.",
+    points: [
+      "Type it the way you write it: 74.95 and 74,95 both work, and so do 1.500 or 1,500 for fifteen hundred.",
+      "Amounts show cents only when they have some, so a plan of round numbers still reads as round numbers.",
+      "What each person is asked for is still rounded up to a whole amount.",
+      "Everything already in your budget kept its value.",
+    ],
+    source: "budget amounts can have cents",
+  },
+  {
     date: "2026-12-11",
     title: "Choose what gets sent to your phone, and what comes by email",
     summary:

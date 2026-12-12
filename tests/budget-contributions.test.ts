@@ -249,33 +249,34 @@ describe("The suggested ask", () => {
     expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(200);
   });
 
-  it("spreads over the people coming once anyone has said so, and rounds up", async () => {
+  // Amounts are cents throughout: 1000.00 is 100000.
+  it("spreads over the people coming once anyone has said so, and rounds up to a whole unit", async () => {
     const { alice, bob, carol, event, budget } = await setUp();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 1000 }] });
+    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 100000 }] });
     await declareParticipation(alice, event.id, { status: "coming" });
     await declareParticipation(bob, event.id, { status: "coming" });
-    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(500);
+    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(50000);
 
-    // 1000 over 3 people coming, rounded up.
+    // 1000.00 over 3 people coming is 333.33…, suggested as 334.00.
     await declareParticipation(carol, event.id, { status: "coming" });
-    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(334);
+    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(33400);
   });
 
   it("falls by what has come in as income, and never below zero", async () => {
     const { alice, budget } = await setUp();
-    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 1000 }] });
-    await recordEntry(alice, budget.id, { kind: "income", amount: 500, description: "Tickets", occurredOn: TODAY });
-    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(100);
+    await updateBudgetCycle(alice, budget.id, { fixedCosts: [{ label: "Site fee", amount: 100000 }] });
+    await recordEntry(alice, budget.id, { kind: "income", amount: 50000, description: "Tickets", occurredOn: TODAY });
+    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(10000);
 
-    await recordEntry(alice, budget.id, { kind: "income", amount: 800, description: "Sponsor", occurredOn: TODAY });
+    await recordEntry(alice, budget.id, { kind: "income", amount: 80000, description: "Sponsor", occurredOn: TODAY });
     expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(0);
   });
 
   it("counts approved proposals in the plan", async () => {
     const { alice, bob, budget } = await setUp();
-    const p = await submitBudgetProposal(bob, budget.id, { title: "Marquee", lineItems: [{ label: "Marquee", amount: 400 }] });
+    const p = await submitBudgetProposal(bob, budget.id, { title: "Marquee", lineItems: [{ label: "Marquee", amount: 40000 }] });
     await approveBudgetProposal(alice, p.id);
-    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(80);
+    expect((await getContributionSummary(alice, budget.id)).suggestedAsk).toBe(8000);
   });
 
   it("is not a thing for the community's own budget, which has no ask", async () => {

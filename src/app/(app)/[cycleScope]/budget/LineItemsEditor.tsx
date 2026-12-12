@@ -3,8 +3,13 @@
 import { useState } from "react";
 import { BUTTON_GHOST, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
 import type { BudgetLineItem } from "@/lib/budget";
+import { formatMoney, moneyInputValue, parseMoney } from "@/lib/money";
 
-type Row = BudgetLineItem & { key: string };
+// `amountText` is what the person typed ("74,95"); `amount` on a BudgetLineItem
+// is cents. The text is what gets submitted, and the Server Action turns it
+// into cents (parseLineItemsJson in actions.ts), so a typo is refused with a
+// message instead of the row silently disappearing.
+type Row = Omit<BudgetLineItem, "amount"> & { key: string; amountText: string };
 
 // A row's key is generated once, when it's added, and never touched
 // again — same reasoning FormBuilder's own generateFieldKey gives:
@@ -15,13 +20,13 @@ function generateKey(): string {
 }
 
 function emptyRow(): Row {
-  return { key: generateKey(), label: "", amount: 0 };
+  return { key: generateKey(), label: "", amountText: "" };
 }
 
-function toLineItem(row: Row): BudgetLineItem {
+function toPayload(row: Row) {
   return {
     label: row.label,
-    amount: row.amount,
+    amount: row.amountText.trim(),
     quantity: row.quantity,
     perAttendee: row.perAttendee,
     branchId: row.branchId,
@@ -41,7 +46,11 @@ function modeOf(row: Row): MultiplierMode {
 // lineItemInput in the Server Action remains the single source of truth.
 function previewTotal(row: Row, attendeeCount: number | null): number {
   const multiplier = row.perAttendee ? (attendeeCount ?? 0) : (row.quantity ?? 1);
-  return row.amount * multiplier;
+  return (parseMoney(row.amountText) ?? 0) * multiplier;
+}
+
+function amountOf(row: Row): number | null {
+  return parseMoney(row.amountText);
 }
 
 // Structured entry for a BudgetCycle's fixed costs or a proposal's
@@ -77,10 +86,12 @@ export default function LineItemsEditor({
   attendeeCount?: number | null;
 }) {
   const [rows, setRows] = useState<Row[]>(
-    initialItems.length > 0 ? initialItems.map((item) => ({ ...item, key: generateKey() })) : [emptyRow()],
+    initialItems.length > 0
+      ? initialItems.map(({ amount, ...item }) => ({ ...item, amountText: moneyInputValue(amount), key: generateKey() }))
+      : [emptyRow()],
   );
 
-  function updateRow(index: number, next: Partial<BudgetLineItem>) {
+  function updateRow(index: number, next: Partial<Row>) {
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...next } : r)));
   }
 
@@ -94,10 +105,10 @@ export default function LineItemsEditor({
     setRows((prev) => prev.filter((_, i) => i !== index));
   }
 
-  // Blank/incomplete rows (still being typed into, or left empty)
-  // never make it into the submitted payload — a half-filled row is a
-  // draft, not a line item.
-  const payload = rows.filter((r) => r.label.trim() && r.amount > 0).map(toLineItem);
+  // A row with no label and no amount is a blank draft and is left out. A row
+  // with either is sent as typed, so the server can say what is wrong with it.
+  const payload = rows.filter((r) => r.label.trim() || r.amountText.trim()).map(toPayload);
+  const counted = (r: Row) => Boolean(r.label.trim()) && (amountOf(r) ?? 0) > 0;
 
   return (
     <div className="flex flex-col gap-2">
@@ -117,12 +128,14 @@ export default function LineItemsEditor({
               className={`${INPUT} min-w-0 flex-1 basis-40`}
             />
             <input
-              type="number"
-              min={1}
+              type="text"
+              inputMode="decimal"
               placeholder="Amount"
-              value={row.amount || ""}
-              onChange={(e) => updateRow(i, { amount: Number(e.target.value) || 0 })}
-              className={`${INPUT} w-24`}
+              aria-label="Amount"
+              aria-invalid={row.amountText.trim() !== "" && amountOf(row) === null}
+              value={row.amountText}
+              onChange={(e) => updateRow(i, { amountText: e.target.value })}
+              className={`${INPUT} w-28`}
             />
             <select
               value={mode}
@@ -157,11 +170,16 @@ export default function LineItemsEditor({
                 </option>
               ))}
             </select>
-            {mode !== "none" && row.amount > 0 && (
+            {row.amountText.trim() !== "" && amountOf(row) === null && (
+              <span className="basis-full text-[length:var(--text-meta)] text-[var(--danger)]">
+                Not an amount — write it like 12 or 12.50.
+              </span>
+            )}
+            {mode !== "none" && (amountOf(row) ?? 0) > 0 && (
               <span className="basis-full text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                {mode === "attendee" && `${attendeeCount ?? 0} attending × ${row.amount.toLocaleString()} = `}
-                {mode === "quantity" && `${row.quantity ?? 1} × ${row.amount.toLocaleString()} = `}
-                {previewTotal(row, attendeeCount ?? null).toLocaleString()}
+                {mode === "attendee" && `${attendeeCount ?? 0} attending × ${formatMoney(amountOf(row) ?? 0)} = `}
+                {mode === "quantity" && `${row.quantity ?? 1} × ${formatMoney(amountOf(row) ?? 0)} = `}
+                {formatMoney(previewTotal(row, attendeeCount ?? null))}
               </span>
             )}
             {rows.length > minItems && (
@@ -175,10 +193,10 @@ export default function LineItemsEditor({
       <button type="button" onClick={() => setRows((prev) => [...prev, emptyRow()])} className={`${BUTTON_SECONDARY} w-fit`}>
         + Add line item
       </button>
-      {rows.some((r) => r.label.trim() && r.amount > 0) && (
+      {rows.some(counted) && (
         <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
           Line items total{" "}
-          {rows.reduce((sum, r) => sum + (r.label.trim() && r.amount > 0 ? previewTotal(r, attendeeCount ?? null) : 0), 0).toLocaleString()}
+          {formatMoney(rows.reduce((sum, r) => sum + (counted(r) ? previewTotal(r, attendeeCount ?? null) : 0), 0))}
           {allowPerAttendee && attendeeCount !== undefined && ` over ${attendeeCount ?? 0} people coming`}.
         </p>
       )}

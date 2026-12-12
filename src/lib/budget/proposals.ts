@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { branch, budgetCycle, budgetProposal, budgetProposalSupport, cycle, member, participation } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
+import { formatMoney } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { requireCycleOpen } from "../cycles/lifecycle";
@@ -374,11 +375,11 @@ export async function approveBudgetProposal(actor: Member, proposalId: string, i
   const backing = backingFor(proposalRow, (await backersBesides(proposalRow)).count, await perBackerFor(actor));
   const amount = input.amount ?? backing.approvable;
   if (amount > proposalRow.totalAmount) {
-    throw new AppError(`That is more than was asked (${proposalRow.totalAmount})`);
+    throw new AppError(`That is more than was asked (${formatMoney(proposalRow.totalAmount)})`);
   }
   if (backing.backedUpTo !== null && amount > backing.backedUpTo) {
     throw new AppError(
-      `Only ${backing.backedUpTo} is backed so far (${backing.backers} ${backing.backers === 1 ? "person" : "people"} × ${backing.perBacker}) — approve up to that, or wait for more support`,
+      `Only ${formatMoney(backing.backedUpTo)} is backed so far (${backing.backers} ${backing.backers === 1 ? "person" : "people"} × ${formatMoney(backing.perBacker ?? 0)}) — approve up to that, or wait for more support`,
     );
   }
   if (amount <= 0) {

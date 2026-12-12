@@ -54,13 +54,8 @@ export const budgetCycle = pgTable(
     cycleId: uuid("cycle_id").references(() => cycle.id),
     title: text("title").notNull(),
     // Array of {label, amount} — the non-negotiable floor, entered by the
-    // owner before proposals open. Amounts are whole-currency-unit
-    // integers, no cents modeling — the same minimal-precision posture
-    // Task.capacity/Effort magnitude already take elsewhere in this
-    // codebase; a resolved interpretation, since spec names no currency
-    // or precision requirement and this module never moves real money
-    // itself (see Phase 27's Contributions: "still just a number shown
-    // to that member, not a payment integration").
+    // owner. Amounts are integer cents, like every amount in the module
+    // (src/lib/money.ts; whole units until migration 0129).
     fixedCosts: jsonb("fixed_costs").notNull().default([]),
     // Optional: blank means proposals stay open until the owner closes them. An event's
     // budget is made with the event, and there is no honest date to invent for it. See
@@ -100,7 +95,7 @@ export const budgetCycle = pgTable(
     // decided whether to cover the overspend.
     settledAt: timestamp("owner_marked_done_at", { withTimezone: true }),
     // The ask the owner settles on: what each person is asked to contribute to
-    // this event, in whole currency units. An average, not a bill: members pay
+    // this event, in cents. An average, not a bill: members pay
     // what they can, which is the point of the sliding scale, and it need not
     // equal what the plan implies. Null until the owner sets one. Per event only;
     // the community's own budget has no ask. docs/plans/archive/budget-funds-plan.md 3b.
@@ -203,7 +198,7 @@ export const budgetPledge = pgTable(
     memberId: uuid("member_id")
       .notNull()
       .references(() => member.id),
-    // Whole currency units, like every amount in the module.
+    // Cents, like every amount in the module.
     amount: integer("amount").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -237,8 +232,7 @@ export const budgetVote = pgTable("budget_vote", {
   // permutation of exactly the cycle's current proposal set (see
   // src/lib/budget/voting.ts's requireValidRanking).
   rankedProposalIds: jsonb("ranked_proposal_ids").notNull(),
-  // Whole-currency-unit integer, same posture as fixedCosts/lineItems'
-  // amounts — null means "no signal given," not zero.
+  // Cents, like fixedCosts/lineItems' amounts — null means "no signal given," not zero.
   contributionSignal: integer("contribution_signal"),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -250,7 +244,7 @@ export const budgetVote = pgTable("budget_vote", {
 // Plans stay plans until someone enters what really happened. The ledger is one
 // table of entries scoped to an event or to the community's own budget; a
 // scope's balance is the sum of its *confirmed* entries. No double-entry
-// accounting, no currencies or cents (whole units, as everywhere in the
+// accounting, no currencies (amounts are integer cents, as everywhere in the
 // module), no payment integration: the app records what people say happened.
 // `contribution`, `allocation` and `settlement` are in the enum for the later
 // steps of the plan (member contributions, transfers between scopes, closing an
@@ -278,7 +272,7 @@ export const budgetEntry = pgTable(
     // The scope: an event, or null for the community's own budget.
     cycleId: uuid("cycle_id").references(() => cycle.id),
     kind: budgetEntryKindEnum("kind").notNull(),
-    // Signed whole currency units: positive is money into this scope, negative
+    // Signed cents: positive is money into this scope, negative
     // is money out of it. An expense is stored negative.
     amount: integer("amount").notNull(),
     // Owner-recorded entries are born `confirmed`; a member's claim is born

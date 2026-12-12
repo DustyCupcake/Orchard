@@ -1,9 +1,11 @@
 import { lineItemTotal } from "@/lib/budget";
 import type { BudgetLineItem } from "@/lib/budget";
 import { localInputFromInstant } from "@/lib/dates";
+import { formatMoney, parseMoneyOrThrow } from "@/lib/money";
 
-export function formatAmount(n: number) {
-  return n.toLocaleString();
+// Every amount the budget pages show is cents underneath (src/lib/money.ts).
+export function formatAmount(cents: number) {
+  return formatMoney(cents);
 }
 
 // datetime-local has no offset, and the deadline is typed on the event's
@@ -15,13 +17,12 @@ export function toDatetimeLocal(date: Date, timeZone: string) {
 
 // The edit screen's ask field, read off the form. `undefined` means the field
 // wasn't submitted at all (leave the ask alone); `null` is an emptied field
-// (clear it); otherwise the number typed — which may be NaN or fractional, and
-// is left for updateBudgetCycleInput's zod schema to refuse, so the message
-// the person sees is the one every other caller gets.
+// (clear it); otherwise the amount typed, in cents, or a refusal that says
+// what to type.
 export function parseAskField(raw: FormDataEntryValue | null): number | null | undefined {
   if (raw === null) return undefined;
   const text = String(raw).trim();
-  return text === "" ? null : Number(text);
+  return text === "" ? null : parseMoneyOrThrow(text, "the ask");
 }
 
 // "8 × 50 = 400" / "23 attendees × 10 = 230" — the per-line breakdown

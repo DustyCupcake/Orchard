@@ -12,6 +12,7 @@ import {
   withdrawBudgetProposalAction,
 } from "./actions";
 import { formatAmount, formatLineItemDetail } from "./format";
+import { moneyInputValue } from "@/lib/money";
 import LineItemsEditor from "./LineItemsEditor";
 
 // One proposal, whatever its state: who made it and what it asks for, how much
@@ -190,11 +191,10 @@ export default function ProposalCard({
                     {backing.backedUpTo !== null && backing.backedUpTo < proposal.totalAmount ? " (the most that is backed so far)" : ""}
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     name="amount"
-                    min={1}
-                    max={backing.approvable}
-                    defaultValue={backing.approvable}
+                    defaultValue={moneyInputValue(backing.approvable)}
                     className={`${INPUT} w-32`}
                   />
                 </label>

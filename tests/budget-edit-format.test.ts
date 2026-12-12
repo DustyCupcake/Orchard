@@ -15,18 +15,20 @@ describe("parseAskField", () => {
     expect(parseAskField("   ")).toBeNull();
   });
 
-  it("is the number typed", () => {
-    expect(parseAskField("25")).toBe(25);
+  it("is the amount typed, in cents", () => {
+    expect(parseAskField("25")).toBe(2500);
     expect(parseAskField(" 0 ")).toBe(0);
+    expect(parseAskField("22,50")).toBe(2250);
+    expect(parseAskField("22.5")).toBe(2250);
   });
 
-  it("passes a bad value through for the schema to refuse", () => {
-    const fractional = parseAskField("2.5");
-    const negative = parseAskField("-3");
-    const junk = parseAskField("abc");
-    expect(updateBudgetCycleInput.safeParse({ contributionPerMember: fractional }).success).toBe(false);
-    expect(updateBudgetCycleInput.safeParse({ contributionPerMember: negative }).success).toBe(false);
-    expect(updateBudgetCycleInput.safeParse({ contributionPerMember: junk }).success).toBe(false);
+  it("refuses what isn't an amount with a message that says what to type", () => {
+    expect(() => parseAskField("abc")).toThrow(/Enter the ask as a number/);
+    expect(() => parseAskField("2.5055")).toThrow(/Enter the ask as a number/);
+  });
+
+  it("leaves a negative ask for the schema to refuse", () => {
+    expect(updateBudgetCycleInput.safeParse({ contributionPerMember: parseAskField("-3") }).success).toBe(false);
     expect(updateBudgetCycleInput.safeParse({ contributionPerMember: parseAskField("25") }).success).toBe(true);
     expect(updateBudgetCycleInput.safeParse({ contributionPerMember: parseAskField("") }).success).toBe(true);
   });

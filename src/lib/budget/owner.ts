@@ -74,7 +74,7 @@ export const updateBudgetCycleInput = z.object({
   fixedCosts: z.array(lineItemInput).optional(),
   // null clears the deadline: proposals then stay open until the owner closes them.
   proposalDeadline: z.string().datetime().nullable().optional(),
-  // The ask: what each person is asked to contribute to this event, whole units.
+  // The ask: what each person is asked to contribute to this event, in cents.
   // null clears it. An average, not a bill, and it need not match what the plan
   // implies (docs/plans/archive/budget-funds-plan.md 3b).
   contributionPerMember: z.number().int().nonnegative().nullable().optional(),
@@ -101,7 +101,7 @@ export async function updateBudgetCycle(actor: Member, budgetCycleId: string, in
     input.contributionPerMember !== null &&
     (!Number.isInteger(input.contributionPerMember) || input.contributionPerMember < 0)
   ) {
-    throw new AppError("The ask is a whole number, zero or more");
+    throw new AppError("The ask is an amount, zero or more");
   }
 
   const [updated] = await db

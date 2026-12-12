@@ -5,6 +5,7 @@ import { MODULE_DEFINITIONS } from "@/lib/modules";
 import { SelectField, SettingsGroup, SettingsSection, ToggleField } from "../ui";
 import { updateBudgetSettingsAction, updateModulesSettingsAction, updatePostCycleFeedbackAction } from "../actions";
 import PerBackerField from "./PerBackerField";
+import { formatMoney } from "@/lib/money";
 import { kitchenSetUpCount } from "../kitchen-copy";
 
 // A short, honest line per module: what turns off when you untick it.
@@ -89,7 +90,7 @@ export default function ModulesTab({
             stateLabel="How much money each person behind a budget proposal stands behind"
             state={
               community.fundSupportPerBacker
-                ? `Each person behind a proposal stands behind ${community.fundSupportPerBacker}`
+                ? `Each person behind a proposal stands behind ${formatMoney(community.fundSupportPerBacker)}`
                 : "Not set — a budget's owner decides alone, and nothing needs backing"
             }
             description="A proposal for more than its backers cover can't be approved for the excess. Applies to every budget, events' and the community's."

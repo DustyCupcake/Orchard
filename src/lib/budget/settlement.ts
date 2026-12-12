@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { budgetCycle, budgetEntry, budgetProposal, cycle } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError } from "../errors";
+import { formatMoney } from "../money";
 import { requireModuleEnabled } from "../modules";
 import { getCommunity } from "../settings";
 import { getBudgetCycle } from "./cycles";
@@ -184,7 +185,7 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
           eventCycleId,
           submittedBy: actor.id,
           title: `Covering ${eventName}'s overspend`,
-          description: `${eventName} settled ${-balance} over what it took in. The event can't cover it, so this asks the community's budget to.`,
+          description: `${eventName} settled ${formatMoney(-balance)} over what it took in. The event can't cover it, so this asks the community's budget to.`,
           lineItems: [{ label: `Overspend on ${eventName}`, amount: -balance }],
           totalAmount: -balance,
           planSnapshot: { balance, settledBy: actor.id, takenAt: new Date().toISOString() },

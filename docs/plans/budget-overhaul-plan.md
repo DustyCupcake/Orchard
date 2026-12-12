@@ -1,0 +1,313 @@
+# Budget overhaul: sections of lines, an ask in tiers, and a shared mode for settling up
+
+**Status:** planned 2026-12-12. **Slice A (cents) built 2026-12-12** on `feat/budget-cents` (migration `0129`); see
+"Slice A as built" at the end. Slices B–H not started. Replaces
+[`archive/budget-ledger-and-settle-up-plan.md`](archive/budget-ledger-and-settle-up-plan.md) (2026-12-08), which kept
+the old proposal-and-backing frame and read "ad-hoc" as a bill splitter. That plan's cents, import/export, editable
+pending entries, loans and settle-up arithmetic carry over here; the rest of it is dropped.
+Prototypes of the screens (member, holder, section manager, add an expense, shared mode), with invented names
+and figures shaped like the 2026 budget: https://claude.ai/artifact/HWhu4F3N2jRMAbMNKXmSXY (private to the owner).
+
+Written after reading the 2026 camp budget workbook (kept outside the repo; it names members, so nothing from it is
+copied here beyond shapes and rounded figures), the Budget section of `docs/spec.md`, `src/lib/budget/*`,
+`src/db/schema/budget.ts` and the budget screens under `src/app/(app)/[cycleScope]/budget/`.
+
+**Not numbered phases.** Each slice in §9 is a standalone feature.
+
+**What the product owner asked for (2026-12-12), in their words where it matters:**
+
+> "Let's look at what we want from the budget tracker rather than going on the old spec that had some weird ideas
+> that we got stuck on."
+
+- Costs that are necessary for the event happen, some guessable ahead, from different sources.
+- "Sections that can be associated with tasks so that each bit can have someone managing the amounts", e.g. food
+  estimated per person and then updated by the kitchen.
+- Optional projects on top, "proposed and endorsed". The overall holder "just manages and checks things".
+- Nail down estimates to know what to ask for, as a range: "if everyone contributes this much we get base costs
+  covered. If everyone contributes this much we can cover all the projects". No hard lock: "we will always be
+  getting updated numbers".
+- An expense is entered against a line item and can declare the line done, "in which case it can update from
+  estimated to known cost".
+- Ad-hoc mode: "for when the community budget is not used or only there as a back-up and everything just gets
+  settled among those that pitch in … everyone must pay back the people who did the expenses. Unlike our usual mode
+  which is that people pay in whatever they can and we declare what we need the average contribution to be."
+- "Right now it is difficult to use and difficult to understand for both the person holding the budget task and
+  everyone else."
+
+Answers given the same day to the first draft's questions are recorded as decisions below (B-numbers), marked
+**(agreed)**; the rest are **(proposed)**.
+
+---
+
+## 1. Why the current module is hard to use
+
+It grew around one mechanism (members propose, supporters back with a set amount of money each, the owner approves)
+and everything else hangs off it: fixed costs are a JSON list only the owner edits and that can never receive an
+expense; an expense attaches only to an approved proposal; the ask is a typed number with no link to the plan;
+pledges sit beside the ask without feeding it; event funding and deficits from the community budget are their own
+proposal kinds. A member opening the page sees proposal cards, backing counts and a plan total, and cannot answer the
+two questions they came with: *how much should I put in* and *how am I paid back*. The holder cannot answer *where
+are we against the estimate*.
+
+The workbook works the other way round, and that is the shape to build: **sections of lines, each with an estimate
+and an actual, and the ask falls out of the totals.**
+
+## 2. What the workbook does that this must cover
+
+- Sections are mostly branches but not only: three branch sections plus Barrio support, Marketing, Leave No Trace,
+  last year's loan payoff, Projects, and a reserve for future projects or emergencies.
+- A contingency percentage per section (8% in 2026).
+- Estimates that are rules: kitchen at €9 per person per day; contributions as people × an average.
+- Income besides contributions: renting out part of the container, a refundable propane deposit, loans.
+- Loans: big projects half funded by loan to spread their cost over two years; last year's loans paid off first;
+  what is still owed carries to next year.
+- Gifted items: a line at zero, marked gifted.
+- Several expenses per line.
+- Per expense: date, what, amount, who paid (a member or the camp's own account), receipt yes/no, reimbursed or
+  "deducted from contribution".
+- Cents (21 of 36 expense rows).
+- Its failure mode is the argument for the app: the expense log and the plan's actuals column disagree by about
+  €1,450 because they were kept in step by hand, and the reimbursement list is marked incomplete. **One entry, and
+  every total follows from it.**
+
+## 3. Concepts
+
+| Concept | What it is |
+|---|---|
+| **Budget** | An event's budget (one per Cycle, as now) or the community's own fund. Has a **mode**: *pooled* (today's, the default) or *shared*. |
+| **Section** | A named group of lines, optionally tied to a branch and to a **task**. The task's holder manages the section. Has a contingency %. |
+| **Line** | One cost (or income) with an **estimate** and, once expenses arrive, an **actual**. Can be *done*, *gifted*. |
+| **Project** | An optional addition anyone proposes, others endorse, the holder approves. Its lines sit in the Projects tier. Can be part loan-funded. |
+| **Tiers** | The average contribution needed for *base*, *base + approved projects*, *everything proposed*. |
+| **Published ask** | The holder's stated average contribution, with the tiers it was set against. A snapshot, never a lock. |
+| **Entry** | Something that happened with money: a contribution, an expense, income, a reimbursement, a loan or repayment, a payment between members. |
+| **Owed** | Per person, what they fronted less what they have been paid back or offset. |
+
+## 4. Decisions
+
+- **B1. A budget is sections of lines; fixed costs stop being a separate thing.** *(agreed)* Existing fixed costs
+  migrate to lines in one "General" section. Sections default from the event's branches when the budget is made; the
+  holder adds, renames, reorders and removes sections. A clone copies sections and lines (estimates, not actuals).
+- **B2. A section can be tied to a task; that task's holder manages it.** *(agreed, for now)* They add, edit and
+  remove the section's lines, mark lines done, and enter expenses against them. The overall holder can do all of
+  that everywhere. This uses the existing task-holder relationship rather than a new grant. The wider question of
+  how permissions are granted and shown is deliberately **out of scope** (the owner wants to revisit it as its own
+  project); B2 must not make that harder, so the check lives in one helper (`canManageSection`).
+- **B3. A line's estimate is an amount or a rule.** *(proposed)* Rules: *per person* (rate × people counted),
+  *per person per day* (rate × people × days), *quantity* (unit × count). A rule recomputes whenever the people
+  counted change, so the kitchen line follows sign-ups. A line can be **gifted** (counts as zero, shows "gifted" and,
+  optionally, by whom) or **income** (container rent, a deposit returning).
+- **B4. Done means known.** *(agreed)* Whoever enters an expense against a line can tick "this line is done";
+  the section manager or holder can also mark a line done or undo it. A done line counts at its actual (the sum of
+  its counted expenses) and its contingency drops out; a line not done counts at the larger of its estimate and
+  what has been spent so far, so an overspend shows before the line is closed. The plan therefore gets more exact,
+  and the ask can fall, as the event approaches.
+- **B5. Contingency is per section, applied to lines that are not done.** *(proposed)* Default 0; the holder sets it.
+- **B6. Projects: proposed by anyone, endorsed by members, approved by the holder.** *(agreed)* Endorsement is a
+  plain "I'd like this", one per member, withdrawable, with the count open to everyone. The community setting of
+  money-per-supporter ("backed up to") is removed. The holder approves (optionally for less) or declines with a
+  note, as now.
+- **B7. Loan share is set per project, default 0%.** *(agreed)* Loans are for particularly big projects. A project
+  with a loan share contributes only the non-loan part to its tier; the loan part becomes a planned **loan income**
+  line and, when the money is lent, a `loan` entry with a lender. Outstanding loans carry to the community fund
+  when the event settles and appear as a **loan payoff** line in the next event's base section ("pay last year's
+  loans before taking new ones", as the workbook does).
+- **B8. The ask is shown as tiers.** *(agreed)* With *P* the people counted (those coming, else every member; the
+  holder can override it with the number they expect to contribute) and *I* the planned income (not loans, which are
+  in B7's terms already):
+  - **Base** = (Σ base sections, with contingency − *I*) ÷ *P*
+  - **With approved projects** = base + Σ approved projects' non-loan part ÷ *P*
+  - **Everything proposed** = the above + Σ waiting projects' non-loan part ÷ *P*
+
+  Beside them: what has come in so far against each tier, and the average contribution so far.
+- **B9. The holder publishes the ask; it is never a lock.** *(agreed)* Publishing records the average asked, the
+  three tiers and *P* at that moment. The page shows the published ask to everyone, and, to the holder, when the
+  tiers have moved more than a set amount since it was published ("base has gone up €14 per person since you asked").
+  No proposal deadline, no rounds: removed.
+- **B10. Members report their contribution; the holder confirms.** *(agreed)* "I've paid my contribution: €X,
+  reference …" from the budget page, pending until the holder confirms; the holder can also record one directly.
+  Who paid what stays visible only to the member and the holder, as now. Totals and the count of contributors are
+  open.
+- **B11. Expenses: entered once, against a line.** *(agreed)* Fields: what, amount (cents), date, line (or
+  "unplanned"), who paid (*me*, *the event's account*, or *another member*, for the holder entering on someone's
+  behalf), receipt (*have it* / *missing*, upload later), "this line is done". **Trust rule:** an expense entered by
+  a section's manager in their own section, or by the holder, counts at once, and the holder can flag it; anyone
+  else's waits for the holder to confirm. A pending entry can be edited by whoever entered it, with the history
+  kept; a counted one is corrected by a reversal, as now.
+- **B12. Reimbursement is an entry, not a flag.** *(proposed, from the 12-08 plan)* Partial allowed. "Offset against
+  my contribution" writes a reimbursement and a contribution as one linked pair, so no cash is claimed to have moved
+  and both totals come out right. Each member sees what they are owed; the holder sees everyone's, with a
+  "mark paid back" action.
+- **B13. Pledges are removed.** *(agreed for now, see Q1)* The published ask and the tiers do the job a pledge
+  tried to do. Existing pledge rows are left in place until the clean-up slice and then dropped.
+- **B14. Amounts are cents, behind one money helper.** *(from the 12-08 plan, L1)* Parsing accepts "74,95" and
+  "74.95"; display is locale-aware; one community currency (EUR default), no conversion ever.
+- **B15. Import and export.** *(from the 12-08 plan, L9)* Paste or CSV in for lines and expenses, with a preview
+  listing every row's problem before anything is written; CSV out of lines (planned/actual), the ledger and who's
+  owed, for the holder; each member can export their own rows.
+- **B16. What is kept unchanged:** one budget per event made with its Cycle (and the fixed-cost carry-over now only
+  on clone); the community fund; settling a closed event's balance into the fund at close; who-sees-the-money rules
+  for entries; closed events leaving dashboards (except settling).
+- **B17. What is removed:** fixed costs as a JSON list (→ lines), the backing setting and its arithmetic, proposal
+  deadlines, pledges, the ranking-vote table and `confirmed_proposal_ids` / `confirmation_rationale` (leftovers of
+  the first version). The *event allocation* and *event deficit* proposal kinds become one plain action: the holder
+  asks the community fund for an amount, and the fund's holder approves or declines it (no backing).
+
+## 5. Roles and what each sees
+
+| | Everyone in the event | Section manager | Budget holder |
+|---|---|---|---|
+| Headline: published ask, tiers, collected so far | ✓ | ✓ | ✓ + "moved since published" |
+| Sections: estimate, spent, done count, manager | ✓ (read) | own section editable | all editable |
+| Lines | ✓ (read) | own section | all |
+| Projects | propose, endorse | propose, endorse | approve, decline, set loan share |
+| My contribution, "I've paid" | ✓ | ✓ | ✓ + record for others |
+| Add an expense | ✓ (waits) | ✓ (counts in own section) | ✓ (counts) |
+| What I'm owed | own | own | everyone's |
+| To-do strip | – | own: lines with no estimate, overspent lines | expenses to confirm, flagged entries, people owed, sections with no manager, contributions to confirm |
+| Ledger, import/export | own rows | own section's expenses | all |
+
+The page leads with the two questions a member brings (what to put in, how they're paid back) and puts management
+below or behind a tab. The holder's view is the same page with a to-do strip at the top and edit controls showing.
+
+## 6. Shared mode
+
+**What it is.** No ask and no contributions. Everything spent is shared among the people who took part, and
+everyone settles with whoever fronted the money. Planning lines are optional (a shared event can still have
+sections and estimates, e.g. to say "expect about €60 each").
+
+- **B18. Shares are equal by default, with per-line opt-out.** *(agreed)* Each line (or an unplanned expense) is
+  split equally among the participants (those marked coming, editable on the page) who have not opted out of it
+  ("I didn't eat"). Cents are split with the remainder handed out a cent at a time in a fixed order, so shares sum
+  exactly.
+- **Balance** per person = what they fronted − their share − payments they made + payments they received.
+- **Who pays whom:** match the largest debtor with the largest creditor, repeatedly; deterministic, so everyone sees
+  the same suggestions. A payment is recorded by the payer and confirmed by the receiver.
+- **B19. The community fund as backup.** *(agreed)* (a) The fund can pay for things directly, as one more payer.
+  (b) When someone who fronted money is still owed after the event settles, the fund's holder can pay them what is
+  outstanding; the debt then moves from the people who didn't pay to the fund (§7).
+- **Who sees entries:** in shared mode every participant sees every entry and every balance (splitting in private
+  cannot work). This is stated where the mode is chosen and the mode can only be changed while the budget has no
+  entries.
+- **Where a shared event lives:** a Cycle with its budget in shared mode, chosen when the event is made (and on the
+  budget page while it has no entries). Whether small outings want a lighter container than a Cycle is left open
+  (Q3).
+
+## 7. Open balances and expectations (to be designed with care)
+
+The owner's framing: contributions are open so that members without the means can still take part fully; but
+someone who only takes and does not participate is a problem the community needs a way to name and address. Both
+must hold. The proposal keeps two things strictly apart:
+
+1. **Contributing less than the ask, or nothing, to a pooled event is never a debt.** Nothing is recorded against
+   anyone for it. A member can add a private note to the holder ("can't this time", "contributing in kind: I'm
+   bringing the generator"), which the holder sees beside their (absent) contribution.
+2. **An open balance is a real, specific obligation:** an unpaid shared-mode share, money owed to another member, a
+   community loan, or what the fund paid out on someone's behalf (B19b). It names an amount and who it is owed to.
+
+**Visibility.** An open balance is seen by the member who owes, the member (or fund holder) owed, and the holder of
+that budget. Never public, never on a profile, never counted anywhere members can see.
+
+**Support versus taking.** A member who can't cover a shared share can say so privately before or at settle-up;
+the fund's holder can cover it as support, which closes it with no balance at all. The difference the app can see
+is whether someone asked.
+
+**Patterns.** The community writes its expectations in Settings (shown on the contribution form and on shared
+events) and sets a threshold: an open balance older than N days, or open balances in N events, or (for pooled
+events) attending N events in a row with no contribution and no note. Crossing it sends a private notice to the
+holder of a task the community names for this (e.g. a care or finances-care task); nothing is automatic beyond
+that notice. They talk to the person; the app records that it was raised and a short outcome note, visible to them
+and the member. **This section needs its own conversation before slice G is built** (Q2).
+
+## 8. Data model (sketch)
+
+- `budget_cycle` (the budget): + `mode` (`pooled` | `shared`), + `people_override` int, + published ask
+  (`published_ask_cents`, `published_tiers` jsonb, `published_people`, `published_at`, `published_by`).
+  − `fixed_costs`, `proposal_deadline`, `confirmed_proposal_ids`, `confirmation_rationale`,
+  `contribution_per_member` (→ published ask) after migration.
+- **new** `budget_section`: budget, name, position, `branch_id?`, `task_id?`, `contingency_bp` (basis points),
+  `tier` (`base` | `project`; a project's lines live in a section owned by the project).
+- **new** `budget_line`: section, label, note, position, `direction` (`cost` | `income` | `loan_income`),
+  `estimate_kind` (`amount` | `per_person` | `per_person_day` | `quantity`), `amount_cents`, `rate_cents`, `days`,
+  `quantity`, `gifted`, `gifted_by?`, `done_at`, `done_by`.
+- **new** `budget_line_opt_out` (shared mode): line, member.
+- `budget_proposal` → projects: keeps title, description, proposer, status, decision, approved amount; + `loan_bp`;
+  its line items become `budget_line`s in its own section. `budget_proposal_support` → endorsements (same table).
+- `budget_entry`: amounts → cents; + `line_id`, + `paid_by` (`member` | `pot`), + `receipt` (`have` | `missing`),
+  + `flagged_at/by/note`, + `counterparty_member_id` (payments between members); kinds + `reimbursement`, `loan`,
+  `loan_repayment`, `payment`. `reimbursed_at` is kept, set when a member's owed amount for that expense reaches 0.
+- **new** `budget_entry_edit`: history for edits to pending entries.
+- **new** (slice G) `money_concern`: member, raised_at, reason snapshot, raised_to task, outcome note.
+- Dropped in the clean-up slice: `budget_pledge`, `budget_vote`, the old columns above.
+
+Migration: every amount ×100; each budget's fixed costs → a "General" section's lines; each approved or waiting
+spending proposal → a project with its line items as lines; entries' `proposal_id` kept (and `line_id` set when the
+proposal had one line); `contribution_per_member` → a published ask with no tiers recorded.
+
+## 9. Slices
+
+Each is standalone, tested against real Postgres, manually verified in a browser against its own database, and
+lands with its own CHANGELOG entry and release note.
+
+- **A. Cents.** B14. The migration, the money helper, every amount input, display, API route and test fixture.
+  Done when a €74.95 expense round-trips through form, ledger, reversal, settlement transfer and export unrounded.
+- **B. Sections, lines and tiers.** B1–B5, B8, B9, the new overview page (member and holder views), the section page.
+  Fixed costs migrate. Done when the 2026 plan, entered as sections, shows the same base total as the workbook and
+  the kitchen line moves when someone signs up.
+- **C. Expenses against lines, who's owed.** B10–B12, the trust rule, done-from-expense, receipt flag, the holder's
+  to-do strip, a member's "what I'm owed" (extending `/budget/contributions` to "My money"). Done when the 2026
+  expense rows, entered against lines, give the workbook's realisation per line and list the same people as owed.
+- **D. Import and export.** B15. Done when the 2026 In-and-Out sheet pastes in with only its two known-bad rows flagged.
+- **E. Projects and loans.** B6, B7, B17's fund request. Done when a project with a 50% loan share adds half its
+  cost to its tier, the loan is recorded against a lender, and after settling, the next event opens with a loan
+  payoff line.
+- **F. Shared mode.** §6. Done when four people add six expenses with opt-outs and the suggested payments settle
+  every balance to exactly zero, and the fund can make an unpaid member whole.
+- **G. Open balances and expectations.** §7, after its own conversation.
+- **H. Clean-up.** Drop pledges, votes, the backing setting and the old columns; update `docs/spec.md`'s Budget
+  section in full (each earlier slice updates the parts it changes); move this plan to `archive/`.
+
+Order: A → B → C → D → E → F → G → H. B and C are the ones that make the module usable; A is their prerequisite.
+
+## 10. How it gets checked
+
+- Library tests per slice in the `tests/budget-*.test.ts` style, against real Postgres via `scripts/test.sh` (files
+  as separate arguments).
+- **The 2026 workbook as acceptance fixture**, with member names replaced by placeholders; the real file is not
+  checked in.
+- Property tests for shared mode: shares always sum to the amount; balances sum to zero; suggested payments settle
+  everyone exactly.
+- Privacy tests: a member who is neither the holder nor the person concerned sees totals only; in shared mode a
+  non-participant sees nothing; an Admin who is none of these is an ordinary member.
+- Manual verification in a browser against a separate database, both as holder and as an ordinary member.
+
+## 11. Open questions
+
+- **Q1. Pledges.** Dropped for now (B13). A pledge was "I expect to put in about €X", given before the ask is set;
+  the ask in tiers gives people a number to respond to instead. Revisit if the holder wants a sense of what people
+  can give *before* publishing the ask.
+- **Q2. §7 in full:** the threshold's shape, who the care task is, what the notice says, and whether "came, gave
+  nothing, no note" belongs in it at all.
+- **Q3. Is a Cycle the right container for a small shared outing** (a dinner, a work day)? Proposed yes for now,
+  since it brings participation, closing and history.
+- **Q4. Permissions.** B2 uses task holders directly; the general rethink of how permissions are granted and shown
+  is a separate project the owner wants to return to.
+- **Q5. Receipts upload.** Have/missing now; uploads when the uploads work elsewhere in the app allows.
+
+## 12. Not in scope
+
+No payment integration or bank import; no multi-currency; no recurring expenses; no receipt OCR; feeding the
+kitchen's shopping list costs into the food line automatically (a natural follow-up once lines exist).
+
+## Slice A as built
+
+- Amounts are integer cents in the database, the library and the API (`/api/budget-*` keeps its field names; no caller
+  existed to break). `src/lib/money.ts` holds parsing (`parseMoney`, `parseMoneyOrThrow`, `parseOptionalMoney`),
+  display (`formatMoney`, `moneyInputValue`) and `roundUpToWholeUnit`.
+- A lone separator followed by exactly three digits is read as a thousands separator ("12.505" is 12,505), never as a
+  third decimal; four or more decimals are refused.
+- Per-person figures (the plan per member, the suggested ask) still round up to a whole unit.
+- No currency symbol yet: B14's community currency moves to slice B, where the new page first shows one.
+- Line items from the editor arrive as typed text and are converted in the Server Action, so a bad amount is refused
+  by name instead of the row being dropped.
+- `community.fund_support_per_backer` was converted too, though B17 removes it in slice H.

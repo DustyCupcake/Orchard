@@ -148,9 +148,9 @@ export function EntryForm({
       )}
       <label className="flex flex-col gap-1">
         <span className={LABEL}>Amount</span>
-        <input type="number" name="amount" required step={1} className={`${INPUT} w-40`} />
+        <input type="text" inputMode="decimal" name="amount" required placeholder="0.00" className={`${INPUT} w-40`} />
         <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-          Whole numbers, positive — the kind of entry says which way the money went.
+          With cents if there are any (74.95 or 74,95), positive — the kind of entry says which way the money went.
         </span>
       </label>
       <label className="flex flex-col gap-1">
