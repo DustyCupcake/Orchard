@@ -242,9 +242,11 @@ export async function getBudgetProposal(actor: Member, proposalId: string) {
   return row;
 }
 
+const ALREADY_DECIDED = "This proposal has already been decided or withdrawn";
+
 function requireOpen(proposal: ProposalRow) {
   if (proposal.status !== "open") {
-    throw new ConflictError("This proposal has already been decided or withdrawn");
+    throw new ConflictError(ALREADY_DECIDED);
   }
 }
 
@@ -365,7 +367,7 @@ export async function setProjectLoanShare(actor: Member, proposalId: string, inp
 
 async function requireHolder(actor: Member, proposal: ProposalRow) {
   if (!(await isBudgetOwner(actor, { cycleId: proposal.cycleId }))) {
-    throw new ForbiddenError("Only this budget's owner can decide proposals");
+    throw new ForbiddenError("Only a holder of this budget can decide proposals");
   }
 }
 
@@ -433,6 +435,10 @@ export async function approveBudgetProposal(actor: Member, proposalId: string, i
       : null;
 
   return db.transaction(async (tx) => {
+    // Several tasks may hold the budget, so two holders can decide at once. The
+    // pre-check above is only a courtesy: this update is the atomic gate, and
+    // whoever loses it posts no transfer (the row count is zero and the
+    // transaction is thrown away).
     const [updated] = await tx
       .update(budgetProposal)
       .set({
@@ -443,8 +449,9 @@ export async function approveBudgetProposal(actor: Member, proposalId: string, i
         decisionNote: input.note?.trim() || null,
         ...(input.loanBp !== undefined ? { loanBp: input.loanBp } : {}),
       })
-      .where(eq(budgetProposal.id, proposalId))
+      .where(and(eq(budgetProposal.id, proposalId), eq(budgetProposal.status, "open")))
       .returning();
+    if (!updated) throw new ConflictError(ALREADY_DECIDED);
 
     if (proposalRow.kind !== "spending" && proposalRow.eventCycleId) {
       const name = eventRow?.name ?? "the event";
@@ -495,8 +502,9 @@ export async function declineBudgetProposal(actor: Member, proposalId: string, i
     const [updated] = await tx
       .update(budgetProposal)
       .set({ status: "declined", decidedBy: actor.id, decidedAt: new Date(), decisionNote: note })
-      .where(eq(budgetProposal.id, proposalId))
+      .where(and(eq(budgetProposal.id, proposalId), eq(budgetProposal.status, "open")))
       .returning();
+    if (!updated) throw new ConflictError(ALREADY_DECIDED);
     // A declined overspend is not forgiven or hidden: it stays on the event's
     // books as unrecovered. But the decision is made, so the books are closed.
     if (eventBudget) {
@@ -529,8 +537,9 @@ export async function closeBudgetProposal(actor: Member, proposalId: string) {
   const [updated] = await db
     .update(budgetProposal)
     .set({ status: "closed" })
-    .where(eq(budgetProposal.id, proposalId))
+    .where(and(eq(budgetProposal.id, proposalId), eq(budgetProposal.status, "approved")))
     .returning();
+  if (!updated) throw new ConflictError("Only an approved proposal can be closed");
   return updated;
 }
 

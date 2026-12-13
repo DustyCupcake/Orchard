@@ -3,12 +3,7 @@ import { db } from "@/db";
 import { admissionLane, branch, community, cycleAdmissionLane, member, task, taskAssignment } from "@/db/schema";
 import { createEmptyLane, normalizeLaneRule, startingLanes, type AdmissionLaneRule } from "@/lib/recruitment/lane-rules";
 import type { member as memberTable } from "@/db/schema";
-import {
-  addPermissionGrant,
-  allowsMultipleGrants,
-  setPermissionGrant,
-  type PermissionModuleKey,
-} from "@/lib/permissions";
+import { addPermissionGrant, type PermissionModuleKey } from "@/lib/permissions";
 import { claimTask } from "@/lib/tasks";
 import { createProfileQuestion, type CreateProfileQuestionInput } from "@/lib/profile-questions/questions";
 import type { CreateSensitiveFieldAccessRuleInput } from "@/lib/sensitive-data";
@@ -19,11 +14,12 @@ type FixtureMember = typeof memberTable.$inferSelect;
 // now (docs/plans/development-plan.md's Phase 63) — this is the direct-DB
 // equivalent of what used to be `db.update(community).set({
 // conflictTeamTaskId: t.id })` or `.set({ adminsTag: "x" })` plus
-// tagging a task with that string. Route through the domain function for
-// the module's cardinality so fixtures cannot create duplicates that the
-// real Settings action would reject.
+// tagging a task with that string. Routes through addPermissionGrant, the one
+// domain function: every grant is additive (no module is limited to one
+// task), so granting a second task in the same scope adds a second grant and
+// the first keeps conferring the module.
 // The grant functions take an actor rather than a communityId so that every
-// grant reaches the settings change log (see setPermissionGrant's own
+// grant reaches the settings change log (see addPermissionGrant's own
 // comment). Tests were written against the communityId form, and most of
 // them have a member in scope anyway — but not all: several set up a grant
 // before creating any member. `actorFor` is the answer for those. It
@@ -46,11 +42,7 @@ export async function actorFor(communityId: string): Promise<FixtureMember> {
 
 export async function grantPermission(communityId: string, moduleKey: PermissionModuleKey, taskId: string) {
   const actor = await actorFor(communityId);
-  if (allowsMultipleGrants(moduleKey)) {
-    await addPermissionGrant(actor, moduleKey, taskId);
-  } else {
-    await setPermissionGrant(actor, moduleKey, taskId);
-  }
+  await addPermissionGrant(actor, moduleKey, taskId);
 }
 
 export async function insertMember(communityId: string, name: string) {
@@ -98,11 +90,10 @@ export async function holdAdminsTask(holder: FixtureMember, branchId: string) {
 // Makes `member` the current shift_management holder for a scope —
 // cycleId null (the default) = the standing, community-wide scope,
 // matching how src/lib/shifts/management.ts resolves scope from the
-// granted task's placement. The grant task carries the scope, gets the
-// single-cardinality-per-scope setPermissionGrant treatment, and is
+// granted task's placement. The grant task carries the scope and is
 // auto-claimed so the resolver's "current (non-shadow) holder" question
-// is answered. Tests self-contained per file via resetDatabase, so
-// calling this again for the same scope simply replaces the grant.
+// is answered. Calling this again for the same scope ADDS another manager
+// (the earlier one keeps managing: nothing is replaced).
 export async function grantShiftManagementTo(member: FixtureMember, branchId: string, cycleId: string | null = null) {
   const [grantTask] = await db
     .insert(task)
@@ -119,7 +110,7 @@ export async function grantShiftManagementTo(member: FixtureMember, branchId: st
       createdBy: member.id,
     })
     .returning();
-  await setPermissionGrant(member, "shift_management", grantTask.id);
+  await addPermissionGrant(member, "shift_management", grantTask.id);
   await claimTask(member, grantTask.id);
   return grantTask;
 }

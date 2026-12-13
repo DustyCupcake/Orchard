@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { cycle, task, type member as memberTable } from "@/db/schema";
 import { claimTask } from "@/lib/tasks";
 import { createCycleType, updateCommunity } from "@/lib/settings";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 
 type Member = typeof memberTable.$inferSelect;
 import {
@@ -66,7 +66,7 @@ async function insertCycle(communityId: string, name: string, startedAt: Date) {
 // placed in a cycle owns that cycle's Plot only. This grants a fresh
 // holder task *in* the given cycle, then names it as the module's
 // grantee with no cycle argument — the direct successor of Phase 68's
-// `setPermissionGrant(..., cycleId)` (one task, one scope).
+// `addPermissionGrant(..., cycleId)` (one task, one scope).
 async function addHolderInCycle(
   communityId: string,
   branchId: string,
@@ -75,7 +75,7 @@ async function addHolderInCycle(
 ) {
   const holderTask = await insertSpatialPlanningTask(communityId, branchId, holder.id, cycleId);
   await claimTask(holder, holderTask.id);
-  await setPermissionGrant(holder, "spatial_planning", holderTask.id);
+  await addPermissionGrant(holder, "spatial_planning", holderTask.id);
   return holderTask;
 }
 

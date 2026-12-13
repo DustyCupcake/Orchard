@@ -6,7 +6,7 @@ import { closeCycle, createCycle } from "@/lib/cycles";
 import { getBudgetCycleForCycle, settleEventBudget } from "@/lib/budget";
 import { claimTask } from "@/lib/tasks";
 import { grantPermission, createFixtures, resetDatabase } from "./helpers";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 import { ConfirmationRequiredError, ConflictError, ForbiddenError } from "@/lib/errors";
 
 async function enableCycles(communityId: string) {
@@ -79,7 +79,7 @@ describe("closeCycle", () => {
     const cyc = await createCycle(alice, { source: "blank", name: "2027 Season" });
 
     const ownerTask = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cyc.id });
-    await setPermissionGrant(alice, "budget", ownerTask.id);
+    await addPermissionGrant(alice, "budget", ownerTask.id);
     await claimTask(alice, ownerTask.id);
     // The event's budget was made with it, so there is always one to wrap up.
     const budgetCycleRow = (await getBudgetCycleForCycle(alice, cyc.id))!;
@@ -95,7 +95,7 @@ describe("closeCycle", () => {
     await settleEventBudget(alice, budgetCycleRow.id);
     const cyc2 = await createCycle(alice, { source: "blank", name: "2028 Season" });
     const ownerTask2 = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cyc2.id });
-    await setPermissionGrant(alice, "budget", ownerTask2.id);
+    await addPermissionGrant(alice, "budget", ownerTask2.id);
     await claimTask(alice, ownerTask2.id);
     const budgetCycle2 = (await getBudgetCycleForCycle(alice, cyc2.id))!;
     await settleEventBudget(alice, budgetCycle2.id);

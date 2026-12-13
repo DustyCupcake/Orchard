@@ -15,7 +15,6 @@ import {
   type PermissionModuleKey,
   removePermissionGrant,
   setModuleOpen,
-  setPermissionGrant,
 } from "@/lib/permissions";
 import { setBranchPermissionLinks } from "@/lib/branch-permission-modules";
 import { NotFoundError } from "@/lib/errors";
@@ -715,36 +714,13 @@ async function requireTaskInActorCommunity(taskId: string, communityId: string) 
   }
 }
 
-// Single-cardinality modules — makes the typed task *the* task granting
-// this module, replacing a sibling grant in the same scope (the granted
-// task's own placement, task.cycleId — docs/plans/archive/cycle-scope-remediation-plan.md
-// §2.1), or adding a coexisting grant when the scope is new. Budget is one
-// of these and is deliberately configurable only from this Settings action;
-// generic task/proposal surfaces omit it. Clearing a grant is the per-row
-// Remove button (removePermissionGrantAction), not an empty taskId — a grant
-// always names a real task.
-export async function setPermissionGrantAction(formData: FormData) {
-  const actor = await requireMember();
-  const tab = String(formData.get("tab") ?? "") || undefined;
-
-  try {
-    await requireAdmins(actor);
-    const { moduleKey, taskId } = permissionGrantFields.parse({
-      moduleKey: String(formData.get("moduleKey") ?? ""),
-      taskId: String(formData.get("taskId") ?? "").trim(),
-    });
-    await requireTaskInActorCommunity(taskId, actor.communityId);
-    await setPermissionGrant(actor, moduleKey, taskId);
-  } catch (err) {
-    redirectWithError(err, tab);
-  }
-
-  revalidatePath("/settings");
-}
-
-// Multi-cardinality modules (admin, branch_coordination, support) —
-// adds one more granting task without touching any others already
-// granting the same module. Replaces the old free-text "type a tag"
+// Adds one more granting task for a module without touching any others
+// already granting it (plan §2.3: no module is limited to one task; a second
+// grant means both tasks' holders hold it). Budget is deliberately
+// configurable only from this Settings action; generic task/proposal
+// surfaces omit it. Clearing a grant is the per-row Remove button
+// (removePermissionGrantAction), not an empty taskId. Replaces the old
+// free-text "type a tag"
 // fields (adminsTag/coordinationTag) and supportTag's previously-
 // nonexistent settings UI alike — see docs/plans/development-plan.md's Phase
 // 63 on why a tag string could never safely stay the mechanism.
@@ -765,6 +741,14 @@ export async function addPermissionGrantAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
+}
+
+// Kept only so the settings tab, which still posts to it until its own rework
+// lands, keeps working: there is no replace path any more, so it is exactly
+// addPermissionGrantAction. Delete once nothing imports it.
+/** @deprecated use addPermissionGrantAction */
+export async function setPermissionGrantAction(formData: FormData) {
+  return addPermissionGrantAction(formData);
 }
 
 export async function removePermissionGrantAction(formData: FormData) {

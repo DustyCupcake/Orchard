@@ -1,6 +1,6 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { budgetEntry, budgetEntryEdit, budgetLine, budgetProposal, member } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -145,7 +145,7 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
       throw new ForbiddenError("Anyone can record a contribution they made to the community's budget; its other entries are the owner's");
     }
     if (scope.cycleId !== null && parsed.kind !== "expense" && parsed.kind !== "contribution") {
-      throw new ForbiddenError("You can add an expense you paid for, or a contribution you made; income and opening balances are recorded by the budget's owner");
+      throw new ForbiddenError("You can add an expense you paid for, or a contribution you made; income and opening balances are recorded by the budget's holder");
     }
   }
   if (parsed.kind !== "contribution" && !parsed.description) {
@@ -316,22 +316,22 @@ export async function recordEntry(actor: Member, budgetCycleId: string | null, i
 
 // What an expense asked for that waits until it counts: closing its line, and
 // offsetting it against the payer's contribution.
-async function applyWhenCounted(actor: Member, entry: EntryRow) {
+async function applyWhenCounted(actor: Member, entry: EntryRow, executor: DbOrTx = db) {
   if (entry.closesLine && entry.lineId) {
-    await db
+    await executor
       .update(budgetLine)
       .set({ doneAt: new Date(), doneBy: actor.id })
       .where(and(eq(budgetLine.id, entry.lineId), isNull(budgetLine.doneAt)));
   }
   if (entry.asContribution && entry.memberId) {
-    await writeOffset(actor, entry.cycleId, entry.memberId, -entry.amount, entry.occurredOn, `Counted as a contribution: ${entry.description}`);
+    await writeOffset(actor, entry.cycleId, entry.memberId, -entry.amount, entry.occurredOn, `Counted as a contribution: ${entry.description}`, executor);
   }
 }
 
 // Money owed to a member, settled by counting it as what they paid in (B12): a
 // reimbursement and a contribution for the same amount, written as one pair.
 // No cash moves; what they're owed falls and what they've contributed rises.
-async function writeOffset(actor: Member, cycleId: string | null, memberId: string, amount: number, occurredOn: string, description: string) {
+async function writeOffset(actor: Member, cycleId: string | null, memberId: string, amount: number, occurredOn: string, description: string, executor: DbOrTx = db) {
   const offsetId = crypto.randomUUID();
   const common = {
     communityId: actor.communityId,
@@ -345,7 +345,7 @@ async function writeOffset(actor: Member, cycleId: string | null, memberId: stri
     occurredOn,
     offsetId,
   };
-  await db.insert(budgetEntry).values([
+  await executor.insert(budgetEntry).values([
     { ...common, kind: "reimbursement", amount: -amount },
     { ...common, kind: "contribution", amount },
   ]);
@@ -369,7 +369,7 @@ async function getEntry(actor: Member, entryId: string) {
 // touch the community's money, nor the community's owner an event's.
 async function requireEntryHolder(actor: Member, entry: EntryRow) {
   if (!(await holdsBudgetGrant(actor, { cycleId: entry.cycleId }))) {
-    throw new ForbiddenError("Only this budget's owner can do that");
+    throw new ForbiddenError("Only a holder of this budget can do that");
   }
 }
 
@@ -381,13 +381,21 @@ export async function confirmEntry(actor: Member, entryId: string) {
   if (entry.status !== "pending") {
     throw new ConflictError("That entry has already been decided");
   }
-  const [updated] = await db
-    .update(budgetEntry)
-    .set({ status: "confirmed", confirmedBy: actor.id, confirmedAt: new Date() })
-    .where(eq(budgetEntry.id, entryId))
-    .returning();
-  await applyWhenCounted(actor, updated);
-  return updated;
+  // Several tasks may hold the budget, so two holders can confirm at once. The
+  // status check above is only a courtesy: this guarded update is the atomic
+  // gate, and what the entry asks for once it counts (closing its line, an
+  // offset against a contribution) happens in the same transaction, so the
+  // loser applies nothing a second time.
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(budgetEntry)
+      .set({ status: "confirmed", confirmedBy: actor.id, confirmedAt: new Date() })
+      .where(and(eq(budgetEntry.id, entryId), eq(budgetEntry.status, "pending")))
+      .returning();
+    if (!updated) throw new ConflictError("That entry has already been decided");
+    await applyWhenCounted(actor, updated, tx);
+    return updated;
+  });
 }
 
 // Rejecting keeps the row, marked rejected, so there is a trail.
@@ -402,8 +410,9 @@ export async function rejectEntry(actor: Member, entryId: string, input: z.infer
   const [updated] = await db
     .update(budgetEntry)
     .set({ status: "rejected", confirmedBy: actor.id, confirmedAt: new Date(), decisionNote: parsed.note || null })
-    .where(eq(budgetEntry.id, entryId))
+    .where(and(eq(budgetEntry.id, entryId), eq(budgetEntry.status, "pending")))
     .returning();
+  if (!updated) throw new ConflictError("That entry has already been decided");
   return updated;
 }
 
@@ -427,27 +436,32 @@ export async function reverseEntry(actor: Member, entryId: string, input: z.infe
   if (entry.kind === "payment") {
     throw new ConflictError("A payment can't be reversed — record a payment back the other way");
   }
-  const [already] = await db.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.reversesEntryId, entryId));
-  if (already) {
-    throw new ConflictError("That entry has already been reversed");
-  }
-
   const today = new Date().toISOString().slice(0, 10);
-  // The two halves of an offset are undone together, so what a member is owed
-  // and what they contributed never disagree.
-  if (entry.offsetId) {
-    const halves = await db.select().from(budgetEntry).where(eq(budgetEntry.offsetId, entry.offsetId));
-    const partner = halves.find((h) => h.id !== entry.id && !h.reversesEntryId);
-    if (partner) {
-      const [partnerReversed] = await db.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.reversesEntryId, partner.id));
-      if (!partnerReversed) await insertReversal(actor, partner, parsed.note, today);
+  // Two holders can reverse the same entry at once, and a reversal posted twice
+  // would undo it twice. Take the entry's row lock, then look for an existing
+  // reversal: the second caller waits here and finds the first one's.
+  return db.transaction(async (tx) => {
+    await tx.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.id, entryId)).for("update");
+    const [already] = await tx.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.reversesEntryId, entryId));
+    if (already) {
+      throw new ConflictError("That entry has already been reversed");
     }
-  }
-  return insertReversal(actor, entry, parsed.note, today);
+    // The two halves of an offset are undone together, so what a member is owed
+    // and what they contributed never disagree.
+    if (entry.offsetId) {
+      const halves = await tx.select().from(budgetEntry).where(eq(budgetEntry.offsetId, entry.offsetId));
+      const partner = halves.find((h) => h.id !== entry.id && !h.reversesEntryId);
+      if (partner) {
+        const [partnerReversed] = await tx.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.reversesEntryId, partner.id));
+        if (!partnerReversed) await insertReversal(actor, partner, parsed.note, today, tx);
+      }
+    }
+    return insertReversal(actor, entry, parsed.note, today, tx);
+  });
 }
 
-async function insertReversal(actor: Member, entry: EntryRow, note: string, today: string) {
-  const [created] = await db
+async function insertReversal(actor: Member, entry: EntryRow, note: string, today: string, executor: DbOrTx = db) {
+  const [created] = await executor
     .insert(budgetEntry)
     .values({
       communityId: actor.communityId,
@@ -492,7 +506,7 @@ export async function payBack(actor: Member, budgetCycleId: string | null, input
   const scope = await resolveScope(actor, budgetCycleId);
   const parsed = payBackInput.parse(input);
   if (!(await holdsBudgetGrant(actor, { cycleId: scope.cycleId }))) {
-    throw new ForbiddenError("Only this budget's owner can pay people back");
+    throw new ForbiddenError("Only a holder of this budget can pay people back");
   }
   if (scope.budgetCycle?.settledAt) {
     throw new ConflictError("This budget is settled; its books are closed");
@@ -500,28 +514,36 @@ export async function payBack(actor: Member, budgetCycleId: string | null, input
   if (scope.budgetCycle?.mode === "shared") {
     throw new ConflictError("In a shared budget people settle up with each other, not with the event's account");
   }
-  const owed = (await getOwed(actor, budgetCycleId)).find((o) => o.memberId === parsed.memberId);
-  if (!owed || owed.owed <= 0) throw new ConflictError("They aren't owed anything from this budget");
-  if (parsed.amount > owed.owed) {
-    throw new AppError(`They're owed ${formatMoney(owed.owed)}; pay back no more than that`);
-  }
   const occurredOn = parsed.occurredOn ?? new Date().toISOString().slice(0, 10);
-  if (parsed.how === "contribution") {
-    await writeOffset(actor, scope.cycleId, parsed.memberId, parsed.amount, occurredOn, parsed.note || "Counted as a contribution from what they were owed");
-    return;
-  }
-  await db.insert(budgetEntry).values({
-    communityId: actor.communityId,
-    cycleId: scope.cycleId,
-    kind: "reimbursement",
-    amount: -parsed.amount,
-    status: "confirmed",
-    memberId: parsed.memberId,
-    submittedBy: actor.id,
-    confirmedBy: actor.id,
-    confirmedAt: new Date(),
-    description: parsed.note || "Paid back",
-    occurredOn,
+  // Two holders can pay the same person back at once, and each would see the
+  // full amount still owed. One lock per budget scope makes the second look
+  // again after the first has been written.
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext('orchard:budget:pay-back'), hashtext(${`${actor.communityId}:${scope.cycleId ?? "community"}`}))`,
+    );
+    const owed = (await getOwed(actor, budgetCycleId)).find((o) => o.memberId === parsed.memberId);
+    if (!owed || owed.owed <= 0) throw new ConflictError("They aren't owed anything from this budget");
+    if (parsed.amount > owed.owed) {
+      throw new AppError(`They're owed ${formatMoney(owed.owed)}; pay back no more than that`);
+    }
+    if (parsed.how === "contribution") {
+      await writeOffset(actor, scope.cycleId, parsed.memberId, parsed.amount, occurredOn, parsed.note || "Counted as a contribution from what they were owed", tx);
+      return;
+    }
+    await tx.insert(budgetEntry).values({
+      communityId: actor.communityId,
+      cycleId: scope.cycleId,
+      kind: "reimbursement",
+      amount: -parsed.amount,
+      status: "confirmed",
+      memberId: parsed.memberId,
+      submittedBy: actor.id,
+      confirmedBy: actor.id,
+      confirmedAt: new Date(),
+      description: parsed.note || "Paid back",
+      occurredOn,
+    });
   });
 }
 

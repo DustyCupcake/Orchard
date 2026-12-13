@@ -1,6 +1,6 @@
 # Permissions Overhaul Plan
 
-**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) and slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`). Everything else is still design. It supersedes
+**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) and slice 3 (multi-cardinality everywhere; no migration). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 
 **Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
@@ -122,6 +122,28 @@ changes logged to `settings_change` as the other permission settings are. The ti
 constant in `permissions.ts`, like `NON_OPENABLE_MODULE_KEYS`, not a setting.
 
 ### 2.3 Every module allows several tasks
+
+**Built (slice 3, `feat/permissions-overhaul-s3`).** `MULTI_CARDINALITY_MODULES` and
+`setPermissionGrant` (with its scope advisory locks and the move-collision check in
+`updateTask`) are gone; `addPermissionGrant` is the one attach and `permission_grant` needed no
+migration (it never had a unique key). The pieces §7 listed: the backstop is set-based
+(`resolveBackstopHolders`, `isBackstopForScope`, `notifyBackstopOfHardFlag` to every holder, the
+task page and board name all of them; outgoing holders no longer count), and the budget's money
+paths are atomic (guarded `UPDATE ... WHERE status = <expected>` inside the transaction that
+posts the transfer for confirm/reject entry and payment, approve/decline/close proposal, plus a
+row lock and re-check in `settleEventBudget`, a lock-then-look-again in `reverseEntry`, and a
+per-scope lock in `payBack`; the loser gets a `ConflictError`; interleaving tests in
+`tests/budget-co-holders.test.ts`). Smaller finds: `isShiftManagerForScope` and
+`requireShiftManagerForScope` took only the first manager, so a second holder was refused (now
+membership), recruitment's "pick one" reads (filing task for the interview poll and the
+accompaniment task, the poll organizer) are deterministic, `listMyAnnouncementCycles` is
+`DISTINCT`, `listConflictTeamMemberIds` is deduplicated, and the "managed by" lines join names.
+The edit and proposal pages show "Already granted by X; both tasks will hold it" instead of
+"checking this moves it here". Still to do in the UI slice: `PermissionsTab.tsx` and
+`PermissionGrantFields.tsx` keep the old "Replace" / "One task per scope" copy, fed by two
+deprecated shims (`allowsMultipleGrants`, always true, and `setPermissionGrantAction`, now just
+the add action) that slice 4 deletes. Pre-existing and left alone: the recruitment hub's
+`evaluatorCount` counts distinct holders across all scopes, not per scope.
 
 Drop single-cardinality. `setPermissionGrant`'s replace path goes; adding a grant never removes
 another. Where a module has real "the owner" behavior, decide per module (§6):

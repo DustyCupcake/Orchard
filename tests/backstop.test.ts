@@ -6,13 +6,14 @@ import {
   isBackstopForScope,
   listBackstopHoldersForScopes,
   listBackstopScopesForMember,
-  resolveBackstopHolder,
+  requireBackstopForScope,
+  resolveBackstopHolders,
 } from "@/lib/backstop";
 import { createCycle } from "@/lib/cycles";
 import { recomputeAttentionLevels } from "@/lib/attention";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 import { claimTask } from "@/lib/tasks";
-import { createFixtures, grantPermission, resetDatabase } from "./helpers";
+import { createFixtures, grantPermission, insertMember, resetDatabase } from "./helpers";
 
 // The D7 hard-flag notification resolves the scope's backstop and emails
 // them — the attention job goes through notifyBackstopOfHardFlag ->
@@ -75,11 +76,11 @@ describe("backstop scope resolution", () => {
     const cycleA = await createCycle(alice, { source: "blank", name: "2027 Season" });
     const cycleB = await createCycle(alice, { source: "blank", name: "2028 Season", confirmed: true });
 
-    expect((await resolveBackstopHolder(testCommunity.id, cycleA.id))?.id).toBe(alice.id);
-    expect((await resolveBackstopHolder(testCommunity.id, cycleB.id))?.id).toBe(alice.id);
+    expect((await resolveBackstopHolders(testCommunity.id, cycleA.id)).map((m) => m.id)).toEqual([alice.id]);
+    expect((await resolveBackstopHolders(testCommunity.id, cycleB.id)).map((m) => m.id)).toEqual([alice.id]);
     // No community/evergreen backstop yet — cycle-scoped backstops don't
     // cover cycle-less criticals (D1) and vice versa.
-    expect(await resolveBackstopHolder(testCommunity.id, null)).toBeNull();
+    expect(await resolveBackstopHolders(testCommunity.id, null)).toEqual([]);
 
     // A cycle-less task granted `backstop` is the community/evergreen
     // backstop — and it does NOT cover any cycle's tasks.
@@ -87,8 +88,8 @@ describe("backstop scope resolution", () => {
     await grantPermission(testCommunity.id, "backstop", evergreen.id);
     await claimTask(bob, evergreen.id);
 
-    expect((await resolveBackstopHolder(testCommunity.id, null))?.id).toBe(bob.id);
-    expect((await resolveBackstopHolder(testCommunity.id, cycleA.id))?.id).toBe(alice.id);
+    expect((await resolveBackstopHolders(testCommunity.id, null)).map((m) => m.id)).toEqual([bob.id]);
+    expect((await resolveBackstopHolders(testCommunity.id, cycleA.id)).map((m) => m.id)).toEqual([alice.id]);
 
     expect(await isBackstopForScope(alice, cycleA.id)).toBe(true);
     expect(await isBackstopForScope(bob, null)).toBe(true);
@@ -108,13 +109,14 @@ describe("backstop scope resolution", () => {
     expect(await listBackstopScopesForMember(bob)).toEqual([null]);
 
     const holders = await listBackstopHoldersForScopes(testCommunity.id, [cycleA.id, null]);
-    expect(holders.get(cycleA.id)?.memberName).toBe("Alice");
-    expect(holders.get(null)?.memberName).toBe("Bob");
+    expect(holders.get(cycleA.id)?.map((h) => h.memberName)).toEqual(["Alice"]);
+    expect(holders.get(null)?.map((h) => h.memberName)).toEqual(["Bob"]);
     expect(holders.has("bogus-cycle-id")).toBe(false);
   });
 
-  it("keeps backstop single-cardinality per scope: replacing a cycle's grant leaves other scopes alone", async () => {
+  it("lets a scope have several backstop tasks: adding one replaces nothing, every holder is a backstop", async () => {
     const { community: testCommunity, branch, alice, bob } = await createFixtures();
+    const carol = await insertMember(testCommunity.id, "Carol");
     await enableCycles(testCommunity.id);
     const cycleA = await createCycle(alice, { source: "blank", name: "2027 Season" });
 
@@ -122,27 +124,59 @@ describe("backstop scope resolution", () => {
     await grantPermission(testCommunity.id, "backstop", evergreen.id);
     await claimTask(bob, evergreen.id);
 
-    // A different cycle-A task becomes the cycle's backstop: the earlier
-    // auto-created grant is replaced in the same scope, unmatched scopes
-    // untouched (setPermissionGrant's ordinary per-scope rule).
-    const replacement = await insertTask(testCommunity.id, branch.id, alice.id, {
+    // A second cycle-A task becomes a backstop too: the auto-created grant
+    // stays, and nothing else moves.
+    const second = await insertTask(testCommunity.id, branch.id, bob.id, {
       cycleId: cycleA.id,
-      title: "New backstop",
+      title: "Second backstop",
+      capacity: 2,
     });
-    await setPermissionGrant(alice, "backstop", replacement.id);
+    await addPermissionGrant(alice, "backstop", second.id);
 
     const grants = await backstopGrants(testCommunity.id);
-    expect(grants.map((g) => g.taskId)).toEqual(expect.arrayContaining([replacement.id, evergreen.id]));
-    // The old auto-created backstop task no longer grants anything.
-    const oldBackstop = await db
+    const [oldBackstop] = await db
       .select({ id: task.id })
       .from(task)
       .where(and(eq(task.cycleId, cycleA.id), eq(task.title, "Backstop")));
-    const oldGrant = grants.find((g) => g.taskId === oldBackstop[0].id);
-    expect(oldGrant).toBeUndefined();
-    // Unclaimed new holder → no backstop for the scope right now.
-    expect(await resolveBackstopHolder(testCommunity.id, cycleA.id)).toBeNull();
-    expect((await resolveBackstopHolder(testCommunity.id, null))?.id).toBe(bob.id);
+    expect(grants.map((g) => g.taskId).sort()).toEqual([second.id, evergreen.id, oldBackstop.id].sort());
+
+    // Unclaimed new task: the scope's holder is still just alice.
+    expect((await resolveBackstopHolders(testCommunity.id, cycleA.id)).map((m) => m.id)).toEqual([alice.id]);
+    // Two more people take the second task: all three are the scope's backstop.
+    await claimTask(bob, second.id);
+    await claimTask(carol, second.id);
+    const holders = await resolveBackstopHolders(testCommunity.id, cycleA.id);
+    expect(holders.map((m) => m.id).sort()).toEqual([alice.id, bob.id, carol.id].sort());
+    for (const m of [alice, bob, carol]) expect(await isBackstopForScope(m, cycleA.id)).toBe(true);
+    expect(await requireBackstopForScope(bob, cycleA.id)).toMatchObject({ id: bob.id });
+    // The community/evergreen scope is untouched.
+    expect((await resolveBackstopHolders(testCommunity.id, null)).map((m) => m.id)).toEqual([bob.id]);
+
+    // The board marker names every holder, once each, by name.
+    const listed = await listBackstopHoldersForScopes(testCommunity.id, [cycleA.id]);
+    expect(listed.get(cycleA.id)?.map((h) => h.memberName)).toEqual(["Alice", "Bob", "Carol"]);
+    expect(await listBackstopScopesForMember(carol)).toEqual([cycleA.id]);
+  });
+
+  it("a member holding two backstop tasks in one scope appears once; shadows and outgoing holders are not backstops", async () => {
+    const { community: testCommunity, branch, alice, bob } = await createFixtures();
+    const carol = await insertMember(testCommunity.id, "Carol");
+    await enableCycles(testCommunity.id);
+    const cycleA = await createCycle(alice, { source: "blank", name: "2027 Season" });
+    const second = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id, capacity: 3 });
+    await addPermissionGrant(alice, "backstop", second.id);
+    await db.insert(taskAssignment).values([
+      { taskId: second.id, memberId: alice.id },
+      { taskId: second.id, memberId: bob.id, isShadow: true },
+      { taskId: second.id, memberId: carol.id, isOutgoing: true },
+    ]);
+
+    expect((await resolveBackstopHolders(testCommunity.id, cycleA.id)).map((m) => m.id)).toEqual([alice.id]);
+    expect(await isBackstopForScope(bob, cycleA.id)).toBe(false);
+    expect(await isBackstopForScope(carol, cycleA.id)).toBe(false);
+    await expect(requireBackstopForScope(bob, cycleA.id)).rejects.toThrow(/backstop/);
+    expect((await listBackstopHoldersForScopes(testCommunity.id, [cycleA.id])).get(cycleA.id)).toHaveLength(1);
+    expect(await listBackstopScopesForMember(alice)).toEqual([cycleA.id]);
   });
 });
 
@@ -258,6 +292,33 @@ describe("backstop hard-flag notification (D7)", () => {
       "alice@example.com",
       expect.objectContaining({ taskUrl: `/tasks/${criticalTask.id}` }),
     );
+  });
+
+  it("emails every holder of the scope's backstop, each once", async () => {
+    const { community: testCommunity, branch, alice, bob } = await createFixtures();
+    await enableCycles(testCommunity.id);
+    const newCycle = await createCycle(alice, { source: "blank", name: "2027 Season" });
+    const second = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: newCycle.id, capacity: 2 });
+    await addPermissionGrant(alice, "backstop", second.id);
+    // Alice holds both backstop tasks (once is enough), Bob only the second.
+    await db.insert(taskAssignment).values([
+      { taskId: second.id, memberId: alice.id },
+      { taskId: second.id, memberId: bob.id },
+    ]);
+    await db.insert(memberIdentity).values([
+      { memberId: alice.id, provider: "magic_link", loginEmail: "alice@example.com" },
+      { memberId: bob.id, provider: "magic_link", loginEmail: "bob@example.com" },
+    ]);
+
+    await insertTask(testCommunity.id, branch.id, alice.id, {
+      cycleId: newCycle.id,
+      critical: true,
+      createdAt: daysAgo(20),
+    });
+    await recomputeAttentionLevels();
+
+    const addresses = vi.mocked(sendBackstopHardFlagEmail).mock.calls.map((c) => c[0]).sort();
+    expect(addresses).toEqual(["alice@example.com", "bob@example.com"]);
   });
 
   it("does not email when the scope has no filled backstop", async () => {

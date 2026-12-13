@@ -34,7 +34,7 @@ import {
 import type { LineFigures } from "@/lib/budget";
 import { createCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 import { AppError, ConflictError, ForbiddenError } from "@/lib/errors";
 import { actorFor, createFixtures, insertTask, resetDatabase } from "./helpers";
 
@@ -112,7 +112,7 @@ async function insertHolderTask(communityId: string, branchId: string, createdBy
     .insert(task)
     .values({ communityId, branchId, cycleId, title: "Budget holder", effort: "owns_a_thing", effortMagnitude: { hours_per_week: 2 }, createdBy })
     .returning();
-  await setPermissionGrant(await actorFor(communityId), "budget", row.id);
+  await addPermissionGrant(await actorFor(communityId), "budget", row.id);
   return row;
 }
 

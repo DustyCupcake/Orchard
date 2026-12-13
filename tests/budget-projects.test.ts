@@ -24,7 +24,7 @@ import {
   submitBudgetProposal,
 } from "@/lib/budget";
 import { closeCycle, createCycle } from "@/lib/cycles";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 import { AppError, ConflictError, ForbiddenError } from "@/lib/errors";
 import { actorFor, createFixtures, resetDatabase } from "./helpers";
 
@@ -45,7 +45,7 @@ async function insertOwnerTask(communityId: string, branchId: string, createdBy:
       createdBy,
     })
     .returning();
-  await setPermissionGrant(await actorFor(communityId), "budget", row.id);
+  await addPermissionGrant(await actorFor(communityId), "budget", row.id);
   return row;
 }
 

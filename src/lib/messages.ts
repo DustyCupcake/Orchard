@@ -95,8 +95,10 @@ export async function requireAnnouncementTaskHolder(actor: Member) {
 // holds (mirrors listMyCoordinatedBranches below). Powers the
 // /messages cycle-roster form's cycle picker.
 export async function listMyAnnouncementCycles(actor: Member) {
+  // DISTINCT: someone holding two announcements tasks in one event (or one
+  // task through two grants) would otherwise list that event twice.
   return db
-    .select({ id: cycle.id, name: cycle.name })
+    .selectDistinct({ id: cycle.id, name: cycle.name })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
     .innerJoin(

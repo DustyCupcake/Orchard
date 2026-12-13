@@ -15,9 +15,7 @@ import { setTaskAxisValues } from "../trait-axes";
 import { resolveGrantAttach } from "../grant-attach";
 import {
   addPermissionGrant,
-  allowsMultipleGrants,
   PERMISSION_MODULE_KEYS,
-  setPermissionGrant,
 } from "../permissions";
 
 type Member = typeof memberTable.$inferSelect;
@@ -204,15 +202,9 @@ export async function activateProposal(
     const decisions = await resolveGrantAttach(actor, newTask, input.grantModuleKeys);
     for (const moduleKey of new Set(input.grantModuleKeys)) {
       if (!decisions.get(moduleKey)?.allowed) continue;
-      if (allowsMultipleGrants(moduleKey)) {
-        await addPermissionGrant(actor, moduleKey, newTask.id);
-      } else {
-        // Scope comes from the new task's own placement (task.cycleId —
-        // docs/plans/archive/cycle-scope-remediation-plan.md §2.1), so this replaces a
-        // sibling grant *in that same scope* only, never a different
-        // cycle's owner.
-        await setPermissionGrant(actor, moduleKey, newTask.id);
-      }
+      // Additive: a module another task already grants is now granted by
+      // both (plan §2.3); nothing is replaced.
+      await addPermissionGrant(actor, moduleKey, newTask.id);
     }
   }
 

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, type DbOrTx, type Tx } from "@/db";
 import { community, conflictReport, member, openPermissionGrant, permissionGrant, permissionHolding, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { AppError, ConfirmationRequiredError, NotFoundError } from "./errors";
+import { ConfirmationRequiredError, NotFoundError } from "./errors";
 import { recordSettingChanges } from "./settings/history";
 
 type Member = typeof memberTable.$inferSelect;
@@ -203,8 +203,8 @@ export const PERMISSION_MODULE_SCOPE_TIER: Record<PermissionModuleKey, Permissio
   // people who mediate an objection to an untagged application, and
   // scoping the body per event would fragment it into exactly the
   // per-event veto-by-inaction the redesign exists to end. It is also
-  // multi-cardinality per scope (§2.7: "a mediation *team* is fine"),
-  // see MULTI_CARDINALITY_MODULES below.
+  // several-tasks-per-scope like every module (§2.7: "a mediation *team*
+  // is fine").
   recruitment_mediation: "community",
   spatial_planning: "cycle",
   announcements: "cycle_variant",
@@ -286,38 +286,18 @@ export function isMisplacedCommunityGrant(moduleKey: PermissionModuleKey, cycleI
   return PERMISSION_MODULE_SCOPE_TIER[moduleKey] === "community" && cycleId !== null;
 }
 
-// Modules where more than one task can simultaneously grant access
-// (Phase 13/15/54's original tag-based gates) — every other module
-// enforces at most one granting task, the same single-pointer
-// cardinality its old Community column already had.
-const MULTI_CARDINALITY_MODULES = new Set<PermissionModuleKey>([
-  "admin",
-  "branch_coordination",
-  // A community can run both a community-wide coordinator and
-  // per-branch coordinators at once — the small-event case wants the
-  // former, a large one the latter, and plenty want the first as a
-  // floor under the second. Same shape as branch_coordination.
-  "community_coordination",
-  "support",
-  // D2 — one `kitchen` grant = full module access wherever granted; the
-  // community may put it on however many tasks work in the module, none
-  // of them replacing the others (branch_coordination's shape, not
-  // budget's single-owner shape).
-  "kitchen",
-  // §2.7 — "multi-cardinality per scope (a mediation *team* is fine)".
-  // A body that can be overruled-against is a body, not a single pair of
-  // hands: a community that wanted one named mediator per objection
-  // would have no threshold to compute and no peers to see the pattern
-  // of a serial objector, which is the whole point of §2.6.
-  "recruitment_mediation",
-  // The coordination pair's shape (plan §2.1): multi-cardinality, no rank
-  // between co-holders, the union of what a person holds.
-  "task_curation",
-  "community_task_curation",
-]);
-
-export function allowsMultipleGrants(moduleKey: PermissionModuleKey): boolean {
-  return MULTI_CARDINALITY_MODULES.has(moduleKey);
+// No module is limited to one granting task (docs/plans/permissions-overhaul-
+// plan.md §2.3). Adding a grant never removes another: every task that
+// grants a module confers it, and the people holding any of them all hold
+// it. Each module's "the owner" behaviour is set-based for that reason (the
+// backstop's authority and notifications, the budget's atomic status guards).
+//
+// Kept only so the settings tab, which still calls it until its own rework
+// lands, compiles: it is always true now. Delete once nothing imports it.
+/** @deprecated every module allows several granting tasks. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function allowsMultipleGrants(_moduleKey: PermissionModuleKey): boolean {
+  return true;
 }
 
 // Which task(s) currently grant this module for a Community — the one
@@ -481,9 +461,7 @@ export async function countConflictReportsVisibleToWholeTeam(communityId: string
 
 // Writes the open flag, or clears it when `open` is false. One upsert/delete
 // rather than a separate set/clear pair: the row's whole existence is the
-// fact, so there is nothing for a "replace" to distinguish (contrast
-// setPermissionGrant, where a *task* can move between scopes while the grant
-// row persists).
+// fact, so there is nothing for a "replace" to distinguish.
 //
 // Returns false when the module cannot be opened, so the caller can report
 // the refusal rather than silently doing nothing.
@@ -575,10 +553,10 @@ export async function setModuleOpen(
   return true;
 }
 
-// The one module with no open path (D11). `backstop`'s authority is a *named
-// person* to notify — notifyBackstopOfHardFlag emails the single member
-// resolveBackstopHolder picked — and the task detail page names the same one,
-// so a backstop with no name has nothing to do. Enforced here, at the write,
+// The one module with no open path (D11). `backstop`'s authority is *named
+// people* to notify — notifyBackstopOfHardFlag emails every member
+// resolveBackstopHolders returns — and the task detail page names the same
+// ones, so a backstop with no names has nothing to do. Enforced here, at the write,
 // and again in the settings UI (which renders no checkbox) so the two can't
 // drift; deliberately NOT in the schema, since the enum has to keep carrying
 // the key for the rest of the module to work.
@@ -625,9 +603,8 @@ export async function listHoldersByTaskId(
 // render a human-readable row — the settings panel's Access &
 // permissions tab groups these by module and shows the derived scope
 // ("cycle name, or community-wide" per task.cycleId), and a task's own
-// edit/proposal-activation screen scans them to warn when checking a
-// single-cardinality module would move it off another task in the same
-// scope. cycleId is the granting task's `task.cycleId` (the one scope
+// edit/proposal-activation screen scans them to say which other tasks
+// already grant a module (both will hold it). cycleId is the granting task's `task.cycleId` (the one scope
 // read, docs/plans/archive/cycle-scope-remediation-plan.md §2.1) — `permission_grant`
 // carries no cycle column anymore (migration D8). Branch *name* is
 // deliberately left to the caller (every one of these three screens
@@ -697,26 +674,14 @@ export async function taskCarriesSensitiveGrant(communityId: string, taskId: str
   return [...granted].some((k) => SENSITIVE_PERMISSION_MODULE_KEYS.has(k));
 }
 
-// Placement-derived scope has no database row of its own to lock, and
-// PermissionGrant has no unique key from which PostgreSQL can derive the
-// Cycle scope. These transaction-scoped advisory locks are the concurrency
-// boundary instead:
+// Placement-derived scope has no database row of its own to lock. This
+// transaction-scoped advisory lock serializes grant changes with a placement
+// change on that same task (src/lib/tasks/crud.ts uses this same helper).
+// Since several tasks may grant the same module in one scope there is no
+// per-scope lock any more: two grants landing in one scope are both just rows.
 //
-//   - the task lock serializes grant changes with a placement change on that
-//     same task (src/lib/tasks/crud.ts uses this same helper);
-//   - the scope lock serializes replacements between different tasks in one
-//     exact `(community, module, cycle-or-NULL)` scope.
-//
-// Hash collisions only over-serialize two unrelated scopes; they can never
-// let two replacements into the same scope run concurrently. The scope keys
-// are sorted before acquisition so two task moves involving several modules
-// cannot deadlock by taking the same locks in opposite orders.
+// A hash collision only over-serializes two unrelated tasks.
 const TASK_LOCK_NAMESPACE = "orchard:permission-grant:task:v1";
-const SCOPE_LOCK_NAMESPACE = "orchard:permission-grant:scope:v1";
-
-function grantScopeLockIdentity(scope: SingleCardinalityGrantScope) {
-  return JSON.stringify([scope.communityId, scope.moduleKey, scope.cycleId]);
-}
 
 async function acquireAdvisoryTransactionLock(tx: Tx, namespace: string, identity: string) {
   await tx.execute(sql`
@@ -724,9 +689,6 @@ async function acquireAdvisoryTransactionLock(tx: Tx, namespace: string, identit
   `);
 }
 
-// Shared with task placement updates. All cooperating operations take this
-// before reading the task's current placement, then take any affected scope
-// locks in sorted order.
 // The Admins bootstrap latch (`community.adminsEverClaimed`, read by
 // requireAdmins): once a task carrying an `admin` grant has a real
 // (non-shadow) holder, the community has an Admins and stops being in the
@@ -735,7 +697,7 @@ async function acquireAdvisoryTransactionLock(tx: Tx, namespace: string, identit
 // becomes a holder of an admin-granting task (performClaimInTx, which every
 // claim, accepted request, nomination, waiver and confirmed candidacy passes
 // through), or the admin grant is attached to a task somebody already holds
-// (setPermissionGrant / addPermissionGrant). Only the endorsement path used to
+// (addPermissionGrant). Only the endorsement path used to
 // set it, so an Admins task claimed any other way left every member an admin.
 // Idempotent, and never un-sets: the latch is permanent by design.
 //
@@ -782,22 +744,6 @@ export async function lockPermissionGrantTask(tx: Tx, taskId: string) {
   await acquireAdvisoryTransactionLock(tx, TASK_LOCK_NAMESPACE, taskId);
 }
 
-export type SingleCardinalityGrantScope = {
-  communityId: string;
-  moduleKey: PermissionModuleKey;
-  cycleId: string | null;
-};
-
-export async function lockSingleCardinalityGrantScopes(
-  tx: Tx,
-  scopes: readonly SingleCardinalityGrantScope[],
-) {
-  const identities = [...new Set(scopes.map(grantScopeLockIdentity))].sort();
-  for (const identity of identities) {
-    await acquireAdvisoryTransactionLock(tx, SCOPE_LOCK_NAMESPACE, identity);
-  }
-}
-
 // Defense in depth, not just a UI-layer check — the same "the lib
 // function re-validates, it doesn't just trust whatever the caller
 // already checked" posture this codebase's other write paths already
@@ -815,25 +761,7 @@ async function requireTaskInCommunity(tx: Tx, communityId: string, taskId: strin
   }
 }
 
-// Single-cardinality modules only — makes taskId *the* task granting
-// this module, replacing whatever task currently grants it in the same
-// scope (docs/plans/archive/cycle-scope-remediation-plan.md §2.1/§2.3). The scope is
-// not an argument: it comes from where the granted task itself sits
-// (`task.cycleId`) — a task placed in cycle C grants cycle C only, a
-// cycle-less task is the community/evergreen role — so the replacement
-// set is "every other grant of this module whose granting task sits in
-// that same scope." Cycle A's owner and cycle B's owner thus still
-// coexist as two separate rows (each task placed in its own cycle),
-// but two tasks placed in the same cycle can never both grant the same
-// module: the second setPermissionGrant silently replaces the first,
-// exactly like the old single-pointer-column semantics. Clearing a
-// grant is removePermissionGrant(communityId, moduleKey, taskId) — the
-// old null-taskId "clear" branch of this function is gone (there is no
-// cycle-scope argument to omit, so "clear the community-wide one" has
-// nothing left to mean). Never call this for a multi-cardinality
-// module (admin/branch_coordination/support) — it would silently drop
-// every other task already granting it; use addPermissionGrant instead.
-// The three grant functions below take an actor rather than a bare
+// The two grant functions below take an actor rather than a bare
 // communityId. That is a signature change with a single purpose: the
 // change log needs a member id for every row, and taking it as a parameter
 // means no call site can forget it. Every existing caller already had an
@@ -842,104 +770,19 @@ async function requireTaskInCommunity(tx: Tx, communityId: string, taskId: strin
 // saying that out loud because the bad version (an optional actor, logged
 // only when present) would have compiled too, and would have made the audit
 // trail quietly conditional, which is the one thing it must not be.
-export async function setPermissionGrant(
-  actor: Member,
-  moduleKey: PermissionModuleKey,
-  taskId: string,
-): Promise<void> {
-  const communityId = actor.communityId;
-  if (allowsMultipleGrants(moduleKey)) {
-    throw new AppError(`${PERMISSION_MODULE_LABELS[moduleKey]} grants may coexist; use addPermissionGrant`);
-  }
 
-  await db.transaction(async (tx) => {
-    // Freeze this task's placement before deriving its scope. updateTask
-    // takes this same lock before changing cycleId, so the placement read
-    // below and the scope lock cannot disagree with a concurrent move.
-    await lockPermissionGrantTask(tx, taskId);
-    await requireTaskInCommunity(tx, communityId, taskId);
-
-    // The one scope read (§2.1): the granted task's own placement.
-    const [grantingTask] = await tx
-      .select({ cycleId: task.cycleId })
-      .from(task)
-      .where(and(eq(task.id, taskId), eq(task.communityId, communityId)));
-    const scopeCycleId = grantingTask.cycleId;
-    await lockSingleCardinalityGrantScopes(tx, [
-      { communityId, moduleKey, cycleId: scopeCycleId },
-    ]);
-
-    const sameScopeTaskIds = await tx
-      .select({ id: task.id })
-      .from(task)
-      .where(
-        and(
-          eq(task.communityId, communityId),
-          scopeCycleId === null ? isNull(task.cycleId) : eq(task.cycleId, scopeCycleId),
-        ),
-      );
-    const removed = await tx
-      .delete(permissionGrant)
-      .where(
-        and(
-          eq(permissionGrant.communityId, communityId),
-          eq(permissionGrant.moduleKey, moduleKey),
-          inArray(
-            permissionGrant.taskId,
-            sameScopeTaskIds.map((r) => r.id),
-          ),
-        ),
-      )
-      .returning({ taskId: permissionGrant.taskId });
-    await tx.insert(permissionGrant).values({ communityId, moduleKey, taskId });
-    if (moduleKey === "admin") await latchAdminsEverClaimedForTask(tx, communityId, taskId);
-
-    // A set on a single-cardinality module is a *replacement*, and the row
-    // that got replaced is the interesting half: "budget moved from the
-    // Autumn rota to the Spring rota" is the whole content of this change,
-    // and logging only the new holder would record the destination and lose
-    // the journey. So both ends go in one row, and the removed task's title
-    // is resolved because the new holder's title alone can't say what it
-    // replaced.
-    //
-    // `removed.length > 0` is the test, not the resolved title's presence:
-    // the first-ever grant of a module also reaches this code, and calling
-    // it "updated" would put a replacement in the log where there was no
-    // predecessor. Both rows then read `created`, which is what the
-    // per-field diff already says via its null oldValue.
-    const [replaced] = removed.length
-      ? await tx
-          .select({ title: task.title })
-          .from(task)
-          .where(inArray(task.id, removed.map((r) => r.taskId)))
-          .limit(1)
-      : [undefined];
-    const [held] = await tx.select({ title: task.title }).from(task).where(eq(task.id, taskId));
-
-    await recordSettingChanges(tx, {
-      actor,
-      entity: "permission_grant",
-      action: removed.length > 0 ? "updated" : "created",
-      entityId: null,
-      entityLabel: PERMISSION_MODULE_LABELS[moduleKey],
-      current: { moduleKey, grantingTask: replaced?.title ?? null },
-      changes: { moduleKey, grantingTask: held?.title ?? taskId },
-    });
-  });
-}
-
-// Multi-cardinality modules — adds one more granting task without
-// touching any others already granting the same module. A no-op if
-// this exact (community, module, task) grant already exists.
+// Makes taskId one more task granting this module, without touching any
+// others already granting it — in this scope or any other (plan §2.3: no
+// module is limited to one task; a second grant means both tasks' holders
+// hold the module). A no-op if this exact (community, module, task) grant
+// already exists. The scope is not an argument: it comes from where the
+// granted task itself sits (`task.cycleId`).
 export async function addPermissionGrant(
   actor: Member,
   moduleKey: PermissionModuleKey,
   taskId: string,
 ): Promise<void> {
   const communityId = actor.communityId;
-  if (!allowsMultipleGrants(moduleKey)) {
-    throw new AppError(`${PERMISSION_MODULE_LABELS[moduleKey]} allows one granting task per scope; use setPermissionGrant`);
-  }
 
   await db.transaction(async (tx) => {
     await lockPermissionGrantTask(tx, taskId);
@@ -975,8 +818,7 @@ export async function addPermissionGrant(
 }
 
 // Remove a specific task's grant of this module — the plain inverse of
-// setPermissionGrant (and of addPermissionGrant for the multi-
-// cardinality modules). No cycle argument: the grant row is keyed by
+// addPermissionGrant. Other tasks granting the same module are untouched. No cycle argument: the grant row is keyed by
 // task, and the scope it covered was just that task's placement, so
 // removing the row removes the whole grant.
 //
@@ -1024,16 +866,6 @@ export async function removePermissionGrant(
         );
       }
     }
-
-    // Read the task's placement to derive the scope for locking
-    const [grantingTask] = await tx
-      .select({ cycleId: task.cycleId })
-      .from(task)
-      .where(and(eq(task.id, taskId), eq(task.communityId, communityId)));
-    const scopeCycleId = grantingTask.cycleId;
-    await lockSingleCardinalityGrantScopes(tx, [
-      { communityId, moduleKey, cycleId: scopeCycleId },
-    ]);
 
     // `.returning()` because removing a grant that wasn't there changes
     // nothing, and a log line for a no-op removal would be a false entry —

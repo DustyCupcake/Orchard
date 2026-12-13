@@ -334,11 +334,11 @@ describe("settings change log is actually written", () => {
     ]);
   });
 
-  it("records a tier and an event type, and logs the replacement half of a permission move", async () => {
+  it("records a tier and an event type, and logs each permission grant as its own created row", async () => {
     const { community: c, alice, branch } = await createFixtures();
     const { createTier } = await import("@/lib/settings/tiers");
     const { createCycleType } = await import("@/lib/settings/cycle-types");
-    const { setPermissionGrant } = await import("@/lib/permissions");
+    const { addPermissionGrant } = await import("@/lib/permissions");
     const { insertTask } = await import("./helpers");
 
     // One row per changed *field*, so a create is several rows — and a tier
@@ -357,13 +357,13 @@ describe("settings change log is actually written", () => {
     expect(cycleTypeRows.map((r) => r.field)).toEqual(["name"]);
     expect(cycleTypeRows[0].entityLabel).toBe("Regular meeting");
 
-    // Two grants of the same single-cardinality module in the same scope:
-    // the second replaces the first, and the log has to say what it
-    // replaced or the row reads as a bare new grant.
+    // Two grants of the same module in the same scope: the second is added
+    // beside the first (nothing is replaced), so each reads as its own
+    // created row and neither mentions the other.
     const taskA = await insertTask(c.id, branch.id, alice.id, { title: "Autumn rota" });
     const taskB = await insertTask(c.id, branch.id, alice.id, { title: "Spring rota" });
-    await setPermissionGrant(alice, "budget", taskA.id);
-    await setPermissionGrant(alice, "budget", taskB.id);
+    await addPermissionGrant(alice, "budget", taskA.id);
+    await addPermissionGrant(alice, "budget", taskB.id);
 
     const grantRows = await db
       .select()
@@ -374,20 +374,12 @@ describe("settings change log is actually written", () => {
       // deterministic when two saves land in the same microsecond, which
       // two adjacent awaits in a test do easily.
       .orderBy(asc(settingsChange.changedAt), asc(settingsChange.id));
-    // Only `grantingTask` moves, so only it is logged — twice. The
-    // moduleKey is submitted on both saves and identical on both, which is
-    // exactly the case the per-field diff exists to drop.
-    expect(grantRows).toHaveLength(2);
-    expect(grantRows.every((r) => r.field === "grantingTask")).toBe(true);
-    // The first grant has no predecessor, so it reads as created; the
-    // second is the one that replaced it.
-    const first = grantRows.find((r) => r.action === "created")!;
-    const second = grantRows.find((r) => r.action === "updated")!;
-    expect(first.oldValue).toBeNull();
-    expect(first.newValue).toBe("Autumn rota");
-    // The replacement is the whole content of the second change.
-    expect(second.oldValue).toBe("Autumn rota");
-    expect(second.newValue).toBe("Spring rota");
+    // Each grant logs moduleKey + grantingTask (nothing carried over from the
+    // other grant), so four rows; the grantingTask ones name the two tasks.
+    expect(grantRows).toHaveLength(4);
+    const grantingRows = grantRows.filter((r) => r.field === "grantingTask");
+    expect(grantRows.every((r) => r.action === "created" && r.oldValue === null)).toBe(true);
+    expect(grantingRows.map((r) => r.newValue)).toEqual(["Autumn rota", "Spring rota"]);
     expect(tier.id).toBeTruthy();
     expect(cycleType.id).toBeTruthy();
   });

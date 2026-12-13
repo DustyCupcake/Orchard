@@ -73,8 +73,8 @@ export const budgetCycle = pgTable(
     // docs/plans/archive/budget-funds-plan.md D2.
     proposalDeadline: timestamp("proposal_deadline", { withTimezone: true }),
     status: budgetCycleStatusEnum("status").notNull().default("proposals_open"),
-    // Budget authority is not stored on this row. A single-cardinality
-    // `budget` PermissionGrant is configured under Settings → Access &
+    // Budget authority is not stored on this row. `budget`
+    // PermissionGrants (any number of tasks may carry one) are configured under Settings → Access &
     // permissions, and its task's placement must match this row's
     // `cycleId` (including null === null) for its current holder to own
     // this budget cycle.

@@ -19,7 +19,7 @@ import { createCycle } from "@/lib/cycles";
 import { createEventProposal, confirmEventProposalSlot, publishEventSchedule } from "@/lib/event-scheduling";
 import { createPlot, createZone, updateZone, deleteZone, createPlacement, updatePlacement } from "@/lib/spatial-planning";
 import { requireNotOnsiteLocked, requireNotOnsiteLockedForCommunity } from "@/lib/onsite-mode";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 import { AppError, ConflictError } from "@/lib/errors";
 import { createFixtures, grantPermission, resetDatabase } from "./helpers";
 
@@ -224,7 +224,7 @@ describe("read-only-reference: Spatial-planning Zone/Placement edits", () => {
     // community-wide-audience but placement-scoped (no cycle argument).
     const holderTask = await insertTask(testCommunity.id, branch.id, alice.id, testCycle.id);
     await claimTask(alice, holderTask.id);
-    await setPermissionGrant(alice, "spatial_planning", holderTask.id);
+    await addPermissionGrant(alice, "spatial_planning", holderTask.id);
     const plot = await createPlot(alice, testCycle.id, {
       name: "Main site",
       scaleCalibration: { pointA: { x: 0, y: 0 }, pointB: { x: 10, y: 0 }, realWorldDistanceMeters: 5 },

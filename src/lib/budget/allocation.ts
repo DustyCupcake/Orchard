@@ -89,9 +89,9 @@ export async function getAllocationOutlook(actor: Member, budgetCycleId: string)
   const decided = rows.find((r) => r.status === "approved" || r.status === "declined") ?? null;
 
   let reason: string | null = null;
-  if (!holder) reason = "Only the event budget's owner can ask the community's budget for funding.";
+  if (!holder) reason = "Only a holder of the event budget can ask the community's budget for funding.";
   else if (budget.status !== "proposals_open") reason = "This budget is finished.";
-  else if (open) reason = "A request is already waiting for the community budget's holder.";
+  else if (open) reason = "A request is already waiting for a holder of the community budget.";
 
   return {
     shortfall,
@@ -149,7 +149,7 @@ export async function requestEventAllocation(
   const outlook = await getAllocationOutlook(actor, budgetCycleId);
   const budget = await getBudgetCycle(actor, budgetCycleId);
   if (!(await holdsBudgetGrant(actor, { cycleId: budget.cycleId }))) {
-    throw new ForbiddenError("Only the event budget's owner can ask the community's budget for funding");
+    throw new ForbiddenError("Only a holder of the event budget can ask the community's budget for funding");
   }
   await requireEventTakingPart(actor, budget);
   if (!outlook.canRequest) {

@@ -93,7 +93,9 @@ export async function listConflictTeamMemberIds(communityId: string) {
         eq(task.communityId, communityId),
       ),
     );
-  return rows.map((r) => r.memberId);
+  // One entry per person: a member holding two conflict-team tasks is still
+  // one member of the team.
+  return [...new Set(rows.map((r) => r.memberId))];
 }
 
 // Reporting starts as a low-friction signal, not a form — see

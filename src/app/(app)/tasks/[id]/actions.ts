@@ -819,9 +819,9 @@ export async function removeDependencyAction(formData: FormData) {
 // curator who cannot see (or cannot change) a module must not lose it just
 // because it was absent from what they could submit. A grant's scope was
 // never a form field here (docs/cycle-scope-remediation-plan.md §2.1): it
-// comes from this task's own placement (task.cycleId), so "set" for a
-// single-cardinality module means exactly "this task now grants this module"
-// and "remove" simply drops its row.
+// comes from this task's own placement (task.cycleId), so adding a module
+// means exactly "this task now also grants this module" (any other task
+// granting it keeps doing so) and "remove" simply drops this task's row.
 export async function updateTaskPermissionGrantsAction(formData: FormData) {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { community, cycle, member, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -22,8 +22,7 @@ export async function getCommunityRow(communityId: string) {
 //
 // An open module answers true for every member. This is the resolver that
 // actually makes a decision reachable: `recruitmentEvaluatorCount` defaults
-// to 2, `recruitment` is single-cardinality per scope, and
-// computeRecruitmentOutcome refuses to evaluate below the threshold — so a
+// to 2, and computeRecruitmentOutcome refuses to evaluate below the threshold — so a
 // Community with one holder can never satisfy any rule above the mandatory
 // fallback and every application parks at decision_pending forever
 // (docs/plans/recruitment-access-plan.md §1). Opening Recruitment is the fix;
@@ -166,7 +165,10 @@ export async function describeRecruitmentAuthority(communityId: string): Promise
     .innerJoin(taskAssignment, eq(taskAssignment.taskId, task.id))
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
     .leftJoin(cycle, eq(cycle.id, task.cycleId))
-    .where(and(inArray(task.id, grantingTaskIds), eq(taskAssignment.isShadow, false)));
+    .where(and(inArray(task.id, grantingTaskIds), eq(taskAssignment.isShadow, false)))
+    // A fixed order, so "the first holder" (the poll organizer) is the same
+    // person every time: the earliest-made granting task's earliest holder.
+    .orderBy(asc(task.createdAt), asc(task.id), asc(taskAssignment.claimedAt), asc(member.id));
 
   return {
     open,
@@ -183,6 +185,30 @@ export async function describeRecruitmentAuthority(communityId: string): Promise
   };
 }
 
+// The recruitment-granted task a system-made poll or accompaniment task is
+// filed under (it supplies the branch). Several tasks may grant recruitment
+// (plan §2.3), so the pick is fixed rather than arbitrary: a task placed in
+// the arrival's own event first, then a cycle-less one, then the earliest
+// made, then by id. Null when nothing grants it (an open module with no task).
+export async function pickRecruitmentFilingTask(
+  communityId: string,
+  cycleId: string | null,
+): Promise<typeof task.$inferSelect | null> {
+  const grantingTaskIds = await listGrantingTaskIds(communityId, "recruitment");
+  if (grantingTaskIds.length === 0) return null;
+  const [picked] = await db
+    .select()
+    .from(task)
+    .where(inArray(task.id, grantingTaskIds))
+    .orderBy(
+      sql`CASE WHEN ${cycleId === null ? sql`false` : sql`${task.cycleId} = ${cycleId}`} THEN 0 WHEN ${isNull(task.cycleId)} THEN 1 ELSE 2 END`,
+      asc(task.createdAt),
+      asc(task.id),
+    )
+    .limit(1);
+  return picked ?? null;
+}
+
 // The set of scopes the actor currently holds recruitment for — the
 // placement cycleIds (`task.cycleId`) of the recruitment-granted tasks
 // they hold. A `null` member of the set means they hold a cycle-less
@@ -195,7 +221,7 @@ export async function describeRecruitmentAuthority(communityId: string): Promise
 // `heldScopes.has(null)` / `has(cycleId)` check passes without this function
 // knowing anything about events. That is also what lets an open Recruitment
 // Community reach a decision at all: `recruitmentEvaluatorCount` defaults to
-// 2 while `recruitment` is single-cardinality per scope, so with one holder
+// 2, so with one holder
 // no decision rule above the fallback can ever match
 // (docs/plans/recruitment-access-plan.md §1).
 export async function listHeldRecruitmentScopes(actor: Member): Promise<Set<string | null>> {

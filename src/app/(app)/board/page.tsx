@@ -353,7 +353,7 @@ export default async function BoardPage({
   // as a duty segment. Nothing new is computed — this is the already-
   // loaded task/attention state rendered for one more role.
   const backstopNameFor = (t: BoardTask) =>
-    t.critical && t.status === "unclaimed" ? (backstopHolders.get(t.cycleId)?.memberName ?? null) : null;
+    t.critical && t.status === "unclaimed" ? ((backstopHolders.get(t.cycleId) ?? []).map((h) => h.memberName).join(", ") || null) : null;
   const myVisibleBackstopScopes = new Set(
     myBackstopScopes.filter((c) => (c === null ? !hidingCycleless : scopeCycleIds.includes(c))),
   );

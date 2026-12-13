@@ -646,8 +646,9 @@ export async function confirmPayment(actor: Member, entryId: string) {
   const [updated] = await db
     .update(budgetEntry)
     .set({ status: "confirmed", confirmedBy: actor.id, confirmedAt: new Date() })
-    .where(eq(budgetEntry.id, entry.id))
+    .where(and(eq(budgetEntry.id, entry.id), eq(budgetEntry.status, "pending")))
     .returning();
+  if (!updated) throw new ConflictError("That payment has already been decided");
   return updated;
 }
 
@@ -657,8 +658,9 @@ export async function rejectPayment(actor: Member, entryId: string, input: { not
   const [updated] = await db
     .update(budgetEntry)
     .set({ status: "rejected", confirmedBy: actor.id, confirmedAt: new Date(), decisionNote: input.note?.trim() || null })
-    .where(eq(budgetEntry.id, entry.id))
+    .where(and(eq(budgetEntry.id, entry.id), eq(budgetEntry.status, "pending")))
     .returning();
+  if (!updated) throw new ConflictError("That payment has already been decided");
   return updated;
 }
 

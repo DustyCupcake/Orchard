@@ -7,13 +7,11 @@ import { resolveCurationCoverage } from "./curation";
 import { ForbiddenError, NotFoundError } from "./errors";
 import {
   addPermissionGrant,
-  allowsMultipleGrants,
   isSensitivePermissionModule,
   listModuleKeysGrantedByTask,
   PERMISSION_MODULE_KEYS,
   PERMISSION_MODULE_LABELS,
   removePermissionGrant,
-  setPermissionGrant,
   TASK_GRANTABLE_PERMISSION_MODULE_KEYS,
   type PermissionModuleKey,
 } from "./permissions";
@@ -187,8 +185,7 @@ export async function applyTaskGrantSelection(
     if (!decisions.get(moduleKey)?.allowed) {
       result.kept.push(moduleKey);
     } else if (selected.has(moduleKey)) {
-      if (allowsMultipleGrants(moduleKey)) await addPermissionGrant(actor, moduleKey, taskId);
-      else await setPermissionGrant(actor, moduleKey, taskId);
+      await addPermissionGrant(actor, moduleKey, taskId);
       result.added.push(moduleKey);
     } else {
       await removePermissionGrant(actor, moduleKey, taskId);

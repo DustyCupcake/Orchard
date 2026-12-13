@@ -22,7 +22,6 @@ import {
   PERMISSION_MODULE_SECTIONS,
   removePermissionGrant,
   setModuleOpen,
-  setPermissionGrant,
 } from "@/lib/permissions";
 import { createFixtures, grantPermission, insertTask, resetDatabase } from "./helpers";
 import { requireAdmins } from "@/lib/settings/admins";
@@ -190,9 +189,9 @@ describe("placement-derived scopes (cycle-scope remediation)", () => {
     const taskA = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id, title: "Owns A" });
     const taskB = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleB.id, title: "Owns B" });
     const communityTask = await insertTask(testCommunity.id, branch.id, alice.id, { title: "Owns community" });
-    await setPermissionGrant(alice, "spatial_planning", taskA.id);
-    await setPermissionGrant(alice, "spatial_planning", taskB.id);
-    await setPermissionGrant(alice, "spatial_planning", communityTask.id);
+    await addPermissionGrant(alice, "spatial_planning", taskA.id);
+    await addPermissionGrant(alice, "spatial_planning", taskB.id);
+    await addPermissionGrant(alice, "spatial_planning", communityTask.id);
 
     expect((await listGrantingTaskIds(testCommunity.id, "spatial_planning")).sort()).toEqual(
       [taskA.id, taskB.id, communityTask.id].sort(),
@@ -202,7 +201,7 @@ describe("placement-derived scopes (cycle-scope remediation)", () => {
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "spatial_planning", null)).toEqual([communityTask.id]);
   });
 
-  it("setPermissionGrant replaces only the sibling grant in the granted task's own scope, never a different cycle's", async () => {
+  it("a second grant in the same scope sits beside the first, and another cycle's is untouched", async () => {
     const { community: testCommunity, branch, alice } = await createFixtures();
     await enableCycles(testCommunity.id);
     const cycleA = await createCycle(alice, { source: "blank", name: "A" });
@@ -210,15 +209,17 @@ describe("placement-derived scopes (cycle-scope remediation)", () => {
     const taskA = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id });
     const taskB = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleB.id });
 
-    await setPermissionGrant(alice, "event_scheduling_owner", taskA.id);
-    await setPermissionGrant(alice, "event_scheduling_owner", taskB.id);
+    await addPermissionGrant(alice, "event_scheduling_owner", taskA.id);
+    await addPermissionGrant(alice, "event_scheduling_owner", taskB.id);
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "event_scheduling_owner", cycleA.id)).toEqual([taskA.id]);
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "event_scheduling_owner", cycleB.id)).toEqual([taskB.id]);
 
-    // Replacing cycle A's grant with a third task placed in A leaves B's untouched.
+    // A third task placed in A is added; A's first grant keeps conferring the module.
     const taskC = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id });
-    await setPermissionGrant(alice, "event_scheduling_owner", taskC.id);
-    expect(await listGrantingTaskIdsForScope(testCommunity.id, "event_scheduling_owner", cycleA.id)).toEqual([taskC.id]);
+    await addPermissionGrant(alice, "event_scheduling_owner", taskC.id);
+    expect((await listGrantingTaskIdsForScope(testCommunity.id, "event_scheduling_owner", cycleA.id)).sort()).toEqual(
+      [taskA.id, taskC.id].sort(),
+    );
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "event_scheduling_owner", cycleB.id)).toEqual([taskB.id]);
   });
 
@@ -229,7 +230,7 @@ describe("placement-derived scopes (cycle-scope remediation)", () => {
     const cycleB = await createCycle(alice, { source: "blank", name: "B", confirmed: true });
     const t = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id });
 
-    await setPermissionGrant(alice, "spatial_planning", t.id);
+    await addPermissionGrant(alice, "spatial_planning", t.id);
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "spatial_planning", cycleA.id)).toEqual([t.id]);
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "spatial_planning", cycleB.id)).toEqual([]);
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "spatial_planning", null)).toEqual([]);
@@ -248,8 +249,8 @@ describe("placement-derived scopes (cycle-scope remediation)", () => {
     const cycleA = await createCycle(alice, { source: "blank", name: "A" });
     const cycleTask = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id });
     const communityTask = await insertTask(testCommunity.id, branch.id, alice.id);
-    await setPermissionGrant(alice, "spatial_planning", cycleTask.id);
-    await setPermissionGrant(alice, "spatial_planning", communityTask.id);
+    await addPermissionGrant(alice, "spatial_planning", cycleTask.id);
+    await addPermissionGrant(alice, "spatial_planning", communityTask.id);
 
     await removePermissionGrant(alice, "spatial_planning", cycleTask.id);
     expect(await listGrantingTaskIdsForScope(testCommunity.id, "spatial_planning", cycleA.id)).toEqual([]);
@@ -262,7 +263,7 @@ describe("placement-derived scopes (cycle-scope remediation)", () => {
     const cycleA = await createCycle(alice, { source: "blank", name: "A" });
     const cycleTask = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id, title: "Owns A" });
     const communityTask = await insertTask(testCommunity.id, branch.id, alice.id, { title: "Owns community" });
-    await setPermissionGrant(alice, "spatial_planning", cycleTask.id);
+    await addPermissionGrant(alice, "spatial_planning", cycleTask.id);
     await addPermissionGrant(alice, "branch_coordination", communityTask.id);
 
     const grants = await listGrantsWithTaskInfo(testCommunity.id);
@@ -474,46 +475,38 @@ describe("PERMISSION_MODULE_SECTIONS", () => {
   });
 });
 
-describe("cardinality enforcement in grant functions", () => {
+describe("no module is limited to one granting task", () => {
   beforeEach(async () => {
     await resetDatabase();
   });
 
-  it("setPermissionGrant rejects multi-cardinality modules", async () => {
+  it("addPermissionGrant adds a second grant for every module, in the same scope, replacing nothing", async () => {
     const { community: testCommunity, branch, alice } = await createFixtures();
-    const t = await insertTask(testCommunity.id, branch.id, alice.id);
-    await expect(
-      setPermissionGrant(alice, "admin", t.id),
-    ).rejects.toThrow(/grants may coexist/);
-    await expect(
-      setPermissionGrant(alice, "branch_coordination", t.id),
-    ).rejects.toThrow(/grants may coexist/);
-    await expect(
-      setPermissionGrant(alice, "support", t.id),
-    ).rejects.toThrow(/grants may coexist/);
-    await expect(
-      setPermissionGrant(alice, "kitchen", t.id),
-    ).rejects.toThrow(/grants may coexist/);
+    for (const moduleKey of PERMISSION_MODULE_KEYS) {
+      const first = await insertTask(testCommunity.id, branch.id, alice.id, { title: `${moduleKey} one` });
+      const second = await insertTask(testCommunity.id, branch.id, alice.id, { title: `${moduleKey} two` });
+      await addPermissionGrant(alice, moduleKey, first.id);
+      await addPermissionGrant(alice, moduleKey, second.id);
+      expect((await listGrantingTaskIds(testCommunity.id, moduleKey)).sort()).toEqual([first.id, second.id].sort());
+    }
   });
 
-  it("addPermissionGrant rejects single-cardinality modules", async () => {
+  it("the old single-grant replace function is gone", async () => {
+    const permissions = await import("@/lib/permissions");
+    expect("set" + "PermissionGrant" in permissions).toBe(false);
+  });
+
+  it("removing one task's grant leaves the module granted by the others", async () => {
     const { community: testCommunity, branch, alice } = await createFixtures();
-    const t = await insertTask(testCommunity.id, branch.id, alice.id);
-    await expect(
-      addPermissionGrant(alice, "spatial_planning", t.id),
-    ).rejects.toThrow(/allows one granting task per scope/);
-    await expect(
-      addPermissionGrant(alice, "budget", t.id),
-    ).rejects.toThrow(/allows one granting task per scope/);
-  });
-});
-
-describe("atomic setPermissionGrant replacement", () => {
-  beforeEach(async () => {
-    await resetDatabase();
+    const a = await insertTask(testCommunity.id, branch.id, alice.id);
+    const b = await insertTask(testCommunity.id, branch.id, alice.id);
+    await addPermissionGrant(alice, "budget", a.id);
+    await addPermissionGrant(alice, "budget", b.id);
+    await removePermissionGrant(alice, "budget", a.id);
+    expect(await listGrantingTaskIds(testCommunity.id, "budget")).toEqual([b.id]);
   });
 
-  it("concurrent replacements in the same scope finish with exactly one grant", async () => {
+  it("concurrent attaches in the same scope both land", async () => {
     const { community: testCommunity, branch, alice } = await createFixtures();
     await enableCycles(testCommunity.id);
     const cycleA = await createCycle(alice, { source: "blank", name: "A" });
@@ -521,27 +514,15 @@ describe("atomic setPermissionGrant replacement", () => {
     const taskB = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id });
     const taskC = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id });
 
-    // Initial grant
-    await setPermissionGrant(alice, "spatial_planning", taskA.id);
-
-    // Simulate concurrent replacements - both should run and end with exactly one grant
-    const [result1, result2] = await Promise.allSettled([
-      setPermissionGrant(alice, "spatial_planning", taskB.id),
-      setPermissionGrant(alice, "spatial_planning", taskC.id),
+    const results = await Promise.allSettled([
+      addPermissionGrant(alice, "spatial_planning", taskA.id),
+      addPermissionGrant(alice, "spatial_planning", taskB.id),
+      addPermissionGrant(alice, "spatial_planning", taskC.id),
     ]);
-
-    // Both should succeed (no throw)
-    expect(result1.status).toBe("fulfilled");
-    expect(result2.status).toBe("fulfilled");
-
-    // Exactly one grant remains in the scope
-    const grants = await listGrantingTaskIdsForScope(
-      testCommunity.id,
-      "spatial_planning",
-      cycleA.id,
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled", "fulfilled"]);
+    expect((await listGrantingTaskIdsForScope(testCommunity.id, "spatial_planning", cycleA.id)).sort()).toEqual(
+      [taskA.id, taskB.id, taskC.id].sort(),
     );
-    expect(grants).toHaveLength(1);
-    expect([taskB.id, taskC.id]).toContain(grants[0]);
   });
 });
 
@@ -555,7 +536,7 @@ describe("removePermissionGrant transactional behavior", () => {
     await enableCycles(testCommunity.id);
     const cycleA = await createCycle(alice, { source: "blank", name: "A" });
     const t = await insertTask(testCommunity.id, branch.id, alice.id, { cycleId: cycleA.id });
-    await setPermissionGrant(alice, "spatial_planning", t.id);
+    await addPermissionGrant(alice, "spatial_planning", t.id);
 
     await removePermissionGrant(alice, "spatial_planning", t.id);
 

@@ -1,9 +1,8 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { admission, community, member, schedulingEntry, schedulingPoll, task } from "@/db/schema";
+import { admission, community, member, schedulingEntry, schedulingPoll } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { listGrantingTaskIds } from "../permissions";
 import { sendInterviewConfirmedEmail, sendInterviewInviteEmail } from "../mailer";
 import { getEventTimeZone } from "../cycles/time-zone";
 import { formatInstant } from "../dates";
@@ -11,7 +10,7 @@ import { createPoll } from "../scheduling-polls/crud";
 import { computeAggregate, type HolderContext } from "../scheduling-polls/availability";
 import { admissionLink } from "./admission";
 import { getOpenCheck } from "./community-check";
-import { describeRecruitmentAuthority, requireRecruitmentScopeForCycle } from "./access";
+import { describeRecruitmentAuthority, pickRecruitmentFilingTask, requireRecruitmentScopeForCycle } from "./access";
 import { canScheduleInterview } from "./joining";
 import { loadStandingSlots } from "./standing-availability";
 import { listAcceptedCompanionIds, listCompanionsOfArrival, type CompanionOfArrival } from "./interview-companions";
@@ -81,12 +80,12 @@ export async function ensureInterviewPoll(arrivalId: string): Promise<Poll | nul
   if (arrival.requiredApplication && !arrival.applicationSubmittedAt) return null;
   if (!(await canScheduleInterview(arrival.communityId, arrival.cycleId))) return null;
 
-  const grantingTaskIds = await listGrantingTaskIds(arrival.communityId, "recruitment");
-  if (grantingTaskIds.length === 0) return null;
-  const [granting] = await db.select().from(task).where(inArray(task.id, grantingTaskIds)).limit(1);
+  const granting = await pickRecruitmentFilingTask(arrival.communityId, arrival.cycleId);
   if (!granting) return null;
   const authority = await describeRecruitmentAuthority(arrival.communityId);
-  const organizerId = authority.holders[0]?.memberId;
+  // The filing task's own holder organizes it when it has one, else the first
+  // holder in the (fixed) order describeRecruitmentAuthority returns.
+  const organizerId = (authority.holders.find((h) => h.taskId === granting.id) ?? authority.holders[0])?.memberId;
   if (!organizerId) return null;
   const [organizer] = await db.select().from(member).where(eq(member.id, organizerId));
   if (!organizer) return null;

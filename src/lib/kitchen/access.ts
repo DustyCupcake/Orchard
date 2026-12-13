@@ -14,7 +14,7 @@ type Member = typeof memberTable.$inferSelect;
 // module shares): a task placed in cycle C owns cycle C's menu, a
 // cycle-less task owns the community's standing menu. Mirror of
 // isEventSchedulingOwner (src/lib/event-scheduling/conflicts.ts) — same
-// resolver, applied to a multi-cardinality module.
+// resolver, applied to another module.
 //
 // An open `kitchen` module short-circuits before the cycleId tri-state —
 // open is the community/evergreen scope, already a superset

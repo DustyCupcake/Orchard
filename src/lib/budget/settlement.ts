@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { budgetCycle, budgetEntry, budgetProposal, cycle } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -129,7 +129,7 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
   const anyEntries = await db.select({ id: budgetEntry.id }).from(budgetEntry).where(eq(budgetEntry.cycleId, eventCycleId)).limit(1);
   const role = await settlerRole(actor, eventCycleId, Boolean(eventRow?.closedAt), anyEntries.length === 0);
   if (!role) {
-    throw new ForbiddenError("Only this budget's owner can settle it — or, once the event has closed, the community budget's");
+    throw new ForbiddenError("Only a holder of this budget can settle it — or, once the event has closed, a holder of the community budget");
   }
 
   // Money still waiting for a decision would be left unaccounted for. The owner
@@ -140,7 +140,7 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
   const orphaned = role === "fund_holder" && !(await scopeHasHolder(actor.communityId, eventCycleId));
   if (waiting > 0 && !orphaned) {
     throw new ConflictError(
-      `${waiting} ${waiting === 1 ? "entry is" : "entries are"} still waiting for the budget's owner to confirm or reject — resolve ${waiting === 1 ? "it" : "them"} first`,
+      `${waiting} ${waiting === 1 ? "entry is" : "entries are"} still waiting for the budget's holder to confirm or reject — resolve ${waiting === 1 ? "it" : "them"} first`,
     );
   }
 
@@ -161,6 +161,31 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
   const balance = await eventBalance(actor.communityId, eventCycleId, budget.mode === "shared");
 
   return db.transaction(async (tx) => {
+    // Several tasks may hold the budget, so two holders can settle at once.
+    // The checks above ran outside this transaction; lock the budget's row and
+    // look again, so only one settles it (a surplus transfer posted twice would
+    // double the community's money, and two overspend requests would ask it to
+    // cover the same overspend twice). The loser throws, which discards
+    // everything it did here.
+    const [locked] = await tx.select().from(budgetCycle).where(eq(budgetCycle.id, budgetCycleId)).for("update");
+    if (locked.settledAt) {
+      throw new ConflictError("This budget is already settled");
+    }
+    const [stillAwaiting] = await tx
+      .select({ id: budgetProposal.id })
+      .from(budgetProposal)
+      .where(
+        and(
+          eq(budgetProposal.communityId, actor.communityId),
+          eq(budgetProposal.kind, "event_deficit"),
+          eq(budgetProposal.status, "open"),
+          eq(budgetProposal.eventCycleId, eventCycleId),
+        ),
+      );
+    if (stillAwaiting) {
+      throw new ConflictError("This budget is waiting for the community's decision on its overspend");
+    }
+
     if (waiting > 0) {
       await tx
         .update(budgetEntry)
@@ -215,8 +240,9 @@ export async function settleEventBudget(actor: Member, budgetCycleId: string) {
     const [updated] = await tx
       .update(budgetCycle)
       .set({ status: "confirmed", settledAt })
-      .where(eq(budgetCycle.id, budgetCycleId))
+      .where(and(eq(budgetCycle.id, budgetCycleId), isNull(budgetCycle.settledAt)))
       .returning();
+    if (!updated) throw new ConflictError("This budget is already settled");
     return { budget: updated, deficitProposal, surplusReturned: balance > 0 ? balance : 0 };
   });
 }

@@ -1,4 +1,4 @@
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -15,16 +15,16 @@ type Member = typeof memberTable.$inferSelect;
 // manages the community's standing series. This is the *only* authority
 // — the old per-series creator/sourceTaskId routes are gone. A roster
 // with no grant-backed manager is a visible unmanaged gap (its cycle
-// roster stays closed), the same honest state every single-pointer
-// module has. Mirrors src/lib/backstop.ts's resolver shape exactly.
+// roster stays closed). Several tasks may grant it and a task may have several
+// holders: every one of them manages the scope (plan §2.3). Mirrors src/lib/backstop.ts's resolver shape exactly.
 
-// The current real (non-shadow) holder of a scope's shift_management
-// task, or null when the scope has no filled manager. cycleId null =
-// the standing (community-wide) series scope.
-export async function resolveShiftManager(
+// The current real (non-shadow) holders of a scope's shift_management
+// tasks, each member once, by name; empty when the scope has no filled
+// manager. cycleId null = the standing (community-wide) series scope.
+export async function resolveShiftManagers(
   communityId: string,
   cycleId: string | null,
-): Promise<Member | null> {
+): Promise<Member[]> {
   const rows = await db
     .select()
     .from(permissionGrant)
@@ -39,8 +39,18 @@ export async function resolveShiftManager(
         cycleId === null ? isNull(task.cycleId) : eq(task.cycleId, cycleId),
       ),
     )
-    .limit(1);
-  return rows[0]?.member ?? null;
+    .orderBy(asc(member.name), asc(member.id));
+  const seen = new Set<string>();
+  return rows.filter((r) => !seen.has(r.member.id) && seen.add(r.member.id)).map((r) => r.member);
+}
+
+// The first of a scope's managers (by name), or null — for callers that want
+// one person to name rather than the set.
+export async function resolveShiftManager(
+  communityId: string,
+  cycleId: string | null,
+): Promise<Member | null> {
+  return (await resolveShiftManagers(communityId, cycleId))[0] ?? null;
 }
 
 // Is this member the current holder of the scope's shift_management
@@ -50,28 +60,24 @@ export async function resolveShiftManager(
 // needs-action) funnel through.
 //
 // An open `shift_management` module answers true for every scope
-// (docs/plans/archive/open-permissions-plan.md D3). Note this is checked *before*
-// resolveShiftManager, and that is not a workaround: resolveShiftManager
-// picks one holder with `.limit(1)`, and the four
-// requireShiftManagerForScope call sites all discard that member — the check
-// is "is the actor one of the managers", so an arbitrary pick among several
-// is harmless. Compare backstop, where the picked member is the person
-// emailed, and which is therefore the one module that is not openable (D11).
+// (docs/plans/archive/open-permissions-plan.md D3). Otherwise the actor
+// must be among the scope's managers — any one of them, since several tasks
+// may grant the module and a task may have several holders (plan §2.3).
 export async function isShiftManagerForScope(actor: Member, cycleId: string | null): Promise<boolean> {
   if (await isModuleOpenToEveryone(actor.communityId, "shift_management")) {
     return true;
   }
 
-  const manager = await resolveShiftManager(actor.communityId, cycleId);
-  return manager?.id === actor.id;
+  const managers = await resolveShiftManagers(actor.communityId, cycleId);
+  return managers.some((m) => m.id === actor.id);
 }
 
 export async function requireShiftManagerForScope(actor: Member, cycleId: string | null): Promise<Member> {
-  const manager = await resolveShiftManager(actor.communityId, cycleId);
-  if (manager?.id !== actor.id) {
-    throw new ForbiddenError("Only the current holder of this scope's shift-management task can do that");
+  const managers = await resolveShiftManagers(actor.communityId, cycleId);
+  if (!managers.some((m) => m.id === actor.id)) {
+    throw new ForbiddenError("Only a holder of this scope's shift-management task can do that");
   }
-  return manager;
+  return actor;
 }
 
 // Every scope where this member is currently the shift manager — a list
@@ -103,13 +109,12 @@ export interface ShiftManagerScopeHolder {
 // The shift manager for each of the given scopes (cycleId null = the
 // standing community scope), in one query — what the board-sized roster
 // surfaces need to render "managed by {name}" across whatever scopes are
-// in view. First holder wins per scope (at most one by the module's
-// single-cardinality-per-scope rule).
+// in view. Every holder per scope, each once, by name.
 export async function listShiftManagersForScopes(
   communityId: string,
   cycleIds: (string | null)[],
-): Promise<Map<string | null, ShiftManagerScopeHolder>> {
-  const byScope = new Map<string | null, ShiftManagerScopeHolder>();
+): Promise<Map<string | null, ShiftManagerScopeHolder[]>> {
+  const byScope = new Map<string | null, ShiftManagerScopeHolder[]>();
   if (cycleIds.length === 0) return byScope;
 
   const scopeConditions = cycleIds.map((cid) => (cid === null ? isNull(task.cycleId) : eq(task.cycleId, cid)));
@@ -130,10 +135,13 @@ export async function listShiftManagersForScopes(
         eq(task.communityId, communityId),
         or(...scopeConditions),
       ),
-    );
+    )
+    .orderBy(asc(member.name), asc(member.id));
   for (const r of rows) {
-    if (byScope.has(r.cycleId)) continue;
-    byScope.set(r.cycleId, { memberId: r.memberId, memberName: r.memberName });
+    const list = byScope.get(r.cycleId) ?? [];
+    if (list.some((h) => h.memberId === r.memberId)) continue;
+    list.push({ memberId: r.memberId, memberName: r.memberName });
+    byScope.set(r.cycleId, list);
   }
   return byScope;
 }

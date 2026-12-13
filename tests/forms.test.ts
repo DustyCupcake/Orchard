@@ -22,7 +22,7 @@ import {
 import { archiveProfileQuestion, createProfileQuestion, updateProfileQuestion } from "@/lib/profile-questions";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { createFixtures, grantPermission, resetDatabase } from "./helpers";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 import { createCycle } from "@/lib/cycles";
 
 async function insertReviewTask(
@@ -719,7 +719,7 @@ describe("post-cycle feedback consumer", () => {
       updateCommunity(alice, { postCycleFeedbackFormId: strangerForm.id }),
     ).rejects.toThrow(NotFoundError);
     await expect(
-      setPermissionGrant(alice, "feedback_review", strangerTask.id),
+      addPermissionGrant(alice, "feedback_review", strangerTask.id),
     ).rejects.toThrow(NotFoundError);
   });
 });

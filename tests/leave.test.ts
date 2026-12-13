@@ -188,9 +188,9 @@ describe("a member leaving", () => {
   // failure — but it is the consequence worth knowing about.
   it("leaves a permission grant pointing at a now-unheld task rather than silently dropping it", async () => {
     const { community: c, alice, branch } = await createFixtures();
-    const { setPermissionGrant } = await import("@/lib/permissions");
+    const { addPermissionGrant } = await import("@/lib/permissions");
     const t = await insertTask(c.id, branch.id, alice.id, { title: "Budget owner" });
-    await setPermissionGrant(alice, "budget", t.id);
+    await addPermissionGrant(alice, "budget", t.id);
     await claimTask(alice, t.id);
 
     await anonymiseMember(alice, { keepName: false });

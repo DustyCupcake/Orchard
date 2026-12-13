@@ -19,7 +19,6 @@ import { isCuratorFor } from "@/lib/curation";
 import { getCommunity, listBranches } from "@/lib/settings";
 import { resolveGrantAttach } from "@/lib/grant-attach";
 import {
-  allowsMultipleGrants,
   listGrantsWithTaskInfo,
   listModuleKeysGrantedByTask,
   PERMISSION_MODULE_KEYS,
@@ -146,16 +145,17 @@ export default async function TaskEditPage({
         listModuleKeysGrantedByTask(taskRow.communityId, taskRow.id),
       ])
     : [[], new Set<PermissionModuleKey>()];
-  // The "currently held elsewhere" warning below is keyed against this
-  // task's *own* placement (taskRow.cycleId — the one scope read): a
-  // grant in a different cycle isn't in this task's scope at all, so
-  // checking the same module here creates a second, coexisting grant
-  // instead of moving it.
-  const elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>> = {};
+  // Plain heads-up under a module another task in this task's own scope
+  // (taskRow.cycleId — the one scope read) already grants: adding it here
+  // does not move it, both tasks will hold it (plan §2.3).
+  const alsoGrantedBy: Partial<Record<PermissionModuleKey, string[]>> = {};
   for (const g of communityGrants) {
-    if (g.taskId === taskRow.id || allowsMultipleGrants(g.moduleKey)) continue;
-    if (g.cycleId !== taskRow.cycleId) continue;
-    elsewhereHolderByModule[g.moduleKey] = g.title;
+    if (g.taskId === taskRow.id || g.cycleId !== taskRow.cycleId) continue;
+    (alsoGrantedBy[g.moduleKey] ??= []).push(g.title);
+  }
+  const noteByModule: Partial<Record<PermissionModuleKey, string>> = {};
+  for (const [moduleKey, titles] of Object.entries(alsoGrantedBy) as [PermissionModuleKey, string[]][]) {
+    noteByModule[moduleKey] = `Already granted by ${titles.map((t) => `\u201c${t}\u201d`).join(", ")}; both tasks will hold it.`;
   }
 
   const taskPath = `/tasks/${taskRow.id}`;
@@ -590,7 +590,7 @@ export default async function TaskEditPage({
               <PermissionGrantFields
                 name="moduleKeys"
                 grantedModuleKeys={grantedByThisTask}
-                elsewhereHolderByModule={elsewhereHolderByModule}
+                noteByModule={noteByModule}
                 cycle={{ id: taskRow.cycleId, name: taskCycle?.name ?? null }}
                 disabledReasonByModule={disabledReasonByModule}
               />

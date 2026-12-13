@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Any permission can be given to several tasks",
+    summary:
+      "A permission no longer belongs to just one task. Giving Budget, Backstop, Recruitment or any other permission to a second task adds it beside the first instead of moving it.",
+    points: [
+      "Everyone who holds any of those tasks holds the permission, on equal terms. Several people can hold Budget at once, and each can approve, confirm or settle; if two act on the same thing at the same moment, the first one counts and the other is told it was already decided.",
+      "Every holder of a Backstop task is that event's backstop: all of them are emailed when a critical task goes unclaimed, and the task page and board name all of them.",
+      "Several people can manage the same shift roster, and a second manager is no longer turned away.",
+      "Moving a task that carries a permission into an event where another task already grants it now simply works.",
+    ],
+    source: "permissions overhaul: every module allows several tasks",
+  },
+  {
+    date: "2026-12-13",
     title: "Curators can hand out permissions in their own area",
     summary:
       "Attaching a permission to a task is no longer only for Admins. People who curate a branch or an event can give out the permissions an Admin has allowed for that branch, on tasks in their own area.",

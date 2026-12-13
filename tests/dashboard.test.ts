@@ -17,7 +17,7 @@ import { closeCycle, createCycle, getCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
 import { getCommunitySnapshot, getPersonalFeed } from "@/lib/dashboard";
 import { approveBudgetProposal, getBudgetCycleForCycle, submitBudgetProposal } from "@/lib/budget";
-import { setPermissionGrant, type PermissionModuleKey } from "@/lib/permissions";
+import { addPermissionGrant, type PermissionModuleKey } from "@/lib/permissions";
 import { createEventProposal } from "@/lib/event-scheduling";
 import { createShiftSeries, generateShiftOccurrences, openCycleShiftSignups, signUpForShift } from "@/lib/shifts";
 import { fileConflictReport } from "@/lib/conflict";
@@ -477,7 +477,7 @@ describe("getPersonalFeed: Budget/Event scheduling/Shifts/Conflict management ne
       })
       .returning();
     if (grantModule) {
-      await setPermissionGrant(await actorFor(communityId), grantModule, row.id);
+      await addPermissionGrant(await actorFor(communityId), grantModule, row.id);
     }
     return row;
   }

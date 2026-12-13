@@ -62,7 +62,7 @@ export const updateCommunityInput = z.object({
   // Null turns off the standing post-cycle feedback ask — see
   // src/db/schema/community.ts's schema comment and src/lib/forms.ts.
   // Its own review-task authority is a PermissionGrant now (Phase 63)
-  // — see setPermissionGrantAction/addPermissionGrantAction/
+  // — see addPermissionGrantAction/
   // removePermissionGrantAction in src/app/(app)/settings/actions.ts,
   // not this input.
   postCycleFeedbackFormId: z.string().uuid().nullable().optional(),

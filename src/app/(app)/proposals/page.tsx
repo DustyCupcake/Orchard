@@ -10,8 +10,6 @@ import { listTasks } from "@/lib/tasks";
 import { curatesAnywhere } from "@/lib/curation";
 import { getCommunity, isAdmin, listTiers } from "@/lib/settings";
 import {
-  allowsMultipleGrants,
-  listGrantsWithTaskInfo,
   type PermissionModuleKey,
 } from "@/lib/permissions";
 import { resolveDefaultScopeSegment, resolveViewScopeFromSegment, listCycles } from "@/lib/cycles";
@@ -38,14 +36,13 @@ export default async function ProposalsPage({
   // The placement is picked in the form, so show Activate to anyone who
   // curates somewhere; the server gates the placement actually chosen.
   const canActivate = await curatesAnywhere(viewing);
-  const [proposals, branches, members, tiers, communityTasksRaw, communityGrants, cycles, tagSuggestions, traitAxesRaw] =
+  const [proposals, branches, members, tiers, communityTasksRaw, cycles, tagSuggestions, traitAxesRaw] =
     await Promise.all([
       listProposals(viewing, { status }),
       db.select().from(branch).where(eq(branch.communityId, viewing.communityId)),
       db.select().from(member).where(eq(member.communityId, viewing.communityId)),
       listTiers(viewing),
       listTasks(viewing),
-      canGrantPermissions ? listGrantsWithTaskInfo(viewing.communityId) : Promise.resolve([]),
       // Ungated by canGrantPermissions — every member activating a
       // proposal picks the new task's own cycle (below), not just an
       // admin granting permissions on it.
@@ -73,20 +70,10 @@ export default async function ProposalsPage({
     return scope?.kind === "single" ? scope.cycle.id : null;
   })();
 
-  // A brand-new proposal task can't already hold anything itself, so
-  // "granted elsewhere" here just means "granted at all" — every
-  // single-cardinality module with an existing grantee gets the same
-  // "checking this moves it here" warning the settings panel and the
-  // task detail view both show (docs/plans/development-plan.md's Phase 64).
-  // For the two cycle-scoped modules, only a grant matching the form's
-  // own default cycle counts as a conflict — a grant on a different
-  // cycle isn't one.
+  // No "this moves it here" warning any more: no module is limited to one
+  // task (plan §2.3), so activating a proposal that grants a module another
+  // task already grants just adds a second grant.
   const elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>> = {};
-  for (const g of communityGrants) {
-    if (allowsMultipleGrants(g.moduleKey)) continue;
-    if (g.cycleId !== defaultCycleId) continue;
-    elsewhereHolderByModule[g.moduleKey] = g.title;
-  }
 
   return (
     <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">

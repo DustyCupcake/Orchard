@@ -13,7 +13,6 @@ import { getBudgetCycleForCycle } from "@/lib/budget";
 import { createShiftSeries, generateShiftOccurrences, openCycleShiftSignups, signUpForShift } from "@/lib/shifts";
 import { updateCommunity } from "@/lib/settings";
 import { getCalendarView } from "@/lib/calendar";
-import { setPermissionGrant } from "@/lib/permissions";
 import { createFixtures, grantPermission, grantShiftManagementTo, resetDatabase } from "./helpers";
 
 async function updateBudgetCycleDeadline(budgetCycleId: string, deadline: Date | null) {

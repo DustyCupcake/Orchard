@@ -199,9 +199,10 @@ export default async function RecruitmentHubPage({
   const hasForm = Boolean(form);
   // The contradiction this hub exists partly to surface: a lane needs N reports
   // per person, but only a current holder of a recruitment-granted task can file
-  // one, and `recruitment` is single-cardinality per scope
-  // (src/lib/permissions.ts's MULTI_CARDINALITY_MODULES). So a lane needing 2 with
-  // one holder can never get its reports and every arrival on it waits for ever.
+  // one. evaluatorCount counts the distinct holders across every task granting
+  // recruitment, so it grows when the community grants the module on a second
+  // task (any module may be granted by several, plan §2.3). A lane needing 2
+  // with one holder can never get its reports and every arrival on it waits for ever.
   // Held back rather than auto-widened: opening evaluation to everyone is a real
   // policy decision for the community, so the interface reports the gap, naming
   // the lane, instead of resolving it. An open module makes evaluatorCount

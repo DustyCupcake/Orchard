@@ -31,7 +31,7 @@ import {
 } from "@/lib/budget";
 import { closeCycle, createCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
-import { removePermissionGrant, setModuleOpen, setPermissionGrant } from "@/lib/permissions";
+import { removePermissionGrant, setModuleOpen, addPermissionGrant } from "@/lib/permissions";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { actorFor, createFixtures, insertTask, resetDatabase } from "./helpers";
 import { planLines } from "./budget-helpers";
@@ -54,7 +54,7 @@ async function insertOwnerTask(
       createdBy,
     })
     .returning();
-  await setPermissionGrant(await actorFor(communityId), "budget", row.id);
+  await addPermissionGrant(await actorFor(communityId), "budget", row.id);
   return row;
 }
 
@@ -819,26 +819,29 @@ describe("Budget owner authority", () => {
     expect(await isBudgetOwner(alice, budgetA)).toBe(false);
   });
 
-  it("replaces one grant only within the same exact scope", async () => {
-    const { alice, branch: testBranch } = await createFixtures();
+  it("a second grant in the same scope adds a holder and replaces none; other scopes are untouched", async () => {
+    const { alice, bob, branch: testBranch } = await createFixtures();
     await updateCommunity(alice, { modulesEnabled: ["budget"], cyclesEnabled: true });
     const cycleA = await createCycle(alice, { source: "blank", name: "Season A", confirmed: true });
     const cycleB = await createCycle(alice, { source: "blank", name: "Season B", confirmed: true });
 
-    const oldOwner = await insertOwnerTask(alice.communityId, testBranch.id, alice.id, cycleA.id);
-    await claimTask(alice, oldOwner.id);
-    const newOwner = await insertOwnerTask(alice.communityId, testBranch.id, alice.id, cycleA.id);
+    const firstOwner = await insertOwnerTask(alice.communityId, testBranch.id, alice.id, cycleA.id);
+    await claimTask(alice, firstOwner.id);
+    const secondOwner = await insertOwnerTask(alice.communityId, testBranch.id, bob.id, cycleA.id);
     const otherScopeOwner = await insertOwnerTask(alice.communityId, testBranch.id, alice.id, cycleB.id);
     await claimTask(alice, otherScopeOwner.id);
 
     const budgetA = (await getBudgetCycleForCycle(alice, cycleA.id))!;
     const budgetB = (await getBudgetCycleForCycle(alice, cycleB.id))!;
-    expect(await isBudgetOwner(alice, budgetA)).toBe(false);
+    // The second task is unclaimed, but adding it took nothing from the first.
+    expect(await isBudgetOwner(alice, budgetA)).toBe(true);
+    expect(await isBudgetOwner(bob, budgetA)).toBe(false);
     expect(await isBudgetOwner(alice, budgetB)).toBe(true);
 
-    await claimTask(alice, newOwner.id);
+    await claimTask(bob, secondOwner.id);
     expect(await isBudgetOwner(alice, budgetA)).toBe(true);
-    expect(await isBudgetOwner(alice, budgetB)).toBe(true);
+    expect(await isBudgetOwner(bob, budgetA)).toBe(true);
+    expect(await isBudgetOwner(bob, budgetB)).toBe(false);
   });
 
   it("revokes authority when its grant is cleared", async () => {

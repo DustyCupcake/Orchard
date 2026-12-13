@@ -21,7 +21,7 @@ import {
   listUpcomingShiftOccurrences,
   orderScopes,
   resolveScope,
-  resolveShiftManager,
+  resolveShiftManagers,
   shiftOffsets,
   STANDING_SCOPE_KEY,
   type ShiftScope,
@@ -292,10 +292,14 @@ export default async function ShiftsPage({
   const rosterOpened = !!activeCycle?.shiftSignupsOpenedAt;
   const canOpenSignups = !!activeCycleId && !rosterOpened && openCycleById.has(activeCycleId) && managedScopeSet.has(activeCycleId);
   const eventManagerName = activeCycleId
-    ? ((await listShiftManagersForScopes(communityRow.id, [activeCycleId])).get(activeCycleId)?.memberName ?? null)
+    ? ((await listShiftManagersForScopes(communityRow.id, [activeCycleId])).get(activeCycleId) ?? [])
+        .map((h) => h.memberName)
+        .join(", ") || null
     : null;
   const standingManagerName =
-    activeScope?.kind === "standing" ? ((await resolveShiftManager(communityRow.id, null))?.name ?? null) : null;
+    activeScope?.kind === "standing"
+      ? ((await resolveShiftManagers(communityRow.id, null)).map((m) => m.name).join(", ") || null)
+      : null;
   const scopeProposals = activeCycleId ? pendingProposals.filter((p) => p.cycleId === activeCycleId) : [];
 
   // Where this manager may re-place one of their own series (D10: the

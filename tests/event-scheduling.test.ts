@@ -5,7 +5,7 @@ import { community, cycle, task } from "@/db/schema";
 import { claimTask } from "@/lib/tasks";
 import { updateCommunity } from "@/lib/settings";
 import { createCycle } from "@/lib/cycles";
-import { setPermissionGrant } from "@/lib/permissions";
+import { addPermissionGrant } from "@/lib/permissions";
 import {
   confirmEventProposalSlot,
   createEventProposal,
@@ -577,10 +577,10 @@ describe("cycle-scoped ownership (Phase 68)", () => {
     // remediation).
     const ownerA = await insertOwnerTask(testCommunity.id, testBranch.id, alice.id, "Owner A", cycleA.id);
     await claimTask(alice, ownerA.id);
-    await setPermissionGrant(alice, "event_scheduling_owner", ownerA.id);
+    await addPermissionGrant(alice, "event_scheduling_owner", ownerA.id);
     const ownerB = await insertOwnerTask(testCommunity.id, testBranch.id, bob.id, "Owner B", cycleB.id);
     await claimTask(bob, ownerB.id);
-    await setPermissionGrant(alice, "event_scheduling_owner", ownerB.id);
+    await addPermissionGrant(alice, "event_scheduling_owner", ownerB.id);
     return { ...fixtures, cycleA, cycleB };
   }
 

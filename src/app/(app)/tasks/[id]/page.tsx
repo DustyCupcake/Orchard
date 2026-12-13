@@ -53,7 +53,7 @@ import StatusIcon from "@/components/tasks/StatusIcon";
 import { BranchChip, CapacityChip, CycleChip, EffortChip } from "@/components/tasks/MetaChips";
 import { listTaskQuestions } from "@/lib/input-rounds";
 import { isAuthorizedToWaive, isCoordinationHolder } from "@/lib/coordination";
-import { resolveBackstopHolder } from "@/lib/backstop";
+import { resolveBackstopHolders } from "@/lib/backstop";
 import { getAccompaniedMemberId, getAccompaniedView } from "@/lib/accompaniment";
 import { computeEngagementPattern } from "@/lib/engagement";
 import { ATTENTION_STYLES, effortSummary } from "@/lib/format";
@@ -358,12 +358,13 @@ export default async function TaskDetailPage({
   const attention = ATTENTION_STYLES[taskRow.attentionLevel];
 
   // §5.5 — an unclaimed critical names its scope's backstop while
-  // staying open and claimable by anyone ("Backstop: {name}" marker,
-  // the same one the board's TaskCard renders). Null when the scope has
-  // no backstop yet or the task is already being worked.
+  // staying open and claimable by anyone ("Backstop: {names}" marker,
+  // the same one the board's TaskCard renders). Several people may hold
+  // the scope's backstop; the marker names them all. Null when the scope
+  // has no backstop yet or the task is already being worked.
   const scopeBackstopName =
     taskRow.critical && taskRow.status === "unclaimed"
-      ? ((await resolveBackstopHolder(communityRow.id, taskRow.cycleId))?.name ?? null)
+      ? ((await resolveBackstopHolders(communityRow.id, taskRow.cycleId)).map((h) => h.name).join(", ") || null)
       : null;
 
   const schedulePollHref = `/scheduling-polls/new?branchId=${taskRow.branchId}&title=${encodeURIComponent(taskRow.title)}`;

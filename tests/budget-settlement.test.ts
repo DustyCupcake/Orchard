@@ -27,7 +27,7 @@ import {
 } from "@/lib/budget";
 import { closeCycle, createCycle } from "@/lib/cycles";
 import { declareParticipation } from "@/lib/participation";
-import { setModuleOpen, setPermissionGrant } from "@/lib/permissions";
+import { setModuleOpen, addPermissionGrant } from "@/lib/permissions";
 import { AppError, ConfirmationRequiredError, ConflictError, ForbiddenError } from "@/lib/errors";
 import { actorFor, createFixtures, resetDatabase } from "./helpers";
 
@@ -44,7 +44,7 @@ async function insertOwnerTask(communityId: string, branchId: string, createdBy:
       createdBy,
     })
     .returning();
-  await setPermissionGrant(await actorFor(communityId), "budget", row.id);
+  await addPermissionGrant(await actorFor(communityId), "budget", row.id);
   return row;
 }
 
@@ -115,7 +115,7 @@ describe("What an event still needs from the community's budget", () => {
   it("explains why a request cannot be made", async () => {
     const { alice, bob, budget } = await setUp();
     expect((await getAllocationOutlook(alice, budget.id))).toMatchObject({ canRequest: true, reason: null, shortfall: 0 });
-    expect((await getAllocationOutlook(bob, budget.id)).reason).toMatch(/Only the event budget's owner/);
+    expect((await getAllocationOutlook(bob, budget.id)).reason).toMatch(/Only a holder of the event budget/);
     await requestEventAllocation(alice, budget.id, { amount: 100 });
     expect((await getAllocationOutlook(alice, budget.id)).reason).toMatch(/already waiting/);
   });

@@ -1,6 +1,6 @@
-import { and, arrayContains, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, arrayContains, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
-import { db, type Tx } from "@/db";
+import { db } from "@/db";
 import {
   branch,
   browseInterest,
@@ -30,13 +30,8 @@ import type { member as memberTable } from "@/db/schema";
 import { isCuratorFor, isRealCuratorFor, requireCuratorFor } from "../curation";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import {
-  allowsMultipleGrants,
   listModuleKeysGrantedByTask,
   lockPermissionGrantTask,
-  lockSingleCardinalityGrantScopes,
-  PERMISSION_MODULE_LABELS,
-  PermissionModuleKey,
-  SingleCardinalityGrantScope,
 } from "../permissions";
 import { requireAdmins } from "../settings/admins";
 import { computeRequirementFitScore, getGroupCoverageStatus, getUnmetRequirements } from "./requirements";
@@ -124,62 +119,6 @@ async function validatePhaseBelongsToCycle(
   }
   if (phaseRow.cycleId !== cycleId) {
     throw new AppError("Phase does not belong to the task's event");
-  }
-}
-
-// Helper: check if a task carries any single-cardinality permission grants.
-async function getSingleCardinalityGrantScopesForTask(
-  communityId: string,
-  taskId: string,
-): Promise<readonly SingleCardinalityGrantScope[]> {
-  const rows = await db
-    .select({
-      moduleKey: permissionGrant.moduleKey,
-      taskId: permissionGrant.taskId,
-    })
-    .from(permissionGrant)
-    .where(
-      and(
-        eq(permissionGrant.communityId, communityId),
-        eq(permissionGrant.taskId, taskId),
-      ),
-    );
-  return rows
-    .filter((r) => !allowsMultipleGrants(r.moduleKey))
-    .map((r) => ({
-      communityId,
-      moduleKey: r.moduleKey as PermissionModuleKey,
-      cycleId: null as string | null, // placeholder; filled by caller with task's actual cycleId
-    }));
-}
-
-// Helper: check if any single-cardinality grant scope is already occupied in the destination.
-async function checkDestinationScopeCollision(
-  tx: Tx,
-  communityId: string,
-  destinationCycleId: string | null,
-  moduleKeys: PermissionModuleKey[],
-  excludeTaskId: string,
-): Promise<void> {
-  for (const moduleKey of moduleKeys) {
-    const [existing] = await tx
-      .select({ taskId: permissionGrant.taskId })
-      .from(permissionGrant)
-      .innerJoin(task, eq(task.id, permissionGrant.taskId))
-      .where(
-        and(
-          eq(permissionGrant.communityId, communityId),
-          eq(permissionGrant.moduleKey, moduleKey),
-          destinationCycleId === null ? isNull(task.cycleId) : eq(task.cycleId, destinationCycleId),
-          ne(task.id, excludeTaskId),
-        ),
-      )
-      .limit(1);
-    if (existing) {
-      throw new ConflictError(
-        `Cannot move task: scope ${destinationCycleId ? `event ${destinationCycleId}` : "community"} already has a ${PERMISSION_MODULE_LABELS[moduleKey]} grant`,
-      );
-    }
   }
 }
 
@@ -500,7 +439,7 @@ function changesContent(existing: typeof task.$inferSelect, input: UpdateTaskInp
 // (FOR UPDATE), after the same advisory lock the grant writers take, so a
 // concurrent move or claim cannot change the placement or holders between the
 // curation check and the write (security review L2). Lock order is advisory
-// then row, the same as setPermissionGrant / addPermissionGrant.
+// then row, the same as addPermissionGrant.
 export async function updateTask(actor: Member, taskId: string, input: UpdateTaskInput) {
   return db.transaction(async (tx) => {
     await lockPermissionGrantTask(tx, taskId);
@@ -602,38 +541,6 @@ export async function updateTask(actor: Member, taskId: string, input: UpdateTas
         );
       if (!holds && !(await isCuratorFor(actor, { branchId: existing.branchId, cycleId: existing.cycleId }))) {
         throw new ForbiddenError("Only a holder of this task or a task curator can edit it");
-      }
-    }
-
-    // If the task's cycle is changing and it carries single-cardinality grants,
-    // check for destination collisions. (This used to claim it required Admin
-    // and never checked; any move is now gated by curation over both ends,
-    // above, and only a changed openness on a grant-carrying task needs Admin.)
-    const cycleIsChanging = input.cycleId !== undefined && input.cycleId !== existing.cycleId;
-    if (cycleIsChanging) {
-      const grantScopes = await getSingleCardinalityGrantScopesForTask(actor.communityId, taskId);
-      if (grantScopes.length > 0) {
-        // The task lock is already held (above); take the affected scopes in
-        // deterministic order.
-        await lockSingleCardinalityGrantScopes(
-          tx,
-          grantScopes.map((s) => ({ ...s, cycleId: existing.cycleId })).concat(
-            grantScopes.map((s) => ({ ...s, cycleId: resultingCycleId })),
-          ),
-        );
-
-        // Re-check grants under lock
-        const currentGrants = await getSingleCardinalityGrantScopesForTask(actor.communityId, taskId);
-        const moduleKeys = currentGrants.map((s) => s.moduleKey);
-
-        // Check for collisions in the destination scope
-        await checkDestinationScopeCollision(
-          tx,
-          actor.communityId,
-          resultingCycleId,
-          moduleKeys,
-          taskId,
-        );
       }
     }
 

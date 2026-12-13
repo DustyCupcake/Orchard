@@ -10,6 +10,7 @@ import { addSuggestions } from "./tasks/suggestions";
 import { releaseAssignmentInTx } from "./tasks/lifecycle";
 import { listGrantingTaskIds } from "./permissions";
 import { inviterOf } from "./recruitment/community-check";
+import { pickRecruitmentFilingTask } from "./recruitment/access";
 import { sendAccompanierNamedEmail } from "./mailer";
 import { notify } from "./notifications/dispatch";
 import { publicAppUrl } from "./public-url";
@@ -97,8 +98,7 @@ export async function ensureAccompaniment(arrival: Arrival, memberId: string, op
 
   // The task needs a branch, and an open module with no granting task has none to borrow.
   // Reported (the recruitment hub says so), not guessed.
-  const grantingTaskIds = await listGrantingTaskIds(arrival.communityId, "recruitment");
-  const [recruitmentTask] = grantingTaskIds.length > 0 ? await db.select({ branchId: task.branchId }).from(task).where(inArray(task.id, grantingTaskIds)) : [];
+  const recruitmentTask = await pickRecruitmentFilingTask(arrival.communityId, arrival.cycleId);
   if (!recruitmentTask) return { status: "skipped", reason: "no_recruitment_task" };
 
   const author = await resolveAuthor(arrival.communityId, arrival);

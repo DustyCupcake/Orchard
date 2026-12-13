@@ -296,7 +296,7 @@ describe("task CRUD", () => {
   });
 });
 
-describe("task placement validation and grant collision protection", () => {
+describe("task placement validation and moving grant-bearing tasks", () => {
   beforeEach(async () => {
     await resetDatabase();
   });
@@ -406,7 +406,7 @@ describe("task placement validation and grant collision protection", () => {
     expect(moved.phaseId).toBeNull();
   });
 
-  it("rejects moving a Budget-granted task into an occupied Budget scope", async () => {
+  it("moves a Budget-granted task into a scope that already has a Budget grant: both coexist", async () => {
     const { alice, branch: testBranch } = await createFixtures();
     await db.update(community).set({ cyclesEnabled: true, modulesEnabled: ["budget"] }).where(eq(community.id, alice.communityId));
     const cycleA = await createCycle(alice, { source: "blank", name: "A" });
@@ -420,13 +420,16 @@ describe("task placement validation and grant collision protection", () => {
     const budgetTaskB = await insertTask(alice.communityId, testBranch.id, alice.id, { cycleId: cycleB.id, title: "Budget owner B" });
     await grantPermission(alice.communityId, "budget", budgetTaskB.id);
 
-    // Try to move budgetTaskA into cycle B (which already has a Budget owner)
-    await expect(
-      updateTask(alice, budgetTaskA.id, { cycleId: cycleB.id }),
-    ).rejects.toThrow(ConflictError);
+    // Move budgetTaskA into cycle B (which already has a Budget grant): no
+    // module is limited to one task, so the move succeeds and both grants stay.
+    const moved = await updateTask(alice, budgetTaskA.id, { cycleId: cycleB.id });
+    expect(moved.cycleId).toBe(cycleB.id);
+    expect((await listGrantingTaskIdsForScope(alice.communityId, "budget", cycleB.id)).sort()).toEqual(
+      [budgetTaskA.id, budgetTaskB.id].sort(),
+    );
   });
 
-  it("rejects moving a Budget-granted task into an occupied community/evergreen Budget scope", async () => {
+  it("moves a Budget-granted task into the community scope when it already has a Budget grant: both coexist", async () => {
     const { alice, branch: testBranch } = await createFixtures();
     await db.update(community).set({ cyclesEnabled: true, modulesEnabled: ["budget"] }).where(eq(community.id, alice.communityId));
 
@@ -439,10 +442,12 @@ describe("task placement validation and grant collision protection", () => {
     const budgetTaskA = await insertTask(alice.communityId, testBranch.id, alice.id, { cycleId: cycleA.id, title: "Budget owner A" });
     await grantPermission(alice.communityId, "budget", budgetTaskA.id);
 
-    // Try to move budgetTaskA to community scope (null) which already has a Budget owner
-    await expect(
-      updateTask(alice, budgetTaskA.id, { cycleId: null }),
-    ).rejects.toThrow(ConflictError);
+    // Move budgetTaskA to community scope (null) which already has a Budget grant.
+    const moved = await updateTask(alice, budgetTaskA.id, { cycleId: null });
+    expect(moved.cycleId).toBeNull();
+    expect((await listGrantingTaskIdsForScope(alice.communityId, "budget", null)).sort()).toEqual(
+      [budgetTaskA.id, communityBudgetTask.id].sort(),
+    );
   });
 
   it("allows moving a granted task to an empty scope", async () => {
