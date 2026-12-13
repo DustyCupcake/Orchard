@@ -547,11 +547,11 @@ export const using: DocSection = {
     {
       slug: "connected-agents",
       title: "Connecting an AI assistant",
-      summary: "Letting an assistant such as Claude Code read the task list for you, and how to stop it.",
+      summary: "Letting an assistant such as Claude Code read the task list for you, propose tasks and comment, and how to stop it.",
       blocks: [
         {
           kind: "para",
-          text: "If your community has turned it on, you can connect an AI assistant to Orchard and ask it about the task list in plain words: what is unclaimed on the kitchen side, what depends on the stage build, who holds what. Today it can only read. It cannot claim, comment, edit or change anything.",
+          text: "If your community has turned it on, you can connect an AI assistant to Orchard and ask it about the task list in plain words: what is unclaimed on the kitchen side, what depends on the stage build, who holds what. By default it can only read. If your community allows writing, you can also let it propose a task or comment on one, in your name. It can never create a task, claim, release, finish or edit one.",
         },
         {
           kind: "heading",
@@ -562,6 +562,7 @@ export const using: DocSection = {
           items: [
             "Open your profile and find Connected agents. If it says your community hasn't turned agents on, an Admin can do that under Settings, Connected agents.",
             "Name the connection, choose what it may read, choose when it stops working (a month by default, a year at most), and tick that you have read your community's notice.",
+            "If your community allows writing, there is a separate box for what the connection may also do, off unless you tick it. Leave it off for an assistant that only needs to read.",
             "Copy the token. It is shown once. Put it, with the address shown beside it, into your assistant's MCP settings. Treat it like a password.",
           ],
         },
@@ -572,11 +573,19 @@ export const using: DocSection = {
         },
         {
           kind: "heading",
+          text: "What it writes, and how you can tell",
+        },
+        {
+          kind: "para",
+          text: "A proposal is only a proposal: it goes in the review queue, where a person reads it and decides whether it becomes a task. A comment appears at once, like one you typed. Both carry a mark, Written by an agent, with the name of the connection, so nobody mistakes an assistant's draft for something you wrote yourself. They are still posted in your name, and you answer for them, so read what an assistant plans to post before you let it.",
+        },
+        {
+          kind: "heading",
           text: "Stopping it",
         },
         {
           kind: "para",
-          text: "Revoke a connection from the same place on your profile and it stops at once. It also stops if it expires, if you leave the community, or if your community turns agents off (it works again if they turn them back on). Your profile lists what each connection did recently, and only you can see that. Admins can see who has a connection and revoke it, but not what it did.",
+          text: "Revoke a connection from the same place on your profile and it stops at once. It also stops if it expires, if you leave the community, or if your community turns agents off (it works again if they turn them back on). Your profile lists what each connection did recently, including every change it made, and only you can see that. Admins can see who has a connection and revoke it, but not what it did.",
         },
         {
           kind: "see-also",

@@ -16,7 +16,7 @@ import { revokeAgentTokenAsAdminAction, updateAgentAccessAction, updateAgentNoti
 const ACCESS_STATE: Record<string, string> = {
   off: "Off — members can't connect agents, and any token already made is refused",
   read: "Read-only — agents can read what you've opened, and can't change anything",
-  read_write: "Read and write — agents can read what you've opened, and write where that is built",
+  read_write: "Read and write — agents can read what you've opened, and members can also let them propose tasks and comment",
 };
 
 const STATUS: Record<AgentTokenStatus, { label: string; tone: Tone }> = {
@@ -80,7 +80,7 @@ export default function AgentsTab({
               { value: "read", label: "Read-only" },
               { value: "read_write", label: "Read and write" },
             ]}
-            hint="Read-only means no tool can change anything, whatever a member's token says. Writing is not built yet, so Read and write behaves like Read-only for now."
+            hint="Read-only means no tool can change anything, whatever a member's token says. With Read and write, a member can still only give a token the writing they chose to, and an agent's proposals and comments are marked as written by an agent."
           />
           <fieldset className="flex flex-col gap-3">
             <legend className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Areas agents may reach</legend>
@@ -168,7 +168,8 @@ export default function AgentsTab({
                   <span className="text-[var(--text-muted)]">{t.ownerName}</span>
                   <Tag tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
                   <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    reads {t.areas.map((a) => AGENT_AREA_LABELS[a]).join(", ") || "nothing"} · last used {dateOf(t.lastUsedAt)} · expires{" "}
+                    reads {t.areas.map((a) => AGENT_AREA_LABELS[a]).join(", ") || "nothing"}
+                    {t.writeAreas.length > 0 && <> · may also write in {t.writeAreas.map((a) => AGENT_AREA_LABELS[a]).join(", ")}</>} · last used {dateOf(t.lastUsedAt)} · expires{" "}
                     {dateOf(t.expiresAt)}
                   </span>
                   {t.status !== "revoked" && t.status !== "expired" && (

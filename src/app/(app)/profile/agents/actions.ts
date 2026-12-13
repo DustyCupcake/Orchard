@@ -34,9 +34,11 @@ export async function createAgentTokenAction(_previous: CreateAgentTokenResult, 
   const actor = await requireMember();
   try {
     const areas = formData.getAll("areas").map(String).filter((a) => (AGENT_AREAS as readonly string[]).includes(a));
+    const writeAreas = formData.getAll("writeAreas").map(String).filter((a) => (AGENT_AREAS as readonly string[]).includes(a));
     const { token, raw } = await createAgentToken(actor, {
       label: String(formData.get("label") ?? ""),
       areas: areas as (typeof AGENT_AREAS)[number][],
+      writeAreas: writeAreas as (typeof AGENT_AREAS)[number][],
       expiresInDays: Number(formData.get("expiresInDays") ?? 30),
       acknowledgedNoticeVersion: Number(formData.get("noticeVersion") ?? 0),
       acknowledged: formData.get("acknowledged") === "on",

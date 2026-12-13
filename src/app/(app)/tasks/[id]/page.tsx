@@ -1289,6 +1289,13 @@ export default async function TaskDetailPage({
             <div key={c.id} className="mb-2">
               <div className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
                 {memberNameById.get(c.memberId) ?? "—"} — {clock.dateTime(c.createdAt)}
+                {c.viaTokenLabel != null && (
+                  <>
+                    {" "}
+                    · <Tag tone="warning">Written by an agent</Tag> on {memberNameById.get(c.memberId) ?? "their"} connection &ldquo;
+                    {c.viaTokenLabel}&rdquo;
+                  </>
+                )}
               </div>
               <p className="text-[length:var(--text-body)] text-[var(--text)]">{c.body}</p>
             </div>

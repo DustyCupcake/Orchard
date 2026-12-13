@@ -8,7 +8,7 @@ import { requireAdmins } from "../settings/admins";
 import { recordSettingChanges } from "../settings/history";
 import { generateToken, hashToken } from "../token";
 import { hasLeft } from "../members/leave";
-import { AGENT_AREAS, areasOpenToAgents, parseScope, scopeOf, type AgentArea } from "./areas";
+import { AGENT_AREAS, AGENT_AREA_WRITES, AGENT_AREA_LABELS, areasOpenToAgents, parseScope, scopeOf, type AgentArea } from "./areas";
 
 type Member = typeof memberTable.$inferSelect;
 type AgentTokenRow = typeof agentToken.$inferSelect;
@@ -32,9 +32,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const createAgentTokenInput = z.object({
   label: z.string().trim().min(1, "Give the connection a name you will recognise").max(60, "Keep the name under 60 characters"),
-  // Read scopes only: there are no write tools yet, and a token must never be
-  // able to hold a scope nothing can use.
   areas: z.array(z.enum(AGENT_AREAS)).min(1, "Choose at least one area for the agent to read"),
+  // The areas the token may also write in (D3: writes are off unless chosen).
+  // Each must be one of `areas`; writing always includes reading.
+  writeAreas: z.array(z.enum(AGENT_AREAS)).default([]),
   expiresInDays: z.number().int().min(1).max(MAX_TOKEN_DAYS).default(DEFAULT_TOKEN_DAYS),
   // The version of the community's notice on the form the member ticked. It
   // must still be the current one, so nobody acknowledges wording that was
@@ -78,7 +79,8 @@ async function loadCommunity(communityId: string): Promise<CommunityRow> {
  *
  * Refused unless the community has turned agent access on and opened the
  * areas asked for (D13), and unless the member ticked the community's current
- * notice. The areas become `<area>:read` scopes.
+ * notice. The areas become `<area>:read` scopes, and `writeAreas` add
+ * `<area>:write` ones, only where the community allows writing at all.
  */
 export async function createAgentToken(actor: Member, rawInput: CreateAgentTokenInput) {
   const input = createAgentTokenInput.parse(rawInput);
@@ -91,6 +93,14 @@ export async function createAgentToken(actor: Member, rawInput: CreateAgentToken
   const open = new Set<AgentArea>(areasOpenToAgents(communityRow));
   const refused = input.areas.find((a) => !open.has(a));
   if (refused) throw new ForbiddenError(`This community hasn't opened the ${refused} area to agents`);
+  const notInAreas = input.writeAreas.find((a) => !input.areas.includes(a));
+  if (notInAreas) throw new AppError(`To let an agent write in ${AGENT_AREA_LABELS[notInAreas]} it has to be able to read there too`);
+  for (const area of input.writeAreas) {
+    if (!AGENT_AREA_WRITES[area]) throw new AppError(`Agents can't write in ${AGENT_AREA_LABELS[area]} yet`);
+  }
+  if (input.writeAreas.length > 0 && communityRow.agentAccess !== "read_write") {
+    throw new ForbiddenError("This community lets agents read but not write. An Admin can change that in Settings, under Connected agents.");
+  }
   if (input.acknowledgedNoticeVersion !== communityRow.agentNoticeVersion) {
     throw new AppError("The community's notice was changed while you were making this. Read it again and tick the box once more.", 409);
   }
@@ -113,7 +123,7 @@ export async function createAgentToken(actor: Member, rawInput: CreateAgentToken
       label: input.label,
       tokenHash: hashToken(raw),
       prefix: `${AGENT_TOKEN_PREFIX}${secret.slice(0, 6)}`,
-      scopes: input.areas.map((a) => scopeOf(a, "read")),
+      scopes: [...input.areas.map((a) => scopeOf(a, "read")), ...input.writeAreas.map((a) => scopeOf(a, "write"))],
       expiresAt: new Date(Date.now() + input.expiresInDays * DAY_MS),
       acknowledgedNoticeVersion: communityRow.agentNoticeVersion,
     })
@@ -153,6 +163,8 @@ export type CommunityAgentToken = {
   label: string;
   prefix: string;
   areas: AgentArea[];
+  /** The areas it may also write in. Empty for a read-only token. */
+  writeAreas: AgentArea[];
   lastUsedAt: Date | null;
   expiresAt: Date;
   revokedAt: Date | null;
@@ -181,9 +193,13 @@ export async function listCommunityAgentTokens(actor: Member): Promise<Community
     ownerName,
     label: token.label,
     prefix: token.prefix,
-    areas: token.scopes.flatMap((s) => {
+    areas: [...new Set(token.scopes.flatMap((s) => {
       const parsed = parseScope(s);
       return parsed ? [parsed.area] : [];
+    }))],
+    writeAreas: token.scopes.flatMap((s) => {
+      const parsed = parseScope(s);
+      return parsed?.verb === "write" ? [parsed.area] : [];
     }),
     lastUsedAt: token.lastUsedAt,
     expiresAt: token.expiresAt,

@@ -3,7 +3,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import * as schema from "@/db/schema";
 import { TOOLS } from "@/lib/mcp/registry";
-import { AGENT_AREAS } from "@/lib/agents/areas";
+import { AGENT_AREAS, AGENT_AREA_WRITES } from "@/lib/agents/areas";
+import { createProposalInput } from "@/lib/proposals";
+import { addCommentInput } from "@/lib/tasks/notes";
 
 // docs/plans/mcp-interface-plan.md D6: enforcement is structural, in the
 // shape tests/api-write-guard.test.ts gives the View-as rule. "Remember to call
@@ -177,8 +179,8 @@ describe("the never-exposed list", () => {
     "tierRequest",
   ];
 
-  // Everything a tool can import from: the tool layer itself and the reads it calls.
-  const SCANNED = [...files("src/lib/mcp"), ...files("src/lib/agents/reads")];
+  // Everything a tool can import from: the tool layer itself and the reads and writes it calls.
+  const SCANNED = [...files("src/lib/mcp"), ...files("src/lib/agents/reads"), ...files("src/lib/agents/writes")];
 
   const resolveSpecifier = (from: string, spec: string): string => {
     if (spec.startsWith("@/")) return spec;
@@ -236,5 +238,64 @@ describe("the never-exposed list", () => {
         expect(spec, rel(file)).not.toMatch(/@\/app\//);
       }
     }
+  });
+});
+
+// Plan §9 S2: the first real write tools. What S1's guards pinned on
+// stand-ins is pinned here on what is actually registered.
+describe("the write tools", () => {
+  const writes = TOOLS.filter((t) => t.verb !== "read");
+
+  it("finds write tools (guards against every check below passing on nothing)", () => {
+    expect(writes.map((t) => t.name).sort()).toEqual(["add_comment", "propose_task"]);
+  });
+
+  it("none is reserved `act`, none is a meta tool, none is annotated destructive", () => {
+    for (const t of writes) {
+      expect(t.verb, t.name).toBe("write");
+      expect(t.area, t.name).not.toBe("meta");
+      expect(t.annotations.destructiveHint, t.name).toBe(false);
+      expect(t.annotations.readOnlyHint, t.name).toBe(false);
+    }
+  });
+
+  it("each sits in an area that says what writing there does (the token form offers nothing else)", () => {
+    for (const t of writes) {
+      expect(AGENT_AREA_WRITES[t.area as keyof typeof AGENT_AREA_WRITES], t.name).toBeTruthy();
+    }
+  });
+
+  it("every write through the lib records which token made it (D4)", () => {
+    // A write tool that created something without `viaTokenId` would be an
+    // agent's work that looks like the member's own. Count the calls against
+    // the marks, so a new one cannot be added without one.
+    let calls = 0;
+    let marked = 0;
+    for (const file of files("src/lib/agents/writes")) {
+      const source = read(file);
+      calls += [...source.matchAll(/await (createProposal|addComment)\(/g)].length;
+      marked += [...source.matchAll(/viaTokenId:\s*ctx\.token\.id/g)].length;
+    }
+    expect(calls).toBeGreaterThan(0);
+    expect(marked).toBe(calls);
+  });
+
+  it("provenance cannot be claimed from a request body: it is not in the schemas the app parses", () => {
+    for (const schema of [createProposalInput, addCommentInput]) {
+      const parsed = schema.parse({ title: "t", body: "b", createdViaTokenId: "11111111-1111-4111-8111-111111111111", viaTokenId: "x" });
+      expect(JSON.stringify(parsed)).not.toMatch(/via/i);
+    }
+  });
+
+  it("the tool layer reaches the writes only through the wrappers that add provenance", () => {
+    for (const file of files("src/lib/mcp/tools")) {
+      expect(read(file), rel(file)).not.toMatch(/@\/lib\/(proposals|tasks)/);
+    }
+  });
+
+  it("the web UI shows which comments and proposals an agent wrote", () => {
+    expect(read("src/app/(app)/tasks/[id]/page.tsx")).toContain("viaTokenLabel");
+    expect(read("src/app/(app)/proposals/ProposalCard.tsx")).toContain("viaTokenLabel");
+    expect(read("src/app/(app)/proposals/page.tsx")).toContain("listProposals");
   });
 });

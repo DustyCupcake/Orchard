@@ -68,9 +68,10 @@ describe("the MCP endpoint: reaching it", () => {
     expect(init.body.result.serverInfo.name).toBe("orchard");
     const list = await rpc(raw, "tools/list");
     const names = list.body.result.tools.map((t: { name: string }) => t.name).sort();
-    expect(names).toEqual(["describe_community", "get_task", "list_tasks", "search_tasks", "whoami"]);
+    // The list is the same for a read-only token: writes are refused per call (S2), not hidden.
+    expect(names).toEqual(["add_comment", "describe_community", "get_task", "list_tasks", "propose_task", "search_tasks", "whoami"]);
     for (const t of list.body.result.tools) {
-      expect(t.annotations.readOnlyHint).toBe(true);
+      expect(t.annotations.readOnlyHint, t.name).toBe(!["add_comment", "propose_task"].includes(t.name));
       expect(t.inputSchema.type).toBe("object");
     }
   });
@@ -209,7 +210,7 @@ describe("the MCP endpoint: what must be refused", () => {
   });
 });
 
-describe("the write guard (no write tool exists yet; the guard is tested on stand-ins)", () => {
+describe("the write guard (tested on stand-ins; the real write tools are in tests/mcp-writes.test.ts)", () => {
   beforeEach(resetDatabase);
 
   async function context(f: Awaited<ReturnType<typeof agentFixtures>>) {

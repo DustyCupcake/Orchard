@@ -143,7 +143,7 @@ describe("revoking", () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ ownerName: "Bob", label: "work", areas: ["tasks"], status: "active" });
     expect(JSON.stringify(list)).not.toContain("secret plans");
-    expect(Object.keys(list[0]).sort()).toEqual(["areas", "expiresAt", "id", "label", "lastUsedAt", "ownerId", "ownerName", "prefix", "revokedAt", "status"]);
+    expect(Object.keys(list[0]).sort()).toEqual(["areas", "expiresAt", "id", "label", "lastUsedAt", "ownerId", "ownerName", "prefix", "revokedAt", "status", "writeAreas"]);
   });
 });
 

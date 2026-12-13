@@ -36,7 +36,7 @@ export function taskUrl(taskId: string): string {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Agents are better with names than ids: an id or an exact, case-insensitive name. No silent fuzzy pick. */
-function resolveNamed<T extends { id: string; name: string }>(kind: string, wanted: string, rows: T[]): T {
+export function resolveNamed<T extends { id: string; name: string }>(kind: string, wanted: string, rows: T[]): T {
   const text = wanted.trim();
   if (UUID.test(text)) {
     const byId = rows.find((r) => r.id.toLowerCase() === text.toLowerCase());

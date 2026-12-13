@@ -4,7 +4,7 @@ import { AgentAuthError, type AgentContext } from "../agents/auth";
 import { hasRecentRow, logMcpCall, type McpCallOutcome } from "../agents/call-log";
 import { RateLimitedError, requireMcpScope } from "../agents/scope";
 import type { ToolDef } from "./define";
-import { errorResult, needsHumanResult, okResult, type ToolResult } from "./result";
+import { errorResult, needsHumanResult, NeedsHumanError, okResult, type ToolResult } from "./result";
 
 function issues(err: ZodError): string {
   return err.issues.map((i) => `${i.path.length ? `${i.path.join(".")}: ` : ""}${i.message}`).join("; ");
@@ -51,8 +51,9 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
       if (err.refused) ({ tokenId, memberId } = err.refused);
       result = errorResult(err.message, "token_refused");
     } else if (err instanceof ConfirmationRequiredError) {
+      // Nothing was changed and nothing was refused: the person is asked.
       outcome = "ok";
-      result = needsHumanResult(err.message);
+      result = needsHumanResult(err.message, err instanceof NeedsHumanError ? err.url : undefined);
     } else if (err instanceof ZodError) {
       outcome = "invalid";
       result = errorResult(`Invalid arguments: ${issues(err)}`, "invalid_arguments");

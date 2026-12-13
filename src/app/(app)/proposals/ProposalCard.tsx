@@ -20,6 +20,10 @@ type Proposal = {
   // (src/lib/proposals/crud.ts). Null while pending or declined.
   activatedTaskId: string | null;
   createdAt: Date;
+  // The label of the member's agent connection, when a connected agent wrote
+  // this on their behalf (docs/plans/mcp-interface-plan.md D4). Null for a
+  // proposal the member made themselves.
+  viaTokenLabel?: string | null;
   // Optional extras a proposer volunteered on /propose's own Advanced
   // section (src/app/(app)/propose/page.tsx) — every review field below
   // still defaults from these when set, but stays fully editable/
@@ -118,6 +122,13 @@ export default async function ProposalCard({
       </div>
       <div className="mt-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">
         Proposed by {submitterName} · {clock.date(proposal.createdAt)}
+        {proposal.viaTokenLabel != null && (
+          <>
+            {" "}
+            · <Tag tone="warning">Written by an agent</Tag> on {submitterName}&rsquo;s connection &ldquo;{proposal.viaTokenLabel}&rdquo;. Read it as a
+            draft: check it before you activate it.
+          </>
+        )}
       </div>
       {proposal.activatedTaskId && (
         <p className="mt-1.5 text-[length:var(--text-body)] text-[var(--text)]">

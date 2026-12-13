@@ -5,7 +5,7 @@ import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL } from "@/compon
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { createAgentTokenAction, type CreateAgentTokenResult } from "./actions";
 
-export type AreaOption = { value: string; label: string; reads: string };
+export type AreaOption = { value: string; label: string; reads: string; writes: string | null };
 
 const EXPIRY_CHOICES = [
   { days: 7, label: "7 days" },
@@ -21,11 +21,13 @@ const EXPIRY_CHOICES = [
  */
 export default function CreateTokenForm({
   areas,
+  canWrite,
   notice,
   noticeVersion,
   mcpUrl,
 }: {
   areas: AreaOption[];
+  canWrite: boolean;
   notice: string;
   noticeVersion: number;
   mcpUrl: string;
@@ -85,9 +87,26 @@ export default function CreateTokenForm({
           </label>
         ))}
         <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-          It can only read, and only what you could read yourself. Nothing here lets it change anything.
+          It reads only what you could read yourself.
+          {canWrite ? " It can't change anything unless you also tick a box below." : " Your community lets agents read but not write."}
         </p>
       </fieldset>
+      {areas.some((a) => a.writes) && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className={LABEL}>What it may also do (off unless you tick it)</legend>
+          {areas
+            .filter((a) => a.writes)
+            .map((a) => (
+              <label key={a.value} className="flex items-start gap-2 text-[length:var(--text-body)]">
+                <input type="checkbox" name="writeAreas" value={a.value} className="mt-1" />
+                <span>
+                  {a.label}: write
+                  <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">{a.writes}</span>
+                </span>
+              </label>
+            ))}
+        </fieldset>
+      )}
       <label className="flex max-w-[220px] flex-col gap-1">
         <span className={LABEL}>It stops working after</span>
         <select name="expiresInDays" defaultValue={30} className={INPUT}>

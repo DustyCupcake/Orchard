@@ -1,0 +1,4 @@
+ALTER TABLE "task_proposal" ADD COLUMN "created_via_token_id" uuid;--> statement-breakpoint
+ALTER TABLE "task_comment" ADD COLUMN "created_via_token_id" uuid;--> statement-breakpoint
+ALTER TABLE "task_proposal" ADD CONSTRAINT "task_proposal_created_via_token_id_agent_token_id_fk" FOREIGN KEY ("created_via_token_id") REFERENCES "public"."agent_token"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "task_comment" ADD CONSTRAINT "task_comment_created_via_token_id_agent_token_id_fk" FOREIGN KEY ("created_via_token_id") REFERENCES "public"."agent_token"("id") ON DELETE set null ON UPDATE no action;

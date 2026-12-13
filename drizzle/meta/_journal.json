@@ -967,6 +967,13 @@
       "when": 1797161818271,
       "tag": "0137_mcp_connected_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797163741718,
+      "tag": "0138_mcp_write_provenance",
+      "breakpoints": true
     }
   ]
 }

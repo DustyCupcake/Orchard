@@ -20,6 +20,14 @@ export const AGENT_AREA_READS: Record<AgentArea, string> = {
   tasks: "Task titles, descriptions, status, who holds them, requirements, milestones and what depends on what. Everything a member can already read on the board.",
 };
 
+// One plain sentence on what *writing* in the area lets an agent do, or null
+// when the area has no write tools yet. The token form offers a write tick only
+// where this is set, so a token never holds a `write` scope nothing can use.
+export const AGENT_AREA_WRITES: Record<AgentArea, string | null> = {
+  tasks:
+    "Propose tasks and comment on tasks, in your name. A proposal waits for a person to review it before anything lands on the board; a comment appears at once, marked as written by an agent. It can't create, change, claim or finish tasks.",
+};
+
 // Areas that belong to a module the community can switch off. An area whose
 // module is off is not reachable whatever the checklist says (D13 point 2:
 // "limited to modules the community has enabled").

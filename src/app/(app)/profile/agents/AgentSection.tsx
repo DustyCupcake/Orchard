@@ -1,7 +1,7 @@
 import type { member as memberTable } from "@/db/schema";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag, type Tone } from "@/components/ui/kit";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
-import { AGENT_AREA_LABELS, AGENT_AREA_READS, areasOpenToAgents, parseScope } from "@/lib/agents/areas";
+import { AGENT_AREA_LABELS, AGENT_AREA_READS, AGENT_AREA_WRITES, areasOpenToAgents, parseScope } from "@/lib/agents/areas";
 import { listOwnMcpCalls } from "@/lib/agents/call-log";
 import { agentSettingsOf } from "@/lib/agents/settings";
 import { listOwnAgentTokens, type AgentTokenStatus } from "@/lib/agents/tokens";
@@ -39,8 +39,8 @@ export default async function AgentSection({ member }: { member: Member }) {
     <section className="mt-8" id="connected-agents">
       <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Connected agents</h2>
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-        Connect an AI assistant, such as Claude Code, to read your community&rsquo;s tasks for you. It acts as you and can see what you can see,
-        within what your community has opened to agents.
+        Connect an AI assistant, such as Claude Code, to read your community&rsquo;s tasks for you, and, if you and your community allow it, to
+        propose tasks and comment on them. It acts as you and can see what you can see, within what your community has opened to agents.
       </p>
 
       {waiting.length > 0 && (
@@ -78,7 +78,14 @@ export default async function AgentSection({ member }: { member: Member }) {
           <summary className="cursor-pointer text-[length:var(--text-body)] font-medium">Connect an agent</summary>
           <div className="mt-3">
             <CreateTokenForm
-              areas={open.map((a) => ({ value: a, label: AGENT_AREA_LABELS[a], reads: AGENT_AREA_READS[a] }))}
+              areas={open.map((a) => ({
+                value: a,
+                label: AGENT_AREA_LABELS[a],
+                reads: AGENT_AREA_READS[a],
+                // Offered only where the community lets agents write at all and the area has something to write.
+                writes: settings.access === "read_write" ? AGENT_AREA_WRITES[a] : null,
+              }))}
+              canWrite={settings.access === "read_write"}
               notice={settings.notice}
               noticeVersion={settings.noticeVersion}
               mcpUrl={`${appUrl.replace(/\/+$/, "")}/api/mcp`}
@@ -106,12 +113,22 @@ export default async function AgentSection({ member }: { member: Member }) {
               </div>
               <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
                 Reads{" "}
-                {t.scopes
-                  .flatMap((s) => {
-                    const p = parseScope(s);
-                    return p ? [AGENT_AREA_LABELS[p.area]] : [];
-                  })
-                  .join(", ") || "nothing"}{" "}
+                {[...new Set(t.scopes.flatMap((s) => {
+                  const p = parseScope(s);
+                  return p ? [AGENT_AREA_LABELS[p.area]] : [];
+                }))].join(", ") || "nothing"}
+                {t.scopes.some((s) => parseScope(s)?.verb === "write") && (
+                  <>
+                    {" "}
+                    · may also write in{" "}
+                    {t.scopes
+                      .flatMap((s) => {
+                        const p = parseScope(s);
+                        return p?.verb === "write" ? [AGENT_AREA_LABELS[p.area]] : [];
+                      })
+                      .join(", ")}
+                  </>
+                )}{" "}
                 · last used {t.lastUsedAt ? clock.date(t.lastUsedAt) : "never"} · {t.status === "revoked" ? "revoked" : t.status === "expired" ? "expired" : "expires"}{" "}
                 {clock.date(t.revokedAt ?? t.expiresAt)}
               </p>
@@ -129,7 +146,8 @@ export default async function AgentSection({ member }: { member: Member }) {
           <ul className="mt-1 flex flex-col gap-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
             {calls.map((c) => (
               <li key={c.id}>
-                {clock.date(c.createdAt)} · <code>{c.tool}</code> · {c.outcome === "ok" ? "worked" : c.outcome.replace("_", " ")}
+                {clock.date(c.createdAt)} · <code>{c.tool}</code>
+                {c.isWrite && " (a change)"} · {c.outcome === "ok" ? "worked" : c.outcome.replace("_", " ")}
               </li>
             ))}
           </ul>

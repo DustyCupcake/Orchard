@@ -2,6 +2,7 @@ import { boolean, date, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid }
 import { branch } from "./branch";
 import { community } from "./community";
 import { cycle } from "./cycle";
+import { agentToken } from "./agent";
 import { member } from "./member";
 import { task, taskEffortEnum } from "./task";
 
@@ -50,6 +51,10 @@ export const taskProposal = pgTable("task_proposal", {
   // src/lib/trait-axes.ts). Same posture as every other suggested*
   // field: optional, reviewed and freely overridable at activation.
   suggestedAxisValues: jsonb("suggested_axis_values"),
+  // Set when a connected agent proposed this on the member's behalf
+  // (docs/plans/mcp-interface-plan.md D4), so the person reviewing it can see
+  // it was drafted by an agent. SET NULL: the proposal outlives the token.
+  createdViaTokenId: uuid("created_via_token_id").references(() => agentToken.id, { onDelete: "set null" }),
   status: taskProposalStatusEnum("status").notNull().default("pending"),
   declineReason: text("decline_reason"),
   activatedTaskId: uuid("activated_task_id").references(() => task.id),

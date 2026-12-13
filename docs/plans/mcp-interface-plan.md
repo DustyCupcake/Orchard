@@ -1,9 +1,12 @@
 # MCP interface: task authoring and permission-bound module access
 
-**Status:** slice S1 (§9) built 2026-12-13 on `feat/mcp-interface`: migration 0137, personal
-access tokens, the Connected agents settings tab and profile section, `/api/mcp` with
+**Status:** slices S1 and S2 (§9) built 2026-12-13 on `feat/mcp-interface`. S1: migration 0137,
+personal access tokens, the Connected agents settings tab and profile section, `/api/mcp` with
 whoami, describe_community, list_tasks, get_task and search_tasks, read-only, and both static guard
-tests. Everything after S1 is still design only. Design 2026-11-28, revised 2026-12-12.
+tests. S2: migration 0138 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two
+write tools, `propose_task` and `add_comment`, a per-area write choice on the token form, "Written by
+an agent" marks on the proposal queue and the comment thread, and `needs_human` results with an
+optional link. Everything after S2 is still design only. Design 2026-11-28, revised 2026-12-12.
 Original status: nothing was built, migrated or
 changed in the schema. On 2026-12-12 the product owner answered the open questions (§10): direct
 task creation waits for the curation gate, `act` is out of v1, the v1 modules are Programme, Shifts,
@@ -526,6 +529,17 @@ over agent access (D13) ships *with* the first slice rather than after it.
   person: a proposal waits for activation, a comment is a comment. Honest limit: a proposal cannot
   carry dependency edges, requirements or milestones, so an agent drafting a task graph through
   proposals alone loses the structure — which is exactly what S4 is for.
+  *As built (2026-12-13):* provenance is a nullable `created_via_token_id` (`ON DELETE SET NULL`) on
+  `task_proposal` and on `task_comment`, not on `task`, which only S4 writes through a token. It is a
+  separate argument to `createProposal` and `addComment`, never a field of their zod input, so a REST
+  caller cannot claim it. `propose_task` takes names for the branch and event, and offers neither
+  `wantsToClaim` (claiming is the reserved `act` verb) nor naming another member. A write scope is a
+  per-area choice on the token form (off unless ticked, refused outright in a Read-only community);
+  `<area>:write` always comes with `<area>:read`. Neither lib function has a member-authority check (any
+  member may propose or comment, in the app too) and neither has a confirmation step, so
+  Forbidden-for-lack-of-authority and `needs_human` are exercised on stand-in tools; `NeedsHumanError`
+  lets a later tool attach the page a person should go to. Neither tool is idempotent (no
+  `idempotency_key` yet; that arrives with `plan_tasks`).
 - **S3 — Modules, one per slice, in this order: Programme, Shifts, Kitchen, Budget, Calendar,
   Dashboard.** Calendar and Dashboard are read-only and the cheapest, so they can move earlier
   without touching anything else. Each slice is: pick the lib functions, write the tools, add that
