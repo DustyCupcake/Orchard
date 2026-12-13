@@ -12,7 +12,7 @@ export default function CoordinationTab({ community }: { community: typeof commu
       <SettingsSection
         id="deadlines"
         title="Deadlines"
-        description="How long somebody gets before a thing is somebody else's problem. Every one of these is a *quiet* default, not a deadline: nothing is refused when a clock runs out, it just stops being held by the person it was waiting on."
+        description="How long somebody gets before a thing is somebody else's problem. Every one of these is a quiet default, not a deadline: nothing is refused when a clock runs out, it just stops being held by the person it was waiting on."
       >
         <SettingsGroup
           id="response-windows"
