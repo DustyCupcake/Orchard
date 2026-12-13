@@ -463,6 +463,7 @@ export function fieldValueFromFormData(shape: FieldShape, formData: FormData, na
 // to the shape itself — a ProfileQuestion has no notion of "the name
 // field".
 export type FormRoleTags = {
+  helpText?: string;
   isNameField?: boolean;
   isEmailField?: boolean;
   isLanguageField?: boolean;
@@ -476,6 +477,94 @@ export type FormRoleTags = {
 // before rendering a builder cannot call an exported function from a
 // client module.
 export type EditableFieldShape = FieldShape & { label: string; required: boolean } & FormRoleTags;
+
+// The answer types a builder offers. Short and long answer are two
+// entries in the list, rather than one "Text" entry and a checkbox under
+// it, because that is how an author thinks of them; both are stored as
+// `text`, with `multiline` saying which.
+export const ANSWER_TYPES = [
+  "short_text",
+  "long_text",
+  "single_choice",
+  "multi_choice",
+  "boolean",
+  "date",
+  "number",
+] as const;
+export type AnswerType = (typeof ANSWER_TYPES)[number];
+
+export const ANSWER_TYPE_LABELS: Record<AnswerType, string> = {
+  short_text: "Short answer",
+  long_text: "Long answer",
+  single_choice: "Single choice",
+  multi_choice: "Multiple choice",
+  boolean: "Yes / no",
+  date: "Date",
+  number: "Number",
+};
+
+export function answerTypeOf(shape: Pick<FieldShape, "responseType" | "multiline">): AnswerType {
+  if (shape.responseType === "text") return shape.multiline ? "long_text" : "short_text";
+  return shape.responseType;
+}
+
+export function shapeForAnswerType(answerType: AnswerType): Pick<FieldShape, "responseType" | "multiline"> {
+  if (answerType === "short_text") return { responseType: "text", multiline: false };
+  if (answerType === "long_text") return { responseType: "text", multiline: true };
+  return { responseType: answerType, multiline: false };
+}
+
+// One line saying how a question is answered, for a linked form field whose
+// shape comes from elsewhere and so has no controls to read it off.
+export function describeShape(shape: FieldShape): string {
+  const type = ANSWER_TYPE_LABELS[answerTypeOf(shape)];
+  if (isChoiceType(shape.responseType)) {
+    const list = shape.options.join(", ") || "no options yet";
+    return `${type}: ${list}${shape.allowOther ? ", or their own answer" : ""}`;
+  }
+  if (shape.responseType === "text" && shape.validation !== "none") {
+    return `${type}, checked as ${TEXT_VALIDATION_LABELS[shape.validation].toLowerCase()}`;
+  }
+  if (shape.responseType === "number" && (shape.min !== null || shape.max !== null)) {
+    const range =
+      shape.min !== null && shape.max !== null
+        ? `from ${shape.min} to ${shape.max}`
+        : shape.min !== null
+          ? `at least ${shape.min}`
+          : `at most ${shape.max}`;
+    return `${type}, ${range}`;
+  }
+  return type;
+}
+
+// A profile question as the form builder offers it to link to: enough to
+// copy its shape onto the field and to say what it will look like.
+export type LinkableQuestion = { id: string; label: string; helpText: string; shape: FieldShape };
+
+// The three person fields a public form can link to, alongside its profile
+// questions. Their shape is fixed (src/lib/forms.ts's PERSON_FIELD_SHAPES is
+// the server's copy of the same thing).
+export const PERSON_FIELDS = [
+  {
+    tag: "isNameField",
+    label: "Name",
+    helpText: "",
+    shape: { ...DEFAULT_FIELD_SHAPE },
+  },
+  {
+    tag: "isEmailField",
+    label: "Email",
+    helpText: "",
+    shape: { ...DEFAULT_FIELD_SHAPE, validation: "email" },
+  },
+  {
+    tag: "isLanguageField",
+    label: "Languages",
+    helpText: "Separate languages with commas, e.g. Spanish, English",
+    shape: { ...DEFAULT_FIELD_SHAPE },
+  },
+] as const satisfies readonly { tag: "isNameField" | "isEmailField" | "isLanguageField"; label: string; helpText: string; shape: FieldShape }[];
+export type PersonTag = (typeof PERSON_FIELDS)[number]["tag"];
 
 // The starting point for a brand-new field in a builder.
 export function emptyFieldShape(label = ""): EditableFieldShape {
@@ -496,6 +585,7 @@ export function toEditableFieldShape(input: {
   min?: number | null;
   max?: number | null;
   step?: number | null;
+  helpText?: string | null;
   isNameField?: boolean;
   isEmailField?: boolean;
   isLanguageField?: boolean;
@@ -503,6 +593,7 @@ export function toEditableFieldShape(input: {
 }): EditableFieldShape {
   return {
     label: input.label,
+    helpText: input.helpText ?? "",
     required: input.required ?? false,
     ...toFieldShape(input),
     isNameField: input.isNameField,

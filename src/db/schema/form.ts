@@ -1,7 +1,19 @@
-import { boolean, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { community } from "./community";
 import { cycle } from "./cycle";
 import { member } from "./member";
+
+// Who fills a form in, chosen first when it is made
+// (docs/plans/forms-builder-redesign-plan.md D1). A members form is
+// answered by someone signed in, so it can offer to leave their name off;
+// a public form is answered by someone who isn't a member yet (an
+// application), so there is no identity to hide, and it is the only kind
+// that can carry the Name / Email / Languages person fields. The pickers
+// that wire a form to a use read this: applications take public forms,
+// post-event feedback takes members forms.
+export const FORM_AUDIENCES = ["members", "public"] as const;
+export type FormAudience = (typeof FORM_AUDIENCES)[number];
+export const formAudienceEnum = pgEnum("form_audience", FORM_AUDIENCES);
 
 // A community-defined set of fields with a stated purpose — shared
 // infrastructure other modules lean on, the same way Requirement is,
@@ -26,6 +38,9 @@ export const form = pgTable("form", {
   // platform and submitted together as one event, never individually
   // queried the way a Question row is.
   fields: jsonb("fields").notNull().default([]),
+  audience: formAudienceEnum("audience").notNull().default("members"),
+  // Members forms only: a signed-in member may choose, per response, to
+  // have it stored with no member attached. Always false on a public form.
   allowAnonymous: boolean("allow_anonymous").notNull().default(false),
   createdBy: uuid("created_by")
     .notNull()

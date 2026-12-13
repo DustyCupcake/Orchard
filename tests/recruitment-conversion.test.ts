@@ -79,7 +79,7 @@ async function setUp(
 ) {
   const { community: testCommunity, alice, bob, branch } = fixtures;
   await enableRecruitment(testCommunity.id);
-  const form = await createForm(alice, { title: "Application", fields });
+  const form = await createForm(alice, { title: "Application", audience: "public", fields });
   const recruitmentTask = await insertTask(testCommunity.id, branch.id, alice.id);
   await updateCommunity(alice, {
     recruitmentApplicationFormId: form.id,
@@ -149,13 +149,14 @@ describe("Form fields: isNameField/isEmailField tagging", () => {
       { key: "languages", label: "Languages", responseType: "text", isLanguageField: true },
     ];
     const form = await createForm(fixtures.alice, { title: "Good form", fields: allThree });
-    expect(form.fields).toEqual(allThree);
+    // Person fields come back with their fixed shape filled in.
+    expect(form.fields).toEqual(allThree.map((f) => expect.objectContaining(f)));
   });
 
   it("accepts a form with one name field and one email field", async () => {
     const fixtures = await createFixtures();
     const form = await createForm(fixtures.alice, { title: "Good form", fields: taggedFields });
-    expect(form.fields).toEqual(taggedFields);
+    expect(form.fields).toEqual(taggedFields.map((f) => expect.objectContaining(f)));
   });
 });
 
@@ -351,6 +352,44 @@ describe("Recruitment: applicant→Member conversion", () => {
     expect(outstanding.find((o) => o.question.id === pronouns.id)).toBeUndefined();
   });
 
+  // The bug the forms redesign fixed: a field linked to a choice question
+  // used to keep its own (text) shape, so the applicant typed a free answer
+  // that didn't fit the question and the prefill was silently dropped. The
+  // link now copies the question's shape, so the form asks it as a choice
+  // and the answer lands on the profile.
+  it("a field linked to a single-choice question is asked as that choice and seeds the answer", async () => {
+    const fixtures = await createFixtures();
+    const diet = await createProfileQuestion(fixtures.alice, {
+      label: "Diet",
+      responseType: "single_choice",
+      options: ["Omnivore", "Vegetarian", "Vegan"],
+      scope: "once_ever",
+      surfaces: ["onboarding"],
+    });
+    const fieldsWithMapping: CreateFormInput["fields"] = [
+      ...taggedFields,
+      { key: "diet", label: "What do you eat?", responseType: "text", mapsToProfileQuestionId: diet.id },
+    ];
+    const setupResult = await setUp(fixtures, fieldsWithMapping);
+
+    await expect(
+      submitRecruitmentApplication(setupResult.communityId, {
+        values: { name: "Gale Applicant", email: "gale@example.com", diet: "mostly plants" },
+      }),
+    ).rejects.toThrow();
+
+    const application = await submitRecruitmentApplication(setupResult.communityId, {
+      values: { name: "Gale Applicant", email: "gale@example.com", diet: "Vegan" },
+    });
+    await submitEvaluation(setupResult.alice, application.formResponse.id, { recommendation: "proceed" });
+    await submitEvaluation(setupResult.bob, application.formResponse.id, { recommendation: "proceed" });
+    const decision = await recordDecisionIfReached(setupResult.alice, application.formResponse.id);
+
+    const [newMember] = await db.select().from(member).where(eq(member.id, decision!.convertedMemberId!));
+    const onceEver = await listOnceEverAnswers(newMember, { surface: "onboarding" });
+    expect(onceEver.find((a) => a.question.id === diet.id)?.answer.value).toBe("Vegan");
+  });
+
   // A form saved before sensitive questions were refused as mapping targets
   // can still point at one. The answer must not be saved: the applicant was
   // never shown the question's audience, and saving it would share it with
@@ -399,9 +438,14 @@ describe("Recruitment: applicant→Member conversion", () => {
       { key: "vibe", label: "Vibe", responseType: "text", mapsToProfileQuestionId: vibe.id },
     ];
     const setupResult = await setUp(fixtures, fieldsWithMapping);
+    // The form copies the question's shape and re-syncs on every edit made
+    // through the app, so the two can only disagree by a write that goes
+    // around it (a hand-run SQL fix, an older deployment's row). Seeding
+    // stays best-effort for exactly that case.
+    await db.update(profileQuestion).set({ options: ["Calm", "Loud"] }).where(eq(profileQuestion.id, vibe.id));
 
     const application = await submitRecruitmentApplication(setupResult.communityId, {
-      values: { name: "Gale Applicant", email: "gale@example.com", vibe: "not one of the real options" },
+      values: { name: "Gale Applicant", email: "gale@example.com", vibe: "Chill" },
     });
     await submitEvaluation(setupResult.alice, application.formResponse.id, { recommendation: "proceed" });
     await submitEvaluation(setupResult.bob, application.formResponse.id, { recommendation: "proceed" });

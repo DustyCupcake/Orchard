@@ -1113,6 +1113,7 @@ export async function createProfileQuestionAction(formData: FormData) {
     const options = formData.getAll("options").map(String).map((o) => o.trim()).filter(Boolean);
     const input = createProfileQuestionInput.parse({
       label: String(formData.get("label") ?? ""),
+      helpText: String(formData.get("helpText") ?? "").trim() || null,
       responseType: String(formData.get("responseType") ?? "text"),
       options: options.length > 0 ? options : undefined,
       // Field-shape flags, serialized as hidden inputs by
@@ -1163,6 +1164,7 @@ export async function updateProfileQuestionAction(formData: FormData) {
     const options = formData.getAll("options").map(String).map((o) => o.trim()).filter(Boolean);
     const input = updateProfileQuestionInput.parse({
       label: String(formData.get("label") ?? "") || undefined,
+      helpText: formData.has("helpText") ? String(formData.get("helpText") ?? "").trim() || null : undefined,
       responseType: String(formData.get("responseType") ?? "") || undefined,
       options,
       multiline: formData.get("multiline") === "on",
@@ -1348,6 +1350,7 @@ export async function createFormAction(formData: FormData) {
       title: String(formData.get("title") ?? ""),
       description: String(formData.get("description") ?? "").trim() || undefined,
       fields: parseFieldsJson(String(formData.get("fieldsJson") ?? "[]")),
+      audience: String(formData.get("audience") ?? "members"),
       allowAnonymous: formData.get("allowAnonymous") === "on",
     });
     await createForm(actor, input);
@@ -1371,6 +1374,8 @@ export async function updateFormAction(formData: FormData) {
       title: String(formData.get("title") ?? "") || undefined,
       description: String(formData.get("description") ?? "").trim() || null,
       fields: parseFieldsJson(String(formData.get("fieldsJson") ?? "[]")),
+      audience: String(formData.get("audience") ?? "") || undefined,
+      allowAnonymous: formData.get("allowAnonymous") === "on",
     });
     await updateForm(actor, formId, input);
   } catch (err) {

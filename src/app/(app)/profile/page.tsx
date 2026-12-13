@@ -459,6 +459,9 @@ export default async function ProfilePage({
             {onceEverAnswers.map(({ question, answer }) => (
               <div key={question.id} className={CARD}>
                 <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{question.label}</p>
+                {question.helpText && (
+                  <p className="mt-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">{question.helpText}</p>
+                )}
                 {/* A stored deferral or decline needs saying out loud here
                     — the form below is a blank "Save" box otherwise, which
                     reads as though nothing is on record. */}

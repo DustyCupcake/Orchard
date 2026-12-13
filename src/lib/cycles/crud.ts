@@ -7,7 +7,6 @@ import {
   community,
   cycle,
   cycleType,
-  form,
   permissionGrant,
   phase,
   requirement,
@@ -21,6 +20,7 @@ import {
   taskWikiRevision,
 } from "@/db/schema";
 import type { member as memberTable, phase as phaseTable } from "@/db/schema";
+import { requireFormAudience } from "../forms";
 import { AppError, ConflictError, ConfirmationRequiredError, ForbiddenError, NotFoundError } from "../errors";
 import { memberHasTier } from "../eligibility";
 import { requireNotOnsiteLockedForCommunity } from "../onsite-mode";
@@ -1101,13 +1101,7 @@ export async function updateCycleSettings(actor: Member, cycleId: string, input:
   requireCycleOpen(row);
 
   if (input.recruitmentApplicationFormId) {
-    const [formRow] = await db
-      .select({ id: form.id })
-      .from(form)
-      .where(and(eq(form.id, input.recruitmentApplicationFormId), eq(form.communityId, actor.communityId)));
-    if (!formRow) {
-      throw new NotFoundError("Form not found in your community");
-    }
+    await requireFormAudience(actor.communityId, input.recruitmentApplicationFormId, "public");
   }
 
   const nextStartDate = input.startDate !== undefined ? input.startDate : row.startDate;

@@ -773,6 +773,7 @@ async function QuestionCard({
         <ProfileQuestionEditor
           initial={toEditableFieldShape({
             label: q.label,
+            helpText: q.helpText,
             responseType: q.responseType,
             options: q.options,
             required: q.required,

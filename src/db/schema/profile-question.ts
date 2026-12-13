@@ -85,6 +85,10 @@ export const profileQuestion = pgTable(
     .notNull()
     .references(() => community.id),
   label: text("label").notNull(),
+  // One optional line shown under the question wherever it is asked, for
+  // the questions that need a little more clarity than their label gives.
+  // Copied onto a form field when that field is linked to this question.
+  helpText: text("help_text"),
   responseType: profileQuestionResponseTypeEnum("response_type").notNull().default("text"),
   // Only meaningful for single_choice/multi_choice.
   options: text("options").array().notNull().default([]),

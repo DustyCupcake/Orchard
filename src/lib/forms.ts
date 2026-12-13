@@ -1,7 +1,8 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { community, cycle, form, formResponse, profileQuestion, task, taskAssignment } from "@/db/schema";
+import { FORM_AUDIENCES, type FormAudience } from "@/db/schema/form";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import {
@@ -54,7 +55,7 @@ const responseTypes = RESPONSE_TYPES;
 // Restricted to once_ever-scope questions only: conversion happens
 // before the new Member has any declared cycle to stamp a per_cycle/
 // phase answer against, so there's no real cadence for those to mean
-// anything here (see requireValidMappedProfileQuestions below).
+// anything here (see resolveLinkedFields below).
 const formFieldInput = z.object({
   key: z.string().min(1),
   label: z.string().min(1),
@@ -70,6 +71,10 @@ const formFieldInput = z.object({
   max: z.number().int().nullable().optional(),
   step: z.number().int().nullable().optional(),
   required: z.boolean().optional(),
+  // One optional line under the question. The form's own, even on a linked
+  // field: the builder pre-fills it from the profile question when the link
+  // is made, and the author can reword it from there.
+  helpText: z.string().trim().max(500).optional(),
   isNameField: z.boolean().optional(),
   isEmailField: z.boolean().optional(),
   isLanguageField: z.boolean().optional(),
@@ -154,32 +159,71 @@ function duplicateMappedProfileQuestion(fields: FormField[]) {
   return new Set(mapped).size !== mapped.length;
 }
 
-// DB-backed half of the mapsToProfileQuestionId check — a referenced
-// id has to be a real, non-archived, once_ever ProfileQuestion in this
-// same community, checked here (not the zod schema above) since it
-// needs a query. Called from both createForm and updateForm, the same
-// "checked at the lib boundary, not just the settings action's parse()
-// call" defense-in-depth this file already applies to isNameField/
-// isEmailField duplication.
-async function requireValidMappedProfileQuestions(communityId: string, fields: FormField[]) {
-  const ids = [...new Set(fields.map((f) => f.mapsToProfileQuestionId).filter((id): id is string => !!id))];
-  if (ids.length === 0) return;
+// The fixed shape each person field is asked in. A person field is linked,
+// like a profile question is, so its answer type is not the author's to
+// choose: the admission code reads a name and an email as one line of text
+// and splits languages on commas, and a long answer or a choice list would
+// quietly break both.
+const PERSON_FIELD_SHAPES = {
+  isNameField: { responseType: "text", multiline: false, validation: "none" },
+  isEmailField: { responseType: "text", multiline: false, validation: "email" },
+  isLanguageField: { responseType: "text", multiline: false, validation: "none" },
+} as const;
+const PERSON_TAGS = ["isNameField", "isEmailField", "isLanguageField"] as const;
 
-  const rows = await db
-    .select({
-      id: profileQuestion.id,
-      scope: profileQuestion.scope,
-      archivedAt: profileQuestion.archivedAt,
-      sensitive: profileQuestion.sensitive,
-    })
-    .from(profileQuestion)
-    .where(and(inArray(profileQuestion.id, ids), eq(profileQuestion.communityId, communityId)));
+function linksOf(f: FormField): number {
+  return PERSON_TAGS.filter((t) => f[t]).length + (f.mapsToProfileQuestionId ? 1 : 0);
+}
+
+const SHAPE_KEYS = ["options", "multiline", "validation", "allowOther", "min", "max", "step"] as const;
+
+function stripShape(f: FormField): FormField {
+  const rest = { ...f };
+  for (const k of SHAPE_KEYS) delete rest[k];
+  return rest;
+}
+
+// The answer shape of a linked field is never the builder's: it is copied
+// from what the field is linked to, here, on every save — so a field linked
+// to a single-choice "Diet" question is a single-choice field with the same
+// options, and the answer can seed the member's profile at admission
+// instead of being silently dropped for not fitting (which is what happened
+// when the link was only an id and the field kept its own type). The
+// builder copies the same shape client-side so the author sees it; this is
+// the copy that counts, so a stale or hand-made fields list can't disagree.
+//
+// The referenced question has to be a real, non-archived, once-ever,
+// non-sensitive ProfileQuestion in this community (see below for why each),
+// and person fields only exist on a public form.
+async function resolveLinkedFields(communityId: string, audience: FormAudience, fields: FormField[]): Promise<FormField[]> {
+  for (const f of fields) {
+    if (linksOf(f) > 1) {
+      throw new AppError(`"${f.label}" can only be linked to one thing`);
+    }
+    if (audience === "members" && PERSON_TAGS.some((t) => f[t])) {
+      throw new AppError(
+        "Name, email and languages are only asked on public forms — a members form already knows who is answering",
+      );
+    }
+  }
+
+  const ids = [...new Set(fields.map((f) => f.mapsToProfileQuestionId).filter((id): id is string => !!id))];
+  const rows = ids.length
+    ? await db
+        .select()
+        .from(profileQuestion)
+        .where(and(inArray(profileQuestion.id, ids), eq(profileQuestion.communityId, communityId)))
+    : [];
   const byId = new Map(rows.map((r) => [r.id, r]));
 
   for (const id of ids) {
     const row = byId.get(id);
-    if (!row || row.archivedAt) {
-      throw new AppError("A field maps to a profile question that no longer exists");
+    const label = fields.find((f) => f.mapsToProfileQuestionId === id)?.label ?? "A question";
+    if (!row) {
+      throw new AppError(`"${label}" is linked to a profile question that no longer exists — unlink it to save`);
+    }
+    if (row.archivedAt) {
+      throw new AppError(`"${label}" is linked to a profile question that was archived — unlink it to save`);
     }
     if (row.scope !== "once_ever") {
       throw new AppError("A field can only map to a once-ever profile question");
@@ -198,6 +242,89 @@ async function requireValidMappedProfileQuestions(communityId: string, fields: F
       );
     }
   }
+
+  return fields.map(withTidyHelpText).map((f) => {
+    if (f.mapsToProfileQuestionId) {
+      return { ...stripShape(f), ...linkedShapeFrom(byId.get(f.mapsToProfileQuestionId)!) };
+    }
+    const tag = PERSON_TAGS.find((t) => f[t]);
+    if (tag) {
+      return { ...stripShape(f), ...PERSON_FIELD_SHAPES[tag] };
+    }
+    return f;
+  });
+}
+
+// Help text is stored trimmed, and not at all when blank, so a field the
+// builder sent with an empty box reads the same as one it never had.
+function withTidyHelpText(f: FormField): FormField {
+  const { helpText, ...rest } = f;
+  const tidy = helpText?.trim();
+  return tidy ? { ...rest, helpText: tidy } : rest;
+}
+
+// A profile question's answer shape, as the subset of a FormField that
+// carries it — the one place a question's columns become a form field's.
+export function linkedShapeFrom(q: typeof profileQuestion.$inferSelect): Partial<FormField> {
+  const shape = toFieldShape({
+    responseType: q.responseType,
+    options: q.options,
+    multiline: q.multiline,
+    validation: q.validation as FormField["validation"],
+    allowOther: q.allowOther,
+    min: q.min,
+    max: q.max,
+    step: q.step,
+  });
+  return {
+    responseType: shape.responseType,
+    options: isChoiceType(shape.responseType) ? shape.options : undefined,
+    multiline: shape.multiline,
+    validation: shape.validation,
+    allowOther: shape.allowOther,
+    min: shape.min,
+    max: shape.max,
+    step: shape.step,
+  };
+}
+
+// Keeps every form field linked to this question in step with it after the
+// question's shape is edited — the other half of resolveLinkedFields' copy.
+// Runs inside updateProfileQuestion's transaction, so a question and the
+// forms that ask it never disagree. Archived forms are updated too: they
+// carry no live responses, and un-archiving one should not bring back a
+// shape the question no longer has. Responses already stored keep their
+// values; a since-removed choice reads back as that person's own words, the
+// same as on the question itself.
+export async function syncFormsLinkedToProfileQuestion(
+  tx: DbOrTx,
+  q: typeof profileQuestion.$inferSelect,
+) {
+  const rows = await tx
+    .select({ id: form.id, fields: form.fields })
+    .from(form)
+    .where(
+      and(
+        eq(form.communityId, q.communityId),
+        sql`${form.fields} @> ${JSON.stringify([{ mapsToProfileQuestionId: q.id }])}::jsonb`,
+      ),
+    );
+  const shape = linkedShapeFrom(q);
+  for (const row of rows) {
+    const next = (row.fields as FormField[]).map((f) =>
+      f.mapsToProfileQuestionId === q.id ? { ...stripShape(f), ...shape } : f,
+    );
+    await tx.update(form).set({ fields: next }).where(eq(form.id, row.id));
+  }
+}
+
+// The audience a form ends up with when a caller doesn't say: a form whose
+// fields name a person (name, email, languages) is one a person who isn't a
+// member yet fills in, so it is public; anything else is for members. The
+// settings builder always says; this is for API and test callers that
+// predate the choice.
+function inferAudience(fields: FormField[]): FormAudience {
+  return fields.some((f) => PERSON_TAGS.some((t) => f[t])) ? "public" : "members";
 }
 
 // A community-defined set of fields with a stated purpose — shared
@@ -251,6 +378,7 @@ export const createFormInput = z
     title: z.string().min(1),
     description: z.string().nullable().optional(),
     fields: z.array(formFieldInput).min(1),
+    audience: z.enum(FORM_AUDIENCES).optional(),
     allowAnonymous: z.boolean().optional(),
   })
   .superRefine((input, ctx) => addFieldShapeIssues(input.fields, ctx));
@@ -286,7 +414,8 @@ function requireValidFields(fields: FormField[]) {
 
 export async function createForm(actor: Member, input: CreateFormInput) {
   requireValidFields(input.fields);
-  await requireValidMappedProfileQuestions(actor.communityId, input.fields);
+  const audience = input.audience ?? inferAudience(input.fields);
+  const fields = await resolveLinkedFields(actor.communityId, audience, input.fields);
 
   return db.transaction(async (tx) => {
     const [created] = await tx
@@ -295,8 +424,9 @@ export async function createForm(actor: Member, input: CreateFormInput) {
         communityId: actor.communityId,
         title: input.title,
         description: input.description ?? null,
-        fields: input.fields,
-        allowAnonymous: input.allowAnonymous ?? false,
+        fields,
+        audience,
+        allowAnonymous: audience === "members" ? (input.allowAnonymous ?? false) : false,
         createdBy: actor.id,
       })
       .returning();
@@ -311,6 +441,7 @@ export async function createForm(actor: Member, input: CreateFormInput) {
         title: created.title,
         description: created.description,
         questions: summarizeFields(created.fields),
+        audience: created.audience,
         allowAnonymous: created.allowAnonymous,
       },
     });
@@ -326,14 +457,18 @@ export async function createForm(actor: Member, input: CreateFormInput) {
 // reads back — an honest, visible consequence rather than a data-
 // integrity break, the same "past answers survive a since-changed
 // definition" reasoning ProfileQuestion's own archivedAt already
-// relies on. allowAnonymous stays fixed after creation — spec doesn't
-// name it as part of "the same field shape" this phase is about, so it
-// keeps today's behavior unchanged.
+// relies on. allowAnonymous is editable too: turning it off only stops
+// future responses from leaving the name off, and every response already
+// stored keeps whatever it was submitted as. Audience is editable while
+// nothing wires the form to a use of the other kind (see
+// requireAudienceChangeAllowed).
 export const updateFormInput = z
   .object({
     title: z.string().min(1).optional(),
     description: z.string().nullable().optional(),
     fields: z.array(formFieldInput).min(1).optional(),
+    audience: z.enum(FORM_AUDIENCES).optional(),
+    allowAnonymous: z.boolean().optional(),
   })
   .superRefine((input, ctx) => {
     if (input.fields) addFieldShapeIssues(input.fields, ctx);
@@ -343,7 +478,6 @@ export type UpdateFormInput = z.infer<typeof updateFormInput>;
 export async function updateForm(actor: Member, formId: string, input: UpdateFormInput) {
   if (input.fields) {
     requireValidFields(input.fields);
-    await requireValidMappedProfileQuestions(actor.communityId, input.fields);
   }
 
   return db.transaction(async (tx) => {
@@ -355,12 +489,27 @@ export async function updateForm(actor: Member, formId: string, input: UpdateFor
       throw new NotFoundError("Form not found");
     }
 
+    const audience = input.audience ?? before.audience;
+    if (audience !== before.audience) {
+      await requireAudienceChangeAllowed(actor.communityId, formId, audience);
+    }
+    // Re-resolved whenever the fields or the audience change, since a
+    // members form can't keep a person field it had while public.
+    const fields =
+      input.fields || audience !== before.audience
+        ? await resolveLinkedFields(actor.communityId, audience, input.fields ?? (before.fields as FormField[]))
+        : undefined;
+    const allowAnonymous =
+      audience === "public" ? false : (input.allowAnonymous ?? before.allowAnonymous);
+
     const [row] = await tx
       .update(form)
       .set({
         ...(input.title !== undefined && { title: input.title }),
         ...(input.description !== undefined && { description: input.description }),
-        ...(input.fields !== undefined && { fields: input.fields }),
+        ...(fields !== undefined && { fields }),
+        audience,
+        allowAnonymous,
       })
       .where(and(eq(form.id, formId), eq(form.communityId, actor.communityId)))
       .returning();
@@ -375,10 +524,67 @@ export async function updateForm(actor: Member, formId: string, input: UpdateFor
       // `fields` is replaced by `questions` on both sides, because the raw
       // jsonb is a list of objects that describesChange would truncate to
       // "[object Object]" — the log needs the labels, not the shape.
-      changes: { ...input, fields: undefined, questions: summarizeFields(row.fields) },
+      changes: {
+        ...input,
+        fields: undefined,
+        questions: summarizeFields(row.fields),
+        audience: row.audience,
+        allowAnonymous: row.allowAnonymous,
+      },
     });
     return row;
   });
+}
+
+// A form wired to a use can't move to the audience that use doesn't
+// take: the application pickers only take public forms and the feedback
+// picker only members ones, and a form that changed kind under its picker
+// would stop working where it's wired up without anyone being told.
+async function requireAudienceChangeAllowed(communityId: string, formId: string, next: FormAudience) {
+  const [c] = await db
+    .select({ app: community.recruitmentApplicationFormId, feedback: community.postCycleFeedbackFormId })
+    .from(community)
+    .where(eq(community.id, communityId));
+  if (next === "public" && c?.feedback === formId) {
+    throw new ConflictError(
+      "This form is the post-event feedback form, which members fill in. Pick another feedback form first.",
+    );
+  }
+  if (next === "members") {
+    const [usedByCycle] = await db
+      .select({ id: cycle.id })
+      .from(cycle)
+      .where(and(eq(cycle.communityId, communityId), eq(cycle.recruitmentApplicationFormId, formId)))
+      .limit(1);
+    if (c?.app === formId || usedByCycle) {
+      throw new ConflictError(
+        "This form is an application form, which people who aren't members yet fill in. Pick another application form first.",
+      );
+    }
+  }
+}
+
+/**
+ * Refuses a form that can't serve the use it's being wired to. Called by the
+ * community and event settings when a picker is saved.
+ */
+export async function requireFormAudience(
+  communityId: string,
+  formId: string,
+  audience: FormAudience,
+) {
+  const [row] = await db
+    .select({ audience: form.audience })
+    .from(form)
+    .where(and(eq(form.id, formId), eq(form.communityId, communityId)));
+  if (!row) throw new NotFoundError("Form not found in your community");
+  if (row.audience !== audience) {
+    throw new AppError(
+      audience === "public"
+        ? "An application form has to be a public form — people applying aren't members yet"
+        : "The feedback form has to be a members form",
+    );
+  }
 }
 
 /** A form's questions as one readable line, for the change log. */

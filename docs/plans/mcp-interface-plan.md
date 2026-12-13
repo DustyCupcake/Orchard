@@ -1,9 +1,9 @@
 # MCP interface: task authoring and permission-bound module access
 
-**Status:** slices S1 and S2 (§9) built 2026-12-13 on `feat/mcp-interface`. S1: migration 0137,
+**Status:** slices S1 and S2 (§9) built 2026-12-13 on `feat/mcp-interface`. S1: migration 0138,
 personal access tokens, the Connected agents settings tab and profile section, `/api/mcp` with
 whoami, describe_community, list_tasks, get_task and search_tasks, read-only, and both static guard
-tests. S2: migration 0138 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two
+tests. S2: migration 0139 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two
 write tools, `propose_task` and `add_comment`, a per-area write choice on the token form, "Written by
 an agent" marks on the proposal queue and the comment thread, and `needs_human` results with an
 optional link. Security review fixes (2026-12-13, migration-free): batches refused, the limits made atomic with a daily write budget, the meta tools cut to what the token may read, the Origin check made fail-closed, member-written fields marked per field, and a task made from an agent's proposal keeps the mark (D6, D8, D12, D13 below). Open from that review: nothing limits requests that are not tool calls, and the connection's label is shown to the whole community. Everything after S2 is still design only. Design 2026-11-28, revised 2026-12-12.

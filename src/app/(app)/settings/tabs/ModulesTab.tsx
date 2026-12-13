@@ -100,10 +100,10 @@ export default function ModulesTab({
             options={[
               { value: "", label: "— none —" },
               ...forms
-                .filter((f) => !f.archivedAt)
+                .filter((f) => !f.archivedAt && f.audience === "members")
                 .map((f) => ({ value: f.id, label: f.title })),
             ]}
-            hint="Build it under the Forms tab. Who reviews the answers is a permission, not a setting — see Access & permissions."
+            hint="Members fill it in, so only members forms are listed. Build it under the Forms tab. Who reviews the answers is a permission, not a setting — see Access & permissions."
           />
         </SettingsGroup>
       </SettingsSection>

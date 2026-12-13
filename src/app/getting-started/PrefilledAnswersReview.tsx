@@ -10,6 +10,7 @@ type PrefilledAnswer = {
   question: {
     id: string;
     label: string;
+    helpText?: string | null;
     responseType: ResponseType;
     options: string[];
     multiline: boolean;

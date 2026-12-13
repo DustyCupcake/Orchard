@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { branch, member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { getCommunity } from "@/lib/settings";
-import { listCycles } from "@/lib/cycles";
+import { listOpenCycles, resolveDefaultScopeSegment, resolveViewScopeFromSegment } from "@/lib/cycles";
 import { listAllDistinctTags } from "@/lib/tags";
 import { COMMITMENT_PREFERENCE_AXIS_KEY, listTraitAxes } from "@/lib/trait-axes";
 import EffortFields from "@/components/EffortFields";
@@ -30,11 +30,19 @@ export default async function ProposePage({
   const [communityMembers, branches, cycles, communityRow, tagSuggestions, traitAxesRaw] = await Promise.all([
     db.select().from(member).where(eq(member.communityId, viewing.communityId)),
     db.select().from(branch).where(eq(branch.communityId, viewing.communityId)),
-    listCycles(viewing),
+    // Only open events: a new task can't be proposed into a closed one.
+    listOpenCycles(viewing),
     getCommunity(viewing),
     listAllDistinctTags(viewing),
     listTraitAxes(viewing),
   ]);
+  // Default the event to the one the viewer has selected, when it's a
+  // single open event — the same scope the rest of the app is showing.
+  const scope = await resolveViewScopeFromSegment(viewing, await resolveDefaultScopeSegment(viewing));
+  const defaultCycleId =
+    scope?.kind === "single" && !scope.cycle.closedAt && cycles.some((c) => c.id === scope.cycle.id)
+      ? scope.cycle.id
+      : "";
   // Commitment preference has no task-side value at all — its task-side
   // value is derived live from Effort instead (src/lib/trait-axes.ts).
   const traitAxes = traitAxesRaw.filter((a) => a.key !== COMMITMENT_PREFERENCE_AXIS_KEY);
@@ -98,8 +106,8 @@ export default async function ProposePage({
             </select>
 
             {communityRow.cyclesEnabled && (
-              <select name="cycleId" defaultValue="" className={INPUT}>
-                <option value="">No event (unscoped)</option>
+              <select name="cycleId" defaultValue={defaultCycleId} className={INPUT}>
+                <option value="">Community-level (no event)</option>
                 {cycles.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}

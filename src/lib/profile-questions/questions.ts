@@ -24,6 +24,7 @@ import {
   type TextValidation,
 } from "../field-shape";
 import { recordSettingChanges } from "../settings/history";
+import { syncFormsLinkedToProfileQuestion } from "../forms";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -130,6 +131,7 @@ const fieldShapeInput = {
 export const createProfileQuestionInput = z
   .object({
     label: z.string().min(1),
+    helpText: z.string().trim().max(500).nullable().optional(),
     responseType: z.enum(responseTypes),
     options: z.array(z.string().min(1)).optional(),
     ...fieldShapeInput,
@@ -263,6 +265,7 @@ export type CreateProfileQuestionInput = z.infer<typeof createProfileQuestionInp
 export const updateProfileQuestionInput = z
   .object({
     label: z.string().min(1).optional(),
+    helpText: z.string().trim().max(500).nullable().optional(),
     responseType: z.enum(responseTypes).optional(),
     options: z.array(z.string().min(1)).optional(),
     ...fieldShapeInput,
@@ -497,6 +500,7 @@ export async function createProfileQuestion(actor: Member, input: CreateProfileQ
       .values({
         communityId: actor.communityId,
         label: input.label,
+        helpText: input.helpText?.trim() || null,
         responseType: input.responseType,
         // ...and the field-shape flags, with the ones that don't apply to
         // this responseType zeroed in one place (field-shape.ts).
@@ -715,6 +719,7 @@ export async function updateProfileQuestion(
       .update(profileQuestion)
       .set({
         ...(input.label !== undefined && { label: input.label }),
+        ...(input.helpText !== undefined && { helpText: input.helpText?.trim() || null }),
         ...(input.responseType !== undefined && { responseType: input.responseType }),
         ...(finalShape ?? {}),
         ...(input.required !== undefined && { required: input.required }),
@@ -744,6 +749,13 @@ export async function updateProfileQuestion(
       throw new NotFoundError("Profile question not found");
     }
 
+    // A form field linked to this question carries a copy of its answer
+    // shape (src/lib/forms.ts's resolveLinkedFields), so a shape edit is
+    // carried to every such field in the same transaction.
+    if (finalShape) {
+      await syncFormsLinkedToProfileQuestion(tx, row);
+    }
+
     // The label is taken *after* the write, so a rename logs against the
     // question's new name and "label: old → new" reads in one line rather
     // than leaving the reader to work out which question it was. `options`
@@ -758,6 +770,7 @@ export async function updateProfileQuestion(
       current,
       changes: {
         label: input.label,
+        helpText: input.helpText,
         responseType: input.responseType,
         required: input.required,
         requiredBy: input.requiredBy,

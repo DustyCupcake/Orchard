@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { community, dateDisplayModeEnum, form, objectionOverruleModeEnum, tier } from "@/db/schema";
+import { community, dateDisplayModeEnum, objectionOverruleModeEnum, tier } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { requireFormAudience } from "../forms";
 import { AppError, NotFoundError } from "../errors";
 import { ANY_NO_MEANS, DISCUSSION_ENDS, IN_WHEN, validateDecisionPolicy } from "../recruitment/decision-policy";
 import { policyOf } from "../recruitment/evaluations";
@@ -193,23 +194,11 @@ export async function updateCommunity(actor: Member, input: UpdateCommunityInput
   }
 
   if (input.postCycleFeedbackFormId) {
-    const [formRow] = await db
-      .select({ id: form.id })
-      .from(form)
-      .where(and(eq(form.id, input.postCycleFeedbackFormId), eq(form.communityId, actor.communityId)));
-    if (!formRow) {
-      throw new NotFoundError("Form not found in your community");
-    }
+    await requireFormAudience(actor.communityId, input.postCycleFeedbackFormId, "members");
   }
 
   if (input.recruitmentApplicationFormId) {
-    const [formRow] = await db
-      .select({ id: form.id })
-      .from(form)
-      .where(and(eq(form.id, input.recruitmentApplicationFormId), eq(form.communityId, actor.communityId)));
-    if (!formRow) {
-      throw new NotFoundError("Form not found in your community");
-    }
+    await requireFormAudience(actor.communityId, input.recruitmentApplicationFormId, "public");
   }
 
   // A policy a lane can never meet is refused when saved, with the lane named,
