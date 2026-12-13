@@ -30,6 +30,8 @@ const FIELD_LABEL: Record<string, string> = {
   openness: "openness",
   endorsementThreshold: "endorsement threshold",
   browsePeriodEnd: "end of the browse period",
+  confirmationRequired: "whether holders confirm they are continuing",
+  confirmationPeriodMonths: "confirmation period",
   requirement: "requirements",
   dependency: "dependencies",
 };

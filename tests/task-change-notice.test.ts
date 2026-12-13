@@ -14,6 +14,7 @@ import {
   createRequirement,
   deleteRequirement,
   removeTaskDependency,
+  setTaskConfirmation,
   updateRequirement,
   updateTask,
 } from "@/lib/tasks";
@@ -174,6 +175,34 @@ describe("a structural edit to a task", () => {
     await updateTask(s.carol, s.task.id, { branchId: veg.id });
     const [row] = await logRows(s.task.id, "task_structure");
     expect(row).toMatchObject({ field: "branch", oldValue: "Fruit", newValue: "Veg" });
+  });
+});
+
+describe("the confirmation settings", () => {
+  it("log one row per field and tell the holders once, and stay silent when unchanged", async () => {
+    const s = await setup();
+    await setTaskConfirmation(s.carol, s.task.id, { required: true, periodMonths: 6 });
+
+    const rows = await logRows(s.task.id, "task_structure");
+    expect(rows.map((r) => r.field).sort()).toEqual(["confirmationPeriodMonths", "confirmationRequired"]);
+    expect(rows.find((r) => r.field === "confirmationRequired")).toMatchObject({
+      actorId: s.carol.id,
+      oldValue: "no",
+      newValue: "yes",
+    });
+    expect(rows.find((r) => r.field === "confirmationPeriodMonths")).toMatchObject({
+      oldValue: "the community default",
+      newValue: "6 months",
+    });
+    expect(toWho()).toEqual(holderPhones(s));
+    expect(sent).toHaveLength(2);
+    expect(sent[0].payload.body).toContain("Carol (admin) changed this task:");
+    expect(sent[0].payload.body).toContain("confirmation period from the community default to 6 months");
+
+    sent = [];
+    await setTaskConfirmation(s.carol, s.task.id, { required: true, periodMonths: 6 });
+    expect(sent).toEqual([]);
+    expect(await logRows(s.task.id, "task_structure")).toHaveLength(2);
   });
 });
 

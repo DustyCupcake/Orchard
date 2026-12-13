@@ -15,6 +15,7 @@ import {
 } from "../permissions";
 import { publicAppUrl } from "../public-url";
 import { requireAdmins } from "../settings/admins";
+import { describeFieldChange, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
 import { loadTaskForUpdate } from "./lifecycle";
 
 type Member = typeof memberTable.$inferSelect;
@@ -122,7 +123,9 @@ export async function setTaskConfirmation(actor: Member, taskId: string, input: 
     }
   }
 
-  return db.transaction(async (tx) => {
+  // Slice 5's change log and holder notice cover these two structural fields.
+  const changes: TaskFieldChange[] = [];
+  const result = await db.transaction(async (tx) => {
     await lockPermissionGrantTask(tx, taskId);
     const existing = await loadTaskForUpdate(tx, taskId, actor.communityId);
 
@@ -149,8 +152,35 @@ export async function setTaskConfirmation(actor: Member, taskId: string, input: 
         .set({ lastConfirmedAt: new Date(), confirmationRemindedAt: null, confirmationDueNotifiedAt: null })
         .where(and(eq(taskAssignment.taskId, taskId), isNull(taskAssignment.confirmationLapsedAt)));
     }
+
+    if (nextRequired !== existing.confirmationRequired) {
+      changes.push({
+        field: "confirmationRequired",
+        action: "updated",
+        oldValue: existing.confirmationRequired ? "yes" : "no",
+        newValue: nextRequired ? "yes" : "no",
+      });
+    }
+    if (nextPeriod !== existing.confirmationPeriodMonths) {
+      const label = (m: number | null) => (m === null ? "the community default" : `${m} month${m === 1 ? "" : "s"}`);
+      changes.push({
+        field: "confirmationPeriodMonths",
+        action: "updated",
+        oldValue: label(existing.confirmationPeriodMonths),
+        newValue: label(nextPeriod),
+      });
+    }
+    await recordTaskStructureChange(tx, actor, { id: updated.id, title: updated.title }, changes);
     return updated;
   });
+  if (changes.length > 0) {
+    await notifyTaskHolders(
+      actor,
+      { id: result.id, title: result.title },
+      `changed this task: ${changes.map((c) => describeFieldChange(c)).join("; ")}`,
+    );
+  }
+  return result;
 }
 
 // ── Confirming ─────────────────────────────────────────────────────────────────
