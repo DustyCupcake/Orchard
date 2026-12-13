@@ -4,7 +4,7 @@ import { browseInterest, endorsement, member, task, taskAssignment } from "@/db/
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { getUnmetRequirements, describeRequirement } from "./requirements";
-import { assignmentCount, loadTaskForUpdate, performClaimInTx } from "./lifecycle";
+import { loadTaskForUpdate, performClaimInTx, seatedCount } from "./lifecycle";
 import { requireTaskInCommunity } from "./shared";
 
 type Member = typeof memberTable.$inferSelect;
@@ -113,7 +113,7 @@ async function tryConfirmCandidacy(
     .where(eq(endorsement.browseInterestId, candidacy.id));
 
   const threshold = current.endorsementThreshold ?? Infinity;
-  const holderCount = await assignmentCount(tx, current.id);
+  const holderCount = await seatedCount(tx, current.id);
   const capacityAllows = current.capacity === null || holderCount < current.capacity;
 
   if (endorsementCount < threshold || !capacityAllows) {

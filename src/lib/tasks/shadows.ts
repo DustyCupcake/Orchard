@@ -55,6 +55,18 @@ export async function claimAsShadow(actor: Member, taskId: string) {
 // again next cycle is a legitimate, if less central, use of the same
 // flag rather than a case worth rejecting.
 export async function setOutgoing(actor: Member, taskId: string, outgoing: boolean) {
+  // A missed confirmation made this holder outgoing (confirmation.ts). Un-marking
+  // it by hand would hand back their authority without the seat check
+  // confirming does, so that is the way back instead.
+  if (!outgoing) {
+    const [lapsed] = await db
+      .select({ at: taskAssignment.confirmationLapsedAt })
+      .from(taskAssignment)
+      .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.memberId, actor.id)));
+    if (lapsed?.at) {
+      throw new ConflictError("Your confirmation lapsed: confirm that you are still doing this task instead");
+    }
+  }
   const [updated] = await db
     .update(taskAssignment)
     .set({ isOutgoing: outgoing })

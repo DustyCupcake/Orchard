@@ -16,6 +16,7 @@ import {
   getGroupCoverageStatus,
   getParentTaskSummary,
   getTask,
+  getTaskConfirmationState,
   getTaskNotes,
   getUnmetRequirements,
   isAuthorizedToNominate,
@@ -67,6 +68,7 @@ import {
   claimAction,
   claimAsShadowAction,
   confirmClaimAction,
+  confirmContinuingAction,
   confirmMilestoneAction,
   setMilestoneDoneAction,
   createQuestionAction,
@@ -257,6 +259,12 @@ export default async function TaskDetailPage({
   const shadowAssignments = taskRow.assignments.filter((a) => a.isShadow);
   const myAssignment = taskRow.assignments.find((a) => a.memberId === viewing.id);
   const holdsTask = realAssignments.some((a) => a.memberId === viewing.id);
+  // A holder whose confirmation lapsed keeps the task but their seat reads as
+  // open (lifecycle.ts's seatedCount), so room and empty slots count without them.
+  const seatedCount = realAssignments.filter((a) => !a.confirmationLapsedAt).length;
+  const confirmation = await getTaskConfirmationState(taskRow.communityId, taskRow.id, new Date(requestTime()));
+  const myConfirmation = confirmation?.holders.find((h) => h.memberId === viewing.id && h.status !== "ok");
+  const awaitingConfirmation = confirmation?.holders.filter((h) => h.status !== "ok") ?? [];
   // Only a curator for this task's placement can set a subtask's structural
   // fields (critical); everyone else's subtask is born not critical and open.
   const canCurateTask = await isCuratorFor(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId });
@@ -292,14 +300,14 @@ export default async function TaskDetailPage({
   const canExpressCandidacy =
     isCommunityEndorsed && browseWindowOpen && !holdsTask && !myCandidacy;
 
-  const hasRoom = taskRow.capacity === null || realAssignments.length < taskRow.capacity;
+  const hasRoom = taskRow.capacity === null || seatedCount < taskRow.capacity;
   // D3 (docs/plans/task-interface-plan.md) — the "Who's on it" section
   // renders empty slots as first-class rows so a gap is visible without
   // arithmetic. A done task has no gap to show; an uncapped task has no
   // countable empties, just room.
   const emptySlotCount =
     taskRow.capacity !== null && taskRow.status !== "done"
-      ? Math.max(taskRow.capacity - realAssignments.length, 0)
+      ? Math.max(taskRow.capacity - seatedCount, 0)
       : 0;
   const flagged = taskRow.attentionLevel !== "ok";
   // A parked (waiting) task can be joined or asked about like a claimed one
@@ -347,7 +355,7 @@ export default async function TaskDetailPage({
     !isCommunityEndorsed &&
     taskRow.status !== "done";
   const nominateAddsSlot =
-    taskRow.capacity !== null && realAssignments.length >= taskRow.capacity;
+    taskRow.capacity !== null && seatedCount >= taskRow.capacity;
 
   // communityMembers (fetched above for the waive/suggest selects)
   // already covers every member who could plausibly show up by name
@@ -605,7 +613,7 @@ export default async function TaskDetailPage({
             <StatusIcon status={taskRow.status} attentionLevel={taskRow.attentionLevel} showLabel />
             <BranchChip name={branchRow?.name ?? "—"} />
             <EffortChip summary={effortSummary(taskRow.effort, taskRow.effortMagnitude)} />
-            <CapacityChip held={realAssignments.length} capacity={taskRow.capacity} critical={taskRow.critical} />
+            <CapacityChip held={seatedCount} capacity={taskRow.capacity} critical={taskRow.critical} />
             {communityRow.cyclesEnabled && <CycleChip name={taskCycle ? taskCycle.name : "not event-scoped"} />}
           </div>
         }
@@ -640,6 +648,44 @@ export default async function TaskDetailPage({
         </p>
       )}
       {taskRow.description && <p className="mt-3 text-[length:var(--text-body)] text-[var(--text)]">{taskRow.description}</p>}
+      {myConfirmation && (
+        <div className="mt-4">
+          <Banner tone="warning">
+            <p>
+              {myConfirmation.status === "lapsed" ? (
+                <>
+                  You didn&rsquo;t confirm in time, so you no longer have what this task grants and it is open to others.
+                  If nobody has taken your place, confirming puts you back.
+                </>
+              ) : myConfirmation.status === "overdue" ? (
+                <>Your confirmation for this task was due on {clock.date(myConfirmation.dueAt)}.</>
+              ) : (
+                <>Your community asks you to confirm by {clock.date(myConfirmation.dueAt)} that you are still doing this task.</>
+              )}
+            </p>
+            <form action={confirmContinuingAction} className="mt-2">
+              <input type="hidden" name="taskId" value={taskRow.id} />
+              <button type="submit" className={BUTTON_PRIMARY}>
+                Still doing this
+              </button>
+            </form>
+          </Banner>
+        </div>
+      )}
+      {awaitingConfirmation.length > 0 && (canCurateTask || isCoordHolderForBranch) && (
+        <p className="mt-3 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+          <Tag tone="warning">awaiting confirmation</Tag>{" "}
+          {awaitingConfirmation
+            .map((h) =>
+              h.status === "lapsed"
+                ? `${h.name} did not confirm (the seat is open)`
+                : h.status === "overdue"
+                  ? `${h.name} (was due ${clock.date(h.dueAt)})`
+                  : `${h.name} (due ${clock.date(h.dueAt)})`,
+            )
+            .join(" · ")}
+        </p>
+      )}
 
       <div className="mt-3 flex flex-wrap items-start gap-2">
         <details className="group">
@@ -951,7 +997,7 @@ export default async function TaskDetailPage({
         <SectionHeading>Who&rsquo;s on it</SectionHeading>
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
           {taskRow.capacity !== null
-            ? `${realAssignments.length} of ${taskRow.capacity} slot${taskRow.capacity === 1 ? "" : "s"} filled`
+            ? `${seatedCount} of ${taskRow.capacity} slot${taskRow.capacity === 1 ? "" : "s"} filled`
             : `${realAssignments.length} holder${realAssignments.length === 1 ? "" : "s"} — uncapped`}
           {shadowAssignments.length > 0 &&
             ` · ${shadowAssignments.length} shadow${shadowAssignments.length === 1 ? "" : "s"}`}
@@ -962,7 +1008,9 @@ export default async function TaskDetailPage({
             <li key={a.memberId} className="flex flex-wrap items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
               <span aria-hidden="true" className="text-[var(--text)]">●</span>
               <span className="font-medium">{memberNameById.get(a.memberId) ?? "—"}</span>
-              {a.isOutgoing && <Tag tone="warning">outgoing</Tag>}
+              {a.isOutgoing && (
+                    <Tag tone="warning">{a.confirmationLapsedAt ? "did not confirm" : "outgoing"}</Tag>
+                  )}
               {a.gateWaivedBy && (
                 <span className="text-[length:var(--text-meta)] text-[var(--warning)]">
                   requirement waived by {memberNameById.get(a.gateWaivedBy) ?? "—"}: {a.gateWaivedReason}

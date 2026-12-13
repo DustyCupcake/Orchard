@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import { task, taskAssignment, taskDependency } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -57,6 +57,26 @@ export async function assignmentCount(tx: Tx, taskId: string) {
   return row.value;
 }
 
+// Holders whose seat is actually taken: real holders minus any whose
+// confirmation lapsed (docs/plans/permissions-overhaul-plan.md §2.6). A lapsed
+// holder keeps the task but their seat reads as open, which is how the task
+// "reopens for candidates through its normal openness". Capacity checks use this;
+// "does anyone still hold this" (releasing the last holder) keeps using
+// assignmentCount, because a lapsed holder is still on the task.
+export async function seatedCount(tx: Tx, taskId: string) {
+  const [row] = await tx
+    .select({ value: count() })
+    .from(taskAssignment)
+    .where(
+      and(
+        eq(taskAssignment.taskId, taskId),
+        eq(taskAssignment.isShadow, false),
+        isNull(taskAssignment.confirmationLapsedAt),
+      ),
+    );
+  return row.value;
+}
+
 // Set when branch coordination is waiving this specific claim's
 // individual_gate Requirements — see docs/spec.md's "Waiving a
 // requirement, deliberately" (Coordination mechanics). Scoped to this
@@ -108,7 +128,7 @@ export async function performClaimInTx(
   }
 
   if (current.capacity !== null) {
-    const held = await assignmentCount(tx, taskId);
+    const held = await seatedCount(tx, taskId);
     if (held >= current.capacity) {
       throw new ConflictError("Task is at capacity");
     }

@@ -356,6 +356,7 @@ export async function updateCoordinationTimingsAction(formData: FormData) {
         conflictAckWindowHours: number(formData, "conflictAckWindowHours"),
         taskNominationResponseDays: number(formData, "taskNominationResponseDays"),
         callSummaryReadWindowDays: number(formData, "callSummaryReadWindowDays"),
+        defaultConfirmationPeriodMonths: number(formData, "defaultConfirmationPeriodMonths"),
       }),
     );
     await updateCommunity(actor, input);

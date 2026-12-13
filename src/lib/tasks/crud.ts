@@ -1,3 +1,4 @@
+import { requireNoAdminInAnotherOpenEvent } from "../admin-succession";
 import { and, arrayContains, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -283,6 +284,7 @@ export async function listTasksWithAssignments(
       memberName: member.name,
       isShadow: taskAssignment.isShadow,
       isOutgoing: taskAssignment.isOutgoing,
+      confirmationLapsedAt: taskAssignment.confirmationLapsedAt,
     })
     .from(taskAssignment)
     .innerJoin(member, eq(taskAssignment.memberId, member.id))
@@ -489,6 +491,16 @@ export async function updateTask(actor: Member, taskId: string, input: UpdateTas
     // Validate destination cycle and phase
     await validateCycleBelongsToCommunity(actor, resultingCycleId);
     await validatePhaseBelongsToCycle(actor, resultingCycleId, resultingPhaseId);
+
+    // One open event at a time for admin (plan §2.7): a task that grants admin
+    // cannot move into an open event while another open event already has an
+    // admin-granting task.
+    if (resultingCycleId !== null && resultingCycleId !== existing.cycleId) {
+      const granted = await listModuleKeysGrantedByTask(actor.communityId, taskId);
+      if (granted.has("admin")) {
+        await requireNoAdminInAnotherOpenEvent(tx, actor.communityId, taskId, resultingCycleId);
+      }
+    }
 
     const resultingOpenness = input.openness ?? existing.openness;
     const resultingBrowsePeriodEnd =

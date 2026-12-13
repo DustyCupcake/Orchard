@@ -9,6 +9,7 @@ export * from "./join-requests";
 export * from "./nominations";
 export * from "./endorsements";
 export * from "./shadows";
+export * from "./confirmation";
 export * from "./waive";
 export * from "./signals";
 export * from "./coordinator-ping";

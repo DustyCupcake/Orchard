@@ -11,6 +11,7 @@ import { listCoordinationScopeIds } from "@/lib/coordination";
 import { listEngagementPatternsForCoordinator } from "@/lib/engagement";
 import {
   flaggedTasks,
+  listAwaitingConfirmations,
   listCoordinationCoverage,
   listCoordinationResponseQueue,
   listCoordinationScopeTasks,
@@ -122,6 +123,7 @@ export default async function CycleScopeCoordinationPage({
     coverage,
     { tasks, counts },
     overdueCheckins,
+    awaitingConfirmations,
     suggestions,
     responseQueue,
     engagementPatterns,
@@ -129,6 +131,7 @@ export default async function CycleScopeCoordinationPage({
     listCoordinationCoverage(viewing),
     listCoordinationScopeTasks(viewing, scopeCycleIds),
     listOverdueCheckins(viewing, scopeCycleIds, stalenessHardDays),
+    listAwaitingConfirmations(viewing, scopeCycleIds),
     listPendingSuggestions(viewing, scopeCycleIds),
     listCoordinationResponseQueue(viewing, scopeCycleIds),
     listEngagementPatternsForCoordinator(viewing),
@@ -246,6 +249,36 @@ export default async function CycleScopeCoordinationPage({
                 <span className="shrink-0 text-[length:var(--text-meta)] text-[var(--text-muted)]">
                   {c.holderName} · due {c.nextCheckinAt ? labeler.instantLabel(c.nextCheckinAt, clock.timeZone, { cycleId: c.cycleId, phaseId: c.phaseId }).visible : "—"}
                   {c.waitingNote && ` · ${c.waitingNote}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {awaitingConfirmations.length > 0 && (
+        <section className="mt-8" id="awaiting-confirmation">
+          <SectionHeading>Awaiting confirmation</SectionHeading>
+          <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+            Holders of these tasks are asked to say they are still doing them. One who misses it keeps the task but
+            loses what it grants, and it opens up for others.
+          </p>
+          <ul className="mt-3">
+            {awaitingConfirmations.map((c) => (
+              <li
+                key={`${c.id}:${c.holderName}`}
+                className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0"
+              >
+                <Link href={`/tasks/${c.id}`} className="text-[length:var(--text-body)] font-medium text-[var(--text)] hover:text-[var(--accent-1)]">
+                  {c.title}
+                </Link>
+                <span className="shrink-0 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                  {c.holderName} ·{" "}
+                  {c.status === "lapsed"
+                    ? "did not confirm, seat open"
+                    : c.status === "overdue"
+                      ? `was due ${clock.date(c.dueAt)}`
+                      : `due ${clock.date(c.dueAt)}`}
                 </span>
               </li>
             ))}

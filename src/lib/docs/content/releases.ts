@@ -30,6 +30,32 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "A new event's admins replace the old event's",
+    summary:
+      "Until now, the admins from an earlier event kept their admin rights until somebody removed them. Now they step aside on their own once the next event's admins are in place.",
+    points: [
+      "When someone takes an Admins task in a newer event, the Admins tasks of older events stop giving admin rights. Until then the old admins keep working, so there is never a moment when nobody can reach Settings, even if the old event has already closed.",
+      "An event with no Admins task changes nothing: a reunion weekend leaves the current admins in place, and the next event that appoints admins replaces them.",
+      "Admins tasks that aren't in any event are never replaced this way. If you want those to be renewed, ask their holders to confirm (see the note on confirming below).",
+      "Only one open event can have Admins set up at a time. You can't give a task the Admin permission, or move one into an event, while a different open event already has one; close that event first.",
+    ],
+    source: "permissions overhaul: admin succession by event",
+  },
+  {
+    date: "2026-12-13",
+    title: "Holders can be asked to confirm they are still doing a task",
+    summary:
+      "A task can now ask its holders to say, every so often, that they are still doing it. It is a single click, and your community decides which tasks ask and how often.",
+    points: [
+      "Whoever curates a task turns this on in its edit page and can pick how many months apart (the community's default, 12 months to begin with, is in Settings, Coordination). Turning it on starts everyone's clock from that day.",
+      "If you hold a task that asks, you get a reminder a month before it is due and another on the day, and a Still doing this button appears on the task. Each task is confirmed separately, even when you hold several.",
+      "If you miss it you stay on the task, but you stop having any permission it gives, and the task opens up so others can take it on. Confirming later puts you back, as long as nobody has taken your place in the meantime.",
+      "Coordinators and curators see \"awaiting confirmation\" on the task and on the Coordination page.",
+    ],
+    source: "permissions overhaul: confirmation of continuing holders",
+  },
+  {
+    date: "2026-12-13",
     title: "Any permission can be given to several tasks",
     summary:
       "A permission no longer belongs to just one task. Giving Budget, Backstop, Recruitment or any other permission to a second task adds it beside the first instead of moving it.",

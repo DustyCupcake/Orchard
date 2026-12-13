@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { listConferringAdminTaskIds } from "../admin-succession";
 import { ForbiddenError } from "../errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
 import { getCommunity } from "./community";
@@ -28,6 +29,12 @@ type Member = typeof memberTable.$inferSelect;
 // task. It also means opening Admin is a way to *stop* relying on the
 // bootstrap: a Community whose Admins task is unclaimed and unopen keeps
 // the lockout guard, and one that opens Admin has chosen its state.
+//
+// Admin succession by event (src/lib/admin-succession.ts, plan §2.7): once a
+// newer event's admin-granting task has a holder, the admin tasks of older events
+// stop conferring admin here. Cycle-less admin tasks are never superseded, an event
+// with no admin task changes nothing, and there is no gap: the old grant works
+// until the new one has a holder.
 //
 // Worth remembering when reading the rest of this gate: `admin` was never
 // really single-holder. A task's capacity decides how many people can hold
@@ -69,19 +76,24 @@ export async function requireAdmins(actor: Member) {
     return;
   }
 
-  const [holding] = await db
-    .select({ taskId: taskAssignment.taskId })
-    .from(taskAssignment)
-    .innerJoin(task, eq(taskAssignment.taskId, task.id))
-    .where(
-      and(
-        eq(taskAssignment.memberId, actor.id),
-        eq(task.communityId, actor.communityId),
-        eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
-        inArray(taskAssignment.taskId, grantingTaskIds),
-      ),
-    );
+  // Only the grants that still confer admin: an older event's admin task stops
+  // once a newer event's has a holder (admin succession, §2.7).
+  const conferringTaskIds = await listConferringAdminTaskIds(actor.communityId);
+  const [holding] = conferringTaskIds.length
+    ? await db
+        .select({ taskId: taskAssignment.taskId })
+        .from(taskAssignment)
+        .innerJoin(task, eq(taskAssignment.taskId, task.id))
+        .where(
+          and(
+            eq(taskAssignment.memberId, actor.id),
+            eq(task.communityId, actor.communityId),
+            eq(taskAssignment.isShadow, false),
+            eq(taskAssignment.isOutgoing, false),
+            inArray(taskAssignment.taskId, conferringTaskIds),
+          ),
+        )
+    : [];
   if (!holding) {
     throw new ForbiddenError("Only a current Admins holder can change community settings");
   }
@@ -110,7 +122,7 @@ export async function isAdmin(actor: Member): Promise<boolean> {
 // say nothing about who actually holds Admins. Use this where a real admin is
 // meant: deleting someone else's task, importing a pack that carries grants.
 export async function isAdminHolder(actor: Member): Promise<boolean> {
-  const grantingTaskIds = await listGrantingTaskIds(actor.communityId, "admin");
+  const grantingTaskIds = await listConferringAdminTaskIds(actor.communityId);
   if (grantingTaskIds.length === 0) return false;
   const [holding] = await db
     .select({ taskId: taskAssignment.taskId })

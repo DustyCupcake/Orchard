@@ -12,7 +12,7 @@ import { sendNominationReminderEmail, sendTaskNominationEmail } from "../mailer"
 import { publicAppUrl } from "../public-url";
 import { notify } from "../notifications/dispatch";
 import { logEngagementEvent, resolveEngagementForMember } from "../engagement";
-import { assignmentCount, loadTaskForUpdate, performClaimInTx, releaseAssignmentInTx } from "./lifecycle";
+import { loadTaskForUpdate, performClaimInTx, releaseAssignmentInTx, seatedCount } from "./lifecycle";
 
 type Member = typeof memberTable.$inferSelect;
 type TaskNominationRow = typeof taskNomination.$inferSelect;
@@ -200,7 +200,7 @@ export async function nominateForTask(
     // still get their own new slot rather than racing one bump.
     const fresh = await loadTaskForUpdate(tx, taskId, actor.communityId);
     if (fresh.capacity !== null) {
-      const held = await assignmentCount(tx, taskId);
+      const held = await seatedCount(tx, taskId);
       if (held >= fresh.capacity) {
         await tx
           .update(task)

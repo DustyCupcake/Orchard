@@ -119,6 +119,9 @@ export const updateCommunityInput = z.object({
   // "Reply within [N days]" — see src/db/schema/community.ts's own
   // comment and src/lib/tasks/nominations.ts.
   taskNominationResponseDays: z.number().int().positive().optional(),
+  // How many months a holder of a task that needs confirming can go before
+  // confirming again; a task can override it. Plan §2.6.
+  defaultConfirmationPeriodMonths: z.number().int().min(1).max(120).optional(),
   // Response tracking thresholds and the call-summary read window —
   // see src/db/schema/community.ts's own comments and
   // src/lib/engagement.ts.
@@ -296,6 +299,9 @@ export async function updateCommunity(actor: Member, input: UpdateCommunityInput
         ...(input.onsiteModeEnabled !== undefined && { onsiteModeEnabled: input.onsiteModeEnabled }),
         ...(input.taskNominationResponseDays !== undefined && {
           taskNominationResponseDays: input.taskNominationResponseDays,
+        }),
+        ...(input.defaultConfirmationPeriodMonths !== undefined && {
+          defaultConfirmationPeriodMonths: input.defaultConfirmationPeriodMonths,
         }),
         ...(input.fundSupportPerBacker !== undefined && {
           fundSupportPerBacker: input.fundSupportPerBacker === 0 ? null : input.fundSupportPerBacker,

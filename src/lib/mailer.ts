@@ -162,6 +162,31 @@ export async function sendNominationReminderEmail(
   await sendPlainTextEmail(email, subject, text, `nomination reminder for ${email} ("${input.taskTitle}")`);
 }
 
+// A holder asked to say they are still doing a task (permissions overhaul plan
+// §2.6): the month-before reminder and the due-date one. One link, to the task,
+// where "Still doing this" is one click.
+export async function sendTaskConfirmationEmail(
+  email: string,
+  input: { taskTitle: string; dueLabel: string; due: boolean; taskUrl: string },
+) {
+  const subject = input.due
+    ? `Please confirm you are still doing "${input.taskTitle}"`
+    : `"${input.taskTitle}" needs your confirmation by ${input.dueLabel}`;
+  const text = [
+    input.due
+      ? `Your confirmation for ${input.taskTitle} was due on ${input.dueLabel}.`
+      : `Your community asks holders of ${input.taskTitle} to say, now and then, that they are still doing it. Yours is due on ${input.dueLabel}.`,
+    ``,
+    `One click on the task, "Still doing this", is all it takes:`,
+    input.taskUrl,
+    ``,
+    input.due
+      ? `If it isn't confirmed within a day you stay on the task, but you stop having what it grants and it opens up for others. You can still confirm after that, as long as nobody else has taken your place.`
+      : `If it isn't confirmed by then you stay on the task, but you stop having what it grants and it opens up for others.`,
+  ].join("\n");
+  await sendPlainTextEmail(email, subject, text, `task confirmation for ${email} ("${input.taskTitle}")`);
+}
+
 // "Confirm this address receives mail" — the last step before a member
 // points their delivery at it, and therefore everything
 // `contact_method.verified_at` is asserting. One action, one URL, and no

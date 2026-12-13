@@ -216,6 +216,11 @@ export const community = pgTable("community", {
   // community-configurable-threshold pattern as conflictAckWindowHours/
   // recruitmentWiderDiscussionHours above.
   taskNominationResponseDays: integer("task_nomination_response_days").notNull().default(3),
+  // How long a holder of a task that needs confirmation can go before saying
+  // they are still doing it, in months. The community-wide default; a task can
+  // override it (task.confirmationPeriodMonths). Permissions overhaul plan
+  // §2.6, src/lib/tasks/confirmation.ts.
+  defaultConfirmationPeriodMonths: integer("default_confirmation_period_months").notNull().default(12),
   // "One is just noted, a couple becomes a soft flag... three or more
   // surfaces as a pattern" — see docs/spec.md's Response tracking and
   // docs/plans/development-plan.md's Phase 52. "Noted" itself needs no

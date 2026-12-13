@@ -61,6 +61,12 @@ export const task = pgTable("task", {
   browsePeriodEnd: timestamp("browse_period_end", { withTimezone: true }),
   critical: boolean("critical").notNull().default(false),
   nextCheckinAt: timestamp("next_checkin_at", { withTimezone: true }),
+  // "Holders confirm they are continuing" (permissions overhaul plan §2.6).
+  // Off unless a curator turns it on for this task; the period falls back to
+  // community.defaultConfirmationPeriodMonths when null. Structural fields:
+  // changing them needs curation (src/lib/tasks/confirmation.ts).
+  confirmationRequired: boolean("confirmation_required").notNull().default(false),
+  confirmationPeriodMonths: integer("confirmation_period_months"),
   waitingNote: text("waiting_note"),
   createdBy: uuid("created_by")
     .notNull()

@@ -9,6 +9,7 @@ import { getViewingContext } from "@/lib/view-as";
 import {
   describeRequirement,
   getTask,
+  getTaskConfirmationState,
   listRequirements,
   listTaskDependencies,
   listTaskMilestones,
@@ -16,12 +17,13 @@ import {
   tierNameLookup,
 } from "@/lib/tasks";
 import { isCuratorFor } from "@/lib/curation";
-import { getCommunity, listBranches } from "@/lib/settings";
+import { getCommunity, isAdmin, listBranches } from "@/lib/settings";
 import { resolveGrantAttach } from "@/lib/grant-attach";
 import {
   listGrantsWithTaskInfo,
   listModuleKeysGrantedByTask,
   PERMISSION_MODULE_KEYS,
+  taskCarriesSensitiveGrant,
   PERMISSION_MODULE_LABELS,
   type PermissionModuleKey,
 } from "@/lib/permissions";
@@ -41,6 +43,7 @@ import {
   updateMilestoneAction,
   updateRequirementAction,
   updateTaskAction,
+  updateTaskConfirmationAction,
   updateTaskPermissionGrantsAction,
 } from "../actions";
 
@@ -134,6 +137,11 @@ export default async function TaskEditPage({
   // Title, description, effort, capacity and tags stay with the task's holders
   // and its curators (updateTask refuses anyone else).
   const canCurate = await isCuratorFor(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId });
+  // The two confirmation settings are structural too: curation, and an admin for
+  // a task that carries a sensitive grant (setTaskConfirmation re-checks).
+  const confirmationState = await getTaskConfirmationState(taskRow.communityId, taskRow.id);
+  const carriesSensitive = await taskCarriesSensitiveGrant(taskRow.communityId, taskRow.id);
+  const canSetConfirmation = canCurate && (!carriesSensitive || (await isAdmin(viewing)));
   const placementLabels = {
     branch: branchRow?.name ?? "—",
     event: taskCycle?.name ?? "No event (unscoped)",
@@ -305,6 +313,53 @@ export default async function TaskEditPage({
           Save changes
         </button>
       </form>
+
+      <section className="mt-8">
+        <SectionHeading>Confirmation</SectionHeading>
+        <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+          Some tasks carry more weight if their holders say, every so often, that they are still doing them. When this is
+          on, each holder confirms with one click ({confirmationState?.effectiveMonths ?? communityRow.defaultConfirmationPeriodMonths}{" "}
+          month{(confirmationState?.effectiveMonths ?? communityRow.defaultConfirmationPeriodMonths) === 1 ? "" : "s"} at
+          a time here). They are reminded a month before and on the day. If they miss it they keep the task but lose
+          what it grants, and it opens up for others.
+        </p>
+        {canSetConfirmation ? (
+          <form action={updateTaskConfirmationAction} className="mt-3 flex flex-wrap items-end gap-4">
+            <input type="hidden" name="taskId" value={taskRow.id} />
+            <input type="hidden" name="returnTo" value={editPath} />
+            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+              <input type="checkbox" name="confirmationRequired" defaultChecked={taskRow.confirmationRequired} />
+              Holders confirm they are continuing
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">
+                Every how many months (blank = the community&rsquo;s {communityRow.defaultConfirmationPeriodMonths})
+              </span>
+              <input
+                type="number"
+                name="confirmationPeriodMonths"
+                min={1}
+                max={120}
+                defaultValue={taskRow.confirmationPeriodMonths ?? ""}
+                className={`${INPUT} w-24`}
+              />
+            </label>
+            <button type="submit" className={BUTTON_SECONDARY}>
+              Save confirmation
+            </button>
+          </form>
+        ) : (
+          <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">
+            {taskRow.confirmationRequired ? "Holders confirm they are continuing." : "Holders are not asked to confirm."}
+            <span className="text-[var(--text-muted)]">
+              {" "}
+              {canCurate
+                ? "This task carries a permission only an admin can hand out, so only an admin changes this."
+                : "Whoever curates this part of the community changes this."}
+            </span>
+          </p>
+        )}
+      </section>
 
       <section className="mt-8">
         <SectionHeading>Requirements</SectionHeading>

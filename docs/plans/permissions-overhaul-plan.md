@@ -1,6 +1,6 @@
 # Permissions Overhaul Plan
 
-**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) slice 3 (multi-cardinality everywhere; no migration) and slice 4 (autocomplete field and the settings overview; no migration). Everything else is still design. It supersedes
+**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) slice 3 (multi-cardinality everywhere; no migration), slice 4 (autocomplete field and the settings overview; no migration) and slice 7 (confirmation and admin succession; migration `0141`, `src/lib/tasks/confirmation.ts`, `src/lib/admin-succession.ts`). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 
 **Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
@@ -242,6 +242,15 @@ the community wants it. This includes `community_coordination` and `community_ta
 event-placed one covers that event only, so succession would need a separate permission, which
 would confuse more than it helps. Decided: confirmation only.
 
+**Built (slice 7, `feat/permissions-overhaul-s7`).** Choices the plan left open:
+
+- **Clock and notices.** The clock is per assignment (`task_assignment.last_confirmed_at`, defaulting to the claim time; existing assignments were backfilled to the migration's `now()`), with one-shot markers for the two notices. `task.nextCheckinAt` is not reused: it is a parked task's single "look again on" date, and its reminders are attention levels, not notifications. The job (`runConfirmationJob`, registered beside the other five-minute jobs) follows the nomination-reminder pattern instead: notify through `notify()` under a new `task_confirmation` category (push off, email on by default).
+- **Lapse is the handover state, plus a marker.** A miss sets `isOutgoing`, and `confirmation_lapsed_at` tells it from a holder stepping back. Lapse comes a day after the due-date notice (never before the holder has had the notice, however late the job runs). A lapsed holder's seat reads as open (`seatedCount` in `lifecycle.ts`, used by every capacity check) and they stop approving join requests; a lapsed endorsed task gets a fresh 14-day browse window if it has none running. The holding log closes their episode on lapse and reopens it on restore.
+- **Restoring.** Confirming after a lapse restores the holder only if the task still has capacity for them without them (nobody else took the seat); otherwise it is refused and they stay outgoing. They cannot un-mark themselves as outgoing by hand.
+- **Switching it on** starts every current holder's clock; otherwise a long-held task would be overdue at once. Cloning an event copies the two settings. Packs do not.
+- **Succession** compares events by `start_date` (falling back to `started_at`; an event with neither is never superseded). "Open" is `closed_at IS NULL`, so a draft event counts. The one-open-event refusal is in `addPermissionGrant` and in `updateTask` (moving into an event); `requireAdmins`, `isAdminHolder` and the tier-request confirmers read `listConferringAdminTaskIds`.
+- **Not done:** log entries for the two confirmation settings and holder notifications of changes belong to slice 5; objections (7b) are separate; the dashboard has no personal "confirm" card, the notification and the task page carry the action.
+
 ### 2.8 Objections to a holder (decided: option E)
 
 **What exists today.** Nothing lets a member object to someone holding, or standing for, a task.
@@ -396,7 +405,7 @@ Each is a standalone feature, tested against real Postgres, verified in Docker, 
 6. **Admin bootstrap fix** (§2.6): the latch set by any first holder, and the openness filter
    removed. Small, independent, and worth shipping first because today every member can pass
    `requireAdmins` in communities whose admin was claimed without endorsement.
-7. **Confirmation and admin succession** (§2.6, §2.7).
+7. **Confirmation and admin succession** (§2.6, §2.7). **Built** (`feat/permissions-overhaul-s7`): see the note at the end of §2.7.
 7b. **Objections** (§2.8). Needs 7; the conduct route needs the conflict-team grant pause.
 8. **Founding setup walkthrough** (§4.1). Needs slices 1 and 2. Until it ships, new communities
    get the open default like existing ones.

@@ -20,6 +20,22 @@ export const taskAssignment = pgTable(
     gateWaivedBy: uuid("gate_waived_by").references(() => member.id),
     gateWaivedReason: text("gate_waived_reason"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+    // Confirmation (permissions overhaul plan §2.6): when this holder last said
+    // they are still doing the task. The default (the claim time on a new
+    // claim, now() when the column was added) starts the clock; only matters on
+    // a task with confirmation_required. Each task, and so each assignment, is
+    // confirmed on its own.
+    lastConfirmedAt: timestamp("last_confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+    // One-shot markers for the two notices, cleared when the holder confirms:
+    // "a month before it is due" and "it is due".
+    confirmationRemindedAt: timestamp("confirmation_reminded_at", { withTimezone: true }),
+    confirmationDueNotifiedAt: timestamp("confirmation_due_notified_at", { withTimezone: true }),
+    // Set when a missed confirmation made this holder outgoing. It is what
+    // tells a lapse apart from someone choosing to step back (both are
+    // isOutgoing): only a lapsed holder's seat counts as open to others, and
+    // only a lapsed holder is restored by confirming late. Cleared by
+    // confirming (and so restoring).
+    confirmationLapsedAt: timestamp("confirmation_lapsed_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.taskId, t.memberId] })],
 );

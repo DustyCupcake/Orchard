@@ -16,7 +16,7 @@ export async function register() {
   const { resolveInputRounds, remindInputRoundClosing } = await import("@/lib/input-rounds");
   const { closeDueChecks } = await import("@/lib/recruitment");
   const { runAccompaniments } = await import("@/lib/accompaniment");
-  const { resolveTaskNominationDeadlines, remindPendingNominations } = await import("@/lib/tasks");
+  const { resolveTaskNominationDeadlines, remindPendingNominations, runConfirmationJob } = await import("@/lib/tasks");
   const { remindUpcomingShifts } = await import("@/lib/shifts/reminders");
   const { logCallSummaryUnreadEngagementEvents } = await import("@/lib/engagement");
 
@@ -48,6 +48,11 @@ export async function register() {
   // "your shift starts within the hour" notification — both one-shot per row
   // (a marker column), both through notify() so a member's own choices apply.
   registerJob("task-nomination-reminder", "*/5 * * * *", remindPendingNominations);
+  // Holders of a task that asks them to confirm they are still doing it: the
+  // reminder a month before, the notice on the day, and the lapse after a missed
+  // one (the holder goes outgoing and loses what the task grants) — see
+  // src/lib/tasks/confirmation.ts. Hourly would do; it shares the five-minute tick.
+  registerJob("task-confirmation", "*/5 * * * *", () => runConfirmationJob());
   registerJob("shift-reminder", "*/5 * * * *", remindUpcomingShifts);
   // Logs an engagement event for anyone who hasn't read a published,
   // require_read CallSummary once its read window passes — see

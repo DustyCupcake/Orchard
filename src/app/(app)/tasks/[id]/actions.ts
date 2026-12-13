@@ -17,6 +17,7 @@ import {
   checkInTask,
   claimAsShadow,
   claimOrRequestToJoin,
+  confirmContinuing,
   confirmTaskMilestone,
   setTaskMilestoneDone,
   createRequirement,
@@ -44,6 +45,7 @@ import {
   resolveSignal,
   resumeTask,
   setOutgoing,
+  setTaskConfirmation,
   splitSubtask,
   splitSubtaskInput,
   updateRequirement,
@@ -484,6 +486,47 @@ export async function setOutgoingAction(formData: FormData) {
   }
 
   revalidatePath(`/tasks/${taskId}`);
+}
+
+// "Still doing this": a holder confirming they are continuing a task that asks
+// for it (docs/plans/permissions-overhaul-plan.md §2.6). One click; it restores
+// a holder whose confirmation lapsed if nobody has taken their seat.
+export async function confirmContinuingAction(formData: FormData) {
+  const actor = await requireMember();
+  const taskId = String(formData.get("taskId"));
+  const returnTo = validReturnTo(taskId, formData);
+
+  try {
+    await confirmContinuing(actor, taskId);
+  } catch (err) {
+    redirectWithError(taskId, err, returnTo);
+  }
+
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/dashboard");
+  if (returnTo) revalidatePath(returnTo);
+}
+
+// The two confirmation settings on the edit screen: whether holders confirm,
+// and the period (blank = the community default). Structural, so the server
+// asks for curation, and an admin if the task carries a sensitive grant.
+export async function updateTaskConfirmationAction(formData: FormData) {
+  const actor = await requireMember();
+  const taskId = String(formData.get("taskId"));
+  const returnTo = validReturnTo(taskId, formData);
+
+  try {
+    const periodRaw = String(formData.get("confirmationPeriodMonths") ?? "").trim();
+    await setTaskConfirmation(actor, taskId, {
+      required: formData.get("confirmationRequired") === "on",
+      periodMonths: periodRaw ? Number(periodRaw) : null,
+    });
+  } catch (err) {
+    redirectWithError(taskId, err, returnTo);
+  }
+
+  revalidatePath(`/tasks/${taskId}`);
+  if (returnTo) revalidatePath(returnTo);
 }
 
 // The plain, ungated claim — the header's primary action on an

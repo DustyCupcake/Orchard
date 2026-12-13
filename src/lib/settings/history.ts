@@ -235,6 +235,7 @@ const FIELD_LABEL: Record<string, string> = {
   onsiteModeEnabled: "on-site mode",
   conflictAckWindowHours: "conflict acknowledgement window",
   taskNominationResponseDays: "task nomination response window",
+  defaultConfirmationPeriodMonths: "how often task holders confirm they are continuing",
   callSummaryReadWindowDays: "call summary read window",
   defaultCallHasAgenda: "calls need an agenda",
   defaultCallNeedsSummary: "calls need a summary",

@@ -170,6 +170,15 @@ const DEFINED = defineCategories([
     lockScreen: "specific",
   },
   {
+    key: "task_confirmation",
+    group: "duty",
+    label: "A task you hold needs you to confirm you are still doing it",
+    description:
+      "A month before it is due, and again on the day, for a task your community asked holders to confirm. Miss it and you stay on the task but lose what it grants, and it reopens for others.",
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+  {
     key: "backstop_hard_flag",
     group: "duty",
     label: "A critical task nobody has claimed",

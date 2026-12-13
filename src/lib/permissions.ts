@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, type DbOrTx, type Tx } from "@/db";
 import { community, conflictReport, member, openPermissionGrant, permissionGrant, permissionHolding, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { requireNoAdminInAnotherOpenEvent } from "./admin-succession";
 import { ConfirmationRequiredError, NotFoundError } from "./errors";
 import { recordSettingChanges } from "./settings/history";
 
@@ -172,10 +173,11 @@ export const PERMISSION_MODULE_SCOPE_TIER: Record<PermissionModuleKey, Permissio
   //
   // Which is the useful shape. An Admins task placed in an event is how a
   // community renews its admins each cycle: the new cycle endorses its own
-  // admins, and the previous cycle's grant keeps working until someone
-  // deliberately removes it. That gives a renewal point and a departure
-  // point without a window in which nobody can reach settings. Calling that
-  // a contradiction warned against the one configuration that supplies both.
+  // admins, and once they hold the task the previous cycle's grant stops
+  // conferring admin (src/lib/admin-succession.ts; until then it keeps
+  // working, so there is no window in which nobody can reach settings). That
+  // gives a renewal point and a departure point. Calling that a
+  // contradiction warned against the one configuration that supplies both.
   //
   // The per-cycle placement is a *renewal marker*, not a scope narrowing —
   // a cycle-placed Admin grant still confers community-wide Admin, exactly
@@ -793,6 +795,13 @@ export async function addPermissionGrant(
     // documented as a no-op in this case, and a log line for a change that
     // did not happen is the fastest way to make a log untrustworthy.
     if (existing.length === 0) {
+      // One open event at a time (docs/plans/permissions-overhaul-plan.md §2.7):
+      // admin cannot be attached to a task in an open event while another open
+      // event already grants it.
+      if (moduleKey === "admin") {
+        const [placed] = await tx.select({ cycleId: task.cycleId }).from(task).where(eq(task.id, taskId));
+        await requireNoAdminInAnotherOpenEvent(tx, communityId, taskId, placed?.cycleId ?? null);
+      }
       await tx.insert(permissionGrant).values({ communityId, moduleKey, taskId });
       if (moduleKey === "admin") await latchAdminsEverClaimedForTask(tx, communityId, taskId);
       const [held] = await tx.select({ title: task.title }).from(task).where(eq(task.id, taskId));

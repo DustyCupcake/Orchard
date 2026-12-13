@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL }
 import { db } from "@/db";
 import {
   branch,
+  community,
   coordinatorPing,
   cycle,
   member,
@@ -14,6 +15,8 @@ import {
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { listCoordinationScopeIds } from "../coordination";
+import { notInClosedEvent } from "../cycles/open-filter";
+import { confirmationStatus, effectiveConfirmationMonths, confirmationDueAt, type ConfirmationStatus } from "./confirmation";
 import { listSuggestionsForTasks, type SuggestedPerson } from "./suggestions";
 import type { taskAttentionLevelEnum, taskStatusEnum } from "@/db/schema/task";
 
@@ -278,6 +281,75 @@ export async function listOverdueCheckins(
       ),
     )
     .orderBy(task.nextCheckinAt);
+}
+
+export interface AwaitingConfirmation {
+  id: string;
+  title: string;
+  branchName: string;
+  holderName: string;
+  dueAt: Date;
+  status: Exclude<ConfirmationStatus, "ok">;
+  cycleId: string | null;
+}
+
+/**
+ * Tasks in the actor's coordination scope whose holders are being asked to
+ * confirm they are continuing (docs/plans/permissions-overhaul-plan.md §2.6),
+ * and are due soon, overdue, or lapsed: the "awaiting confirmation" list.
+ */
+export async function listAwaitingConfirmations(
+  actor: Member,
+  viewCycleIds: string[],
+  now: Date = new Date(),
+): Promise<AwaitingConfirmation[]> {
+  const { condition, reachesAnything } = await scopedTaskCondition(actor, viewCycleIds);
+  if (!reachesAnything) return [];
+
+  const rows = await db
+    .select({
+      id: task.id,
+      title: task.title,
+      branchName: branch.name,
+      holderName: member.name,
+      cycleId: task.cycleId,
+      lastConfirmedAt: taskAssignment.lastConfirmedAt,
+      lapsedAt: taskAssignment.confirmationLapsedAt,
+      isOutgoing: taskAssignment.isOutgoing,
+      periodMonths: task.confirmationPeriodMonths,
+      communityDefault: community.defaultConfirmationPeriodMonths,
+    })
+    .from(task)
+    .innerJoin(branch, eq(task.branchId, branch.id))
+    .innerJoin(community, eq(community.id, task.communityId))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)))
+    .innerJoin(member, eq(taskAssignment.memberId, member.id))
+    .where(
+      and(
+        eq(task.communityId, actor.communityId),
+        eq(task.confirmationRequired, true),
+        notInClosedEvent(task.cycleId),
+        condition,
+      ),
+    );
+
+  const out: AwaitingConfirmation[] = [];
+  for (const r of rows) {
+    if (r.isOutgoing && !r.lapsedAt) continue; // chose to step back; not being asked
+    const months = effectiveConfirmationMonths(r.periodMonths, r.communityDefault);
+    const status = confirmationStatus({ lastConfirmedAt: r.lastConfirmedAt, lapsedAt: r.lapsedAt }, months, now);
+    if (status === "ok") continue;
+    out.push({
+      id: r.id,
+      title: r.title,
+      branchName: r.branchName,
+      holderName: r.holderName,
+      cycleId: r.cycleId,
+      status,
+      dueAt: confirmationDueAt(r.lastConfirmedAt, months),
+    });
+  }
+  return out.sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
 }
 
 export interface PendingSuggestion {

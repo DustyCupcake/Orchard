@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, type DbOrTx, type Tx } from "@/db";
 import { member, task, taskAssignment, taskJoinRequest } from "@/db/schema";
@@ -6,7 +6,7 @@ import type { member as memberTable } from "@/db/schema";
 import { ConfirmationRequiredError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isAuthorizedToWaive, isCoordinationHolder, listCoordinatorIdsForScope } from "../coordination";
 import { getUnmetRequirements, describeRequirement } from "./requirements";
-import { assignmentCount, loadTaskForUpdate, performClaimInTx } from "./lifecycle";
+import { loadTaskForUpdate, performClaimInTx, seatedCount } from "./lifecycle";
 import { requireTaskInCommunity } from "./shared";
 import { notify } from "../notifications/dispatch";
 
@@ -96,7 +96,7 @@ async function claimOrRequestToJoinInTx(
       );
     }
 
-    const holderCount = await assignmentCount(tx, taskId);
+    const holderCount = await seatedCount(tx, taskId);
     const needsRequest =
       (holderCount > 0 &&
         (current.openness === "request" || current.openness === "coordination_approved")) ||
@@ -156,7 +156,13 @@ export async function listJoinRequestApproverIds(
   const holders = await db
     .select({ memberId: taskAssignment.memberId })
     .from(taskAssignment)
-    .where(and(eq(taskAssignment.taskId, taskRow.id), eq(taskAssignment.isShadow, false)));
+    .where(
+      and(
+        eq(taskAssignment.taskId, taskRow.id),
+        eq(taskAssignment.isShadow, false),
+        isNull(taskAssignment.confirmationLapsedAt),
+      ),
+    );
   const coordinators = await listCoordinatorIdsForScope(taskRow.communityId, {
     branchId: taskRow.branchId,
     cycleId: taskRow.cycleId,
@@ -244,8 +250,8 @@ async function firstClaimNeedsApproval(
 // anyone coordinating the scope switches it off.
 //
 // Never the requester, and never a shadow: a shadow is learning the task,
-// not placing people on it, and `assignmentCount` already excludes
-// shadows from "who holds this".
+// not placing people on it, and a holder whose confirmation lapsed no
+// longer decides who joins (their seat is open).
 export async function canResolveJoinRequest(
   dbOrTx: DbOrTx,
   taskRow: { id: string; openness: string; branchId: string; cycleId: string | null },
@@ -257,7 +263,13 @@ export async function canResolveJoinRequest(
   const holders = await dbOrTx
     .select()
     .from(taskAssignment)
-    .where(and(eq(taskAssignment.taskId, taskRow.id), eq(taskAssignment.isShadow, false)));
+    .where(
+      and(
+        eq(taskAssignment.taskId, taskRow.id),
+        eq(taskAssignment.isShadow, false),
+        isNull(taskAssignment.confirmationLapsedAt),
+      ),
+    );
   const actorHolds = holders.some((h) => h.memberId === actor.id);
 
   if (taskRow.openness !== "coordination_approved") return actorHolds;

@@ -25,6 +25,8 @@ export default function CoordinationTab({ community }: { community: typeof commu
               A conflict report is overdue after {community.conflictAckWindowHours}h · a task
               nomination goes back after {pluralDays(community.taskNominationResponseDays)} · a
               published call summary counts as unread after {pluralDays(community.callSummaryReadWindowDays)}
+              {" "}· a holder confirms they are still doing a task every{" "}
+              {pluralMonths(community.defaultConfirmationPeriodMonths)} (where a task asks for it)
             </>
           }
           description="All counted from the moment the thing was sent. The conflict window is in hours because it is a working-hours judgement; the other two are in days, because they are read by a person between other things."
@@ -49,6 +51,13 @@ export default function CoordinationTab({ community }: { community: typeof commu
             type="number"
             defaultValue={community.callSummaryReadWindowDays}
             hint="How long before a published summary appears as something you haven't read."
+          />
+          <TextField
+            label="Task holders confirm they are still doing it every (months)"
+            name="defaultConfirmationPeriodMonths"
+            type="number"
+            defaultValue={community.defaultConfirmationPeriodMonths}
+            hint="Only for tasks a curator has set to ask for confirmation, and each task can have its own period. Holders are reminded a month before and on the day; a miss means they keep the task but lose what it grants, and it opens up for others."
           />
         </SettingsGroup>
       </SettingsSection>
@@ -134,6 +143,10 @@ export default function CoordinationTab({ community }: { community: typeof commu
       </SettingsSection>
     </div>
   );
+}
+
+function pluralMonths(n: number): string {
+  return n === 1 ? "month" : `${n} months`;
 }
 
 /** "1 day" / "3 days", for a state line. A bare "3" next to a setting

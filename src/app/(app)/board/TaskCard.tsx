@@ -29,7 +29,14 @@ const ATTENTION_BORDER_VAR: Record<string, string> = {
   escalated: "var(--danger)",
 };
 
-type Assignment = { taskId: string; memberId: string; memberName: string; isShadow: boolean };
+type Assignment = {
+  taskId: string;
+  memberId: string;
+  memberName: string;
+  isShadow: boolean;
+  // Set when a missed confirmation made the holder outgoing: their seat reads as open.
+  confirmationLapsedAt?: Date | null;
+};
 type Requirement = typeof requirementTable.$inferSelect;
 type Task = {
   id: string;
@@ -97,7 +104,8 @@ export default async function TaskCard({
   const shadowAssignments = assignments.filter((a) => a.isShadow);
   const holds = realAssignments.some((a) => a.memberId === currentMemberId);
   const shadowing = shadowAssignments.some((a) => a.memberId === currentMemberId);
-  const hasRoom = task.capacity === null || realAssignments.length < task.capacity;
+  const seated = realAssignments.filter((a) => !a.confirmationLapsedAt).length;
+  const hasRoom = task.capacity === null || seated < task.capacity;
   const unmetIds = new Set(unmetRequirements.map((r) => r.id));
   const eligible = unmetRequirements.length === 0;
 
@@ -292,7 +300,7 @@ export default async function TaskCard({
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
         <BranchChip name={branchName} />
         <EffortChip summary={effortSummary(task.effort, task.effortMagnitude)} />
-        <CapacityChip held={realAssignments.length} capacity={task.capacity} critical={task.critical} />
+        <CapacityChip held={seated} capacity={task.capacity} critical={task.critical} />
       </div>
 
       {task.description && (

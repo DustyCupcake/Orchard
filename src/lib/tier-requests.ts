@@ -6,7 +6,8 @@ import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { memberHasTier } from "./eligibility";
 import { isAdmin } from "./settings/admins";
 import { notify } from "./notifications/dispatch";
-import { isModuleOpenToEveryone, listGrantingTaskIds } from "./permissions";
+import { listConferringAdminTaskIds } from "./admin-succession";
+import { isModuleOpenToEveryone } from "./permissions";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -79,7 +80,7 @@ async function listTierConfirmerIds(communityId: string, tierId: string): Promis
 
   const ids = new Set(inTier.map((m) => m.id));
   if (!(await isModuleOpenToEveryone(communityId, "admin"))) {
-    const grantingTaskIds = await listGrantingTaskIds(communityId, "admin");
+    const grantingTaskIds = await listConferringAdminTaskIds(communityId);
     if (grantingTaskIds.length > 0) {
       const holders = await db
         .select({ memberId: taskAssignment.memberId })

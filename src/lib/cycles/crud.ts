@@ -647,6 +647,8 @@ async function cloneTasks(
         openness: t.openness,
         endorsementThreshold: t.endorsementThreshold,
         critical: t.critical,
+        confirmationRequired: t.confirmationRequired,
+        confirmationPeriodMonths: t.confirmationPeriodMonths,
         createdBy: actor.id,
       })
       .returning();
