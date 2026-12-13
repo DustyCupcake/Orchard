@@ -24,6 +24,8 @@ import { listSensitiveFieldAccessRules } from "@/lib/sensitive-data";
 import { listForms } from "@/lib/forms";
 import { listConsentPurposes } from "@/lib/consent";
 import { getFoundersAssemblyPromptState } from "@/lib/assemblies";
+import { computeFoundingSetup } from "@/lib/founding-setup";
+import Link from "next/link";
 import { Banner } from "@/components/ui/kit";
 import { ReadOnlyNote } from "./ui";
 import { TABS, type TabKey } from "./tabs";
@@ -297,6 +299,10 @@ export default async function SettingsPage({
         })()
       : null;
 
+  // "Review community setup": the founding walkthrough (/setup), whose steps
+  // are computed, so it offers only what is missing. For an Admin.
+  const foundingSetup = authorized ? await computeFoundingSetup(viewing) : null;
+
   const ruleTaskIds = [...new Set(rules.map((r) => r.unlockedByTaskId).filter((v): v is string => Boolean(v)))];
   const ruleTaskRows = ruleTaskIds.length
     ? await db.select({ id: task.id, title: task.title }).from(task).where(inArray(task.id, ruleTaskIds))
@@ -319,6 +325,19 @@ export default async function SettingsPage({
         <div className="mt-4">
           <Banner tone="danger">{error}</Banner>
         </div>
+      )}
+
+      {foundingSetup && (
+        <p className="mt-3 text-[length:var(--text-body)] text-[var(--text)]">
+          <Link href="/setup" className="font-medium text-[var(--accent-1)] underline">
+            Review community setup
+          </Link>
+          <span className="text-[var(--text-muted)]">
+            {foundingSetup.next
+              ? ` · ${foundingSetup.totalCount - foundingSetup.doneCount} of ${foundingSetup.totalCount} steps still to do`
+              : " · every step is in place"}
+          </span>
+        </p>
       )}
 
       {!tab && (await getFoundersAssemblyPromptState(viewing.communityId)) === "show" && (

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { community, dateDisplayModeEnum, objectionOverruleModeEnum, tier } from "@/db/schema";
+import { community, dateDisplayModeEnum, membershipModelEnum, objectionOverruleModeEnum, tier } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { requireFormAudience } from "../forms";
 import { AppError, NotFoundError } from "../errors";
@@ -43,6 +43,9 @@ export async function getCommunity(actor: Member) {
 // Phase 22 — see src/lib/modules.ts.
 export const updateCommunityInput = z.object({
   name: z.string().min(1).optional(),
+  // How people belong: in cohorts, on a rolling basis or for a fixed term.
+  // Set by the founding setup walkthrough (src/lib/founding-setup.ts).
+  membershipModel: z.enum(membershipModelEnum.enumValues).optional(),
   cyclesEnabled: z.boolean().optional(),
   phasesEnabled: z.boolean().optional(),
   defaultDateDisplayMode: z.enum(dateDisplayModeEnum.enumValues).optional(),
@@ -240,6 +243,7 @@ export async function updateCommunity(actor: Member, input: UpdateCommunityInput
       .update(community)
       .set({
         ...(input.name !== undefined && { name: input.name }),
+        ...(input.membershipModel !== undefined && { membershipModel: input.membershipModel }),
         ...(input.cyclesEnabled !== undefined && { cyclesEnabled: input.cyclesEnabled }),
         ...(input.phasesEnabled !== undefined && { phasesEnabled: input.phasesEnabled }),
         ...(input.defaultDateDisplayMode !== undefined && { defaultDateDisplayMode: input.defaultDateDisplayMode }),

@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { member, type member as memberTable } from "@/db/schema";
 import { computeGettingStarted } from "./getting-started";
+import { shouldLandOnFoundingSetup } from "./founding-setup";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -33,7 +34,15 @@ type Member = typeof memberTable.$inferSelect;
  * between somebody and their own community — the posture this codebase takes
  * everywhere else.
  */
-export async function firstLoginDestination(memberRow: Member): Promise<"/getting-started" | "/dashboard"> {
+export async function firstLoginDestination(memberRow: Member): Promise<"/getting-started" | "/dashboard" | "/setup"> {
+  // The founder of a brand-new community lands on the founding setup first
+  // (docs/plans/permissions-overhaul-plan.md §4.1), once: the same stamp as
+  // the walkthrough below, so a second login is the dashboard. The setup's
+  // last page hands on to /getting-started.
+  if (await shouldLandOnFoundingSetup(memberRow)) {
+    await db.update(member).set({ gettingStartedShownAt: new Date() }).where(eq(member.id, memberRow.id));
+    return "/setup";
+  }
   const gs = await computeGettingStarted(memberRow);
   if (!gs.next) return "/dashboard";
   const shownAt = memberRow.gettingStartedShownAt;
@@ -53,7 +62,7 @@ export async function firstLoginDestination(memberRow: Member): Promise<"/gettin
  * is the only answer that can't get anyone locked out — it sends them to log
  * in if there's no session.
  */
-export async function firstLoginDestinationFor(memberId: string): Promise<"/getting-started" | "/dashboard"> {
+export async function firstLoginDestinationFor(memberId: string): Promise<"/getting-started" | "/dashboard" | "/setup"> {
   const [row] = await db.select().from(member).where(eq(member.id, memberId));
   return row ? firstLoginDestination(row) : "/getting-started";
 }

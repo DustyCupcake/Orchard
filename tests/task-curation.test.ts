@@ -445,16 +445,18 @@ describe("task curation: open", () => {
     await expect(deleteTask(s.bob, claimed.id)).rejects.toThrow(ForbiddenError);
   });
 
-  it("is open by default for a community created through the app, and closing it takes effect", async () => {
+  it("is CLOSED for a community created through the app (slice 8), and openCurationForNewCommunity still opens it, idempotently", async () => {
     await resetDatabase();
     const created = await getOrCreateCommunity();
+    expect(await db.select().from(openPermissionGrant).where(eq(openPermissionGrant.communityId, created.id))).toEqual([]);
+    expect(created.foundingBootstrap).toBe(true);
+
+    // The helper is kept for the legacy open state.
+    await openCurationForNewCommunity(created.id);
+    await openCurationForNewCommunity(created.id);
     const rows = await db.select().from(openPermissionGrant).where(eq(openPermissionGrant.communityId, created.id));
     expect(rows.map((r) => r.moduleKey).sort()).toEqual(["community_task_curation", "task_curation"]);
     expect(rows.every((r) => r.openedBy === null)).toBe(true);
-
-    // Idempotent.
-    await openCurationForNewCommunity(created.id);
-    expect(await db.select().from(openPermissionGrant).where(eq(openPermissionGrant.communityId, created.id))).toHaveLength(2);
   });
 });
 

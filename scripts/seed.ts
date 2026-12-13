@@ -15,18 +15,12 @@ const client = postgres(connectionString);
 const db = drizzle(client, { schema });
 
 async function main() {
+  // A fresh community starts with curation closed and the founder bootstrap
+  // on (docs/plans/permissions-overhaul-plan.md §4, slice 8).
   const [orchardTown] = await db
     .insert(schema.community)
-    .values({ name: "Orchard Town" })
+    .values({ name: "Orchard Town", foundingBootstrap: true })
     .returning();
-  // Curation starts open (docs/plans/permissions-overhaul-plan.md §4, slice 8).
-  await db
-    .insert(schema.openPermissionGrant)
-    .values([
-      { communityId: orchardTown.id, moduleKey: "task_curation", openedBy: null },
-      { communityId: orchardTown.id, moduleKey: "community_task_curation", openedBy: null },
-    ])
-    .onConflictDoNothing();
   console.log("Created community:", orchardTown.name);
 
   const [fruit] = await db

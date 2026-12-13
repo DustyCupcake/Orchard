@@ -51,14 +51,21 @@ export default function TimeZoneInput({
   defaultValue,
   placeholder = "UTC",
   className = INPUT,
+  id,
+  "aria-describedby": ariaDescribedBy,
 }: {
   defaultValue?: string | null;
   placeholder?: string;
   className?: string;
+  /** For a <label htmlFor> and a hint (the founding setup uses both). */
+  id?: string;
+  "aria-describedby"?: string;
 }) {
   return (
     <>
       <input
+        id={id}
+        aria-describedby={ariaDescribedBy}
         type="text"
         name="timeZone"
         defaultValue={defaultValue ?? ""}
