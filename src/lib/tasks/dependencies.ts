@@ -1,11 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
+import { db, type Tx } from "@/db";
 import { task, taskDependency } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { requireCuratorForTask } from "../curation";
 import { AppError, ConflictError, NotFoundError } from "../errors";
 import { requireNotOnsiteLockedForCommunity } from "../onsite-mode";
+import { getTaskRef, notifyTaskHolders, recordTaskStructureChange } from "../task-change-notice";
 import { requireTaskInCommunity } from "./shared";
 
 type Member = typeof memberTable.$inferSelect;
@@ -78,19 +79,52 @@ export async function addTaskDependency(
     throw new ConflictError("That would create a circular dependency");
   }
 
-  const [created] = await db.insert(taskDependency).values({ taskId, dependsOnTaskId }).returning();
+  const logged = !options.skipCurationGate;
+  const [dependsOn] = await db.select({ title: task.title }).from(task).where(eq(task.id, dependsOnTaskId));
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(taskDependency).values({ taskId, dependsOnTaskId }).returning();
+    if (logged) await logDependencyChange(tx, actor, taskId, "created", null, dependsOn?.title ?? null);
+    return row;
+  });
+  if (logged) await tellHoldersAboutDependency(actor, taskId, "added", dependsOn?.title ?? "a task");
   return created;
+}
+
+async function logDependencyChange(
+  tx: Tx,
+  actor: Member,
+  taskId: string,
+  action: "created" | "deleted",
+  oldTitle: string | null,
+  newTitle: string | null,
+) {
+  const ref = await getTaskRef(taskId);
+  if (!ref) return;
+  await recordTaskStructureChange(tx, actor, ref, [
+    { field: "dependency", action, oldValue: oldTitle, newValue: newTitle },
+  ]);
+}
+
+async function tellHoldersAboutDependency(actor: Member, taskId: string, verb: "added" | "removed", title: string) {
+  const ref = await getTaskRef(taskId);
+  if (ref) await notifyTaskHolders(actor, ref, `changed this task's dependencies: ${verb} '${title}'`);
 }
 
 export async function removeTaskDependency(actor: Member, taskId: string, dependsOnTaskId: string) {
   await requireNotOnsiteLockedForCommunity(actor.communityId);
   await requireCuratorForTask(actor, taskId);
 
-  const deleted = await db
-    .delete(taskDependency)
-    .where(and(eq(taskDependency.taskId, taskId), eq(taskDependency.dependsOnTaskId, dependsOnTaskId)))
-    .returning();
+  const [dependsOn] = await db.select({ title: task.title }).from(task).where(eq(task.id, dependsOnTaskId));
+  const deleted = await db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(taskDependency)
+      .where(and(eq(taskDependency.taskId, taskId), eq(taskDependency.dependsOnTaskId, dependsOnTaskId)))
+      .returning();
+    if (rows.length > 0) await logDependencyChange(tx, actor, taskId, "deleted", dependsOn?.title ?? null, null);
+    return rows;
+  });
   if (deleted.length === 0) {
     throw new NotFoundError("Dependency not found");
   }
+  await tellHoldersAboutDependency(actor, taskId, "removed", dependsOn?.title ?? "a task");
 }

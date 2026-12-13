@@ -16,6 +16,7 @@ import {
   type PermissionModuleKey,
 } from "./permissions";
 import { isAdmin } from "./settings/admins";
+import { getTaskRef, notifyTaskHolders } from "./task-change-notice";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -185,12 +186,21 @@ export async function applyTaskGrantSelection(
     if (!decisions.get(moduleKey)?.allowed) {
       result.kept.push(moduleKey);
     } else if (selected.has(moduleKey)) {
-      await addPermissionGrant(actor, moduleKey, taskId);
+      await addPermissionGrant(actor, moduleKey, taskId, { notify: false });
       result.added.push(moduleKey);
     } else {
-      await removePermissionGrant(actor, moduleKey, taskId);
+      await removePermissionGrant(actor, moduleKey, taskId, { notify: false });
       result.removed.push(moduleKey);
     }
+  }
+  // One notice for the whole selection, not one per module.
+  const parts = [
+    ...(result.added.length > 0 ? [`added ${result.added.map((k) => PERMISSION_MODULE_LABELS[k]).join(", ")}`] : []),
+    ...(result.removed.length > 0 ? [`removed ${result.removed.map((k) => PERMISSION_MODULE_LABELS[k]).join(", ")}`] : []),
+  ];
+  if (parts.length > 0) {
+    const ref = await getTaskRef(taskId);
+    if (ref) await notifyTaskHolders(actor, ref, `changed what this task grants: ${parts.join("; ")}`);
   }
   return result;
 }

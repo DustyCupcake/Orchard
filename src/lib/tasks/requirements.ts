@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { db, type DbOrTx } from "@/db";
+import { db, type DbOrTx, type Tx } from "@/db";
 import { member, requirement, task, taskAssignment, tier } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { requireCuratorForTask } from "../curation";
@@ -8,6 +8,7 @@ import { NotFoundError } from "../errors";
 import { memberHasTier } from "../eligibility";
 import { memberSpeaksLanguage } from "../member-languages";
 import { requireNotOnsiteLockedForCommunity } from "../onsite-mode";
+import { getTaskRef, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
 import { requireTaskInCommunity } from "./shared";
 
 type Member = typeof memberTable.$inferSelect;
@@ -75,16 +76,78 @@ export async function createRequirement(
   if (options.skipCurationGate) await requireTaskInCommunity(actor, taskId);
   else await requireCuratorForTask(actor, taskId);
 
-  const [created] = await db
-    .insert(requirement)
-    .values({
-      taskId,
-      type: input.type,
-      mode: input.mode ?? "individual_gate",
-      value: input.value,
-    })
-    .returning();
+  const [created] = await db.transaction(async (tx) => {
+    const rows = await tx
+      .insert(requirement)
+      .values({
+        taskId,
+        type: input.type,
+        mode: input.mode ?? "individual_gate",
+        value: input.value,
+      })
+      .returning();
+    // A task made a moment ago has no holders to tell and no history worth
+    // keeping yet (skipCurationGate); an edit to an existing one is logged.
+    if (!options.skipCurationGate) {
+      await logRequirementChange(tx, actor, taskId, "created", null, rows[0]);
+    }
+    return rows;
+  });
+  if (!options.skipCurationGate) await tellHoldersAboutRequirement(actor, taskId, "created", null, created);
   return created;
+}
+
+// A requirement as a phrase a reader can follow: "Food safety" (a tier by
+// name), "speaks Spanish", "has completed 'Peel the pears'", or the custom flag.
+export async function requirementPhrase(
+  dbOrTx: DbOrTx,
+  req: { type: Requirement["type"]; value: unknown },
+): Promise<string> {
+  const value = req.value as Record<string, unknown>;
+  if (req.type === "tier" && typeof value.tierId === "string") {
+    const [row] = await dbOrTx.select({ name: tier.name }).from(tier).where(eq(tier.id, value.tierId));
+    return row?.name ?? "a tier";
+  }
+  if (req.type === "language" && typeof value.language === "string") return `speaks ${value.language}`;
+  if (req.type === "completed_task" && typeof value.taskId === "string") {
+    const [row] = await dbOrTx.select({ title: task.title }).from(task).where(eq(task.id, value.taskId));
+    return `has completed ${row?.title ?? "a task"}`;
+  }
+  if (req.type === "custom" && typeof value.flag === "string") return value.flag;
+  return req.type;
+}
+
+async function logRequirementChange(
+  tx: Tx,
+  actor: Member,
+  taskId: string,
+  action: TaskFieldChange["action"],
+  before: Requirement | null,
+  after: Requirement | null,
+) {
+  const ref = await getTaskRef(taskId);
+  if (!ref) return;
+  const change: TaskFieldChange = {
+    field: "requirement",
+    action,
+    oldValue: before ? await requirementPhrase(tx, before) : null,
+    newValue: after ? await requirementPhrase(tx, after) : null,
+  };
+  await recordTaskStructureChange(tx, actor, ref, [change]);
+}
+
+async function tellHoldersAboutRequirement(
+  actor: Member,
+  taskId: string,
+  action: TaskFieldChange["action"],
+  before: Requirement | null,
+  after: Requirement | null,
+) {
+  const ref = await getTaskRef(taskId);
+  if (!ref) return;
+  const verb = action === "created" ? "added" : action === "deleted" ? "removed" : "changed";
+  const subject = await requirementPhrase(db, (after ?? before)!);
+  await notifyTaskHolders(actor, ref, `changed this task's requirements: ${verb} '${subject}'`);
 }
 
 export async function updateRequirement(
@@ -96,13 +159,26 @@ export async function updateRequirement(
   await requireNotOnsiteLockedForCommunity(actor.communityId);
   await requireCuratorForTask(actor, taskId);
 
-  const [updated] = await db
-    .update(requirement)
-    .set({ value: input.value })
-    .where(and(eq(requirement.id, requirementId), eq(requirement.taskId, taskId)))
-    .returning();
-  if (!updated) {
+  const [before] = await db
+    .select()
+    .from(requirement)
+    .where(and(eq(requirement.id, requirementId), eq(requirement.taskId, taskId)));
+  if (!before) {
     throw new NotFoundError("Requirement not found");
+  }
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(requirement)
+      .set({ value: input.value })
+      .where(and(eq(requirement.id, requirementId), eq(requirement.taskId, taskId)))
+      .returning();
+    if (!row) throw new NotFoundError("Requirement not found");
+    await logRequirementChange(tx, actor, taskId, "updated", before, row);
+    return row;
+  });
+  // A resubmitted, unchanged value is neither logged nor worth a notice.
+  if ((await requirementPhrase(db, before)) !== (await requirementPhrase(db, updated))) {
+    await tellHoldersAboutRequirement(actor, taskId, "updated", before, updated);
   }
   return updated;
 }
@@ -111,13 +187,25 @@ export async function deleteRequirement(actor: Member, taskId: string, requireme
   await requireNotOnsiteLockedForCommunity(actor.communityId);
   await requireCuratorForTask(actor, taskId);
 
-  const deleted = await db
-    .delete(requirement)
-    .where(and(eq(requirement.id, requirementId), eq(requirement.taskId, taskId)))
-    .returning({ id: requirement.id });
+  const [before] = await db
+    .select()
+    .from(requirement)
+    .where(and(eq(requirement.id, requirementId), eq(requirement.taskId, taskId)));
+  if (!before) {
+    throw new NotFoundError("Requirement not found");
+  }
+  const deleted = await db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(requirement)
+      .where(and(eq(requirement.id, requirementId), eq(requirement.taskId, taskId)))
+      .returning({ id: requirement.id });
+    if (rows.length > 0) await logRequirementChange(tx, actor, taskId, "deleted", before, null);
+    return rows;
+  });
   if (deleted.length === 0) {
     throw new NotFoundError("Requirement not found");
   }
+  await tellHoldersAboutRequirement(actor, taskId, "deleted", before, null);
 }
 
 async function isSatisfied(dbOrTx: DbOrTx, member: Member, req: Requirement): Promise<boolean> {

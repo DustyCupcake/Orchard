@@ -56,6 +56,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   },
   {
     date: "2026-12-13",
+    title: "You are told when someone changes a task you hold",
+    summary:
+      "When a curator or an Admin adds or removes a permission on your task, or changes its branch, placement, openness, requirements or dependencies, you get one notification saying who did it, so you can say if it doesn't look right.",
+    points: [
+      "It is one message per change, not one per field, and you are never told about your own change. Shadows are not told.",
+      "It is a notification choice like the others: Settings, Notifications, \"Someone changes a task you hold\". It is a push, on by default.",
+      "The task page has a Changes section that lists the latest changes, who made them and when. Everything is also on Settings, History.",
+    ],
+    source: "permissions overhaul: notifications and the change log",
+  },
+  {
+    date: "2026-12-13",
     title: "Any permission can be given to several tasks",
     summary:
       "A permission no longer belongs to just one task. Giving Budget, Backstop, Recruitment or any other permission to a second task adds it beside the first instead of moving it.",

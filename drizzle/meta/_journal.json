@@ -995,6 +995,13 @@
       "when": 1797184558188,
       "tag": "0141_task_confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1797184600000,
+      "tag": "0142_task_structure_log",
+      "breakpoints": true
     }
   ]
 }

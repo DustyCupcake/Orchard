@@ -401,7 +401,11 @@ Each is a standalone feature, tested against real Postgres, verified in Docker, 
    co-holder warnings.
 4. **Autocomplete and Settings overview.** Typeahead component, task-page field, proposals, the
    reworked Access & permissions tab with the branch-links editor.
-5. **Notifications and log surfacing** for grant and structural changes (§2.5).
+5. **Notifications and log surfacing (built)** for grant and structural changes (§2.5). Grants were
+   already logged by add/remove; they are now keyed by the task, clone, pack import and the
+   backstop task log too, structural edits log as `task_structure` (migration 0142, an enum
+   value; no new table), and holders get one `task_changed` push per action. A "Changes"
+   disclosure on the task page reads the same rows.
 6. **Admin bootstrap fix** (§2.6): the latch set by any first holder, and the openness filter
    removed. Small, independent, and worth shipping first because today every member can pass
    `requireAdmins` in communities whose admin was claimed without endorsement.

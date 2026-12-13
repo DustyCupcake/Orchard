@@ -35,6 +35,9 @@ export const settingsChangeEntityEnum = pgEnum("settings_change_entity", [
   "open_permission_grant",
   "bulk_member_import",
   "member_sign_in",
+  // A task's structure (branch, placement, openness, requirements,
+  // dependencies...), keyed by entityId = the task. Permissions overhaul §2.5.
+  "task_structure",
 ]);
 
 // One row per changed FIELD, not per save. A save that touches six columns is

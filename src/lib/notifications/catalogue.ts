@@ -108,6 +108,18 @@ const DEFINED = defineCategories([
     emailRequired: true,
   },
   {
+    key: "task_changed",
+    // "asked": it invites a response (push back), and that puts it in the
+    // thin default and the "just the essentials" preset.
+    group: "asked",
+    label: "Someone changes a task you hold",
+    description:
+      "A curator or admin adds or removes what a task grants, or changes its branch, placement, openness, requirements or dependencies. One message per change, so you can push back if it doesn't look right.",
+    defaults: { push: true, email: false },
+    lockScreen: "specific",
+    noEmail: true,
+  },
+  {
     key: "input_round_open",
     group: "rounds",
     label: "A round of questions opens",
