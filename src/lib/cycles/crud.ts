@@ -29,7 +29,8 @@ import { cloneSpatialPlanIntoNewCycle } from "../spatial-planning";
 import { addSuggestions } from "../tasks/suggestions";
 import { recomputeCalendarEventDatesForCycle } from "../calendar-events";
 import { normalizeTaskMilestonesForCycle, normalizeTaskMilestonesForPhase } from "../tasks/milestones";
-import { copyPermissionGrants, logPermissionClaim, type PermissionModuleKey } from "../permissions";
+import { copyPermissionGrants, logPermissionClaim, PERMISSION_MODULE_LABELS, type PermissionModuleKey } from "../permissions";
+import { recordSettingChanges } from "../settings/history";
 import { ensureNewEventBudget } from "../budget/cycles";
 import { requireCycleOpen } from "./lifecycle";
 import { isValidTimeZone } from "../dates/timezone";
@@ -390,7 +391,7 @@ async function cloneMostRecentCycle(
     await cloneDependencies(tx, taskIdMap);
     await cloneTaskMilestones(tx, taskIdMap, phaseIdMap);
     await cloneWikiAndResources(tx, taskIdMap);
-    await clonePermissionGrants(tx, taskIdMap);
+    await clonePermissionGrants(tx, taskIdMap, actor);
 
     // §2.6/D9-D11 — the roster carries across a clone (see
     // cloneShiftRoster below): the placement (series rows, confirmed and
@@ -849,6 +850,15 @@ async function createBackstopTask(tx: Tx, actor: Member, cycleId: string) {
     moduleKey: "backstop",
     taskId: backstopTask.id,
   });
+  await recordSettingChanges(tx, {
+    actor,
+    entity: "permission_grant",
+    action: "created",
+    entityId: backstopTask.id,
+    entityLabel: PERMISSION_MODULE_LABELS.backstop,
+    current: {},
+    changes: { moduleKey: "backstop", grantingTask: backstopTask.title },
+  });
   await tx.insert(taskAssignment).values({ taskId: backstopTask.id, memberId: actor.id });
 
   // The grant is written first precisely so this sees it: logPermissionClaim
@@ -880,7 +890,7 @@ async function ensureCloneHasBackstop(tx: Tx, actor: Member, newCycleId: string)
 // copyPermissionGrants helper (the same one pack import calls, §4.4);
 // this function is just the clone path's way of building that helper's
 // per-task module-key map from the source cycle's live grant rows.
-async function clonePermissionGrants(tx: Tx, taskIdMap: Map<string, string>) {
+async function clonePermissionGrants(tx: Tx, taskIdMap: Map<string, string>, actor: Member) {
   if (taskIdMap.size === 0) return;
 
   const oldGrants = await tx
@@ -895,7 +905,7 @@ async function clonePermissionGrants(tx: Tx, taskIdMap: Map<string, string>) {
     if (!keys.includes(g.moduleKey)) keys.push(g.moduleKey);
     moduleKeysByTask.set(taskIdMap.get(g.taskId)!, keys);
   }
-  await copyPermissionGrants(tx, oldGrants[0].communityId, moduleKeysByTask);
+  await copyPermissionGrants(tx, oldGrants[0].communityId, moduleKeysByTask, actor);
 }
 
 // §2.6/§4.8 — clone carries the roster. Placement is the declaration,

@@ -39,6 +39,7 @@ import {
 } from "@/lib/tasks";
 import { SUGGESTION_REASON_LABEL, joinReasons, listSuggestionsForTasks } from "@/lib/tasks/suggestions";
 import { getCommunity } from "@/lib/settings";
+import { listTaskChanges } from "@/lib/task-change-notice";
 import { isCuratorFor } from "@/lib/curation";
 import { getCycle, resolveCrossCycleContext, scopeLabel } from "@/lib/cycles";
 import { isModuleEnabled } from "@/lib/modules";
@@ -228,6 +229,7 @@ export default async function TaskDetailPage({
   const crossCycle = await resolveCrossCycleContext(viewing, taskCycle, scopeParam ?? null);
   const taskPath = `/tasks/${taskRow.id}`;
 
+  const taskChanges = await listTaskChanges(viewing, id, 10);
   const groupCoverage = await getGroupCoverageStatus(db, id, requirements);
   const shiftsModuleOn = isModuleEnabled(communityRow, "shifts");
   // D10 (§4.8) — a standing series is the standing scope's shift manager's
@@ -640,6 +642,26 @@ export default async function TaskDetailPage({
         </p>
       )}
       {taskRow.description && <p className="mt-3 text-[length:var(--text-body)] text-[var(--text)]">{taskRow.description}</p>}
+
+      {taskChanges.length > 0 && (
+        <details className="mt-3" id="changes">
+          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">
+            Changes ({taskChanges.length})
+          </summary>
+          <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+            What was changed about this task&rsquo;s access, placement and requirements, and by whom. If
+            something doesn&rsquo;t look right, talk to them or your coordination.
+          </p>
+          <ul className="mt-2 flex flex-col gap-1 text-[length:var(--text-body)] text-[var(--text)]">
+            {taskChanges.map((c) => (
+              <li key={c.key}>
+                <span className="font-medium">{c.actorName}</span> {c.lines.join("; ")}{" "}
+                <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">· {clock.date(c.at)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="mt-3 flex flex-wrap items-start gap-2">
         <details className="group">

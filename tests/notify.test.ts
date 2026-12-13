@@ -110,6 +110,7 @@ describe("the catalogue", () => {
         "shift_starting_soon",
         "application_received",
         "support_request",
+        "task_changed",
       ].sort(),
     );
   });

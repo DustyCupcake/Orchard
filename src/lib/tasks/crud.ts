@@ -1,6 +1,6 @@
 import { and, arrayContains, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
+import { db, type Tx } from "@/db";
 import {
   branch,
   browseInterest,
@@ -34,6 +34,7 @@ import {
   lockPermissionGrantTask,
 } from "../permissions";
 import { requireAdmins } from "../settings/admins";
+import { describeFieldChange, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
 import { computeRequirementFitScore, getGroupCoverageStatus, getUnmetRequirements } from "./requirements";
 import { getTaskDeadline } from "./milestones";
 import { addSuggestions } from "./suggestions";
@@ -441,6 +442,23 @@ function changesContent(existing: typeof task.$inferSelect, input: UpdateTaskInp
 // curation check and the write (security review L2). Lock order is advisory
 // then row, the same as addPermissionGrant.
 export async function updateTask(actor: Member, taskId: string, input: UpdateTaskInput) {
+  const pending: { changes: TaskFieldChange[] } = { changes: [] };
+  const updated = await updateTaskInTx(actor, taskId, input, pending);
+  // One notice for the whole edit, after it has committed (permissions
+  // overhaul §2.5): holders can push back, and never hear it once per field.
+  if (pending.changes.length > 0) {
+    const labels = pending.changes.map((c) => describeFieldChange(c));
+    await notifyTaskHolders(actor, { id: updated.id, title: updated.title }, `changed this task: ${labels.join("; ")}`);
+  }
+  return updated;
+}
+
+async function updateTaskInTx(
+  actor: Member,
+  taskId: string,
+  input: UpdateTaskInput,
+  pending: { changes: TaskFieldChange[] },
+) {
   return db.transaction(async (tx) => {
     await lockPermissionGrantTask(tx, taskId);
     const [existing] = await tx
@@ -589,8 +607,50 @@ export async function updateTask(actor: Member, taskId: string, input: UpdateTas
       .where(eq(task.id, taskId))
       .returning();
 
+    if (structuralChange) {
+      const changes = await describeStructuralChanges(tx, existing, updated);
+      await recordTaskStructureChange(tx, actor, { id: updated.id, title: updated.title }, changes);
+      pending.changes = changes;
+    }
+
     return updated;
   });
+}
+
+// What a structural edit changed, as readable old/new text (names, not ids),
+// from the stored row before and after.
+async function describeStructuralChanges(
+  tx: Tx,
+  before: typeof task.$inferSelect,
+  after: typeof task.$inferSelect,
+): Promise<TaskFieldChange[]> {
+  const out: TaskFieldChange[] = [];
+  const push = (field: TaskFieldChange["field"], oldValue: string | null, newValue: string | null) => {
+    if (oldValue !== newValue) out.push({ field, action: "updated", oldValue, newValue });
+  };
+  const nameOf = async (table: typeof branch | typeof cycle | typeof phase, id: string | null) => {
+    if (!id) return null;
+    const [row] = await tx.select({ name: table.name }).from(table).where(eq(table.id, id));
+    return row?.name ?? null;
+  };
+  if (before.branchId !== after.branchId) {
+    push("branch", await nameOf(branch, before.branchId), await nameOf(branch, after.branchId));
+  }
+  if (before.cycleId !== after.cycleId) {
+    push("event", await nameOf(cycle, before.cycleId), await nameOf(cycle, after.cycleId));
+  }
+  if (before.phaseId !== after.phaseId) {
+    push("phase", await nameOf(phase, before.phaseId), await nameOf(phase, after.phaseId));
+  }
+  push("critical", before.critical ? "yes" : "no", after.critical ? "yes" : "no");
+  push("openness", before.openness, after.openness);
+  push(
+    "endorsementThreshold",
+    before.endorsementThreshold === null ? null : String(before.endorsementThreshold),
+    after.endorsementThreshold === null ? null : String(after.endorsementThreshold),
+  );
+  push("browsePeriodEnd", before.browsePeriodEnd?.toISOString() ?? null, after.browsePeriodEnd?.toISOString() ?? null);
+  return out;
 }
 
 // Conservative on purpose: this domain treats tasks as durable records

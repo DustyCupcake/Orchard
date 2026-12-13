@@ -4,6 +4,7 @@ import { community, conflictReport, member, openPermissionGrant, permissionGrant
 import type { member as memberTable } from "@/db/schema";
 import { ConfirmationRequiredError, NotFoundError } from "./errors";
 import { recordSettingChanges } from "./settings/history";
+import { getTaskRef, notifyTaskHolders } from "./task-change-notice";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -769,14 +770,20 @@ async function requireTaskInCommunity(tx: Tx, communityId: string, taskId: strin
 // hold the module). A no-op if this exact (community, module, task) grant
 // already exists. The scope is not an argument: it comes from where the
 // granted task itself sits (`task.cycleId`).
+//
+// The task's holders are told once, after the commit (permissions overhaul
+// §2.5), by whoever it is who attaches it: an admin, a curator, a script.
+// `notify: false` is for a caller that attaches several modules in one action
+// and sends the one batched notice itself (applyTaskGrantSelection).
 export async function addPermissionGrant(
   actor: Member,
   moduleKey: PermissionModuleKey,
   taskId: string,
-): Promise<void> {
+  options: { notify?: boolean } = {},
+): Promise<boolean> {
   const communityId = actor.communityId;
 
-  await db.transaction(async (tx) => {
+  const added = await db.transaction(async (tx) => {
     await lockPermissionGrantTask(tx, taskId);
     await requireTaskInCommunity(tx, communityId, taskId);
     const existing = await tx
@@ -800,13 +807,21 @@ export async function addPermissionGrant(
         actor,
         entity: "permission_grant",
         action: "created",
-        entityId: null,
+        // Keyed by the task so its own page can show the changes to it.
+        entityId: taskId,
         entityLabel: PERMISSION_MODULE_LABELS[moduleKey],
         current: {},
         changes: { moduleKey, grantingTask: held?.title ?? taskId },
       });
+      return true;
     }
+    return false;
   });
+  if (added && options.notify !== false) {
+    const ref = await getTaskRef(taskId);
+    if (ref) await notifyTaskHolders(actor, ref, `added ${PERMISSION_MODULE_LABELS[moduleKey]} access to this task`);
+  }
+  return added;
 }
 
 // Remove a specific task's grant of this module — the plain inverse of
@@ -824,10 +839,10 @@ export async function removePermissionGrant(
   actor: Member,
   moduleKey: PermissionModuleKey,
   taskId: string,
-  options: { confirmedLastAdmin?: boolean } = {},
-): Promise<void> {
+  options: { confirmedLastAdmin?: boolean; notify?: boolean } = {},
+): Promise<boolean> {
   const communityId = actor.communityId;
-  await db.transaction(async (tx) => {
+  const removedGrant = await db.transaction(async (tx) => {
     await lockPermissionGrantTask(tx, taskId);
     await requireTaskInCommunity(tx, communityId, taskId);
 
@@ -879,13 +894,22 @@ export async function removePermissionGrant(
         actor,
         entity: "permission_grant",
         action: "deleted",
-        entityId: null,
+        entityId: taskId,
         entityLabel: PERMISSION_MODULE_LABELS[moduleKey],
         current: { moduleKey, grantingTask: held?.title ?? taskId },
         changes: { moduleKey, grantingTask: null },
       });
+      return true;
     }
+    return false;
   });
+  if (removedGrant && options.notify !== false) {
+    const ref = await getTaskRef(taskId);
+    if (ref) {
+      await notifyTaskHolders(actor, ref, `removed ${PERMISSION_MODULE_LABELS[moduleKey]} access from this task`);
+    }
+  }
+  return removedGrant;
 }
 
 // The shared core of cycle clone and task-pack import
@@ -901,6 +925,10 @@ export async function copyPermissionGrants(
   tx: Tx,
   communityId: string,
   moduleKeysByTask: Map<string, readonly PermissionModuleKey[]>,
+  // Who is cloning or importing, for the change log. Every grant that lands
+  // is logged under them (permissions overhaul §2.5). No notice goes out: a
+  // copy has no holders yet.
+  actor?: Member,
 ): Promise<void> {
   const rows: { communityId: string; moduleKey: PermissionModuleKey; taskId: string }[] = [];
   for (const [taskId, moduleKeys] of moduleKeysByTask) {
@@ -911,6 +939,23 @@ export async function copyPermissionGrants(
   }
   if (rows.length === 0) return;
   await tx.insert(permissionGrant).values(rows);
+  if (!actor) return;
+  const titles = new Map(
+    (await tx.select({ id: task.id, title: task.title }).from(task).where(inArray(task.id, [...new Set(rows.map((r) => r.taskId))]))).map(
+      (r) => [r.id, r.title],
+    ),
+  );
+  for (const r of rows) {
+    await recordSettingChanges(tx, {
+      actor,
+      entity: "permission_grant",
+      action: "created",
+      entityId: r.taskId,
+      entityLabel: PERMISSION_MODULE_LABELS[r.moduleKey],
+      current: {},
+      changes: { moduleKey: r.moduleKey, grantingTask: titles.get(r.taskId) ?? r.taskId },
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------

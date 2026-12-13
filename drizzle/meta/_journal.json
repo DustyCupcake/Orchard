@@ -988,6 +988,13 @@
       "when": 1797181089573,
       "tag": "0140_branch_permission_module",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1797184000000,
+      "tag": "0142_task_structure_log",
+      "breakpoints": true
     }
   ]
 }

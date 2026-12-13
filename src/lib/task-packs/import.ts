@@ -392,7 +392,7 @@ export async function commitPackImport(actor: Member, input: CommitPackImportInp
     }
 
     if (grantModuleKeysByTask.size > 0) {
-      await copyPermissionGrants(tx, actor.communityId, grantModuleKeysByTask);
+      await copyPermissionGrants(tx, actor.communityId, grantModuleKeysByTask, actor);
     }
 
     return newCycle;

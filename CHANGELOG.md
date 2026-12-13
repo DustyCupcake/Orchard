@@ -8,6 +8,20 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## permissions overhaul: notifications and the change log
+
+Slice 5 of [`docs/plans/permissions-overhaul-plan.md`](docs/plans/permissions-overhaul-plan.md) (§2.5), on `feat/permissions-overhaul-s5`. With curators handing out and changing things, the people carrying a task need a trail and a way to push back.
+
+**Log.** `addPermissionGrant` and `removePermissionGrant` already wrote `permission_grant` rows; they now set `entity_id` to the task so a task's own page can find them. `copyPermissionGrants` (event clone, pack import) takes the actor and logs each copied grant, and the Backstop task made with an event logs its grant. Structural edits had no history, and a per-task history table would have been the invasive choice, so they use `settings_change` with a new entity `task_structure` (migration `0142`, one `ADD VALUE`; 0141 is left for another slice and the journal gap is deliberate), keyed by `entity_id` = the task, one row per field with names rather than ids (`src/lib/task-change-notice.ts`). Written in the same transaction as the edit: `updateTask` (branch, event, phase, critical, openness, endorsement threshold, browse end, only when the value really changed), `createRequirement`/`updateRequirement`/`deleteRequirement`, `addTaskDependency`/`removeTaskDependency`. Requirements and dependencies written with `skipCurationGate` (a task being created) are not logged. The Settings History tab labels the new entity.
+
+**Notification.** New category `task_changed` ("Someone changes a task you hold", group Holding a duty, push on, no email), code-only, so no preference migration. `notifyTaskHolders` sends one notification per action to the task's non-shadow holders, never the actor, through `notify()` so preferences and the lock-screen rule apply; the body names the actor and, where it can tell, their capacity ("Carol (curating Fruit)", "(admin)"). It runs after the commit and never throws. `applyTaskGrantSelection` attaches with `notify: false` and sends one notice for the whole selection; `updateTask` sends one for all its fields; an unchanged resubmission sends nothing. The helper imports curation and admins lazily: a static cycle through `permissions.ts` leaves `PERMISSION_MODULE_KEYS` undefined while the module graph loads.
+
+**UI.** The task page has a **Changes** disclosure (latest ten, one line per save with who and when), fed by `listTaskChanges`. Grant changes made before this slice have no task key and do not appear there; they remain on Settings, History.
+
+**Docs.** `docs/spec.md` (a bullet after the grant tiers), the plan marks slice 5 built, a release note.
+
+Tests: `tests/task-change-notice.test.ts` (holders told once on grant add and remove, a whole selection, a structural edit, a requirement and a dependency; the actor and a shadow are not; a holder who turned the category off is not; no-ops are silent and unlogged; log rows carry the actor and the task; copied grants are logged and tell nobody; the task's change list).
+
 ## permissions overhaul: every module allows several tasks
 
 Slice 3 of [`docs/plans/permissions-overhaul-plan.md`](docs/plans/permissions-overhaul-plan.md) (§2.3 and the "No module is limited to one task" decision in §7), on `feat/permissions-overhaul-s3`. Nine modules (event scheduling owner, recruitment, spatial planning, shift management, backstop, budget, conflict team, feedback review, announcements) could be granted by one task per scope, enforced only by `setPermissionGrant` deleting the old row; a second grant silently replaced the first. That is gone. No migration: `permission_grant` never had a unique key.

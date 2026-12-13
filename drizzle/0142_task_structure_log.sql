@@ -1,0 +1,1 @@
+ALTER TYPE "public"."settings_change_entity" ADD VALUE 'task_structure';
