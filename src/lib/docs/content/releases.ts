@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Who shapes tasks is now a permission",
+    summary:
+      "Creating tasks, changing a task's branch, event or criticality, editing requirements and dependencies, and deleting tasks can now be limited to the people who curate that part of the community. Nothing changes until your community turns it off for everyone.",
+    points: [
+      "Two new permissions in Settings: Task curation (a branch) and Community task curation (everything). Coordination tasks carry them by default.",
+      "Right now they are open to everyone, so everything works as before. Closing them in Settings leaves shaping to the people holding a task that grants them, and to Admins.",
+      "Anyone can still propose a task. Holders can still edit their task's description, effort, capacity and tags.",
+      "If you cannot change a task's placement, the edit page shows it read-only instead of failing when you save.",
+    ],
+    source: "task curation: shaping tasks is a grant, and it ships open",
+  },
+  {
+    date: "2026-12-13",
     title: "Admins no longer have to be chosen by endorsement",
     summary:
       "Whether Admins is chosen by endorsement is now the community's choice, task by task. This also fixes a case where everyone could change settings after Admins was claimed the ordinary way.",

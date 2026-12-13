@@ -53,6 +53,11 @@ export async function splitSubtask(actor: Member, parentTaskId: string, input: S
     openness: input.openness,
     critical: input.critical,
     browsePeriodEnd: input.browsePeriodEnd,
+  }, undefined, {
+    // A holder splitting work off their own task is the holder's job
+    // (docs/plans/permissions-overhaul-plan.md §2.1: subtasks stay with
+    // holders), already authorized by the holds-the-parent check above.
+    skipCurationGate: true,
   });
 }
 

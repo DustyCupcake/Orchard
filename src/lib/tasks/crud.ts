@@ -3,17 +3,31 @@ import { z } from "zod";
 import { db, type Tx } from "@/db";
 import {
   branch,
+  browseInterest,
+  coordinatorPing,
   cycle,
+  engagementEvent,
   member,
   permissionGrant,
   phase,
+  placement,
   requirement,
+  shiftSeries,
   task,
   taskAssignment,
+  taskAxisValue,
+  taskComment,
   taskDependency,
+  taskJoinRequest,
   taskMilestone,
+  taskNomination,
+  taskProposal,
+  taskResource,
+  taskSignal,
+  taskWikiRevision,
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { isRealCuratorFor, requireCuratorFor } from "../curation";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import {
   allowsMultipleGrants,
@@ -169,14 +183,30 @@ async function checkDestinationScopeCollision(
   }
 }
 
+// Options for the write functions that curation gates
+// (docs/plans/permissions-overhaul-plan.md §3). `skipCurationGate` is for
+// callers that have already authorized the write by their own, narrower
+// rule, and must say so: a holder splitting a subtask off their own task,
+// a poll organizer's two auto-created tasks, the system-made accompaniment
+// task, a proposal activation that was just checked with requireCuratorFor.
+// Never pass it from a route or a form handler.
+export interface TaskWriteOptions {
+  skipCurationGate?: boolean;
+}
+
 // createdByMemberId defaults to the actor — the one exception is
 // activating a proposal, where the task should credit whoever originally
 // proposed it, not whoever happened to activate it (see
 // src/lib/proposals/crud.ts).
+//
+// Creating a task directly is a curation act (plan §2.1): anyone can still
+// *propose* one, but putting it straight on the board needs curation over
+// the branch and event it lands in.
 export async function createTask(
   actor: Member,
   input: CreateTaskInput,
   createdByMemberId?: string,
+  options: TaskWriteOptions = {},
 ) {
   const [branchRow] = await db
     .select()
@@ -188,6 +218,10 @@ export async function createTask(
 
   await validateCycleBelongsToCommunity(actor, input.cycleId);
   await validatePhaseBelongsToCycle(actor, input.cycleId ?? null, input.phaseId);
+
+  if (!options.skipCurationGate) {
+    await requireCuratorFor(actor, { branchId: input.branchId, cycleId: input.cycleId ?? null });
+  }
 
   const openness = input.openness ?? "request";
   const browsePeriodEnd = input.browsePeriodEnd ? new Date(input.browsePeriodEnd) : null;
@@ -416,6 +450,34 @@ export async function getTask(actor: Member, taskId: string) {
   return { ...row, assignments };
 }
 
+// The fields only a curator may change (plan §2.1): placement (branch,
+// event, phase), criticality, and the openness ladder with its threshold
+// and browse window. Compared against the stored row so resubmitting an
+// unchanged value is not a change.
+function changesStructure(
+  existing: typeof task.$inferSelect,
+  input: UpdateTaskInput,
+  resulting: { cycleId: string | null; phaseId: string | null; browsePeriodEnd: Date | null },
+): boolean {
+  if (input.branchId !== undefined && input.branchId !== existing.branchId) return true;
+  if (resulting.cycleId !== existing.cycleId) return true;
+  if (resulting.phaseId !== existing.phaseId) return true;
+  if (input.critical !== undefined && input.critical !== existing.critical) return true;
+  if (input.openness !== undefined && input.openness !== existing.openness) return true;
+  if (
+    input.endorsementThreshold !== undefined &&
+    input.endorsementThreshold !== existing.endorsementThreshold
+  ) {
+    return true;
+  }
+  if (input.browsePeriodEnd !== undefined) {
+    const before = existing.browsePeriodEnd?.getTime() ?? null;
+    const after = resulting.browsePeriodEnd?.getTime() ?? null;
+    if (before !== after) return true;
+  }
+  return false;
+}
+
 export async function updateTask(actor: Member, taskId: string, input: UpdateTaskInput) {
   const [existing] = await db
     .select()
@@ -476,8 +538,32 @@ export async function updateTask(actor: Member, taskId: string, input: UpdateTas
       : existing.endorsementThreshold;
   requireEndorsementFields(resultingOpenness, resultingBrowsePeriodEnd, resultingThreshold);
 
+  // Structure is a curation act, ordinary editing is not (plan §2.1). Title,
+  // description, tags, effort, magnitude and capacity stay with whoever can
+  // edit the task, so a holder can still raise capacity to ask for help.
+  // "Structural" means the value actually changes: the edit form resubmits
+  // every field, and an unchanged one must not turn a holder's edit into a
+  // curation request. A move needs curation over where the task is now AND
+  // where it ends up — otherwise a Fruit curator could push a task out of
+  // reach, or pull one in from a branch they do not shape.
+  const resultingBranchId = input.branchId ?? existing.branchId;
+  const structuralChange = changesStructure(existing, input, {
+    cycleId: resultingCycleId,
+    phaseId: resultingPhaseId,
+    browsePeriodEnd: resultingBrowsePeriodEnd,
+  });
+  if (structuralChange) {
+    await requireCuratorFor(
+      actor,
+      { branchId: existing.branchId, cycleId: existing.cycleId },
+      { branchId: resultingBranchId, cycleId: resultingCycleId },
+    );
+  }
+
   // If the task's cycle is changing and it carries single-cardinality grants,
-  // require Admin authorization and check for destination collisions.
+  // check for destination collisions. (This used to claim it required Admin
+  // and never checked; any move is now gated by curation over both ends,
+  // above, and only a changed openness on a grant-carrying task needs Admin.)
   const cycleIsChanging = input.cycleId !== undefined && input.cycleId !== existing.cycleId;
   if (cycleIsChanging) {
     const grantScopes = await getSingleCardinalityGrantScopesForTask(actor.communityId, taskId);
@@ -569,11 +655,34 @@ export async function deleteTask(actor: Member, taskId: string) {
   if (!existing) {
     throw new NotFoundError("Task not found");
   }
-  if (existing.createdBy !== actor.id) {
-    throw new ForbiddenError("Only the task's creator can delete it");
+  // Plan §2.1: a creator can still delete their own unclaimed task; anyone
+  // else needs curation over where it sits, and a curator can delete a
+  // claimed one too. Only *real* curation counts here, never the open
+  // default (isRealCuratorFor): until now only the creator of an unclaimed
+  // task could delete it, and curation shipping open must not hand every
+  // member the power to delete other people's — or claimed — tasks.
+  const ownUnclaimed = existing.createdBy === actor.id && existing.status === "unclaimed";
+  if (!ownUnclaimed) {
+    const curator = await isRealCuratorFor(actor, { branchId: existing.branchId, cycleId: existing.cycleId });
+    if (!curator) {
+      throw new ForbiddenError(
+        existing.createdBy === actor.id
+          ? "Only a task curator can delete a task that has been claimed"
+          : "Only the task's creator or a task curator can delete it",
+      );
+    }
   }
-  if (existing.status !== "unclaimed") {
-    throw new ConflictError("Only an unclaimed task can be deleted — release it first");
+
+  // Authority is never deleted by accident: a task that grants a permission
+  // is a role, and removing the grant is its own (admin-gated) decision. The
+  // grant row has always blocked this through its foreign key; say so.
+  const [grants] = await db
+    .select({ id: permissionGrant.id })
+    .from(permissionGrant)
+    .where(eq(permissionGrant.taskId, taskId))
+    .limit(1);
+  if (grants) {
+    throw new ConflictError("This task carries a permission grant — remove the grant before deleting it");
   }
 
   const [referencedBy] = await db
@@ -594,7 +703,44 @@ export async function deleteTask(actor: Member, taskId: string) {
     throw new ConflictError("Another task depends on this one");
   }
 
-  await db.delete(task).where(eq(task.id, taskId));
+  // A claimed task has rows hanging off it that an unclaimed one does not
+  // (holders, milestones, notes, join requests...). Own rows go with it;
+  // soft references from history and planning are cleared rather than
+  // blocking; anything that still points here (a Q&A, an accompaniment, a
+  // sensitive-field rule) stops the delete with a plain message instead of
+  // a database error.
+  try {
+    await db.transaction(async (tx) => {
+      for (const t of [
+        taskAssignment,
+        taskMilestone,
+        requirement,
+        taskComment,
+        taskWikiRevision,
+        taskResource,
+        taskJoinRequest,
+        taskNomination,
+        taskSignal,
+        coordinatorPing,
+        browseInterest,
+        taskAxisValue,
+      ]) {
+        await tx.delete(t).where(eq(t.taskId, taskId));
+      }
+      await tx.delete(taskDependency).where(eq(taskDependency.taskId, taskId));
+      await tx.update(engagementEvent).set({ taskId: null }).where(eq(engagementEvent.taskId, taskId));
+      await tx.update(taskProposal).set({ activatedTaskId: null }).where(eq(taskProposal.activatedTaskId, taskId));
+      await tx.update(shiftSeries).set({ sourceTaskId: null }).where(eq(shiftSeries.sourceTaskId, taskId));
+      await tx.update(placement).set({ linkedTaskId: null }).where(eq(placement.linkedTaskId, taskId));
+      await tx.delete(task).where(eq(task.id, taskId));
+    });
+  } catch (err) {
+    const pgCode = (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code;
+    if (pgCode === "23503") {
+      throw new ConflictError("Something else still refers to this task, so it cannot be deleted");
+    }
+    throw err;
+  }
 }
 
 // A narrow, standalone mutation for a task's suggestions — the same table

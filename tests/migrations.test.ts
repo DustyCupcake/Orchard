@@ -799,4 +799,57 @@ describe("migrating a database that already has data", () => {
     expect(byId.get(created)?.getting_started_shown_at).toBeNull();
     expect(await sql`select 1 from accompaniment_offer`).toHaveLength(0);
   });
+
+  // The curation pair (permissions overhaul slice 1). The enum is rebuilt, so
+  // this also proves rows already using the old type survive the rebuild, and
+  // that the data steps can use the new values in the same migration.
+  it("0139 attaches curation to every coordination task, opens it in every community, and keeps existing grants", async () => {
+    db = await createScratchDatabase();
+    await db.migrateBefore("0139_task_curation_grant");
+    const sql = db.sql;
+
+    const [communityA, communityB, memberA, branchA, branchB, taskBranch, taskCommunity, taskKitchen, taskBranch2] =
+      Array.from({ length: 9 }, uuid);
+    await sql`insert into community (id, name) values (${communityA}, 'A'), (${communityB}, 'B')`;
+    await sql`insert into member (id, community_id, name) values (${memberA}, ${communityA}, 'a')`;
+    await sql`insert into branch (id, community_id, name) values (${branchA}, ${communityA}, 'Fruit'), (${branchB}, ${communityB}, 'Veg')`;
+    const task = (id: string, communityId: string, branchId: string, title: string) =>
+      sql`insert into task (id, community_id, branch_id, title, effort, effort_magnitude, created_by)
+          values (${id}, ${communityId}, ${branchId}, ${title}, 'one_off', '{}', ${memberA})`;
+    await task(taskBranch, communityA, branchA, "Fruit coordination");
+    await task(taskCommunity, communityA, branchA, "Community coordination");
+    await task(taskKitchen, communityA, branchA, "Kitchen");
+    await task(taskBranch2, communityB, branchB, "Veg coordination");
+    await sql`insert into permission_grant (community_id, module_key, task_id) values
+      (${communityA}, 'branch_coordination', ${taskBranch}),
+      (${communityA}, 'community_coordination', ${taskCommunity}),
+      (${communityA}, 'kitchen', ${taskKitchen}),
+      (${communityB}, 'branch_coordination', ${taskBranch2})`;
+    await sql`insert into open_permission_grant (community_id, module_key, opened_by) values (${communityA}, 'recruitment', ${memberA})`;
+    await sql`insert into permission_holding (community_id, member_id, task_id, task_title, module_keys)
+      values (${communityA}, ${memberA}, ${taskBranch}, 'Fruit coordination', '{branch_coordination}')`;
+
+    await db.migrateTo("0139_task_curation_grant");
+
+    const grants = await sql`select task_id, module_key from permission_grant order by module_key, task_id`;
+    const byTask = (id: string) =>
+      grants.filter((g) => g.task_id === id).map((g) => g.module_key).sort();
+    expect(byTask(taskBranch)).toEqual(["branch_coordination", "task_curation"]);
+    expect(byTask(taskCommunity)).toEqual(["community_coordination", "community_task_curation"]);
+    expect(byTask(taskKitchen)).toEqual(["kitchen"]);
+    expect(byTask(taskBranch2)).toEqual(["branch_coordination", "task_curation"]);
+
+    const open = await sql`select community_id, module_key, opened_by from open_permission_grant order by community_id, module_key`;
+    const openFor = (id: string) => open.filter((o) => o.community_id === id).map((o) => o.module_key).sort();
+    expect(openFor(communityA)).toEqual(["community_task_curation", "recruitment", "task_curation"]);
+    expect(openFor(communityB)).toEqual(["community_task_curation", "task_curation"]);
+    // The member who opened recruitment is kept; the system-opened rows have none.
+    const byKey = new Map(open.filter((o) => o.community_id === communityA).map((o) => [o.module_key, o.opened_by]));
+    expect(byKey.get("recruitment")).toBe(memberA);
+    expect(byKey.get("task_curation")).toBeNull();
+
+    // The array column was rebuilt on the new type and kept its value.
+    const [holding] = await sql`select module_keys::text from permission_holding`;
+    expect(holding!.module_keys).toBe("{branch_coordination}");
+  });
 });

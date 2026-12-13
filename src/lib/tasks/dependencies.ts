@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { task, taskDependency } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { requireCuratorForTask } from "../curation";
 import { AppError, ConflictError, NotFoundError } from "../errors";
 import { requireNotOnsiteLockedForCommunity } from "../onsite-mode";
 import { requireTaskInCommunity } from "./shared";
@@ -43,9 +44,19 @@ async function dependsOnTransitively(startId: string, targetId: string): Promise
   return false;
 }
 
-export async function addTaskDependency(actor: Member, taskId: string, dependsOnTaskId: string) {
+// Dependencies decide what can be finished before what, so adding or
+// removing one is a curation act on the dependent task
+// (docs/plans/permissions-overhaul-plan.md §2.1). The task depended on is
+// only read: depending on a task you do not curate does not change it.
+export async function addTaskDependency(
+  actor: Member,
+  taskId: string,
+  dependsOnTaskId: string,
+  options: { skipCurationGate?: boolean } = {},
+) {
   await requireNotOnsiteLockedForCommunity(actor.communityId);
-  await requireTaskInCommunity(actor, taskId);
+  if (options.skipCurationGate) await requireTaskInCommunity(actor, taskId);
+  else await requireCuratorForTask(actor, taskId);
   await requireTaskInCommunity(actor, dependsOnTaskId);
 
   if (taskId === dependsOnTaskId) {
@@ -73,7 +84,7 @@ export async function addTaskDependency(actor: Member, taskId: string, dependsOn
 
 export async function removeTaskDependency(actor: Member, taskId: string, dependsOnTaskId: string) {
   await requireNotOnsiteLockedForCommunity(actor.communityId);
-  await requireTaskInCommunity(actor, taskId);
+  await requireCuratorForTask(actor, taskId);
 
   const deleted = await db
     .delete(taskDependency)

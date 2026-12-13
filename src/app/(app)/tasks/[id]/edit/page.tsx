@@ -15,6 +15,7 @@ import {
   listTasks,
   tierNameLookup,
 } from "@/lib/tasks";
+import { isCuratorFor } from "@/lib/curation";
 import { getCommunity, isAdmin, listBranches } from "@/lib/settings";
 import {
   allowsMultipleGrants,
@@ -118,6 +119,16 @@ export default async function TaskEditPage({
   // editing surface (see updateTaskPermissionGrantsAction in
   // ../actions.ts for the server-side enforcement this mirrors).
   const canGrantPermissions = await isAdmin(viewing);
+  // Structure (placement, criticality, requirements, dependencies) is a
+  // curation act (docs/plans/permissions-overhaul-plan.md §2.1); the server
+  // refuses it for anyone else, so this only decides what the page offers.
+  // Title, description, effort, capacity and tags stay open to every editor.
+  const canCurate = await isCuratorFor(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId });
+  const placementLabels = {
+    branch: branchRow?.name ?? "—",
+    event: taskCycle?.name ?? "No event (unscoped)",
+    phase: cyclePhases.find((p) => p.id === taskRow.phaseId)?.name ?? "No phase",
+  };
   const [communityGrants, grantedByThisTask] = canGrantPermissions
     ? await Promise.all([
         listGrantsWithTaskInfo(taskRow.communityId),
@@ -173,6 +184,7 @@ export default async function TaskEditPage({
       <form action={updateTaskAction} className="mt-6 flex flex-col gap-3">
         <input type="hidden" name="taskId" value={taskRow.id} />
         <input type="hidden" name="returnTo" value={editPath} />
+        {!canCurate && <input type="hidden" name="structureLocked" value="1" />}
         <label className="flex flex-col gap-1">
           <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Title</span>
           <input type="text" name="title" defaultValue={taskRow.title} className={INPUT} />
@@ -182,6 +194,35 @@ export default async function TaskEditPage({
           <textarea name="description" rows={3} defaultValue={taskRow.description ?? ""} className={INPUT} />
         </label>
 
+        {!canCurate && (
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-1 text-[length:var(--text-body)] text-[var(--text)]">
+              <span>
+                <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Branch </span>
+                {placementLabels.branch}
+              </span>
+              {communityRow.cyclesEnabled && (
+                <span>
+                  <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Event </span>
+                  {placementLabels.event}
+                </span>
+              )}
+              <span>
+                <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Phase </span>
+                {placementLabels.phase}
+              </span>
+              <span>
+                <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Critical </span>
+                {taskRow.critical ? "Yes" : "No"}
+              </span>
+            </div>
+            <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+              Where a task sits, whether it is critical, its requirements and its dependencies are changed by
+              whoever curates this part of the community.
+            </p>
+          </div>
+        )}
+        {canCurate && (
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
             <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Branch</span>
@@ -218,6 +259,7 @@ export default async function TaskEditPage({
             </select>
           </label>
         </div>
+        )}
 
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
@@ -236,9 +278,11 @@ export default async function TaskEditPage({
             <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Capacity (blank = uncapped)</span>
             <input type="number" name="capacity" min={1} defaultValue={taskRow.capacity ?? ""} className={`${INPUT} w-24`} />
           </label>
-          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-            <input type="checkbox" name="critical" defaultChecked={taskRow.critical} /> Critical
-          </label>
+          {canCurate && (
+            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+              <input type="checkbox" name="critical" defaultChecked={taskRow.critical} /> Critical
+            </label>
+          )}
         </div>
 
         <label className="flex flex-col gap-1">
@@ -260,6 +304,7 @@ export default async function TaskEditPage({
             return (
               <li key={r.id} className="flex flex-wrap items-center gap-3 text-[length:var(--text-body)] text-[var(--text)]">
                 <span>{describeRequirement(r, tierNames)}</span>
+                {canCurate && (
                 <details>
                   <summary className="cursor-pointer text-[length:var(--text-meta)] text-[var(--accent-1)]">Edit</summary>
                   <form action={updateRequirementAction} className="mt-2 flex flex-wrap items-center gap-2">
@@ -298,6 +343,8 @@ export default async function TaskEditPage({
                     </button>
                   </form>
                 </details>
+                )}
+                {canCurate && (
                 <form action={deleteRequirementAction}>
                   <input type="hidden" name="taskId" value={taskRow.id} />
                   <input type="hidden" name="returnTo" value={editPath} />
@@ -306,11 +353,13 @@ export default async function TaskEditPage({
                     Remove
                   </button>
                 </form>
+                )}
               </li>
             );
           })}
         </ul>
 
+        {canCurate && (
         <details className="mt-2">
           <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Add a requirement</summary>
           <form action={addRequirementAction} className="mt-2 flex max-w-[420px] flex-col gap-2">
@@ -367,6 +416,7 @@ export default async function TaskEditPage({
             </button>
           </form>
         </details>
+        )}
       </section>
 
       <section className="mt-8">
@@ -379,6 +429,7 @@ export default async function TaskEditPage({
                 {d.title}
               </Link>
               <span className="text-[var(--text-muted)]">({d.status})</span>
+              {canCurate && (
               <form action={removeDependencyAction}>
                 <input type="hidden" name="taskId" value={taskRow.id} />
                 <input type="hidden" name="returnTo" value={editPath} />
@@ -387,11 +438,12 @@ export default async function TaskEditPage({
                   Remove
                 </button>
               </form>
+              )}
             </li>
           ))}
         </ul>
 
-        {dependencyOptions.length > 0 && (
+        {canCurate && dependencyOptions.length > 0 && (
           <details className="mt-2">
             <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Add dependencies</summary>
             <form action={addDependencyAction} className="mt-2 flex max-w-[420px] flex-col gap-2">

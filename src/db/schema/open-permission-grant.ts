@@ -46,9 +46,12 @@ export const openPermissionGrant = pgTable(
     // and this column is only the cheap half of it. Note the row is deleted
     // on close, so this records the opening, not the closing.
     openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
-    openedBy: uuid("opened_by")
-      .notNull()
-      .references(() => member.id),
+    //
+    // Nullable since migration 0139: a row opened by the system rather
+    // than a person (the task_curation defaults inserted for existing
+    // communities and for new ones, docs/plans/permissions-overhaul-plan.md
+    // §4) has no member who "decided" it.
+    openedBy: uuid("opened_by").references(() => member.id),
   },
   (t) => [primaryKey({ columns: [t.communityId, t.moduleKey] })],
 );

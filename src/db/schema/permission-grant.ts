@@ -53,6 +53,12 @@ export const permissionGrantModuleEnum = pgEnum("permission_grant_module", [
   "shift_management",
   "budget",
   "kitchen",
+  // Slice 1 of docs/plans/permissions-overhaul-plan.md: who may shape tasks
+  // (create, activate, restructure, requirements, dependencies, delete).
+  // A separate pair from coordination so a community can split "matching"
+  // from "shaping" without a code change; see src/lib/curation.ts.
+  "task_curation",
+  "community_task_curation",
 ]);
 
 // A plain new table, not a Community column — no circular-import

@@ -151,9 +151,9 @@ export async function addResourceAction(formData: FormData) {
 // Backs the details form on the task edit screen (/tasks/[id]/edit) —
 // the only place a task's core fields (title, description, branch, cycle,
 // phase, effort, capacity, critical, tags) are edited after creation.
-// Open to any member, the same posture the rest of the edit screen keeps
-// (updateTask's own REST route already permits this to any
-// community member; this just gives it a real form). Submitting a blank
+// Open to any member for the everyday fields; placement and criticality
+// need curation (updateTask enforces it, and the form hides them from
+// anyone who lacks it). Submitting a blank
 // "No cycle" clears the cycle and likewise "No phase" clears the phase;
 // updateTask itself guards the "phase belongs to the resulting cycle"
 // invariant when the two are changed together. Saving returns to the
@@ -187,17 +187,27 @@ export async function updateTaskAction(formData: FormData) {
     const capacityRaw = String(formData.get("capacity") ?? "");
     const cycleId = cycleIdRaw || null;
 
+    // The edit form leaves out the structural fields (placement, critical)
+    // for someone who does not curate this task, so absent fields mean
+    // "leave alone", not "clear". The server enforces curation regardless
+    // (updateTask); this only stops an honest edit being read as a move.
+    const structureLocked = formData.get("structureLocked") === "1";
+
     const input = updateTaskInput.parse({
       title: title || undefined,
       description: description || undefined,
-      branchId: branchId || undefined,
-      cycleId,
-      phaseId: phaseIdRaw || null,
       tags,
       effort,
       effortMagnitude,
       capacity: capacityRaw ? Number(capacityRaw) : null,
-      critical: formData.get("critical") === "on",
+      ...(structureLocked
+        ? {}
+        : {
+            branchId: branchId || undefined,
+            cycleId,
+            phaseId: phaseIdRaw || null,
+            critical: formData.get("critical") === "on",
+          }),
     });
 
     await updateTask(actor, taskId, input);

@@ -1,0 +1,227 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { member, openPermissionGrant, permissionGrant, task, taskAssignment } from "@/db/schema";
+import { ForbiddenError, NotFoundError } from "./errors";
+import { isModuleOpenToEveryone, type PermissionModuleKey } from "./permissions";
+import { isAdmin } from "./settings/admins";
+
+type Member = typeof member.$inferSelect;
+
+// Task curation — who may *shape* tasks (docs/plans/permissions-overhaul-
+// plan.md §2.1, §3): create one directly, activate a proposal onto the
+// board, change a task's branch / event / phase / criticality / openness,
+// add or remove requirements and dependencies, and delete a task that
+// someone else made or that is already claimed.
+//
+// Modelled on src/lib/coordination.ts, and deliberately a separate pair of
+// modules rather than "whoever coordinates": every gate in the codebase
+// asks about *curation*, never coordination, so a community that wants to
+// split "matching people" from "shaping tasks" moves the grant to another
+// task and nothing else changes. Coordination tasks carry the matching
+// curation grant by default (migration 0140), so the two read as one until
+// someone separates them.
+export const CURATION_MODULE_KEYS = [
+  "task_curation",
+  "community_task_curation",
+] as const satisfies readonly PermissionModuleKey[];
+
+// Where a piece of work sits. `cycleId: null` is a task outside every event.
+export interface CurationPlacement {
+  branchId: string;
+  cycleId: string | null;
+}
+
+// The actor's curation coverage, resolved once so a loop (pack import, a
+// move that needs both ends) does not repeat the query. Placement is the
+// scope, exactly as for coordination:
+//
+// - `open`: either curation module is open to everyone — covers everything.
+// - `communityWide`: a cycle-less community_task_curation task. Covers
+//   every branch and every event, including ones made later.
+// - `cycleIds`: a community_task_curation task placed in an event — that
+//   whole event, any branch.
+// - `branchIds`: a cycle-less task_curation task — that branch, across
+//   every event.
+// - `branchCycles`: a task_curation task placed in an event — that branch
+//   *in that event only* (plan §2.1: "the granting task's branch, and only
+//   its event, when cycle-placed"). Narrower than coordination, whose
+//   event-placed branch grant covers the event's whole row; failing closed
+//   is the safer way to differ for an authority that can delete tasks.
+//
+// `isAdmin` is not part of this: admin is checked last and only when
+// coverage has already said no, so the common path costs the grant query
+// alone. Shadows never count (same filter as every resolver).
+export interface CurationCoverage {
+  open: boolean;
+  communityWide: boolean;
+  cycleIds: Set<string>;
+  branchIds: Set<string>;
+  branchCycles: Set<string>;
+}
+
+const branchCycleKey = (branchId: string, cycleId: string) => `${branchId}:${cycleId}`;
+
+export async function resolveCurationCoverage(
+  actor: Member,
+  options: { ignoreOpen?: boolean } = {},
+): Promise<CurationCoverage> {
+  const coverage: CurationCoverage = {
+    open: false,
+    communityWide: false,
+    cycleIds: new Set(),
+    branchIds: new Set(),
+    branchCycles: new Set(),
+  };
+
+  // Open first, above the join: nothing to join for a community that
+  // granted no curation task at all, and it is the state every existing
+  // community starts in.
+  const openRows = options.ignoreOpen
+    ? []
+    : await db
+        .select({ moduleKey: openPermissionGrant.moduleKey })
+        .from(openPermissionGrant)
+        .where(
+          and(
+            eq(openPermissionGrant.communityId, actor.communityId),
+            inArray(openPermissionGrant.moduleKey, [...CURATION_MODULE_KEYS]),
+          ),
+        );
+  if (openRows.length > 0) {
+    coverage.open = true;
+    return coverage;
+  }
+
+  const rows = await db
+    .select({
+      moduleKey: permissionGrant.moduleKey,
+      branchId: task.branchId,
+      cycleId: task.cycleId,
+    })
+    .from(permissionGrant)
+    .innerJoin(task, eq(task.id, permissionGrant.taskId))
+    .innerJoin(
+      taskAssignment,
+      and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)),
+    )
+    .where(
+      and(
+        eq(permissionGrant.communityId, actor.communityId),
+        inArray(permissionGrant.moduleKey, [...CURATION_MODULE_KEYS]),
+        eq(task.communityId, actor.communityId),
+        eq(taskAssignment.memberId, actor.id),
+      ),
+    );
+
+  for (const r of rows) {
+    if (r.moduleKey === "community_task_curation") {
+      if (r.cycleId !== null) coverage.cycleIds.add(r.cycleId);
+      else coverage.communityWide = true;
+    } else if (r.cycleId !== null) {
+      coverage.branchCycles.add(branchCycleKey(r.branchId, r.cycleId));
+    } else {
+      coverage.branchIds.add(r.branchId);
+    }
+  }
+  return coverage;
+}
+
+export function curationCovers(coverage: CurationCoverage, placement: CurationPlacement): boolean {
+  if (coverage.open || coverage.communityWide) return true;
+  if (coverage.branchIds.has(placement.branchId)) return true;
+  if (placement.cycleId === null) return false;
+  return (
+    coverage.cycleIds.has(placement.cycleId) ||
+    coverage.branchCycles.has(branchCycleKey(placement.branchId, placement.cycleId))
+  );
+}
+
+// "May this actor shape work at these placements?" — every placement must
+// be covered (a move needs the source and the destination). Admin is the
+// last resort and keeps full reach for structure (plan §3 step 4).
+export async function isCuratorFor(
+  actor: Member,
+  ...placements: CurationPlacement[]
+): Promise<boolean> {
+  const coverage = await resolveCurationCoverage(actor);
+  if (placements.every((p) => curationCovers(coverage, p))) return true;
+  return isAdmin(actor);
+}
+
+// Curation that was *granted*, ignoring the open default. For the one act
+// curation shipped open must not widen: deleting a task someone else made or
+// that is claimed, which only the creator (unclaimed) could ever do. A
+// community that closes curation gets the same answer from both functions.
+export async function isRealCuratorFor(
+  actor: Member,
+  ...placements: CurationPlacement[]
+): Promise<boolean> {
+  const coverage = await resolveCurationCoverage(actor, { ignoreOpen: true });
+  if (placements.every((p) => curationCovers(coverage, p))) return true;
+  return isAdmin(actor);
+}
+
+export async function requireCuratorFor(
+  actor: Member,
+  ...placements: CurationPlacement[]
+): Promise<void> {
+  if (!(await isCuratorFor(actor, ...placements))) {
+    throw new ForbiddenError("Only a task curator for this part of the community can do this");
+  }
+}
+
+// For bulk writes (a pack import, an event clone) that create many tasks:
+// coverage and the admin answer are resolved once, then each placement is
+// checked against them. The returned function throws ForbiddenError.
+export async function curationChecker(
+  actor: Member,
+): Promise<(...placements: CurationPlacement[]) => Promise<void>> {
+  const coverage = await resolveCurationCoverage(actor);
+  let admin: boolean | undefined;
+  return async (...placements) => {
+    if (placements.every((p) => curationCovers(coverage, p))) return;
+    admin ??= await isAdmin(actor);
+    if (!admin) {
+      throw new ForbiddenError("Only a task curator for this part of the community can do this");
+    }
+  };
+}
+
+// The task's own placement is what its requirements, dependencies and
+// structure are curated at. NotFound first, so a task in another community
+// reads as missing rather than forbidden.
+export async function requireCuratorForTask(actor: Member, taskId: string): Promise<void> {
+  const [row] = await db
+    .select({ branchId: task.branchId, cycleId: task.cycleId })
+    .from(task)
+    .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)));
+  if (!row) throw new NotFoundError("Task not found");
+  await requireCuratorFor(actor, { branchId: row.branchId, cycleId: row.cycleId });
+}
+
+// Whether the module is open — what Settings and pages read to say
+// "anyone can shape tasks". Either key counts, as in the resolver.
+export async function isCurationOpen(communityId: string): Promise<boolean> {
+  return (
+    (await isModuleOpenToEveryone(communityId, "task_curation")) ||
+    (await isModuleOpenToEveryone(communityId, "community_task_curation"))
+  );
+}
+
+// New communities get curation OPEN for now, like every existing one
+// (migration 0140). Plan §4 wants them to start CLOSED, but that needs the
+// founding setup walkthrough (slice 8) so nobody is left unable to create
+// a task; until that ships, closed-by-default would strand a fresh install.
+// TODO(slice 8): stop calling this when a community is created and let the
+// walkthrough create the first curation tasks instead.
+//
+// `openedBy` is null: the system opened it, no member decided.
+export async function openCurationForNewCommunity(
+  communityId: string,
+  executor: Pick<typeof db, "insert"> = db,
+): Promise<void> {
+  await executor
+    .insert(openPermissionGrant)
+    .values(CURATION_MODULE_KEYS.map((moduleKey) => ({ communityId, moduleKey, openedBy: null })))
+    .onConflictDoNothing();
+}

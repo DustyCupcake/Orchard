@@ -23,6 +23,8 @@ export const PERMISSION_MODULE_KEYS = [
   "shift_management",
   "budget",
   "kitchen",
+  "task_curation",
+  "community_task_curation",
 ] as const;
 export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
 
@@ -61,6 +63,8 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModuleKey, string> = {
   shift_management: "Shift management",
   budget: "Budget",
   kitchen: "Kitchen",
+  task_curation: "Task curation",
+  community_task_curation: "Community task curation",
 };
 
 // What each capability *is* — deliberately no scope rule restated per
@@ -102,6 +106,10 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
     "Edits the budget period while proposals are open, closes proposals, confirms the funded set and marks it done. Settings-only — never granted from a task or proposal.",
   kitchen:
     "Builds and publishes the menu, reviews the food-ideas inbox, and — once the allergies field is linked to this grant — reads member constraints. Members can still file food ideas without it.",
+  task_curation:
+    "Shapes tasks in a branch: creates tasks and activates proposals, changes a task's branch, event, criticality, openness, requirements and dependencies, and deletes tasks. Covers the branch across every event, or one event when the task sits in it. Coordination tasks carry it by default.",
+  community_task_curation:
+    "The same as Task curation, except the branch never narrows it. Placed in an event, it curates that event; left outside one, it curates the whole community at once — the option for a small event that doesn't need a curator per branch.",
 };
 
 // The §2.2 tier table made concrete — how each module's authority
@@ -176,6 +184,11 @@ export const PERMISSION_MODULE_SCOPE_TIER: Record<PermissionModuleKey, Permissio
   shift_management: "cycle",
   budget: "cycle",
   kitchen: "cycle",
+  // Mirror the coordination pair (docs/plans/permissions-overhaul-plan.md
+  // §2.1): the same placement-is-scope rule, and the community form is
+  // cycle_variant for the same reason community_coordination is.
+  task_curation: "cycle",
+  community_task_curation: "cycle_variant",
 };
 
 // How the settings panel groups the modules (the "Community-wide" and
@@ -268,6 +281,10 @@ const MULTI_CARDINALITY_MODULES = new Set<PermissionModuleKey>([
   // would have no threshold to compute and no peers to see the pattern
   // of a serial objector, which is the whole point of §2.6.
   "recruitment_mediation",
+  // The coordination pair's shape (plan §2.1): multi-cardinality, no rank
+  // between co-holders, the union of what a person holds.
+  "task_curation",
+  "community_task_curation",
 ]);
 
 export function allowsMultipleGrants(moduleKey: PermissionModuleKey): boolean {
@@ -396,6 +413,19 @@ export const OPEN_BLAST_RADIUS: Partial<Record<PermissionModuleKey, string>> = {
   support:
     "Opening View-as means every member will be able to view the platform read-only, exactly as any other member would — including the people who hold sensitive-data and permission access.",
   admin: "Opening Admins means every member will be able to change every setting, including who holds which permissions.",
+};
+
+// What a module being open means, for the modules where leaving it open is
+// itself a decision worth a standing note (docs/plans/permissions-overhaul-
+// plan.md §4). Distinct from OPEN_BLAST_RADIUS, which is a confirmation
+// required to *open*: curation ships open for every community, so the nudge
+// is for staying open, and closing it needs no confirmation — only the
+// knowledge that the coordinators who carry curation by default will keep it.
+export const OPEN_STATE_NOTE: Partial<Record<PermissionModuleKey, string>> = {
+  task_curation:
+    "While this is open, anyone can create tasks, change a task's requirements or criticality, and move tasks between branches and events. Closing it leaves that to the people holding a task that grants it; coordination tasks already carry it.",
+  community_task_curation:
+    "While this is open, anyone can create tasks, change a task's requirements or criticality, and move tasks between branches and events. Closing it leaves that to the people holding a task that grants it; coordination tasks already carry it.",
 };
 
 // How many conflict reports every member of the team can currently read:

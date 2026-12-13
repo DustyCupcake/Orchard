@@ -1,6 +1,6 @@
 # Permissions Overhaul Plan
 
-**Status:** design only. Nothing here is built, migrated or changed in the schema. It supersedes
+**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap) and slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 
 **Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
@@ -370,10 +370,6 @@ Slice 1 can ship alone. Slice 2 needs 1. Slices 3 and 4 are independent of each 
 
 ## 6. Open questions
 
-- **Single-owner modules:** which of event_scheduling_owner, recruitment, spatial_planning,
-  shift_management, backstop, budget, conflict_team, feedback_review, announcements behave as
-  "the one owner" in notifications, nudges ("no_holder") or copy, and does each read sensibly with
-  several holders?
 - **Holder pushback:** is notification enough, or should a holder be able to revert a structural
   change to their own task?
 
@@ -385,7 +381,13 @@ Slice 1 can ship alone. Slice 2 needs 1. Slices 3 and 4 are independent of each 
   and never cloned.
 - The admin sets **branch ↔ module links**; branch curators hand out linked modules inside their
   branch.
-- **No module is limited to one task.**
+- **No module is limited to one task.** Reviewed per module (2026-12-13): most need only copy
+  changes or a deterministic/deduplicated read. Two need real work in slice 3: **backstop**
+  (`resolveBackstopHolder` picks one arbitrary holder and only that one has authority or is
+  notified; becomes set-based, every holder acts and is notified) and **budget** (confirm/reject
+  entry, approve/decline/close proposal and settle check status then write without a guard, so
+  two holders could double-post; each gets an atomic status guard). Moving a grant-bearing task is
+  claimed to need Admin in a `crud.ts` comment but is not checked; slice 1 gates it by curation.
 - **Endorsement and confirmation are set per task by the community**, never required by code for
   any module. Admin's openness filter goes.
 - **Confirmation is per task**: a person holding several confirms each, because each carries its

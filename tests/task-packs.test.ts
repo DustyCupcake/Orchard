@@ -1,3 +1,4 @@
+import { openCurationForNewCommunity } from "@/lib/curation";
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -492,6 +493,8 @@ describe("pending branch review", () => {
     await grantPermission(testCommunity.id, "admin", adminsTask.id);
     await db.insert(taskAssignment).values({ taskId: adminsTask.id, memberId: alice.id });
     await db.update(community).set({ adminsEverClaimed: true }).where(eq(community.id, testCommunity.id));
+    // About the branch-review gate, not curation: leave curation open.
+    await openCurationForNewCommunity(testCommunity.id);
 
     expect(await isAdmin(alice)).toBe(true);
     expect(await isAdmin(bob)).toBe(false);

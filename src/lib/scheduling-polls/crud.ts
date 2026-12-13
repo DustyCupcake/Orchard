@@ -42,13 +42,16 @@ async function resolveCallDefaults(branchId: string, communityId: string) {
 // than "[date]'s call" since no date is known yet at scheduling time
 // (that's the whole point of the poll) — confirmSlot() in resolve.ts
 // updates both titles to the real date once one is confirmed.
+//
+// Created with skipCurationGate: they are a side effect of scheduling a poll,
+// which any member may do, not a member shaping the board directly.
 async function createSourceTasks(actor: Member, poll: typeof schedulingPoll.$inferSelect) {
   const facilitate = await createTask(actor, {
     branchId: poll.branchId,
     title: `Facilitate "${poll.title}"`,
     effort: "one_off",
     effortMagnitude: { duration: "under_hour" },
-  });
+  }, undefined, { skipCurationGate: true });
   await db
     .update(task)
     .set({ sourcePollId: poll.id, sourcePollRole: "facilitate" })
@@ -59,7 +62,7 @@ async function createSourceTasks(actor: Member, poll: typeof schedulingPoll.$inf
     title: `Take notes & publish the summary for "${poll.title}"`,
     effort: "one_off",
     effortMagnitude: { duration: "under_hour" },
-  });
+  }, undefined, { skipCurationGate: true });
   await db
     .update(task)
     .set({ sourcePollId: poll.id, sourcePollRole: "summary" })

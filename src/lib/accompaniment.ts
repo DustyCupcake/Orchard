@@ -118,11 +118,14 @@ export async function ensureAccompaniment(arrival: Arrival, memberId: string, op
       effortMagnitude: { hours_per_week: 1 },
     },
     author.id,
+    // Made by the system on someone's arrival, not by a member choosing to
+    // shape the board; the author is just whoever the flow resolved.
+    { skipCurationGate: true },
   );
 
   // Who may accompany is the ordinary requirement mechanism, not a rule of its own.
   if (communityRow.accompanimentTierId) {
-    await createRequirement(author, created.id, { type: "tier", value: { tierId: communityRow.accompanimentTierId } });
+    await createRequirement(author, created.id, { type: "tier", value: { tierId: communityRow.accompanimentTierId } }, { skipCurationGate: true });
   }
 
   // Everyone with a reason to be asked, with the reason (docs/plans/accompaniment-plan.md §3.4):

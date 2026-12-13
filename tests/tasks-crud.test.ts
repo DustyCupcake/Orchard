@@ -6,7 +6,7 @@ import { claimTask, createTask, deleteTask, listDistinctTags, listTasks, updateT
 import { createCycle } from "@/lib/cycles";
 import { requireAdmins } from "@/lib/settings";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
-import { createFixtures, grantPermission, insertTask, resetDatabase } from "./helpers";
+import { createFixtures, grantPermission, holdAdminsTask, insertMember, insertTask, resetDatabase } from "./helpers";
 import { listGrantingTaskIdsForScope } from "@/lib/permissions";
 
 describe("task CRUD", () => {
@@ -142,19 +142,21 @@ describe("task CRUD", () => {
   });
 
   it("rejects deleting a task created by someone else", async () => {
-    const { branch: testBranch, alice, bob } = await createFixtures();
+    const { branch: testBranch, alice, bob, community: testCommunity } = await createFixtures();
     const created = await createTask(alice, {
       branchId: testBranch.id,
       title: "Alice's task",
       effort: "one_off",
       effortMagnitude: { duration: "few_hours" },
     });
+    // Bob is an ordinary member only once the Admins bootstrap has ended.
+    await holdAdminsTask(await insertMember(testCommunity.id, "Carol"), testBranch.id);
 
     await expect(deleteTask(bob, created.id)).rejects.toThrow(ForbiddenError);
   });
 
-  it("rejects deleting a claimed task", async () => {
-    const { branch: testBranch, alice } = await createFixtures();
+  it("rejects the creator deleting a claimed task, unless they curate it", async () => {
+    const { branch: testBranch, alice, community: testCommunity } = await createFixtures();
     const created = await createTask(alice, {
       branchId: testBranch.id,
       title: "Held task",
@@ -162,8 +164,9 @@ describe("task CRUD", () => {
       effortMagnitude: { duration: "few_hours" },
     });
     await claimTask(alice, created.id);
+    await holdAdminsTask(await insertMember(testCommunity.id, "Carol"), testBranch.id);
 
-    await expect(deleteTask(alice, created.id)).rejects.toThrow(ConflictError);
+    await expect(deleteTask(alice, created.id)).rejects.toThrow(ForbiddenError);
   });
 
   it("rejects deleting a task another task depends on", async () => {

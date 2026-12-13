@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db, type DbOrTx } from "@/db";
 import { member, requirement, task, taskAssignment, tier } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { requireCuratorForTask } from "../curation";
 import { NotFoundError } from "../errors";
 import { memberHasTier } from "../eligibility";
 import { memberSpeaksLanguage } from "../member-languages";
@@ -58,13 +59,21 @@ export async function listRequirements(actor: Member, taskId: string) {
   return db.select().from(requirement).where(eq(requirement.taskId, taskId));
 }
 
+// Requirements are what stops the wrong person claiming a task, and a gate
+// any member can delete is not a gate: writing them is a curation act
+// (docs/plans/permissions-overhaul-plan.md §2.1). `skipCurationGate` is for
+// the callers that created the task themselves a moment ago and already
+// passed (or are exempt from) the curation check for it — see
+// TaskWriteOptions in crud.ts.
 export async function createRequirement(
   actor: Member,
   taskId: string,
   input: CreateRequirementInput,
+  options: { skipCurationGate?: boolean } = {},
 ) {
   await requireNotOnsiteLockedForCommunity(actor.communityId);
-  await requireTaskInCommunity(actor, taskId);
+  if (options.skipCurationGate) await requireTaskInCommunity(actor, taskId);
+  else await requireCuratorForTask(actor, taskId);
 
   const [created] = await db
     .insert(requirement)
@@ -85,7 +94,7 @@ export async function updateRequirement(
   input: UpdateRequirementInput,
 ) {
   await requireNotOnsiteLockedForCommunity(actor.communityId);
-  await requireTaskInCommunity(actor, taskId);
+  await requireCuratorForTask(actor, taskId);
 
   const [updated] = await db
     .update(requirement)
@@ -100,7 +109,7 @@ export async function updateRequirement(
 
 export async function deleteRequirement(actor: Member, taskId: string, requirementId: string) {
   await requireNotOnsiteLockedForCommunity(actor.communityId);
-  await requireTaskInCommunity(actor, taskId);
+  await requireCuratorForTask(actor, taskId);
 
   const deleted = await db
     .delete(requirement)

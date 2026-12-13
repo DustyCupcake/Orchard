@@ -20,6 +20,7 @@ import {
   taskWikiRevision,
 } from "@/db/schema";
 import type { member as memberTable, phase as phaseTable } from "@/db/schema";
+import { curationChecker } from "../curation";
 import { requireFormAudience } from "../forms";
 import { AppError, ConflictError, ConfirmationRequiredError, ForbiddenError, NotFoundError } from "../errors";
 import { memberHasTier } from "../eligibility";
@@ -595,6 +596,13 @@ async function cloneTasks(
   phaseIdMap: Map<string, string>,
 ) {
   const oldTasks = await tx.select().from(task).where(eq(task.cycleId, previousCycleId));
+  // A clone puts a task on the board for every task of the old event, so it
+  // needs curation over each of their branches at the new event (admin
+  // passes) — otherwise cloning is a way round the create gate.
+  const requireCurationFor = await curationChecker(actor);
+  for (const branchId of new Set(oldTasks.map((t) => t.branchId))) {
+    await requireCurationFor({ branchId, cycleId: newCycleId });
+  }
   const idMap = new Map<string, string>();
   const shadowSuggestions = await shadowSuggestionsByTask(
     tx,

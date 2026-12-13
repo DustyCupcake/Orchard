@@ -13,6 +13,7 @@ import {
   type ClonePreviewPhase,
 } from "../cycles";
 import { recomputeBoundary, type StoredBoundary } from "../dates";
+import { curationChecker } from "../curation";
 import { isAdmin } from "../settings/admins";
 import { ensureNewEventBudget } from "../budget/cycles";
 import { copyPermissionGrants, type PermissionModuleKey } from "../permissions";
@@ -200,6 +201,11 @@ export async function commitPackImport(actor: Member, input: CommitPackImportInp
 
   const { pack, phases, items } = await getTaskPack(actor, input.packId);
   const actorIsAdmin = await isAdmin(actor);
+  // Importing creates tasks, so it needs curation over every branch it puts
+  // one in, at the new event (admin passes). A branch the import creates has
+  // no curator of its own, so only community-wide curation, an open module
+  // or admin covers it. Resolved once; checked per item below.
+  const requireCurationFor = await curationChecker(actor);
   const existingBranches = await db
     .select({ id: branch.id })
     .from(branch)
@@ -273,6 +279,7 @@ export async function commitPackImport(actor: Member, input: CommitPackImportInp
 
     for (const item of items) {
       const branchId = await resolveBranchForItem(item);
+      await requireCurationFor({ branchId, cycleId: newCycle.id });
 
       const [newTask] = await tx
         .insert(task)

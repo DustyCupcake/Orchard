@@ -8,6 +8,7 @@ import {
   isMisplacedCommunityGrant,
   isOpenableModule,
   OPEN_BLAST_RADIUS,
+  OPEN_STATE_NOTE,
   PERMISSION_MODULE_HINTS,
   PERMISSION_MODULE_LABELS,
   PERMISSION_MODULE_SECTIONS,
@@ -279,6 +280,9 @@ function PermissionRow({
               <p className="text-[length:var(--text-meta)] leading-relaxed text-[var(--text-muted)]">
                 {blastRadiusOf(moduleKey)}
               </p>
+            )}
+            {open && OPEN_STATE_NOTE[moduleKey] && (
+              <Banner tone="warning">{OPEN_STATE_NOTE[moduleKey]}</Banner>
             )}
             {/* Opening the conflict team makes everyone a team member, and a
                 team member can read every unacknowledged or escalated report.

@@ -1,3 +1,4 @@
+import { openCurationForNewCommunity } from "@/lib/curation";
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -222,6 +223,9 @@ describe("activating a proposal", () => {
     await grantPermission(testCommunity.id, "admin", adminsTask.id);
     await db.insert(taskAssignment).values({ taskId: adminsTask.id, memberId: alice.id });
     await db.update(community).set({ adminsEverClaimed: true }).where(eq(community.id, testCommunity.id));
+    // This test is about the grant check, not curation: leave curation open
+    // (the default for existing communities) so a plain member may activate.
+    await openCurationForNewCommunity(testCommunity.id);
 
     const proposal = await createProposal(bob, { title: "Fix the gate latch" });
     const { task: created } = await activateProposal(bob, proposal.id, {

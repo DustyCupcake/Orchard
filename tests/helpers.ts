@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { admissionLane, branch, community, cycleAdmissionLane, member, task } from "@/db/schema";
+import { admissionLane, branch, community, cycleAdmissionLane, member, task, taskAssignment } from "@/db/schema";
 import { createEmptyLane, normalizeLaneRule, startingLanes, type AdmissionLaneRule } from "@/lib/recruitment/lane-rules";
 import type { member as memberTable } from "@/db/schema";
 import {
@@ -51,6 +51,48 @@ export async function grantPermission(communityId: string, moduleKey: Permission
   } else {
     await setPermissionGrant(actor, moduleKey, taskId);
   }
+}
+
+export async function insertMember(communityId: string, name: string) {
+  const [row] = await db.insert(member).values({ communityId, name }).returning();
+  return row;
+}
+
+// A task granting `moduleKey` that `holder` really holds (a direct
+// assignment insert, the same shortcut other suites use to skip the claim
+// flow), placed in `cycleId` or outside every event. For tests of what a
+// grant covers, so the placement is the thing under test.
+export async function holdGrantTask(
+  holder: FixtureMember,
+  branchId: string,
+  moduleKey: PermissionModuleKey,
+  cycleId: string | null = null,
+) {
+  const [grantTask] = await db
+    .insert(task)
+    .values({
+      communityId: holder.communityId,
+      branchId,
+      cycleId,
+      title: `Holds ${moduleKey}`,
+      effort: "owns_a_thing",
+      effortMagnitude: { hours_per_week: 1 },
+      capacity: 1,
+      createdBy: holder.id,
+    })
+    .returning();
+  await grantPermission(holder.communityId, moduleKey, grantTask.id);
+  await db.insert(taskAssignment).values({ taskId: grantTask.id, memberId: holder.id });
+  return grantTask;
+}
+
+// Ends the "no Admins yet, so every member is an admin" bootstrap: `holder`
+// holds a real Admins task and the latch is set, so everyone else is an
+// ordinary member. Needed by any test that asserts a non-admin is refused.
+export async function holdAdminsTask(holder: FixtureMember, branchId: string) {
+  const grantTask = await holdGrantTask(holder, branchId, "admin");
+  await db.update(community).set({ adminsEverClaimed: true }).where(eq(community.id, holder.communityId));
+  return grantTask;
 }
 
 // Makes `member` the current shift_management holder for a scope —

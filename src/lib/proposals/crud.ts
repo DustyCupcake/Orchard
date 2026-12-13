@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { member, taskProposal } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { requireCuratorFor } from "../curation";
 import { ConflictError, NotFoundError } from "../errors";
 import { createTask, createTaskInput } from "../tasks/crud";
 import { addTaskDependency } from "../tasks/dependencies";
@@ -145,6 +146,12 @@ export async function activateProposal(
     throw new ConflictError(`Cannot activate a proposal that is ${proposalRow.status}`);
   }
 
+  // Anyone can propose; putting a proposal on the board is a curation act
+  // over the branch and event it lands in (docs/plans/permissions-overhaul-
+  // plan.md §2.1). Checked once here, so the requirements and dependencies
+  // attached below do not each re-ask.
+  await requireCuratorFor(actor, { branchId: input.branchId, cycleId: input.cycleId ?? null });
+
   const [proposer] = await db.select().from(member).where(eq(member.id, proposalRow.submittedBy));
 
   let newTask = await createTask(
@@ -165,6 +172,7 @@ export async function activateProposal(
       browsePeriodEnd: input.browsePeriodEnd,
     },
     proposalRow.submittedBy,
+    { skipCurationGate: true },
   );
 
   if (proposalRow.suggestedMemberId) {
@@ -176,11 +184,11 @@ export async function activateProposal(
   }
 
   for (const req of input.requirements ?? []) {
-    await createRequirement(actor, newTask.id, req);
+    await createRequirement(actor, newTask.id, req, { skipCurationGate: true });
   }
 
   for (const dependsOnTaskId of input.dependsOnTaskIds ?? []) {
-    await addTaskDependency(actor, newTask.id, dependsOnTaskId);
+    await addTaskDependency(actor, newTask.id, dependsOnTaskId, { skipCurationGate: true });
   }
 
   // "Permissions granted by this task" (docs/plans/development-plan.md's
