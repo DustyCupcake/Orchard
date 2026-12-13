@@ -94,7 +94,9 @@ export default async function ProposalCard({
   // The new task's own placement select — its grants' scopes derive
   // from wherever it lands (docs/plans/archive/cycle-scope-remediation-plan.md §2.1),
   // so this one cycle list is the only one the proposal form needs.
-  cycles: { id: string; name: string }[];
+  // Every event, closed ones included — closed ones still name a proposal's
+  // suggestion, but only open ones (and the one already suggested) are offered.
+  cycles: { id: string; name: string; closedAt: Date | null }[];
   defaultCycleId: string | null;
   tagSuggestions: string[];
   traitAxes: { id: string; lowLabel: string; highLabel: string; optionLabels: string[] }[];
@@ -167,8 +169,8 @@ export default async function ProposalCard({
 
               {cyclesEnabled && (
                 <SelectField name="cycleId" defaultValue={proposal.suggestedCycleId ?? defaultCycleId ?? ""} className={INPUT}>
-                  <option value="">No event (unscoped)</option>
-                  {cycles.map((c) => (
+                  <option value="">Community-level (no event)</option>
+                  {cycles.filter((c) => !c.closedAt || c.id === proposal.suggestedCycleId).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>

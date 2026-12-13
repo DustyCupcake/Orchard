@@ -34,9 +34,19 @@ export default async function ProposalsPage({
   const { error, submitted, status } = await searchParams;
 
   const canGrantPermissions = await isAdmin(viewing);
+  // The viewer's own event scope (same resolution the board uses): the
+  // selected event(s) plus community-level proposals, which stay
+  // visible whichever event is selected.
+  const activeScopeSegment = await resolveDefaultScopeSegment(viewing);
+  const activeScope = await resolveViewScopeFromSegment(viewing, activeScopeSegment);
+  const scopeCycleIds = activeScope
+    ? activeScope.kind === "aggregate"
+      ? activeScope.cycles.map((c) => c.id)
+      : [activeScope.cycle.id]
+    : [];
   const [proposals, branches, members, tiers, communityTasksRaw, communityGrants, cycles, tagSuggestions, traitAxesRaw] =
     await Promise.all([
-      listProposals(viewing, { status }),
+      listProposals(viewing, { status, cycleScope: { cycleIds: scopeCycleIds } }),
       db.select().from(branch).where(eq(branch.communityId, viewing.communityId)),
       db.select().from(member).where(eq(member.communityId, viewing.communityId)),
       listTiers(viewing),
@@ -66,7 +76,7 @@ export default async function ProposalsPage({
   const defaultCycleId = await (async () => {
     const segment = await resolveDefaultScopeSegment(viewing);
     const scope = await resolveViewScopeFromSegment(viewing, segment);
-    return scope?.kind === "single" ? scope.cycle.id : null;
+    return scope?.kind === "single" && !scope.cycle.closedAt ? scope.cycle.id : null;
   })();
 
   // A brand-new proposal task can't already hold anything itself, so

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { community, member, task, taskAssignment } from "@/db/schema";
+import { createCycle } from "@/lib/cycles";
 import {
   activateProposal,
   createProposal,
@@ -54,6 +55,49 @@ describe("creating and listing proposals", () => {
 
     const all = await listProposals(alice);
     expect(all).toHaveLength(2);
+  });
+
+  it("scopes to the selected event(s) but always keeps community-level proposals", async () => {
+    const { branch, alice, community: testCommunity } = await createFixtures();
+    await db.update(community).set({ cyclesEnabled: true }).where(eq(community.id, testCommunity.id));
+    const cycleA = await createCycle(alice, { source: "blank", name: "A" });
+    const cycleB = await createCycle(alice, { source: "blank", name: "B", confirmed: true });
+
+    await createProposal(alice, { title: "Community-level" });
+    await createProposal(alice, { title: "Suggested for A", suggestedCycleId: cycleA.id });
+    await createProposal(alice, { title: "Suggested for B", suggestedCycleId: cycleB.id });
+    // Activated: the task's own placement decides, not what was suggested.
+    const moved = await createProposal(alice, { title: "Suggested A, placed in B", suggestedCycleId: cycleA.id });
+    await activateProposal(alice, moved.id, {
+      branchId: branch.id,
+      cycleId: cycleB.id,
+      effort: "one_off",
+      effortMagnitude: { duration: "few_hours" },
+    });
+    const unplaced = await createProposal(alice, { title: "Suggested A, placed nowhere", suggestedCycleId: cycleA.id });
+    await activateProposal(alice, unplaced.id, {
+      branchId: branch.id,
+      effort: "one_off",
+      effortMagnitude: { duration: "few_hours" },
+    });
+
+    const titles = async (cycleIds: string[]) =>
+      (await listProposals(alice, { cycleScope: { cycleIds } })).map((p) => p.title).sort();
+
+    expect(await titles([cycleA.id])).toEqual(["Community-level", "Suggested A, placed nowhere", "Suggested for A"]);
+    expect(await titles([cycleB.id])).toEqual([
+      "Community-level",
+      "Suggested A, placed in B",
+      "Suggested A, placed nowhere",
+      "Suggested for B",
+    ]);
+    expect(await titles([cycleA.id, cycleB.id])).toHaveLength(5);
+    // No event in scope (e.g. a closed one nobody is coming to) still shows community-level.
+    expect(await titles([])).toEqual(["Community-level", "Suggested A, placed nowhere"]);
+    // Cycle-less hidden and nothing in scope: nothing can match.
+    expect(await listProposals(alice, { cycleScope: { cycleIds: [], hideCycleless: true } })).toEqual([]);
+    // Without a scope, everything lists as before.
+    expect(await listProposals(alice)).toHaveLength(5);
   });
 
   it("enforces tenant isolation on getProposal", async () => {

@@ -1,10 +1,10 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { member, taskProposal } from "@/db/schema";
+import { member, task, taskProposal } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, NotFoundError } from "../errors";
-import { createTask, createTaskInput } from "../tasks/crud";
+import { createTask, createTaskInput, type CycleScopeFilter } from "../tasks/crud";
 import { addTaskDependency } from "../tasks/dependencies";
 import { claimTask } from "../tasks/lifecycle";
 import { addSuggestions } from "../tasks/suggestions";
@@ -80,19 +80,39 @@ export async function createProposal(actor: Member, input: CreateProposalInput) 
   return created;
 }
 
-export async function listProposals(actor: Member, filters: { status?: string } = {}) {
+// A proposal's event: the task it became once activated (that task's
+// own placement is the truth, even when the proposer suggested another
+// or none), otherwise the event the proposer suggested. Null means
+// community-level — the same "cycle-less" notion the board's scope
+// filter uses, so it stays visible whichever event is selected.
+const proposalCycleId = sql<string | null>`case when ${taskProposal.activatedTaskId} is not null then ${task.cycleId} else ${taskProposal.suggestedCycleId} end`;
+
+export async function listProposals(
+  actor: Member,
+  filters: { status?: string; cycleScope?: CycleScopeFilter } = {},
+) {
   const conditions = [eq(taskProposal.communityId, actor.communityId)];
   if (filters.status) {
     conditions.push(
       eq(taskProposal.status, filters.status as (typeof taskProposal.status.enumValues)[number]),
     );
   }
+  if (filters.cycleScope) {
+    const { cycleIds, hideCycleless } = filters.cycleScope;
+    const scopeParts = [];
+    if (cycleIds.length > 0) scopeParts.push(inArray(proposalCycleId, cycleIds));
+    if (!hideCycleless) scopeParts.push(sql`${proposalCycleId} is null`);
+    if (scopeParts.length === 0) return [];
+    conditions.push(or(...scopeParts)!);
+  }
 
-  return db
-    .select()
+  const rows = await db
+    .select({ proposal: taskProposal })
     .from(taskProposal)
+    .leftJoin(task, eq(task.id, taskProposal.activatedTaskId))
     .where(and(...conditions))
     .orderBy(desc(taskProposal.createdAt));
+  return rows.map((r) => r.proposal);
 }
 
 export async function getProposal(actor: Member, proposalId: string) {
