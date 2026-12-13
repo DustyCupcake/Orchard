@@ -29,6 +29,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-13",
+    title: "Clearer forms, and application answers that reach the profile",
+    summary:
+      "A form now starts by saying who fills it in, and a question linked to the profile is asked exactly the way the profile asks it, so the answer is kept when an applicant becomes a member.",
+    points: [
+      "Choose Members or The public first. Public forms are for people who aren't members yet, like the application.",
+      "On a members form you can let people leave their name off. A public form has no names to hide, so it doesn't offer that.",
+      "Link a question to Name, Email, Languages or a profile question by searching for it. A linked question takes the profile question's answer type and choices.",
+      "Any question can have a line of help text under it.",
+      "Short answer and Long answer are now answer types of their own.",
+    ],
+    source: "forms say who fills them in, and linked questions are asked the way the profile asks them",
+  },
+  {
     date: "2026-12-12",
     title: "Split an event's costs among the people at it",
     summary:

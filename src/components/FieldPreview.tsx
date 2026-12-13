@@ -30,11 +30,12 @@ import type { ComponentProps } from "react";
 // selected, which validateFieldValue then reads accordingly. A
 // useEffect to show/hide it would buy nothing and would mean this stops
 // being server-renderable.
-export type FieldPreviewShape = FieldShape & { label: string; required: boolean };
+export type FieldPreviewShape = FieldShape & { label: string; required: boolean; helpText?: string | null };
 
 export function toPreviewShape(input: {
   label: string;
   required: boolean;
+  helpText?: string | null;
   responseType: ResponseType;
   options?: string[] | null;
   multiline?: boolean | null;
@@ -44,7 +45,7 @@ export function toPreviewShape(input: {
   max?: number | null;
   step?: number | null;
 }): FieldPreviewShape {
-  return { label: input.label, required: input.required, ...toFieldShape(input) };
+  return { label: input.label, required: input.required, helpText: input.helpText, ...toFieldShape(input) };
 }
 
 // The escape hatch, as one control rather than two stacked ones: a marker
@@ -93,7 +94,7 @@ export default function FieldPreview({
   // itself useful feedback ("untitled field") and must keep rendering.
   hideLabel?: boolean;
 }) {
-  const { label, required, responseType, options, multiline, allowOther, min, max, step, validation } = field;
+  const { label, required, helpText, responseType, options, multiline, allowOther, min, max, step, validation } = field;
 
   // The prefill, resolved per type once here instead of at each input.
   const asString = typeof defaultValue === "string" ? defaultValue : "";
@@ -118,6 +119,12 @@ export default function FieldPreview({
           {label || <span className="text-[var(--text-muted)]">(untitled field)</span>}
           {required ? " *" : ""}
         </span>
+      )}
+      {/* The line of clarification under a question that needs one. Shown
+          even with hideLabel: a caller that prints its own label still
+          wants the explanation under it. */}
+      {helpText?.trim() && (
+        <span className="-mt-1 text-[length:var(--text-meta)] font-normal text-[var(--text-muted)]">{helpText}</span>
       )}
 
       {responseType === "text" && multiline && (

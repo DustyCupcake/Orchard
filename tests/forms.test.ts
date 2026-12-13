@@ -19,7 +19,7 @@ import {
   unarchiveForm,
   updateForm,
 } from "@/lib/forms";
-import { archiveProfileQuestion, createProfileQuestion } from "@/lib/profile-questions";
+import { archiveProfileQuestion, createProfileQuestion, updateProfileQuestion } from "@/lib/profile-questions";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { createFixtures, grantPermission, resetDatabase } from "./helpers";
 import { setPermissionGrant } from "@/lib/permissions";
@@ -306,7 +306,12 @@ describe("Form fields: mapsToProfileQuestionId", () => {
       fields: [{ key: "pronouns", label: "Pronouns", responseType: "text", mapsToProfileQuestionId: pronouns.id }],
     });
     expect(created.fields).toEqual([
-      { key: "pronouns", label: "Pronouns", responseType: "text", mapsToProfileQuestionId: pronouns.id },
+      expect.objectContaining({
+        key: "pronouns",
+        label: "Pronouns",
+        responseType: "text",
+        mapsToProfileQuestionId: pronouns.id,
+      }),
     ]);
   });
 
@@ -356,7 +361,7 @@ describe("Form fields: mapsToProfileQuestionId", () => {
         title: "Bad form",
         fields: [{ key: "a", label: "A", responseType: "text", mapsToProfileQuestionId: pronouns.id }],
       }),
-    ).rejects.toThrow(/no longer exists/);
+    ).rejects.toThrow(/was archived — unlink it to save/);
   });
 
   it("rejects a field mapped to a sensitive profile question", async () => {
@@ -417,6 +422,186 @@ describe("Form fields: mapsToProfileQuestionId", () => {
         fields: [{ key: "x", label: "X", responseType: "text", mapsToProfileQuestionId: crypto.randomUUID() }],
       }),
     ).rejects.toThrow(/no longer exists/);
+  });
+});
+
+// docs/plans/forms-builder-redesign-plan.md D2: a linked field takes its
+// answer shape from what it is linked to, and keeps it in step.
+describe("Linked fields copy their shape", () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  it("copies a profile question's shape over whatever the builder sent", async () => {
+    const { alice } = await createFixtures();
+    const diet = await createProfileQuestion(alice, {
+      label: "Diet",
+      responseType: "single_choice",
+      options: ["Omnivore", "Vegetarian", "Vegan"],
+      allowOther: true,
+      scope: "once_ever",
+    });
+    const created = await createForm(alice, {
+      title: "Application",
+      audience: "public",
+      fields: [
+        // A stale builder row: free text, with a format check, linked to a choice question.
+        {
+          key: "diet",
+          label: "What do you eat?",
+          helpText: "So the kitchen can plan",
+          responseType: "text",
+          validation: "email",
+          mapsToProfileQuestionId: diet.id,
+        },
+      ],
+    });
+    const [field] = created.fields as FormField[];
+    expect(field).toMatchObject({
+      key: "diet",
+      label: "What do you eat?",
+      helpText: "So the kitchen can plan",
+      responseType: "single_choice",
+      options: ["Omnivore", "Vegetarian", "Vegan"],
+      allowOther: true,
+      validation: "none",
+      mapsToProfileQuestionId: diet.id,
+    });
+  });
+
+  it("re-syncs linked fields when the profile question's shape is edited", async () => {
+    const { alice } = await createFixtures();
+    const diet = await createProfileQuestion(alice, {
+      label: "Diet",
+      responseType: "single_choice",
+      options: ["Omnivore", "Vegetarian"],
+      scope: "once_ever",
+    });
+    const linked = await createForm(alice, {
+      title: "Application",
+      fields: [{ key: "d", label: "Diet", responseType: "text", mapsToProfileQuestionId: diet.id }],
+    });
+    const unrelated = await createForm(alice, { title: "Survey", fields: surveyFields });
+
+    await updateProfileQuestion(alice, diet.id, { options: ["Omnivore", "Vegetarian", "Vegan"] });
+
+    const after = await getForm(alice, linked.id);
+    expect((after.fields as FormField[])[0].options).toEqual(["Omnivore", "Vegetarian", "Vegan"]);
+    // The label is the form's own wording and isn't touched.
+    expect((after.fields as FormField[])[0].label).toBe("Diet");
+    expect((await getForm(alice, unrelated.id)).fields).toEqual(unrelated.fields);
+  });
+
+  it("fixes the person fields' shapes: email is checked as an email, name is one line", async () => {
+    const { alice } = await createFixtures();
+    const created = await createForm(alice, {
+      title: "Application",
+      audience: "public",
+      fields: [
+        { key: "n", label: "Your name", responseType: "text", multiline: true, isNameField: true },
+        { key: "e", label: "Your email", responseType: "single_choice", options: ["x"], isEmailField: true },
+      ],
+    });
+    const [name, email] = created.fields as FormField[];
+    expect(name).toMatchObject({ responseType: "text", multiline: false, validation: "none" });
+    expect(email).toMatchObject({ responseType: "text", multiline: false, validation: "email" });
+    expect(email.options).toBeUndefined();
+  });
+
+  it("a profile question keeps its help text, and clearing it stores nothing", async () => {
+    const { alice } = await createFixtures();
+    const q = await createProfileQuestion(alice, {
+      label: "Pronouns",
+      helpText: "  How should people refer to you?  ",
+      responseType: "text",
+      scope: "once_ever",
+    });
+    expect(q.helpText).toBe("How should people refer to you?");
+    const cleared = await updateProfileQuestion(alice, q.id, { helpText: "" });
+    expect(cleared.helpText).toBeNull();
+  });
+
+  it("refuses a field linked to two things at once", async () => {
+    const { alice } = await createFixtures();
+    const pronouns = await createProfileQuestion(alice, { label: "Pronouns", responseType: "text", scope: "once_ever" });
+    await expect(
+      createForm(alice, {
+        title: "Bad",
+        audience: "public",
+        fields: [
+          { key: "a", label: "A", responseType: "text", isNameField: true, mapsToProfileQuestionId: pronouns.id },
+        ],
+      }),
+    ).rejects.toThrow(/only be linked to one thing/);
+  });
+});
+
+describe("Form audience", () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  const personFields: FormField[] = [
+    { key: "name", label: "Name", responseType: "text", required: true, isNameField: true },
+    { key: "email", label: "Email", responseType: "text", required: true, isEmailField: true },
+  ];
+
+  it("infers public for a form that asks for a person, members otherwise", async () => {
+    const { alice } = await createFixtures();
+    expect((await createForm(alice, { title: "App", fields: personFields })).audience).toBe("public");
+    expect((await createForm(alice, { title: "Survey", fields: surveyFields })).audience).toBe("members");
+  });
+
+  it("never lets a public form be anonymous", async () => {
+    const { alice } = await createFixtures();
+    const created = await createForm(alice, { title: "App", audience: "public", fields: personFields, allowAnonymous: true });
+    expect(created.allowAnonymous).toBe(false);
+    const survey = await createForm(alice, { title: "Survey", fields: surveyFields, allowAnonymous: true });
+    const moved = await updateForm(alice, survey.id, { audience: "public" });
+    expect(moved.allowAnonymous).toBe(false);
+  });
+
+  it("lets a members form's anonymity be changed after creation", async () => {
+    const { alice } = await createFixtures();
+    const survey = await createForm(alice, { title: "Survey", fields: surveyFields });
+    expect((await updateForm(alice, survey.id, { allowAnonymous: true })).allowAnonymous).toBe(true);
+  });
+
+  it("refuses person fields on a members form", async () => {
+    const { alice } = await createFixtures();
+    await expect(createForm(alice, { title: "Bad", audience: "members", fields: personFields })).rejects.toThrow(
+      /only asked on public forms/,
+    );
+    const app = await createForm(alice, { title: "App", fields: personFields });
+    await expect(updateForm(alice, app.id, { audience: "members" })).rejects.toThrow(/only asked on public forms/);
+  });
+
+  it("the pickers take only the audience they serve", async () => {
+    const { alice } = await createFixtures();
+    const app = await createForm(alice, { title: "App", fields: personFields });
+    const survey = await createForm(alice, { title: "Survey", fields: surveyFields });
+    await expect(updateCommunity(alice, { recruitmentApplicationFormId: survey.id })).rejects.toThrow(
+      /has to be a public form/,
+    );
+    await expect(updateCommunity(alice, { postCycleFeedbackFormId: app.id })).rejects.toThrow(
+      /has to be a members form/,
+    );
+    await updateCommunity(alice, { recruitmentApplicationFormId: app.id, postCycleFeedbackFormId: survey.id });
+  });
+
+  it("won't change the audience of a form a picker of the other kind uses", async () => {
+    const { alice } = await createFixtures();
+    const survey = await createForm(alice, { title: "Survey", fields: surveyFields });
+    await updateCommunity(alice, { postCycleFeedbackFormId: survey.id });
+    await expect(updateForm(alice, survey.id, { audience: "public" })).rejects.toThrow(/post-event feedback form/);
+
+    const app = await createForm(alice, {
+      title: "App",
+      fields: [{ key: "q", label: "Why?", responseType: "text" }],
+      audience: "public",
+    });
+    await updateCommunity(alice, { recruitmentApplicationFormId: app.id });
+    await expect(updateForm(alice, app.id, { audience: "members" })).rejects.toThrow(/an application form/);
   });
 });
 

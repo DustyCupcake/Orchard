@@ -18,6 +18,7 @@ import { listTasks } from "@/lib/tasks";
 import { listCycles } from "@/lib/cycles";
 import { resolveViewScopeCycleForMember } from "@/lib/cycles/view-scope";
 import { listProfileQuestions } from "@/lib/profile-questions";
+import { toFieldShape, type TextValidation } from "@/lib/field-shape";
 import { listTraitAxes } from "@/lib/trait-axes";
 import { listSensitiveFieldAccessRules } from "@/lib/sensitive-data";
 import { listForms } from "@/lib/forms";
@@ -163,7 +164,23 @@ export default async function SettingsPage({
   // than being rejected only after submitting.
   const onceEverProfileQuestionOptions = profileQuestions
     .filter((q) => q.scope === "once_ever" && !q.archivedAt && !q.sensitive)
-    .map((q) => ({ id: q.id, label: q.label }));
+    // The shape travels with the option: linking a form field copies it, so
+    // the builder can show what the question will look like at once.
+    .map((q) => ({
+      id: q.id,
+      label: q.label,
+      helpText: q.helpText ?? "",
+      shape: toFieldShape({
+        responseType: q.responseType,
+        options: q.options,
+        multiline: q.multiline,
+        validation: q.validation as TextValidation,
+        allowOther: q.allowOther,
+        min: q.min,
+        max: q.max,
+        step: q.step,
+      }),
+    }));
 
   // The permissions tab's derived maps. Only built when that tab is the
   // one being read — four queries that no other tab needs, on a page
@@ -378,7 +395,7 @@ export default async function SettingsPage({
         )}
 
         {activeTab === "forms" && (
-          <FormsTab forms={forms} profileQuestionOptions={onceEverProfileQuestionOptions} />
+          <FormsTab forms={forms} profileQuestions={onceEverProfileQuestionOptions} />
         )}
 
         {activeTab === "history" && historyData && (
