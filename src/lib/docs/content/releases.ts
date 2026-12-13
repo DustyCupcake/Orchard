@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Missing a confirmation now takes back everything the task gave you",
+    summary:
+      "When someone doesn't confirm that they are still doing a task, they keep the task but now lose every permission it carries, in every part of the app, all at once.",
+    points: [
+      "A task can give its holder permissions, such as running the kitchen, managing shifts or handling recruitment. Until now some of these could linger after a missed confirmation. Now none do.",
+      "The same applies while someone's permissions are paused during a conduct concern, and when a round of concerns about the work did not endorse them. Pausing and resuming give them back.",
+      "Marking yourself as outgoing is different: you keep what the task grants until you actually leave it, so a handover never leaves a gap.",
+    ],
+    source: "permissions overhaul: one authority rule for lapsed, displaced and paused holders",
+  },
+  {
+    date: "2026-12-13",
     title: "You can raise a concern about someone holding a task",
     summary:
       "Anyone can now say, with a short reason and at any time, that they have a concern about someone who holds a task. What happens next depends on whether it is about the work or about conduct or safety.",

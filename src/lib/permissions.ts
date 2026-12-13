@@ -725,8 +725,7 @@ export async function latchAdminsEverClaimedForTask(tx: Tx, communityId: string,
     .where(
       and(
         eq(taskAssignment.taskId, taskId),
-        eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     )
     .limit(1);

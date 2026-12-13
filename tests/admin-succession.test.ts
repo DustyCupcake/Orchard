@@ -136,7 +136,7 @@ describe("admin succession: a newer event's admin replaces an older one's", () =
     expect(await isAdminHolder(s.carol)).toBe(true);
   });
 
-  it("does not count a shadow or an outgoing holder as the new admin", async () => {
+  it("does not count a shadow or a lapsed holder as the new admin, but does count one stepping back", async () => {
     const s = await setup();
     await adminTask(s, s.spring.id, s.carol);
     await closeEvent(s.spring.id);
@@ -148,8 +148,15 @@ describe("admin succession: a newer event's admin replaces an older one's", () =
     expect(await isAdminHolder(s.dave)).toBe(false);
 
     await db.delete(taskAssignment).where(eq(taskAssignment.taskId, autumn.id));
-    await db.insert(taskAssignment).values({ taskId: autumn.id, memberId: s.dave.id, isOutgoing: true });
+    await db
+      .insert(taskAssignment)
+      .values({ taskId: autumn.id, memberId: s.dave.id, isOutgoing: true, confirmationLapsedAt: new Date() });
     expect(await isAdminHolder(s.carol)).toBe(true);
+
+    // Stepping back is a handover with no gap: they already hold the new admin task.
+    await db.update(taskAssignment).set({ confirmationLapsedAt: null }).where(eq(taskAssignment.taskId, autumn.id));
+    expect(await isAdminHolder(s.dave)).toBe(true);
+    expect(await isAdminHolder(s.carol)).toBe(false);
   });
 
   it("changes nothing for an event with no admin task (a reunion weekend)", async () => {

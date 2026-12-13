@@ -14,8 +14,8 @@ import { holdsGrants } from "./grant-pause";
 // moving such a task into one, is refused while ANOTHER open event already has an
 // admin-granting task. Several admin tasks in the same event are fine.
 //
-// Succession. Once a newer event's admin-granting task has a holder (non-shadow,
-// non-outgoing), admin-granting tasks in older events stop conferring admin.
+// Succession. Once a newer event's admin-granting task has a holder (the authority
+// rule in grant-pause.ts), admin-granting tasks in older events stop conferring admin.
 // "Newer" is the event that starts later: start_date, or when an event has no
 // dates, when its row was started (started_at); an event with neither cannot be
 // ordered and is never superseded. Nothing else changes: a cycle-less admin task is
@@ -84,7 +84,6 @@ export async function listConferringAdminTaskIds(communityId: string): Promise<s
           eventTasks.map((t) => t.taskId),
         ),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
       ),
     );

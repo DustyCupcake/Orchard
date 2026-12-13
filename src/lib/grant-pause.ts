@@ -1,17 +1,36 @@
-import { isNull } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { taskAssignment } from "@/db/schema";
 
-// The grant pause (docs/plans/permissions-overhaul-plan.md §2.8): a handler of a
-// conduct objection can suspend what a holder's task grants, without touching the
-// task or the assignment, until the objection is settled.
+// THE authority rule (docs/plans/permissions-overhaul-plan.md §2.6 and §2.8): a
+// member holds what a task grants while they are a real, seated holder of it.
+// That is four conditions, all in the one predicate below:
+//
+//   - not a shadow (a learner trailing a holder carries no authority);
+//   - not paused: a handler of a conduct objection can suspend what a holder's task
+//     grants, without touching the task or the assignment, until it is settled
+//     (task_assignment.grants_paused_at);
+//   - not lapsed: a missed confirmation (confirmation_lapsed_at) keeps the task and
+//     takes every grant it carries, at once;
+//   - not displaced: an endorsement round opened by objections that did not
+//     endorse the holder (displaced_at) ends their authority the same way.
+//
+// A holder who is merely outgoing (stepped back, handover in progress) is NOT
+// excluded: they keep their authority until they actually leave the task, so a
+// handover never leaves a gap. is_outgoing on its own therefore never appears in an
+// authority query; the lapse and displacement markers carry what "outgoing" used to
+// stand in for. (seatedCount in lifecycle.ts makes the same split for capacity: a
+// lapsed or displaced seat reads as open, a voluntarily outgoing one stays seated.)
 //
 // There is no single holder query behind the authority resolvers — each module's
-// helper joins task_assignment itself — so the pause is one column
-// (task_assignment.grants_paused_at) and this one predicate. Every query that
-// answers "does this member hold a task that grants X?" adds it beside its
-// is_shadow / is_outgoing conditions. Queries about the TASK (who holds it, how
-// many seats, who to message about it, who may finish or park it) deliberately
-// do not: a paused holder still holds the task, only its grants are suspended.
+// helper joins task_assignment itself — so every one of them adds this one predicate
+// to its conditions. Queries about the TASK (who holds it, how many seats, who to
+// message about it, who may finish or park it) deliberately do not: a paused or
+// lapsed holder still holds the task, only its grants are gone.
 // tests/grant-pause.test.ts walks the source and fails when a grant resolver
 // leaves it out.
-export const holdsGrants = isNull(taskAssignment.grantsPausedAt);
+export const holdsGrants: SQL = and(
+  eq(taskAssignment.isShadow, false),
+  isNull(taskAssignment.grantsPausedAt),
+  isNull(taskAssignment.confirmationLapsedAt),
+  isNull(taskAssignment.displacedAt),
+) as SQL;

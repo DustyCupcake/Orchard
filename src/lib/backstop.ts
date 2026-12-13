@@ -15,7 +15,7 @@ type Member = typeof memberTable.$inferSelect;
 // §2.1 rule every other module uses: a task placed in cycle C is cycle
 // C's backstop; a cycle-less task is the community/evergreen backstop,
 // which covers only cycle-less criticals (D1 — strict, no reach into a
-// cycle's data). A scope's backstop is whoever currently holds (non-shadow, non-outgoing) a
+// cycle's data). A scope's backstop is whoever currently holds (see holdsGrants in grant-pause.ts) a
 // backstop-granted task placed there. Several tasks may grant it and a task
 // may have several holders (plan §2.3): every one of them is "the backstop"
 // for the scope, with the same authority and told the same things.
@@ -23,8 +23,8 @@ type Member = typeof memberTable.$inferSelect;
 // The real holders of every backstop-granted task in a scope, each member once,
 // in a stable order (name, then id); empty when the scope has no filled
 // backstop. cycleId null = the community/evergreen backstop. Shadows (a
-// learner trailing a holder) and outgoing holders (already handing over)
-// are not backstops.
+// learner trailing a holder) and holders whose grants are paused, lapsed or
+// displaced are not backstops; a holder who is only handing over still is.
 export async function resolveBackstopHolders(
   communityId: string,
   cycleId: string | null,
@@ -38,7 +38,6 @@ export async function resolveBackstopHolders(
       and(
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
       ),
     )
@@ -73,7 +72,6 @@ export async function isBackstopForScope(actor: Member, cycleId: string | null):
       and(
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
       ),
     )
@@ -113,7 +111,6 @@ export async function listBackstopScopesForMember(actor: Member): Promise<(strin
         eq(permissionGrant.moduleKey, "backstop"),
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
       ),
     );
@@ -150,7 +147,6 @@ export async function listBackstopHoldersForScopes(
       and(
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
       ),
     )

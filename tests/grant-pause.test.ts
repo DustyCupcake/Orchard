@@ -25,8 +25,24 @@ import { createFixtures, holdAdminsTask, holdGrantTask, insertMember, resetDatab
 // Slice 7b (docs/plans/permissions-overhaul-plan.md §2.8): a handler of a conduct
 // objection can pause a holder's grants. There is no single holder query behind
 // the authority resolvers, so the pause is one column every resolver reads
-// (src/lib/grant-pause.ts). This file tests it per module family, and walks the
-// source so a resolver added later cannot forget it.
+// (src/lib/grant-pause.ts). That one predicate is also THE authority rule (§2.6):
+// a lapsed (missed confirmation) or displaced (objection round) holder keeps the
+// task and loses every grant it carries, while a holder who merely stepped back
+// (is_outgoing, nothing else) keeps theirs until they leave. This file tests all of
+// it per module family, and walks the source so a resolver added later cannot
+// forget it.
+
+// What each way of being "outgoing" does to the same assignment.
+async function setState(taskId: string, memberId: string, state: "none" | "lapsed" | "displaced" | "stepping_back") {
+  await db
+    .update(taskAssignment)
+    .set({
+      isOutgoing: state !== "none",
+      confirmationLapsedAt: state === "lapsed" ? new Date() : null,
+      displacedAt: state === "displaced" ? new Date() : null,
+    })
+    .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.memberId, memberId)));
+}
 
 async function setPaused(taskId: string, memberId: string, paused: boolean) {
   await db
@@ -35,7 +51,7 @@ async function setPaused(taskId: string, memberId: string, paused: boolean) {
     .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.memberId, memberId)));
 }
 
-describe("a paused holder lacks the grants of that task, per module family", () => {
+describe("a paused, lapsed or displaced holder lacks the grants of that task, per module family; one stepping back keeps them", () => {
   beforeEach(async () => {
     await resetDatabase();
   });
@@ -58,6 +74,19 @@ describe("a paused holder lacks the grants of that task, per module family", () 
     expect(await check(fx.alice, fx), `${moduleKey}: lacks it while paused`).toBe(false);
     await setPaused(t.id, fx.alice.id, false);
     expect(await check(fx.alice, fx), `${moduleKey}: has it back on resume`).toBe(true);
+
+    // A lapsed holder (missed confirmation) and a displaced one (objection round
+    // did not endorse them) lose it; confirming / restoring brings it back.
+    for (const state of ["lapsed", "displaced"] as const) {
+      await setState(t.id, fx.alice.id, state);
+      expect(await check(fx.alice, fx), `${moduleKey}: lacks it while ${state}`).toBe(false);
+      await setState(t.id, fx.alice.id, "none");
+      expect(await check(fx.alice, fx), `${moduleKey}: has it back after ${state}`).toBe(true);
+    }
+    // Stepping back is a handover, not a loss: authority stays until they leave.
+    await setState(t.id, fx.alice.id, "stepping_back");
+    expect(await check(fx.alice, fx), `${moduleKey}: keeps it while stepping back`).toBe(true);
+    await setState(t.id, fx.alice.id, "none");
   }
 
   it("admin (admins.ts: requireAdmins, isAdminHolder)", async () => {
@@ -69,6 +98,11 @@ describe("a paused holder lacks the grants of that task, per module family", () 
     await setPaused(t.id, fx.alice.id, true);
     await expect(requireAdmins(fx.alice)).rejects.toBeInstanceOf(ForbiddenError);
     await setPaused(t.id, fx.alice.id, false);
+    await expect(requireAdmins(fx.alice)).resolves.toBeUndefined();
+    await setState(t.id, fx.alice.id, "lapsed");
+    await expect(requireAdmins(fx.alice)).rejects.toBeInstanceOf(ForbiddenError);
+    await setState(t.id, fx.alice.id, "none");
+    await setState(t.id, fx.alice.id, "stepping_back");
     await expect(requireAdmins(fx.alice)).resolves.toBeUndefined();
   });
 
@@ -165,5 +199,17 @@ describe("every grant resolver applies the pause", () => {
       missing.push(file);
     }
     expect(missing).toEqual([]);
+  });
+
+  it("no grant resolver filters on is_outgoing: the one authority rule is holdsGrants", () => {
+    // A holder who stepped back keeps authority until they leave (no handover gap);
+    // only the lapse / displacement markers, inside holdsGrants, take it away.
+    const offenders: string[] = [];
+    for (const file of walk("src/lib")) {
+      if (file.endsWith("grant-pause.ts")) continue;
+      const text = readFileSync(file, "utf8");
+      if (text.includes("holdsGrants") && /taskAssignment\.isOutgoing/.test(text)) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
   });
 });

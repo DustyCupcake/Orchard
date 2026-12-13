@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { community, member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -63,7 +64,7 @@ export async function getFounderId(communityId: string): Promise<string | null> 
 }
 
 // Whether a cycle-less task carrying any of `moduleKeys` has a real holder
-// (not a shadow, not outgoing). Cycle-less: an event-placed one covers one
+// (the authority rule in grant-pause.ts). Cycle-less: an event-placed one covers one
 // event only, so it does not end a *community-wide* stand-in.
 export async function communityWideModuleHeld(
   communityId: string,
@@ -77,8 +78,7 @@ export async function communityWideModuleHeld(
       taskAssignment,
       and(
         eq(taskAssignment.taskId, task.id),
-        eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     )
     .where(

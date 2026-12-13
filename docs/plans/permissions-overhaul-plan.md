@@ -212,7 +212,11 @@ sets a default period (for example 12 months) and can override it per task.
   curates or coordinates its scope.
 - A missed confirmation makes the holder outgoing (`task_assignment.isOutgoing`, which handovers
   already use). They keep the task but lose any grant it carries, and the task reopens for
-  candidates through its normal openness.
+  candidates through its normal openness. One rule decides this everywhere (`holdsGrants` in
+  `src/lib/grant-pause.ts`, applied by every grant resolver, the admin latch and the founder
+  stand-in): a holder has a task's authority unless they are a shadow, their grants are paused,
+  or they lapsed or were displaced; a holder who merely stepped back (`isOutgoing` alone) keeps
+  it until they actually leave, so a handover never leaves a gap.
 - Confirming is one click, on the task and from the notification. It does not re-run endorsement.
 - Reuse `task.nextCheckinAt` and the existing check-in reminders where they fit, instead of adding a
   second reminder system.
@@ -299,6 +303,8 @@ conflict team is already the trusted, recusal-aware body for it. Whatever is cho
 - The community chooses how many work objections trigger a round (default 1? 2?) and whether
   objections can be raised at any time or only in the month before a confirmation is due.
 
+**The authority rule (§2.6 and here).** A paused, lapsed or displaced holder keeps the task and loses *every* grant it carries, in every module, and a holder who merely stepped back keeps theirs until they leave; there is one predicate for it (`holdsGrants`), not a check per module.
+
 **Built (slice 7b, `feat/permissions-overhaul-s7b`).** `src/lib/tasks/objections.ts`; tables `holder_objection` and `objection_round`, columns on `task_assignment` (`grants_paused_at`, `grants_paused_objection_id`, `displaced_at`), `browse_interest.objection_round_id` and `community.work_objection_threshold`. Choices the plan left open:
 
 - **A one-off round, not a change of openness.** A task need not be `community_endorsed`: `objection_round` carries its own window (14 days) and threshold (the task's, else 2), and its candidacies are `browse_interest` rows tagged with the round, which the ordinary browse-window close-out ignores. While a round runs, `expressCandidacy`/`endorseCandidacy` use it instead of the task's openness. Nothing is seated early.
@@ -307,7 +313,7 @@ conflict team is already the trusted, recusal-aware body for it. Whatever is cho
 - **Conduct.** A conflict report (reporter = objector, holder excluded) when anyone other than the holder and objector is on the team; else mediation; else admins (real holders, never the "everyone is admin" bootstrap). The conflict team settles by resolving the report, which also settles the objection and lifts the pause; mediation and admins settle with `resolveObjection`. The pause belongs to the objection that set it.
 - **Pause is per task**, one column every resolver reads (`holdsGrants`, `src/lib/grant-pause.ts`), covering admin (including succession, so a paused newer admin does not suppress an older one), curation, coordination, backstop, budget, kitchen, recruitment, mediation, conflict team, support, announcements, feedback review, event scheduling, spatial planning, shifts, restricted-answer access and the nav pins. It does not pause the task itself, a coordination slot, accompaniment or budget-section access (those follow holding the task, not a grant). `tests/grant-pause.test.ts` walks `src/lib` and fails when a file joins `task_assignment` to a grant without it.
 - **Who sees what.** The holder is told a round opened/closed or that their grants are paused, never who raised it or the handler's reason. Work objections are read by nobody but the objector (the round settles them).
-- **Not done:** an "objections raised only near a confirmation" mode (decided against); a community queue page for mediation and admin routes (they are on the task page); outgoing holders in many modules still keep their grants (as after a lapse, slice 7).
+- **Not done:** an "objections raised only near a confirmation" mode (decided against); a community queue page for mediation and admin routes (they are on the task page).
 
 ---
 

@@ -114,7 +114,6 @@ async function listAdminHolderIds(communityId: string): Promise<string[]> {
         inArray(taskAssignment.taskId, taskIds),
         eq(task.communityId, communityId),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
       ),
     );

@@ -158,7 +158,7 @@ describe("backstop scope resolution", () => {
     expect(await listBackstopScopesForMember(carol)).toEqual([cycleA.id]);
   });
 
-  it("a member holding two backstop tasks in one scope appears once; shadows and outgoing holders are not backstops", async () => {
+  it("a member holding two backstop tasks in one scope appears once; shadows and lapsed holders are not backstops, one stepping back is", async () => {
     const { community: testCommunity, branch, alice, bob } = await createFixtures();
     const carol = await insertMember(testCommunity.id, "Carol");
     await enableCycles(testCommunity.id);
@@ -168,7 +168,7 @@ describe("backstop scope resolution", () => {
     await db.insert(taskAssignment).values([
       { taskId: second.id, memberId: alice.id },
       { taskId: second.id, memberId: bob.id, isShadow: true },
-      { taskId: second.id, memberId: carol.id, isOutgoing: true },
+      { taskId: second.id, memberId: carol.id, isOutgoing: true, confirmationLapsedAt: new Date() },
     ]);
 
     expect((await resolveBackstopHolders(testCommunity.id, cycleA.id)).map((m) => m.id)).toEqual([alice.id]);
@@ -177,6 +177,14 @@ describe("backstop scope resolution", () => {
     await expect(requireBackstopForScope(bob, cycleA.id)).rejects.toThrow(/backstop/);
     expect((await listBackstopHoldersForScopes(testCommunity.id, [cycleA.id])).get(cycleA.id)).toHaveLength(1);
     expect(await listBackstopScopesForMember(alice)).toEqual([cycleA.id]);
+
+    // Carol only stepping back (not lapsed): the handover has no gap, she is still a backstop.
+    await db
+      .update(taskAssignment)
+      .set({ confirmationLapsedAt: null })
+      .where(and(eq(taskAssignment.taskId, second.id), eq(taskAssignment.memberId, carol.id)));
+    expect(await isBackstopForScope(carol, cycleA.id)).toBe(true);
+    expect((await resolveBackstopHolders(testCommunity.id, cycleA.id)).map((m) => m.id).sort()).toEqual([alice.id, carol.id].sort());
   });
 });
 

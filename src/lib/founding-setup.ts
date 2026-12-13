@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { branch, community, cycle, member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { holdsGrants } from "./grant-pause";
 import { AppError, NotFoundError } from "./errors";
 import { getFounderId } from "./founder";
 import { isModuleEnabled, MODULE_DEFINITIONS } from "./modules";
@@ -114,7 +115,7 @@ interface GrantRow {
 }
 
 // Every grant in the community with its task's placement and whether the
-// task has a real holder (not a shadow, not outgoing). One read for the
+// task has a real holder (the authority rule in grant-pause.ts). One read for the
 // whole walkthrough, since a community has a handful of grants.
 async function loadGrants(communityId: string): Promise<GrantRow[]> {
   const rows = await db
@@ -134,8 +135,7 @@ async function loadGrants(communityId: string): Promise<GrantRow[]> {
     .where(
       and(
         inArray(taskAssignment.taskId, [...new Set(rows.map((r) => r.taskId))]),
-        eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     );
   const held = new Set(heldRows.map((r) => r.taskId));
@@ -415,8 +415,7 @@ export async function listFoundingRoleStatus(actor: Member): Promise<FoundingRol
             .where(
               and(
                 inArray(taskAssignment.taskId, rows.map((r) => r.taskId)),
-                eq(taskAssignment.isShadow, false),
-                eq(taskAssignment.isOutgoing, false),
+                holdsGrants,
               ),
             );
     out.push({ key, title, exists: rows.length > 0, holders, heldByActor: holders.some((h) => h.memberId === actor.id) });

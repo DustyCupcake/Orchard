@@ -337,19 +337,26 @@ describe("H5: a real admin is not the bootstrap", () => {
     await expect(deleteTask(s.bob, t.id)).rejects.toThrow(ForbiddenError);
   });
 
-  it("a real holder of Admins can delete; a shadow or outgoing holder is not a real admin", async () => {
+  it("a real holder of Admins can delete; a shadow or lapsed holder is not a real admin, one stepping back is", async () => {
     const s = await setupClosed();
     const t = await insertTask(s.community.id, s.branch.id, s.alice.id);
     await claimTask(s.alice, t.id);
     expect(await isAdminHolder(s.carol)).toBe(true);
 
+    // Stepping back keeps authority until they leave: a handover has no gap.
     await db.update(taskAssignment).set({ isOutgoing: true }).where(eq(taskAssignment.taskId, s.adminTask.id));
+    expect(await isAdminHolder(s.carol)).toBe(true);
+
+    await db
+      .update(taskAssignment)
+      .set({ confirmationLapsedAt: new Date() })
+      .where(eq(taskAssignment.taskId, s.adminTask.id));
     expect(await isAdminHolder(s.carol)).toBe(false);
     await expect(deleteTask(s.carol, t.id)).rejects.toThrow(ForbiddenError);
 
     await db
       .update(taskAssignment)
-      .set({ isOutgoing: false, isShadow: true })
+      .set({ isOutgoing: false, confirmationLapsedAt: null, isShadow: true })
       .where(eq(taskAssignment.taskId, s.adminTask.id));
     expect(await isAdminHolder(s.carol)).toBe(false);
 
@@ -359,10 +366,10 @@ describe("H5: a real admin is not the bootstrap", () => {
   });
 });
 
-describe("L3: outgoing holders carry no authority", () => {
+describe("L3: a holder who lapsed carries no authority; one stepping back keeps it until they leave", () => {
   beforeEach(resetDatabase);
 
-  it("an outgoing holder is not an admin, a curator or a coordinator", async () => {
+  it("a lapsed holder is not an admin, a curator or a coordinator; one stepping back still is", async () => {
     const s = await setupClosed();
     const grantAlice = await holdGrantTask(s.alice, s.branch.id, "task_curation");
     const coordBob = await holdGrantTask(s.bob, s.branch.id, "branch_coordination");
@@ -370,23 +377,37 @@ describe("L3: outgoing holders carry no authority", () => {
     expect(await isCuratorFor(s.alice, placement)).toBe(true);
     expect(await isCoordinationHolder(s.bob, placement)).toBe(true);
 
-    await db.update(taskAssignment).set({ isOutgoing: true }).where(eq(taskAssignment.taskId, grantAlice.id));
-    await db.update(taskAssignment).set({ isOutgoing: true }).where(eq(taskAssignment.taskId, coordBob.id));
-    await db.update(taskAssignment).set({ isOutgoing: true }).where(eq(taskAssignment.taskId, s.adminTask.id));
+    const tasks = [grantAlice.id, coordBob.id, s.adminTask.id];
+    const mark = (set: Partial<typeof taskAssignment.$inferInsert>) =>
+      Promise.all(tasks.map((id) => db.update(taskAssignment).set(set).where(eq(taskAssignment.taskId, id))));
 
+    await mark({ isOutgoing: true });
+    expect(await isCuratorFor(s.alice, placement)).toBe(true);
+    expect(await isCoordinationHolder(s.bob, placement)).toBe(true);
+    await expect(requireAdmins(s.carol)).resolves.toBeUndefined();
+
+    await mark({ confirmationLapsedAt: new Date() });
     expect(await isCuratorFor(s.alice, placement)).toBe(false);
     expect(await isCoordinationHolder(s.bob, placement)).toBe(false);
     await expect(requireAdmins(s.carol)).rejects.toThrow(ForbiddenError);
   });
 
-  it("an outgoing holder does not latch the Admins bootstrap", async () => {
+  it("a lapsed or displaced holder does not latch the Admins bootstrap; one stepping back does", async () => {
     const { community: c, branch: b, alice } = await createFixtures();
     const t = await insertTask(c.id, b.id, alice.id);
     await grantPermission(c.id, "admin", t.id);
-    await db.insert(taskAssignment).values({ taskId: t.id, memberId: alice.id, isOutgoing: true });
-    await db.transaction((tx) => latchAdminsEverClaimedForTask(tx, c.id, t.id));
-    const [row] = await db.select().from(community).where(eq(community.id, c.id));
-    expect(row.adminsEverClaimed).toBe(false);
+    const latched = async () => {
+      await db.transaction((tx) => latchAdminsEverClaimedForTask(tx, c.id, t.id));
+      const [row] = await db.select().from(community).where(eq(community.id, c.id));
+      return row.adminsEverClaimed;
+    };
+    const lapsedRow = { taskId: t.id, memberId: alice.id, isOutgoing: true, confirmationLapsedAt: new Date() };
+    await db.insert(taskAssignment).values(lapsedRow);
+    expect(await latched()).toBe(false);
+    await db.update(taskAssignment).set({ confirmationLapsedAt: null, displacedAt: new Date() }).where(eq(taskAssignment.taskId, t.id));
+    expect(await latched()).toBe(false);
+    await db.update(taskAssignment).set({ displacedAt: null }).where(eq(taskAssignment.taskId, t.id));
+    expect(await latched()).toBe(true);
   });
 });
 

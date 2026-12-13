@@ -104,7 +104,6 @@ export async function requireAdmins(actor: Member) {
             eq(taskAssignment.memberId, actor.id),
             eq(task.communityId, actor.communityId),
             eq(taskAssignment.isShadow, false),
-            eq(taskAssignment.isOutgoing, false),
             holdsGrants,
             inArray(taskAssignment.taskId, conferringTaskIds),
           ),
@@ -131,7 +130,7 @@ export async function isAdmin(actor: Member): Promise<boolean> {
   }
 }
 
-// A *real* Admins holder: a non-shadow, non-outgoing holder of a task that
+// A *real* Admins holder: a seated holder (grant-pause.ts) of a task that
 // carries the admin grant. Unlike isAdmin / requireAdmins it ignores the
 // open flag and the bootstrap ("no Admins task yet, so every member may"),
 // which are deliberate states about who may *configure* the community and
@@ -149,7 +148,6 @@ export async function isAdminHolder(actor: Member): Promise<boolean> {
         eq(taskAssignment.memberId, actor.id),
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
         inArray(taskAssignment.taskId, grantingTaskIds),
       ),

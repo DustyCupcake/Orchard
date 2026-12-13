@@ -120,7 +120,6 @@ export async function resolveCurationCoverage(
       and(
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
         holdsGrants,
       ),
     )

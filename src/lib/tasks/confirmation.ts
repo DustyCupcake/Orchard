@@ -32,10 +32,11 @@ type Member = typeof memberTable.$inferSelect;
 //             ── a day after the notice, still unconfirmed ──▶ LAPSED
 //
 // Lapsed is the handover state that already exists, not a new one: the holder's
-// assignment gets isOutgoing = true (every grant resolver already ignores an
-// outgoing holder, so they keep the task and lose what it grants), plus
-// confirmation_lapsed_at so a lapse can be told from someone who chose to step
-// back. A lapsed holder's seat counts as open (seatedCount in lifecycle.ts), so
+// assignment gets isOutgoing = true, plus confirmation_lapsed_at so a lapse can be
+// told from someone who chose to step back. The authority rule (grant-pause.ts)
+// reads that marker, not is_outgoing: a lapsed holder keeps the task and loses
+// every grant it carries, all at once, while a holder who merely stepped back keeps
+// theirs until they leave. A lapsed holder's seat counts as open (seatedCount in lifecycle.ts), so
 // the task takes new holders through whatever openness it already has: claim,
 // request, coordination approval, or a candidacy (for community_endorsed a fresh
 // browse window opens if there is not one).
