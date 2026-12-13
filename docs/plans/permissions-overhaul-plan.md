@@ -62,8 +62,9 @@ logged-in member who is not in View-as.
 
 Two new module keys, mirroring the coordination pair:
 
-- `task_curation`: covers tasks in the granting task's branch (and only its event, when
-  cycle-placed).
+- `task_curation`: covers tasks in the granting task's branch, across every event; when the
+  granting task is placed in an event it covers that whole event instead, any branch (placement
+  decides scope, exactly as for `branch_coordination`).
 - `community_task_curation`: covers the whole community (or one event when placed in one).
 
 Multi-cardinality, no rank between co-holders, same scope resolution as coordination. A person's

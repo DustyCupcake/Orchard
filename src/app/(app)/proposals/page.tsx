@@ -7,6 +7,7 @@ import { branch, member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { listProposals } from "@/lib/proposals";
 import { listTasks } from "@/lib/tasks";
+import { curatesAnywhere } from "@/lib/curation";
 import { getCommunity, isAdmin, listTiers } from "@/lib/settings";
 import {
   allowsMultipleGrants,
@@ -34,6 +35,9 @@ export default async function ProposalsPage({
   const { error, submitted, status } = await searchParams;
 
   const canGrantPermissions = await isAdmin(viewing);
+  // The placement is picked in the form, so show Activate to anyone who
+  // curates somewhere; the server gates the placement actually chosen.
+  const canActivate = await curatesAnywhere(viewing);
   const [proposals, branches, members, tiers, communityTasksRaw, communityGrants, cycles, tagSuggestions, traitAxesRaw] =
     await Promise.all([
       listProposals(viewing, { status }),
@@ -92,8 +96,7 @@ export default async function ProposalsPage({
         <Link href="/propose" className="text-[var(--accent-1)] hover:underline">
           propose a task
         </Link>
-        , and any member can complete and activate one onto the board (there&rsquo;s no
-        coordinator role gating this yet).
+        , and a task curator can complete and activate one onto the board.
       </p>
 
       {submitted && <div className="mt-4"><Banner tone="success">Proposal submitted — thank you!</Banner></div>}
@@ -114,6 +117,7 @@ export default async function ProposalsPage({
               p.suggestedMemberId ? (memberNameById.get(p.suggestedMemberId) ?? "—") : null
             }
             canGrantPermissions={canGrantPermissions}
+            canActivate={canActivate}
             elsewhereHolderByModule={elsewhereHolderByModule}
             cyclesEnabled={communityRow.cyclesEnabled}
             cycles={cycles}

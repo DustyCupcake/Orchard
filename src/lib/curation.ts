@@ -38,15 +38,14 @@ export interface CurationPlacement {
 // - `open`: either curation module is open to everyone — covers everything.
 // - `communityWide`: a cycle-less community_task_curation task. Covers
 //   every branch and every event, including ones made later.
-// - `cycleIds`: a community_task_curation task placed in an event — that
-//   whole event, any branch.
+// - `cycleIds`: a curation task placed in an event, *whichever module
+//   granted it* — that whole event, any branch.
 // - `branchIds`: a cycle-less task_curation task — that branch, across
 //   every event.
-// - `branchCycles`: a task_curation task placed in an event — that branch
-//   *in that event only* (plan §2.1: "the granting task's branch, and only
-//   its event, when cycle-placed"). Narrower than coordination, whose
-//   event-placed branch grant covers the event's whole row; failing closed
-//   is the safer way to differ for an authority that can delete tasks.
+//
+// This is resolveCoordinationCoverage's rule exactly (placement first,
+// module second), so the default coordination task, which carries both
+// grants, curates precisely what it coordinates.
 //
 // `isAdmin` is not part of this: admin is checked last and only when
 // coverage has already said no, so the common path costs the grant query
@@ -56,10 +55,7 @@ export interface CurationCoverage {
   communityWide: boolean;
   cycleIds: Set<string>;
   branchIds: Set<string>;
-  branchCycles: Set<string>;
 }
-
-const branchCycleKey = (branchId: string, cycleId: string) => `${branchId}:${cycleId}`;
 
 export async function resolveCurationCoverage(
   actor: Member,
@@ -70,7 +66,6 @@ export async function resolveCurationCoverage(
     communityWide: false,
     cycleIds: new Set(),
     branchIds: new Set(),
-    branchCycles: new Set(),
   };
 
   // Open first, above the join: nothing to join for a community that
@@ -114,14 +109,10 @@ export async function resolveCurationCoverage(
     );
 
   for (const r of rows) {
-    if (r.moduleKey === "community_task_curation") {
-      if (r.cycleId !== null) coverage.cycleIds.add(r.cycleId);
-      else coverage.communityWide = true;
-    } else if (r.cycleId !== null) {
-      coverage.branchCycles.add(branchCycleKey(r.branchId, r.cycleId));
-    } else {
-      coverage.branchIds.add(r.branchId);
-    }
+    // Placement first, module second, as in coordination.
+    if (r.cycleId !== null) coverage.cycleIds.add(r.cycleId);
+    else if (r.moduleKey === "community_task_curation") coverage.communityWide = true;
+    else coverage.branchIds.add(r.branchId);
   }
   return coverage;
 }
@@ -130,10 +121,7 @@ export function curationCovers(coverage: CurationCoverage, placement: CurationPl
   if (coverage.open || coverage.communityWide) return true;
   if (coverage.branchIds.has(placement.branchId)) return true;
   if (placement.cycleId === null) return false;
-  return (
-    coverage.cycleIds.has(placement.cycleId) ||
-    coverage.branchCycles.has(branchCycleKey(placement.branchId, placement.cycleId))
-  );
+  return coverage.cycleIds.has(placement.cycleId);
 }
 
 // "May this actor shape work at these placements?" — every placement must
@@ -145,6 +133,16 @@ export async function isCuratorFor(
 ): Promise<boolean> {
   const coverage = await resolveCurationCoverage(actor);
   if (placements.every((p) => curationCovers(coverage, p))) return true;
+  return isAdmin(actor);
+}
+
+// "Does this actor curate *anywhere*?" — for a control whose placement is
+// chosen afterwards (the proposal activation form), where the server still
+// gates the placement actually picked. Open, community-wide, any branch or
+// any event counts; so does Admin.
+export async function curatesAnywhere(actor: Member): Promise<boolean> {
+  const c = await resolveCurationCoverage(actor);
+  if (c.open || c.communityWide || c.branchIds.size > 0 || c.cycleIds.size > 0) return true;
   return isAdmin(actor);
 }
 

@@ -74,6 +74,7 @@ export default async function ProposalCard({
   submitterName,
   suggestedMemberName,
   canGrantPermissions,
+  canActivate,
   elsewhereHolderByModule,
   cyclesEnabled,
   cycles,
@@ -89,6 +90,8 @@ export default async function ProposalCard({
   submitterName: string;
   suggestedMemberName: string | null;
   canGrantPermissions: boolean;
+  // Whether the viewer curates anywhere; the activation form is hidden otherwise.
+  canActivate: boolean;
   elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>>;
   cyclesEnabled: boolean;
   // The new task's own placement select — its grants' scopes derive
@@ -149,6 +152,7 @@ export default async function ProposalCard({
 
       {proposal.status === "pending" && (
         <>
+          {canActivate ? (
           <form action={activateProposalAction} className="mt-3 flex flex-col gap-2">
             <input type="hidden" name="proposalId" value={proposal.id} />
 
@@ -353,6 +357,11 @@ export default async function ProposalCard({
               Activate onto the board
             </button>
           </form>
+          ) : (
+            <p className="mt-3 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+              A task curator will review this one.
+            </p>
+          )}
 
           <form action={declineProposalAction} className="mt-2 flex gap-2">
             <input type="hidden" name="proposalId" value={proposal.id} />

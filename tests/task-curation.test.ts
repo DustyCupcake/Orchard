@@ -282,7 +282,7 @@ describe("task curation: scope", () => {
     const moved = await updateTask(s.alice, inSummer.id, { cycleId: s.otherEvent.id });
     expect(moved.cycleId).toBe(s.otherEvent.id);
 
-    // An event-placed Fruit curator covers Fruit in Summer only (plan §2.1).
+    // An event-placed Fruit curator covers Summer as a whole, like coordination (plan §2.1).
     const summerOnly = await insertMember(s.community.id, "Sam");
     await holdGrantTask(summerOnly, s.fruit.id, "task_curation", s.event.id);
     const another = await newTask(s, { cycleId: s.event.id, title: "Another" });
@@ -290,12 +290,12 @@ describe("task curation: scope", () => {
     await expect(updateTask(summerOnly, another.id, { critical: true })).resolves.toBeTruthy();
   });
 
-  it("an event-placed branch curator covers that branch in that event, not the rest of the event", async () => {
+  it("an event-placed branch curator covers that whole event, any branch, like coordination", async () => {
     const s = await setup();
     await holdGrantTask(s.alice, s.fruit.id, "task_curation", s.event.id);
 
     expect(await isCuratorFor(s.alice, { branchId: s.fruit.id, cycleId: s.event.id })).toBe(true);
-    expect(await isCuratorFor(s.alice, { branchId: s.veg.id, cycleId: s.event.id })).toBe(false);
+    expect(await isCuratorFor(s.alice, { branchId: s.veg.id, cycleId: s.event.id })).toBe(true);
     expect(await isCuratorFor(s.alice, { branchId: s.fruit.id, cycleId: s.otherEvent.id })).toBe(false);
     expect(await isCuratorFor(s.alice, { branchId: s.fruit.id, cycleId: null })).toBe(false);
   });
