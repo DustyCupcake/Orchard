@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { taskAssignment } from "@/db/schema";
+import { grantPause, holderObjection, task, taskAssignment } from "@/db/schema";
 import { isBackstopForScope } from "@/lib/backstop";
 import { holdsBudgetGrant } from "@/lib/budget/owner";
 import { isConflictTeamMember, listConflictTeamMemberIds } from "@/lib/conflict";
@@ -44,11 +44,25 @@ async function setState(taskId: string, memberId: string, state: "none" | "lapse
     .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.memberId, memberId)));
 }
 
+// A pause is a grant_pause row keyed on (task, member); the table-level tests here
+// need a real objection for the row's foreign key, nothing more.
 async function setPaused(taskId: string, memberId: string, paused: boolean) {
-  await db
-    .update(taskAssignment)
-    .set({ grantsPausedAt: paused ? new Date() : null })
-    .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.memberId, memberId)));
+  await db.delete(grantPause).where(and(eq(grantPause.taskId, taskId), eq(grantPause.memberId, memberId)));
+  if (!paused) return;
+  const [t] = await db.select({ communityId: task.communityId }).from(task).where(eq(task.id, taskId));
+  const [o] = await db
+    .insert(holderObjection)
+    .values({
+      communityId: t.communityId,
+      taskId,
+      holderMemberId: memberId,
+      raisedBy: memberId,
+      kind: "conduct",
+      reason: "test",
+      routedTo: "admins",
+    })
+    .returning();
+  await db.insert(grantPause).values({ taskId, memberId, objectionId: o.id });
 }
 
 describe("a paused, lapsed or displaced holder lacks the grants of that task, per module family; one stepping back keeps them", () => {

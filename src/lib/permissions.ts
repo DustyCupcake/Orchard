@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, type DbOrTx, type Tx } from "@/db";
 import { community, conflictReport, member, openPermissionGrant, permissionGrant, permissionHolding, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { requireNoAdminInAnotherOpenEvent } from "./admin-succession";
+import { recordAdminSuccession, requireNoAdminInAnotherOpenEvent } from "./admin-succession";
 import { ConfirmationRequiredError, NotFoundError } from "./errors";
 import { recordSettingChanges } from "./settings/history";
 import { getTaskRef, notifyTaskHolders } from "./task-change-notice";
@@ -730,10 +730,53 @@ export async function latchAdminsEverClaimedForTask(tx: Tx, communityId: string,
     )
     .limit(1);
   if (!holder) return;
+  // A newer event's admin task now has a holder: older events' admin tasks are
+  // superseded for good (admin-succession.ts).
+  await recordAdminSuccession(tx, communityId, taskId);
   await tx
     .update(community)
     .set({ adminsEverClaimed: true })
     .where(and(eq(community.id, communityId), eq(community.adminsEverClaimed, false)));
+}
+
+// The curator half of the founder bootstrap (`community.curatorsEverClaimed`,
+// read by founderBootstrapFor): once a cycle-less task carrying
+// community_coordination or community_task_curation has a real holder, the
+// founder's community-wide curator stand-in ends for good. Latched the way the
+// admin latch is, and called from the same two places, because recomputing it
+// from "does such a task have an unpaused holder right now" let the stand-in come
+// back whenever that holder was paused, lapsed, displaced or briefly absent.
+const FOUNDER_CURATOR_MODULE_KEYS = ["community_coordination", "community_task_curation"] as const;
+
+export function isFounderCuratorModuleKey(moduleKey: string): boolean {
+  return (FOUNDER_CURATOR_MODULE_KEYS as readonly string[]).includes(moduleKey);
+}
+
+export async function latchCuratorsEverClaimedForTask(tx: Tx, communityId: string, taskId: string): Promise<void> {
+  const [row] = await tx.select({ id: task.id, cycleId: task.cycleId }).from(task).where(eq(task.id, taskId)).for("update");
+  if (!row || row.cycleId !== null) return;
+  const [grant] = await tx
+    .select({ id: permissionGrant.id })
+    .from(permissionGrant)
+    .where(
+      and(
+        eq(permissionGrant.communityId, communityId),
+        inArray(permissionGrant.moduleKey, [...FOUNDER_CURATOR_MODULE_KEYS]),
+        eq(permissionGrant.taskId, taskId),
+      ),
+    )
+    .limit(1);
+  if (!grant) return;
+  const [holder] = await tx
+    .select({ taskId: taskAssignment.taskId })
+    .from(taskAssignment)
+    .where(and(eq(taskAssignment.taskId, taskId), holdsGrants))
+    .limit(1);
+  if (!holder) return;
+  await tx
+    .update(community)
+    .set({ curatorsEverClaimed: true })
+    .where(and(eq(community.id, communityId), eq(community.curatorsEverClaimed, false)));
 }
 
 export async function lockPermissionGrantTask(tx: Tx, taskId: string) {
@@ -812,6 +855,7 @@ export async function addPermissionGrant(
       }
       await tx.insert(permissionGrant).values({ communityId, moduleKey, taskId });
       if (moduleKey === "admin") await latchAdminsEverClaimedForTask(tx, communityId, taskId);
+      if (isFounderCuratorModuleKey(moduleKey)) await latchCuratorsEverClaimedForTask(tx, communityId, taskId);
       const [held] = await tx.select({ title: task.title }).from(task).where(eq(task.id, taskId));
       await recordSettingChanges(tx, {
         actor,

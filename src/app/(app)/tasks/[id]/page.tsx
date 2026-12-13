@@ -245,7 +245,7 @@ export default async function TaskDetailPage({
   const taskChanges = await listTaskChanges(viewing, id, 10);
   const [myObjections, objectionsToHandle, myGrantPause] = await Promise.all([
     listMyObjections(viewing, id),
-    listObjectionsToHandle(viewing, id),
+    listObjectionsToHandle(viewing, id, real.id),
     getMyGrantPause(viewing, id),
   ]);
   const groupCoverage = await getGroupCoverageStatus(db, id, requirements);

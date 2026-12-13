@@ -4,7 +4,12 @@ import { task, taskAssignment, taskDependency } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { resolveEngagementForMember } from "../engagement";
-import { latchAdminsEverClaimedForTask, logPermissionClaim, logPermissionRelease } from "../permissions";
+import {
+  latchAdminsEverClaimedForTask,
+  latchCuratorsEverClaimedForTask,
+  logPermissionClaim,
+  logPermissionRelease,
+} from "../permissions";
 import { getUnmetRequirements, describeRequirement } from "./requirements";
 
 type Member = typeof memberTable.$inferSelect;
@@ -176,6 +181,9 @@ export async function performClaimInTx(
   // The Admins bootstrap latch, set here so every route to a holding sets it
   // (see latchAdminsEverClaimedForTask).
   await latchAdminsEverClaimedForTask(tx, member.communityId, taskId);
+  // And the founder's curator stand-in ends for good once community-wide
+  // coordination or curation has a holder (see latchCuratorsEverClaimedForTask).
+  await latchCuratorsEverClaimedForTask(tx, member.communityId, taskId);
 
   return updated;
 }

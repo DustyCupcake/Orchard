@@ -61,6 +61,13 @@ export async function listMediationMembers(communityId: string): Promise<Mediati
       .where(eq(member.communityId, communityId));
     return rows.map((m) => ({ ...m, taskTitle: "every member" }));
   }
+  return listHeldMediationMembers(communityId);
+}
+
+// Only the people who actually hold a mediation task, whether or not the module is
+// open to everyone. The conduct-objection route uses it: an open body must never
+// mean "every member may pause someone or read who objected".
+export async function listHeldMediationMembers(communityId: string): Promise<MediationMember[]> {
   const grantingTaskIds = await listGrantingTaskIds(communityId, MEDIATION_MODULE);
   if (grantingTaskIds.length === 0) return [];
   const rows = await db

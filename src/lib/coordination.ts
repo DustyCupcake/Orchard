@@ -351,6 +351,9 @@ export async function holdsTaskCoordinationSlot(actor: Member, taskId: string) {
         eq(taskAssignment.taskId, taskId),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isCoordinationSlot, true),
+        // Waiving and approving are the slot holder acting for the task: its
+        // authority has to be in force (not paused, lapsed or displaced).
+        holdsGrants,
       ),
     );
   return Boolean(row);

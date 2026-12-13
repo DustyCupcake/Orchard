@@ -17,6 +17,7 @@ import {
   task,
   taskAssignment,
   taskAxisValue,
+  grantPause,
   holderObjection,
   objectionRound,
   taskComment,
@@ -516,10 +517,17 @@ async function updateTaskInTx(
     // One open event at a time for admin (plan §2.7): a task that grants admin
     // cannot move into an open event while another open event already has an
     // admin-granting task.
-    if (resultingCycleId !== null && resultingCycleId !== existing.cycleId) {
+    //
+    // Moving an admin-granting task between events (or out of events, or into one)
+    // is also what re-orders admin succession, so it takes a real admin, not just
+    // curation, which many communities leave open to every member (review H1).
+    if (resultingCycleId !== existing.cycleId) {
       const granted = await listModuleKeysGrantedByTask(actor.communityId, taskId);
       if (granted.has("admin")) {
-        await requireNoAdminInAnotherOpenEvent(tx, actor.communityId, taskId, resultingCycleId);
+        await requireAdmins(actor);
+        if (resultingCycleId !== null) {
+          await requireNoAdminInAnotherOpenEvent(tx, actor.communityId, taskId, resultingCycleId);
+        }
       }
     }
 
@@ -759,6 +767,7 @@ export async function deleteTask(actor: Member, taskId: string) {
         taskAxisValue,
         // Objections and their one-off rounds (plan §2.8): the objections point at
         // the round, so they go first.
+        grantPause,
         holderObjection,
         objectionRound,
       ]) {

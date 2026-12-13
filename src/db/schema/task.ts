@@ -67,6 +67,11 @@ export const task = pgTable("task", {
   // changing them needs curation (src/lib/tasks/confirmation.ts).
   confirmationRequired: boolean("confirmation_required").notNull().default(false),
   confirmationPeriodMonths: integer("confirmation_period_months"),
+  // Admin succession (src/lib/admin-succession.ts): set once, when a newer event's
+  // admin-granting task first got a holder and this one, in an older event, stopped
+  // conferring admin. It never clears, so editing event dates or moving the task
+  // later cannot bring the old admins back.
+  adminSupersededAt: timestamp("admin_superseded_at", { withTimezone: true }),
   waitingNote: text("waiting_note"),
   createdBy: uuid("created_by")
     .notNull()

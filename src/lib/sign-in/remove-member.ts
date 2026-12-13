@@ -47,6 +47,14 @@ const PERSONAL = new Set([
   "sign_in_setup",
 ]);
 
+/** Tables whose names would say too much about what a member is involved in. */
+const CONFIDENTIAL_TABLES = new Set([
+  "holder_objection",
+  "grant_pause",
+  "conflict_report",
+  "conflict_report_exclusion",
+]);
+
 export type RemovalBlocker = { table: string; column: string; count: number };
 
 const quote = (id: string) => `"${id.replaceAll('"', '""')}"`;
@@ -74,6 +82,19 @@ async function blockersOf(executor: Tx | typeof db, memberId: string): Promise<R
     const count = result[0]?.n ?? 0;
     // A member's own row never counts against itself (referred_by_member_id on the same table).
     if (count > 0) out.push({ table: ref.table, column: ref.column, count });
+  }
+  // Concern records say nothing about *which* records they are: "1 in holder objection" told
+  // any admin a member was a likely objector, and "conflict report" that someone had filed one.
+  // They block like the rest, under one generic name (review L5).
+  const confidential = out.filter((b) => CONFIDENTIAL_TABLES.has(b.table));
+  if (confidential.length > 0) {
+    const kept = out.filter((b) => !CONFIDENTIAL_TABLES.has(b.table));
+    out.length = 0;
+    out.push(...kept, {
+      table: "concerns_on_record",
+      column: "member_id",
+      count: confidential.reduce((n, b) => n + b.count, 0),
+    });
   }
   // The admission that made them has no foreign key (it points at members it later forgets),
   // but it is history the funnel owns, so it blocks too.

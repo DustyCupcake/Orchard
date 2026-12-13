@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, type DbOrTx, type Tx } from "@/db";
 import { member, task, taskAssignment, taskJoinRequest } from "@/db/schema";
@@ -9,6 +9,7 @@ import { getUnmetRequirements, describeRequirement } from "./requirements";
 import { loadTaskForUpdate, performClaimInTx, seatedCount } from "./lifecycle";
 import { requireTaskInCommunity } from "./shared";
 import { notify } from "../notifications/dispatch";
+import { holdsGrants } from "../grant-pause";
 
 // The one definition of "a coordinator is about to self-assign something
 // that might suit someone else better" — docs/spec.md's Coordination
@@ -159,9 +160,9 @@ export async function listJoinRequestApproverIds(
     .where(
       and(
         eq(taskAssignment.taskId, taskRow.id),
-        eq(taskAssignment.isShadow, false),
-        isNull(taskAssignment.confirmationLapsedAt),
-        isNull(taskAssignment.displacedAt),
+        // A holder acting on behalf of the task needs its authority in force: not
+        // paused, lapsed or displaced either (review H3).
+        holdsGrants,
       ),
     );
   const coordinators = await listCoordinatorIdsForScope(taskRow.communityId, {
@@ -251,8 +252,9 @@ async function firstClaimNeedsApproval(
 // anyone coordinating the scope switches it off.
 //
 // Never the requester, and never a shadow: a shadow is learning the task,
-// not placing people on it, and a holder whose confirmation lapsed no
-// longer decides who joins (their seat is open).
+// not placing people on it, and a holder whose confirmation lapsed, who was
+// displaced, or whose grants are paused no longer decides who joins (holdsGrants:
+// a paused holder must not seat allies on the task whose grants are paused).
 export async function canResolveJoinRequest(
   dbOrTx: DbOrTx,
   taskRow: { id: string; openness: string; branchId: string; cycleId: string | null },
@@ -267,9 +269,7 @@ export async function canResolveJoinRequest(
     .where(
       and(
         eq(taskAssignment.taskId, taskRow.id),
-        eq(taskAssignment.isShadow, false),
-        isNull(taskAssignment.confirmationLapsedAt),
-        isNull(taskAssignment.displacedAt),
+        holdsGrants,
       ),
     );
   const actorHolds = holders.some((h) => h.memberId === actor.id);

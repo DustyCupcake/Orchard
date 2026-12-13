@@ -11,6 +11,7 @@ import { issueActionToken, consumeActionToken } from "../notifications";
 import { sendNominationReminderEmail, sendTaskNominationEmail } from "../mailer";
 import { publicAppUrl } from "../public-url";
 import { notify } from "../notifications/dispatch";
+import { holdsGrants } from "../grant-pause";
 import { logEngagementEvent, resolveEngagementForMember } from "../engagement";
 import { loadTaskForUpdate, performClaimInTx, releaseAssignmentInTx, seatedCount } from "./lifecycle";
 
@@ -54,7 +55,9 @@ export async function isAuthorizedToNominate(
       and(
         eq(taskAssignment.taskId, taskRow.id),
         eq(taskAssignment.memberId, actor.id),
-        eq(taskAssignment.isShadow, false),
+        // Nominating is a holder acting for the task: its authority has to be in
+        // force (not paused, lapsed or displaced).
+        holdsGrants,
       ),
     );
   return Boolean(holding);

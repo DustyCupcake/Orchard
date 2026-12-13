@@ -200,6 +200,15 @@ const DEFINED = defineCategories([
     lockScreen: "generic",
   },
   {
+    key: "objection_round_opened",
+    group: "duty",
+    label: "An endorsement round opens on a task you coordinate or curate",
+    description:
+      "Members raised concerns about a task holder's work, so the community is asked whether they are still backed. It says only which task, never who raised a concern.",
+    defaults: { push: false, email: true },
+    lockScreen: "generic",
+  },
+  {
     key: "objection_to_handle",
     group: "duty",
     label: "A concern about a task holder reaches you",

@@ -28,7 +28,9 @@ export default function CoordinationTab({ community }: { community: typeof commu
               {" "}· a holder confirms they are still doing a task every{" "}
               {pluralMonths(community.defaultConfirmationPeriodMonths)} (where a task asks for it) · a holder
               goes back to the community for endorsement once {community.workObjectionThreshold} members
-              raise a concern about their work
+              raise a concern about their work (the round asks for {community.objectionRoundThreshold}{" "}
+              endorsement{community.objectionRoundThreshold === 1 ? "" : "s"} unless the task sets its own) · a
+              pause on a holder&rsquo;s grants lifts by itself after {pluralDays(community.grantPauseMaxDays)}
             </>
           }
           description="All counted from the moment the thing was sent. The conflict window is in hours because it is a working-hours judgement; the other two are in days, because they are read by a person between other things."
@@ -67,6 +69,20 @@ export default function CoordinationTab({ community }: { community: typeof commu
             type="number"
             defaultValue={community.workObjectionThreshold}
             hint="Any member can raise a concern about a holder, with a reason, at any time. This many about the same holder's work and the community is asked whether it still backs them; they keep the task and what it grants until that round closes. Concerns about conduct or safety never count here: they go to the conflict team."
+          />
+          <TextField
+            label="Endorsements an endorsement round asks for, when the task has no threshold of its own"
+            name="objectionRoundThreshold"
+            type="number"
+            defaultValue={community.objectionRoundThreshold}
+            hint="Never less than 1. A task with its own endorsement threshold uses that instead (also never less than 1)."
+          />
+          <TextField
+            label="The most days a pause on a holder's grants can last"
+            name="grantPauseMaxDays"
+            type="number"
+            defaultValue={community.grantPauseMaxDays}
+            hint="Whoever handles a concern about conduct can pause what a holder's task grants. After this many days the pause lifts by itself (the handlers are reminded three days before), so a pause cannot outlast everyone able to lift it. A real admin can also lift one at any time."
           />
         </SettingsGroup>
       </SettingsSection>

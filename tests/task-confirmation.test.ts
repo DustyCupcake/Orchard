@@ -161,12 +161,10 @@ describe("confirmation: reminders, the due notice and the lapse", () => {
     expect(addMonths(new Date("2026-01-31T10:00:00Z"), 1).toISOString()).toBe("2026-02-28T10:00:00.000Z");
   });
 
-  it("does not ask shadows, holders stepping back, tasks that don't ask, or tasks in a closed event", async () => {
+  it("does not ask shadows, tasks that don't ask, or tasks in a closed event (a holder stepping back IS asked: see below)", async () => {
     const s = await setup();
     const asking = await confirmedTask(s, s.alice, { title: "Asking" });
     await db.insert(taskAssignment).values({ taskId: asking.id, memberId: s.bob.id, isShadow: true, lastConfirmedAt: CLAIMED });
-    const stepping = await confirmedTask(s, s.bob, { title: "Stepping back" });
-    await db.update(taskAssignment).set({ isOutgoing: true }).where(eq(taskAssignment.taskId, stepping.id));
     const notAsking = await confirmedTask(s, s.alice, { title: "Not asking", confirmationRequired: false });
     const [closed] = await db
       .insert(cycle)
@@ -180,7 +178,6 @@ describe("confirmation: reminders, the due notice and the lapse", () => {
     // Only the one live holder on the asking task was touched.
     expect((await assignment(asking.id, s.alice.id)).isOutgoing).toBe(true);
     expect((await assignment(asking.id, s.bob.id)).confirmationDueNotifiedAt).toBeNull();
-    expect((await assignment(stepping.id, s.bob.id)).confirmationLapsedAt).toBeNull();
     expect((await assignment(notAsking.id, s.alice.id)).confirmationDueNotifiedAt).toBeNull();
     expect((await assignment(inClosed.id, s.alice.id)).confirmationDueNotifiedAt).toBeNull();
   });

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { community, member, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -40,6 +40,13 @@ type Member = typeof memberTable.$inferSelect;
 // the task takes new holders through whatever openness it already has: claim,
 // request, coordination approval, or a candidacy (for community_endorsed a fresh
 // browse window opens if there is not one).
+//
+// A holder who stepped back on their own (isOutgoing alone, a handover under way)
+// is still asked: keeping their authority until they leave is what the handover
+// rule says, and the confirmation clock applies to them exactly as to anyone else
+// (review H2). Otherwise marking yourself outgoing would be a way to hold a seat
+// and its grants indefinitely without ever confirming. Only a holder whose seat has
+// already opened (lapsed or displaced) is outside the job.
 //
 // Confirming later restores them (isOutgoing false, authority back) only while
 // their seat is still free: if the task has no capacity left for them because
@@ -267,9 +274,10 @@ export interface TaskConfirmationState {
   holders: ConfirmationHolderState[];
 }
 
-// Real holders only, and not someone who chose to step back (they are not being
-// asked to carry on). A lapsed holder is listed: it is the state that matters
-// most to whoever has to fill the seat.
+// Real holders only. Someone who chose to step back is listed too (they are asked
+// to confirm like anyone else, review H2); so is a lapsed holder, the state that
+// matters most to whoever has to fill the seat. A displaced holder is not: their
+// seat was taken back by an endorsement round.
 export async function getTaskConfirmationState(
   communityId: string,
   taskId: string,
@@ -299,14 +307,14 @@ export async function getTaskConfirmationState(
       memberId: taskAssignment.memberId,
       name: member.name,
       lastConfirmedAt: taskAssignment.lastConfirmedAt,
-      isOutgoing: taskAssignment.isOutgoing,
+      displacedAt: taskAssignment.displacedAt,
       lapsedAt: taskAssignment.confirmationLapsedAt,
     })
     .from(taskAssignment)
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
     .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.isShadow, false)));
   const holders = rows
-    .filter((r) => !r.isOutgoing || r.lapsedAt)
+    .filter((r) => !r.displacedAt)
     .map((r) => ({
       memberId: r.memberId,
       name: r.name,
@@ -346,8 +354,13 @@ export async function runConfirmationJob(now: Date = new Date()) {
     .where(
       and(
         eq(task.confirmationRequired, true),
+        // A finished task asks nothing of its holders (review L6).
+        ne(task.status, "done"),
         eq(taskAssignment.isShadow, false),
-        eq(taskAssignment.isOutgoing, false),
+        // Stepping back on your own does not exempt you; a lapsed or displaced seat
+        // is already open and is not asked again.
+        isNull(taskAssignment.confirmationLapsedAt),
+        isNull(taskAssignment.displacedAt),
         // A closed event is read-only history (docs/spec.md, Closing a Cycle):
         // nobody is asked to carry on in it, and nobody lapses there.
         notInClosedEvent(task.cycleId),
@@ -362,7 +375,8 @@ export async function runConfirmationJob(now: Date = new Date()) {
     const key = and(
       eq(taskAssignment.taskId, c.taskId),
       eq(taskAssignment.memberId, c.memberId),
-      eq(taskAssignment.isOutgoing, false),
+      isNull(taskAssignment.confirmationLapsedAt),
+      isNull(taskAssignment.displacedAt),
     );
 
     if (now.getTime() >= due.getTime()) {
@@ -429,7 +443,8 @@ async function lapseHolder(taskId: string, memberId: string, now: Date): Promise
           eq(taskAssignment.taskId, taskId),
           eq(taskAssignment.memberId, memberId),
           eq(taskAssignment.isShadow, false),
-          eq(taskAssignment.isOutgoing, false),
+          isNull(taskAssignment.confirmationLapsedAt),
+          isNull(taskAssignment.displacedAt),
         ),
       );
     if (!fresh || !fresh.confirmationDueNotifiedAt) return false;

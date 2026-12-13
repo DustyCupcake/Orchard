@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import { holderObjection, member, task, taskAssignment } from "@/db/schema";
+import { grantPause, holderObjection, member, task, taskAssignment } from "@/db/schema";
+import { holdsGrants } from "../grant-pause";
 import { logPermissionClaim } from "../permissions";
 
 // The two halves of settling a conduct objection that the conflict module also
@@ -11,33 +12,52 @@ import { logPermissionClaim } from "../permissions";
 type ObjectionRow = typeof holderObjection.$inferSelect;
 
 // Ends the grant pause that `objection` put on its holder, if it is still in
-// force: clears the mark on the assignment, records who and when on the
-// objection, and re-opens the holding episode that pausing closed (the holding
-// log answers "when did this person have this authority"). A pause belongs to
-// the objection that set it: another objection settling does not lift it.
-// Returns whether anything was lifted.
-export async function liftGrantPause(tx: Tx, objection: ObjectionRow, resumedBy: string | null): Promise<boolean> {
+// force: deletes the pause row, records who and when on the objection (or, for an
+// expiry, that it ran out: `expired`), and re-opens the holding episode that pausing
+// closed (the holding log answers "when did this person have this authority") when
+// the holder actually has their grants back, which they do not if they are also
+// lapsed or displaced, or no longer hold the task. A pause belongs to the objection
+// that set it: another objection settling does not lift it. Returns whether
+// anything was lifted.
+export async function liftGrantPause(
+  tx: Tx,
+  objection: ObjectionRow,
+  resumedBy: string | null,
+  options: { expired?: boolean } = {},
+): Promise<boolean> {
   const cleared = await tx
-    .update(taskAssignment)
-    .set({ grantsPausedAt: null, grantsPausedObjectionId: null })
+    .delete(grantPause)
+    .where(
+      and(
+        eq(grantPause.taskId, objection.taskId),
+        eq(grantPause.memberId, objection.holderMemberId),
+        eq(grantPause.objectionId, objection.id),
+      ),
+    )
+    .returning({ memberId: grantPause.memberId });
+  if (cleared.length === 0) return false;
+
+  const now = new Date();
+  await tx
+    .update(holderObjection)
+    .set({ resumedAt: now, resumedBy, ...(options.expired && { pauseExpiredAt: now }) })
+    .where(eq(holderObjection.id, objection.id));
+
+  const [back] = await tx
+    .select({ taskId: taskAssignment.taskId })
+    .from(taskAssignment)
     .where(
       and(
         eq(taskAssignment.taskId, objection.taskId),
         eq(taskAssignment.memberId, objection.holderMemberId),
-        eq(taskAssignment.grantsPausedObjectionId, objection.id),
+        holdsGrants,
       ),
-    )
-    .returning({ memberId: taskAssignment.memberId });
-  if (cleared.length === 0) return false;
-
-  await tx
-    .update(holderObjection)
-    .set({ resumedAt: new Date(), resumedBy })
-    .where(eq(holderObjection.id, objection.id));
-
-  const [holder] = await tx.select().from(member).where(eq(member.id, objection.holderMemberId));
-  const [taskRow] = await tx.select({ id: task.id, title: task.title }).from(task).where(eq(task.id, objection.taskId));
-  if (holder && taskRow) await logPermissionClaim(tx, holder, taskRow);
+    );
+  if (back) {
+    const [holder] = await tx.select().from(member).where(eq(member.id, objection.holderMemberId));
+    const [taskRow] = await tx.select({ id: task.id, title: task.title }).from(task).where(eq(task.id, objection.taskId));
+    if (holder && taskRow) await logPermissionClaim(tx, holder, taskRow);
+  }
   return true;
 }
 

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { member, openPermissionGrant, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -249,4 +249,34 @@ export async function openCurationForNewCommunity(
     .insert(openPermissionGrant)
     .values(CURATION_MODULE_KEYS.map((moduleKey) => ({ communityId, moduleKey, openedBy: null })))
     .onConflictDoNothing();
+}
+
+// The real (seated, grants not paused) curators of a placement, for the few
+// notices that should reach them: whoever holds a curation task whose placement
+// covers it (the same placement-first rule resolveCurationCoverage applies). Open
+// curation or the founder's stand-in is not expanded into "everyone": it yields
+// nobody to name, like listCoordinatorIdsForScope.
+export async function listCuratorIdsForScope(
+  communityId: string,
+  scope: { branchId: string; cycleId: string | null },
+): Promise<Set<string>> {
+  const covers: (SQL | undefined)[] = [
+    and(eq(permissionGrant.moduleKey, "community_task_curation"), isNull(task.cycleId)),
+    and(eq(permissionGrant.moduleKey, "task_curation"), isNull(task.cycleId), eq(task.branchId, scope.branchId)),
+  ];
+  if (scope.cycleId !== null) covers.push(eq(task.cycleId, scope.cycleId));
+  const rows = await db
+    .selectDistinct({ memberId: taskAssignment.memberId })
+    .from(permissionGrant)
+    .innerJoin(task, eq(task.id, permissionGrant.taskId))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), holdsGrants))
+    .where(
+      and(
+        eq(permissionGrant.communityId, communityId),
+        inArray(permissionGrant.moduleKey, [...CURATION_MODULE_KEYS]),
+        eq(task.communityId, communityId),
+        or(...covers)!,
+      ),
+    );
+  return new Set(rows.map((r) => r.memberId));
 }

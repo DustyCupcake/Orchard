@@ -1,4 +1,4 @@
-import { and, eq, isNull, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { taskAssignment } from "@/db/schema";
 
 // THE authority rule (docs/plans/permissions-overhaul-plan.md §2.6 and §2.8): a
@@ -8,7 +8,8 @@ import { taskAssignment } from "@/db/schema";
 //   - not a shadow (a learner trailing a holder carries no authority);
 //   - not paused: a handler of a conduct objection can suspend what a holder's task
 //     grants, without touching the task or the assignment, until it is settled
-//     (task_assignment.grants_paused_at);
+//     (a grant_pause row for that task and member, which is keyed on the pair and
+//     not on the assignment, so releasing and claiming again does not clear it);
 //   - not lapsed: a missed confirmation (confirmation_lapsed_at) keeps the task and
 //     takes every grant it carries, at once;
 //   - not displaced: an endorsement round opened by objections that did not
@@ -30,7 +31,10 @@ import { taskAssignment } from "@/db/schema";
 // leaves it out.
 export const holdsGrants: SQL = and(
   eq(taskAssignment.isShadow, false),
-  isNull(taskAssignment.grantsPausedAt),
+  // Written with the literal table names, not drizzle column objects: the predicate
+  // is also used inside UPDATE statements, where drizzle drops the table qualifier
+  // and the correlated subquery would compare the pause row with itself.
+  sql`not exists (select 1 from grant_pause where grant_pause.task_id = task_assignment.task_id and grant_pause.member_id = task_assignment.member_id)`,
   isNull(taskAssignment.confirmationLapsedAt),
   isNull(taskAssignment.displacedAt),
 ) as SQL;

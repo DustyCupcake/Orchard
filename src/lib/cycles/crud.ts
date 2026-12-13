@@ -20,7 +20,9 @@ import {
   taskWikiRevision,
 } from "@/db/schema";
 import type { member as memberTable, phase as phaseTable } from "@/db/schema";
+import { eventHasAdminGrantingTask } from "../admin-succession";
 import { curationChecker } from "../curation";
+import { requireAdmins } from "../settings/admins";
 import { requireFormAudience } from "../forms";
 import { AppError, ConflictError, ConfirmationRequiredError, ForbiddenError, NotFoundError } from "../errors";
 import { memberHasTier } from "../eligibility";
@@ -1114,6 +1116,13 @@ export async function updateCycleSettings(actor: Member, cycleId: string, input:
 
   if (input.recruitmentApplicationFormId) {
     await requireFormAudience(actor.communityId, input.recruitmentApplicationFormId, "public");
+  }
+
+  // An event's start date orders admin succession (src/lib/admin-succession.ts), so
+  // changing it on an event that holds an admin-granting task takes a real admin;
+  // otherwise whoever may open an event could re-order who holds admin.
+  if (input.startDate !== undefined && input.startDate !== row.startDate) {
+    if (await eventHasAdminGrantingTask(db, row.communityId, cycleId)) await requireAdmins(actor);
   }
 
   const nextStartDate = input.startDate !== undefined ? input.startDate : row.startDate;

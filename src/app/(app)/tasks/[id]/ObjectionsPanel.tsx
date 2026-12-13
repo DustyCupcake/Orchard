@@ -109,7 +109,21 @@ export function ObjectionsPanel({
         <section className="mt-6">
           <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Concerns you are handling</h2>
           <div className="mt-2 flex flex-col gap-3">
-            {toHandle.map((o) => (
+            {toHandle.map((o) =>
+              o.liftOnly ? (
+                <div key={o.id} className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                  <p className="text-[length:var(--text-body)] text-[var(--text)]">
+                    {o.holderName}&rsquo;s grants on this task are paused while a concern is looked into. As an admin you can lift the pause at any time; it also lifts by itself after the community&rsquo;s limit.
+                  </p>
+                  <form action={resumeHolderGrantsAction} className="mt-2">
+                    <input type="hidden" name="taskId" value={taskId} />
+                    <input type="hidden" name="objectionId" value={o.id} />
+                    <button type="submit" className={BUTTON_SECONDARY}>
+                      Resume their grants
+                    </button>
+                  </form>
+                </div>
+              ) : (
               <div key={o.id} className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
                 <p className="text-[length:var(--text-body)] text-[var(--text)]">
                   About {o.holderName}, raised by {o.raisedByName} ({o.routedTo === "conflict_team" ? "conflict team" : o.routedTo === "mediation" ? "mediation body" : "admins"}):
@@ -152,7 +166,8 @@ export function ObjectionsPanel({
                   </form>
                 )}
               </div>
-            ))}
+              ),
+            )}
           </div>
         </section>
       )}

@@ -3,8 +3,8 @@ import { db } from "@/db";
 import { branch, community, cycle, member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { holdsGrants } from "./grant-pause";
-import { AppError, NotFoundError } from "./errors";
-import { getFounderId } from "./founder";
+import { AppError, ForbiddenError, NotFoundError } from "./errors";
+import { founderBootstrapFor, getFounderId } from "./founder";
 import { isModuleEnabled, MODULE_DEFINITIONS } from "./modules";
 import {
   addPermissionGrant,
@@ -333,6 +333,12 @@ export type SetupClaimKey = "admin" | "community_coordination";
 // by the actor, or with no task to claim, is skipped. Returns the keys claimed.
 export async function claimFoundingTasks(actor: Member, keys: readonly SetupClaimKey[]): Promise<SetupClaimKey[]> {
   await requireAdmins(actor);
+  // Only the founder, and only while the half of the stand-in that role replaces is
+  // still in force (review L1): this goes around openness and endorsement, so it is
+  // not a door for a later admin, or for anyone in a community that was never
+  // founded this way. Read once, before the loop, so claiming Admins first does not
+  // end the right to claim coordination in the same call.
+  const bootstrap = await founderBootstrapFor(actor);
   const claimed: SetupClaimKey[] = [];
   for (const key of new Set(keys)) {
     const moduleKey: PermissionModuleKey = key === "admin" ? "admin" : "community_coordination";
@@ -361,6 +367,9 @@ export async function claimFoundingTasks(actor: Member, keys: readonly SetupClai
         ),
       );
     if (mine.length > 0) continue;
+    if (!(key === "admin" ? bootstrap.admin : bootstrap.curator)) {
+      throw new ForbiddenError("Only the founder can claim these tasks, and only until the community has someone holding them");
+    }
     for (const r of rows) {
       try {
         await claimTask(actor, r.taskId);

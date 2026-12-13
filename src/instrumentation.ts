@@ -12,7 +12,7 @@ export async function register() {
 
   const { registerJob } = await import("@/lib/scheduler");
   const { recomputeAttentionLevels } = await import("@/lib/attention");
-  const { resolveBrowsePeriods, resolveObjectionRounds } = await import("@/lib/tasks");
+  const { resolveBrowsePeriods, resolveObjectionRounds, runGrantPauseJob } = await import("@/lib/tasks");
   const { resolveInputRounds, remindInputRoundClosing } = await import("@/lib/input-rounds");
   const { closeDueChecks } = await import("@/lib/recruitment");
   const { runAccompaniments } = await import("@/lib/accompaniment");
@@ -28,6 +28,9 @@ export async function register() {
   // Closes the one-off endorsement rounds that concerns about a holder opened,
   // once their window has run out — see src/lib/tasks/objections.ts.
   registerJob("objection-round-close", "*/5 * * * *", () => resolveObjectionRounds());
+  // Reminds the handlers of a conduct concern before a grant pause reaches the
+  // community's maximum, and lifts it when it does — see the same file.
+  registerJob("grant-pause-expiry", "*/5 * * * *", () => runGrantPauseJob());
   // Cuts a new Input round whenever a Community's cadence clock comes
   // due — see src/lib/input-rounds/scheduler.ts.
   registerJob("input-round-cutoff", "*/5 * * * *", resolveInputRounds);

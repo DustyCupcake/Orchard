@@ -72,7 +72,7 @@ export default async function ConflictReportsPage({
   const objectionByReport = new Map<string, Awaited<ReturnType<typeof getObjectionForConflictReport>>>();
   await Promise.all(
     reports.map(async (r) => {
-      objectionByReport.set(r.id, await getObjectionForConflictReport(viewing, r.id));
+      objectionByReport.set(r.id, await getObjectionForConflictReport(viewing, r.id, real.id));
     }),
   );
 

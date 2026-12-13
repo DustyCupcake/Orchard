@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Tighter rules for concerns, pauses and admin changes",
+    summary:
+      "A final review of the new permissions closed some loopholes. A few things now work differently, and you may notice them.",
+    points: [
+      "Stepping back from a task no longer skips confirming that you are still doing it, and people can still raise concerns about the work of someone who has stepped back.",
+      "When a round of concerns about the work ends, nobody new is added unless a seat was freed by someone who was not endorsed again. The people who coordinate or curate where the task sits are now told when a round opens.",
+      "Someone whose permissions are paused can no longer approve requests to join the task, nominate people or waive requirements for it. A pause now stays in place if they release the task and take it again, and it lifts by itself after 30 days (your community can change that in Settings, Coordination); an admin can lift it at any time.",
+      "If the conflict team or the mediation body is open to everyone, a concern about conduct now goes to the admins instead, so not every member can pause someone or see who raised it.",
+      "Moving an Admins task to another event, or changing the start date of an event that has one, now needs an admin. Once a newer event's admins have taken over, the old ones cannot come back by changing dates.",
+    ],
+    source: "permissions overhaul: final security review fixes",
+  },
+  {
+    date: "2026-12-13",
     title: "Missing a confirmation now takes back everything the task gave you",
     summary:
       "When someone doesn't confirm that they are still doing a task, they keep the task but now lose every permission it carries, in every part of the app, all at once.",

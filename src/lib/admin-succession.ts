@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
-import { db, type DbOrTx } from "@/db";
+import { db, type DbOrTx, type Tx } from "@/db";
 import { cycle, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { ConflictError } from "./errors";
 import { holdsGrants } from "./grant-pause";
@@ -23,6 +23,17 @@ import { holdsGrants } from "./grant-pause";
 // changes nothing, and there is no gap, because the old grant keeps working until
 // the newer one has a holder, even after its own event closes.
 //
+// Succession sticks. The first time a newer event's admin task gets a holder, the
+// admin tasks of the older events are stamped (task.admin_superseded_at, by
+// recordAdminSuccession) and never un-stamped, so nothing done afterwards can bring
+// the old admins back: not editing an event's dates, not moving a task into another
+// event or out of events altogether, not the newer holder lapsing or being paused.
+// (The read-time comparison below still covers what was held before the stamp
+// existed.) And the two edits that could re-order succession at all, moving an
+// admin-granting task between events and changing the start date of an event that
+// holds one, need a real admin (requireAdmins), not just curation or the right to
+// open an event.
+//
 // Kept free of permissions.ts and settings/admins.ts (both import this) so it can
 // sit under either.
 
@@ -34,6 +45,8 @@ export interface AdminGrantingTask {
   // Epoch ms, or null for a cycle-less task or an event with no dates.
   eventStart: number | null;
   eventClosed: boolean;
+  // Set once a newer event's admin task had a holder: it no longer confers admin.
+  supersededAt: Date | null;
 }
 
 function eventStartOf(row: { startDate: string | null; startedAt: Date | null }): number | null {
@@ -51,6 +64,7 @@ export async function listAdminGrantingTasks(communityId: string, executor: DbOr
       startDate: cycle.startDate,
       startedAt: cycle.startedAt,
       closedAt: cycle.closedAt,
+      supersededAt: task.adminSupersededAt,
     })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
@@ -63,13 +77,15 @@ export async function listAdminGrantingTasks(communityId: string, executor: DbOr
     cycleName: r.cycleName,
     eventStart: r.cycleId ? eventStartOf(r) : null,
     eventClosed: r.closedAt !== null,
+    supersededAt: r.supersededAt,
   }));
 }
 
 // The admin-granting tasks that currently confer admin: every one, minus those in
 // an event older than another event's admin task that has a holder.
 export async function listConferringAdminTaskIds(communityId: string): Promise<string[]> {
-  const tasks = await listAdminGrantingTasks(communityId);
+  // Once stamped as superseded, a task stays out whatever happens to dates later.
+  const tasks = (await listAdminGrantingTasks(communityId)).filter((t) => t.supersededAt === null);
   if (tasks.length === 0) return [];
   const eventTasks = tasks.filter((t) => t.cycleId !== null && t.eventStart !== null);
   if (eventTasks.length < 2) return tasks.map((t) => t.taskId);
@@ -96,6 +112,42 @@ export async function listConferringAdminTaskIds(communityId: string): Promise<s
   return tasks
     .filter((t) => !(t.eventStart !== null && newestHeldStart !== null && t.eventStart < newestHeldStart))
     .map((t) => t.taskId);
+}
+
+// Stamps the admin-granting tasks of every event older than `taskId`'s as
+// superseded, when `taskId` is an admin-granting task in an event whose date can be
+// ordered. Call it where an admin task is known to have just gained a holder
+// (latchAdminsEverClaimedForTask does). Idempotent; never clears a stamp.
+export async function recordAdminSuccession(tx: Tx, communityId: string, taskId: string): Promise<void> {
+  const all = await listAdminGrantingTasks(communityId, tx);
+  const mine = all.find((t) => t.taskId === taskId);
+  if (!mine || mine.cycleId === null || mine.eventStart === null) return;
+  const older = all
+    .filter((t) => t.cycleId !== null && t.eventStart !== null && t.eventStart < mine.eventStart!)
+    .map((t) => t.taskId);
+  if (older.length === 0) return;
+  await tx
+    .update(task)
+    .set({ adminSupersededAt: new Date() })
+    .where(and(inArray(task.id, older), isNull(task.adminSupersededAt)));
+}
+
+// Whether an event carries an admin-granting task (so changing its start date
+// could re-order succession).
+export async function eventHasAdminGrantingTask(executor: DbOrTx, communityId: string, cycleId: string): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: task.id })
+    .from(permissionGrant)
+    .innerJoin(task, eq(task.id, permissionGrant.taskId))
+    .where(
+      and(
+        eq(permissionGrant.communityId, communityId),
+        eq(permissionGrant.moduleKey, "admin"),
+        eq(task.cycleId, cycleId),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 // Refuses to put an admin-granting task into an open event while ANOTHER open

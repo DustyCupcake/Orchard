@@ -237,6 +237,8 @@ const FIELD_LABEL: Record<string, string> = {
   taskNominationResponseDays: "task nomination response window",
   defaultConfirmationPeriodMonths: "how often task holders confirm they are continuing",
   workObjectionThreshold: "how many concerns about the work open an endorsement round",
+  objectionRoundThreshold: "endorsements an endorsement round asks for when the task sets none",
+  grantPauseMaxDays: "the most days a pause on a holder's grants can last",
   callSummaryReadWindowDays: "call summary read window",
   defaultCallHasAgenda: "calls need an agenda",
   defaultCallNeedsSummary: "calls need a summary",

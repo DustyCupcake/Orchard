@@ -16,7 +16,9 @@ type Member = typeof memberTable.$inferSelect;
 //   `adminsEverClaimed` latch, set by whichever route first gives an Admins
 //   task a holder), and
 // - as CURATOR, community-wide, until a cycle-less task carrying
-//   `community_coordination` or `community_task_curation` has a holder.
+//   `community_coordination` or `community_task_curation` has had a holder (the
+//   `curatorsEverClaimed` latch, set the same way and never cleared: a paused,
+//   lapsed or displaced holder later does not bring the stand-in back).
 //
 // The two end independently, each when its own replacement exists, so once
 // both are held the founder is an ordinary member again unless they hold the
@@ -98,7 +100,11 @@ export async function communityWideModuleHeld(
 // is not the founder costs one more).
 export async function founderBootstrapFor(actor: Member): Promise<FounderBootstrap> {
   const [row] = await db
-    .select({ founding: community.foundingBootstrap, adminsEverClaimed: community.adminsEverClaimed })
+    .select({
+      founding: community.foundingBootstrap,
+      adminsEverClaimed: community.adminsEverClaimed,
+      curatorsEverClaimed: community.curatorsEverClaimed,
+    })
     .from(community)
     .where(eq(community.id, actor.communityId));
   if (!row?.founding) return NONE;
@@ -110,10 +116,12 @@ export async function founderBootstrapFor(actor: Member): Promise<FounderBootstr
   // falls back to the old behaviour rather than locking everyone out.
   if (founderId === null || founderId !== actor.id) return NONE;
 
-  const curatorActive = !(await communityWideModuleHeld(actor.communityId, [
-    "community_coordination",
-    "community_task_curation",
-  ]));
+  // Latched, like the admin half: once such a task has had a real holder the
+  // stand-in is over for good, however that holder fares afterwards. The live
+  // read stays as well for a community whose holder predates the latch.
+  const curatorActive =
+    !row.curatorsEverClaimed &&
+    !(await communityWideModuleHeld(actor.communityId, ["community_coordination", "community_task_curation"]));
   return { admin: adminActive, curator: curatorActive };
 }
 

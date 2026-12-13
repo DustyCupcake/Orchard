@@ -129,7 +129,7 @@ describe("work objections open an endorsement round at the community's threshold
     expect(await openRound(kitchen.id)).not.toBeNull();
     expect(await isKitchenOwner(s.alice)).toBe(true);
     const a = await assignment(kitchen.id, s.alice.id);
-    expect(a).toMatchObject({ isOutgoing: false, grantsPausedAt: null, displacedAt: null });
+    expect(a).toMatchObject({ isOutgoing: false, displacedAt: null });
     // Nothing is seated or unseated before it closes, even with endorsements.
     await expressCandidacy(s.dave, kitchen.id);
     expect(await seatedCount(db, kitchen.id)).toBe(1);
@@ -426,7 +426,12 @@ describe("the objector is shielded", () => {
     expect(asHolder).not.toContain("Pending; the reason");
     // A bystander sees none of it.
     expect(await listObjectionsToHandle(s.dave, kitchen.id)).toEqual([]);
-    expect(await listObjectionsToHandle(s.erin, kitchen.id)).toEqual([]);
+    // Erin is a real admin, who can lift the pause (and only that): no objector, no reason, no note.
+    const adminView = await listObjectionsToHandle(s.erin, kitchen.id);
+    expect(adminView).toHaveLength(1);
+    expect(adminView[0]).toMatchObject({ liftOnly: true, paused: true, raisedByName: "—", reason: "", pausedReason: null });
+    expect(JSON.stringify(adminView)).not.toContain("Bob");
+    expect(JSON.stringify(adminView)).not.toContain("Unsafe");
     // The objector sees their own, and can take it back.
     expect((await listMyObjections(s.bob, kitchen.id)).map((o) => o.id)).toEqual([r.objection.id]);
     expect((await withdrawObjection(s.bob, r.objection.id)).status).toBe("withdrawn");
@@ -472,10 +477,10 @@ describe("what may be raised", () => {
     await expect(raiseObjection(s.carol, t.id, s.alice.id, "work", "x".repeat(2001))).rejects.toBeInstanceOf(AppError);
   });
 
-  it("refuses a work objection to a holder who is already stepping back, but not a conduct one", async () => {
+  it("refuses a work objection to a holder whose seat is already open (lapsed or displaced), but not a conduct one", async () => {
     const s = await setup();
     const t = await aliceTask(s);
-    await db.update(taskAssignment).set({ isOutgoing: true }).where(eq(taskAssignment.taskId, t.id));
+    await db.update(taskAssignment).set({ isOutgoing: true, displacedAt: new Date() }).where(eq(taskAssignment.taskId, t.id));
     await expect(raiseObjection(s.bob, t.id, s.alice.id, "work", "x")).rejects.toBeInstanceOf(ConflictError);
     await expect(raiseObjection(s.bob, t.id, s.alice.id, "conduct", "x")).resolves.toBeDefined();
   });

@@ -33,7 +33,14 @@ export async function isConflictTeamMemberId(communityId: string, memberId: stri
   if (await isModuleOpenToEveryone(communityId, "conflict_team")) {
     return true;
   }
+  return isHeldConflictTeamMemberId(communityId, memberId);
+}
 
+// Whether the member actually holds a conflict-team task (seated, grants in force),
+// ignoring "open to everyone". The conduct-objection route (tasks/objections.ts)
+// uses this: an open team is the default of a community that never set one up,
+// and must never mean "every member may pause someone or read who objected".
+export async function isHeldConflictTeamMemberId(communityId: string, memberId: string) {
   const grantingTaskIds = await listGrantingTaskIds(communityId, "conflict_team");
   if (grantingTaskIds.length === 0) return false;
 
@@ -81,7 +88,12 @@ export async function listConflictTeamMemberIds(communityId: string) {
       .where(eq(member.communityId, communityId));
     return everyone.map((m) => m.memberId);
   }
+  return listHeldConflictTeamMemberIds(communityId);
+}
 
+// The members who actually hold a conflict-team task, whether or not the module is
+// open to everyone (see isHeldConflictTeamMemberId).
+export async function listHeldConflictTeamMemberIds(communityId: string) {
   const grantingTaskIds = await listGrantingTaskIds(communityId, "conflict_team");
   if (grantingTaskIds.length === 0) return [];
 

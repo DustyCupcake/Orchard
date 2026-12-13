@@ -128,6 +128,11 @@ export const updateCommunityInput = z.object({
   // How many open work objections against one holder open an endorsement round on
   // their task. Plan §2.8.
   workObjectionThreshold: z.number().int().min(1).max(50).optional(),
+  // Endorsements needed in an objection round when the task has no threshold of its
+  // own (never below 1), and the most days a grant pause can last before it lifts
+  // by itself. Plan §2.8.
+  objectionRoundThreshold: z.number().int().min(1).max(50).optional(),
+  grantPauseMaxDays: z.number().int().min(1).max(365).optional(),
   // Response tracking thresholds and the call-summary read window —
   // see src/db/schema/community.ts's own comments and
   // src/lib/engagement.ts.
@@ -313,6 +318,10 @@ export async function updateCommunity(actor: Member, input: UpdateCommunityInput
         ...(input.workObjectionThreshold !== undefined && {
           workObjectionThreshold: input.workObjectionThreshold,
         }),
+        ...(input.objectionRoundThreshold !== undefined && {
+          objectionRoundThreshold: input.objectionRoundThreshold,
+        }),
+        ...(input.grantPauseMaxDays !== undefined && { grantPauseMaxDays: input.grantPauseMaxDays }),
         ...(input.fundSupportPerBacker !== undefined && {
           fundSupportPerBacker: input.fundSupportPerBacker === 0 ? null : input.fundSupportPerBacker,
         }),

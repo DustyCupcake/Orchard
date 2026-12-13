@@ -1016,6 +1016,13 @@
       "when": 1797190000000,
       "tag": "0144_holder_objections",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1797201277622,
+      "tag": "0145_permissions_review_fixes",
+      "breakpoints": true
     }
   ]
 }
