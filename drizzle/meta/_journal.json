@@ -967,6 +967,20 @@
       "when": 1797176039563,
       "tag": "0137_forms_audience_and_help_text",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797177000000,
+      "tag": "0138_mcp_connected_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797177100000,
+      "tag": "0139_mcp_write_provenance",
+      "breakpoints": true
     }
   ]
 }

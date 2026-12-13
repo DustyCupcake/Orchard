@@ -40,6 +40,8 @@ import ProfilePrivacyTab from "./tabs/ProfilePrivacyTab";
 import FormsTab from "./tabs/FormsTab";
 import HistoryTab from "./tabs/HistoryTab";
 import { countSettingsChangesByEntity, listSettingsChanges } from "@/lib/settings/history";
+import AgentsTab from "./tabs/AgentsTab";
+import { listCommunityAgentTokens } from "@/lib/agents/tokens";
 
 export const dynamic = "force-dynamic";
 
@@ -287,6 +289,11 @@ export default async function SettingsPage({
         })()
       : null;
 
+  // The Admin's list of connected agents, only on the tab that shows it and
+  // only to an Admin: it says whose agents exist, which settings are readable
+  // by every member do not.
+  const agentTokens = activeTab === "agents" && authorized ? await listCommunityAgentTokens(viewing) : [];
+
   const ruleTaskIds = [...new Set(rules.map((r) => r.unlockedByTaskId).filter((v): v is string => Boolean(v)))];
   const ruleTaskRows = ruleTaskIds.length
     ? await db.select({ id: task.id, title: task.title }).from(task).where(inArray(task.id, ruleTaskIds))
@@ -397,6 +404,8 @@ export default async function SettingsPage({
         {activeTab === "forms" && (
           <FormsTab forms={forms} profileQuestions={onceEverProfileQuestionOptions} />
         )}
+
+        {activeTab === "agents" && <AgentsTab community={communityRow} tokens={agentTokens} authorized={authorized} />}
 
         {activeTab === "history" && historyData && (
           <HistoryTab rows={historyData.rows} counts={historyData.counts} activeEntity={historyData.activeEntity} />

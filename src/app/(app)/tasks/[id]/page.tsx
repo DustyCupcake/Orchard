@@ -6,6 +6,7 @@ import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { branch, member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
+import { getTaskProposalOrigin } from "@/lib/proposals";
 import {
   RESPONSE_TYPES,
   RESPONSE_TYPE_LABELS,
@@ -216,6 +217,8 @@ export default async function TaskDetailPage({
     listNominationsForTask(viewing, id),
     listTaskDependencies(viewing, id),
   ]);
+  // A task made from an agent's proposal keeps the mark the proposal had (D4).
+  const proposalOrigin = await getTaskProposalOrigin(viewing, id);
   // A milestone's day is written in terms of the task's event and phase
   // (src/lib/dates/day-labeler.ts), or the phase the milestone points at. The
   // page already shows the task's event in its chip, so the label leaves the
@@ -605,6 +608,11 @@ export default async function TaskDetailPage({
             <EffortChip summary={effortSummary(taskRow.effort, taskRow.effortMagnitude)} />
             <CapacityChip held={realAssignments.length} capacity={taskRow.capacity} critical={taskRow.critical} />
             {communityRow.cyclesEnabled && <CycleChip name={taskCycle ? taskCycle.name : "not event-scoped"} />}
+            {proposalOrigin && (
+              <span title="This task was made from a proposal an agent wrote. Its title and description are the agent's words unless the reviewer changed them.">
+                <Tag tone="warning">Began as an agent&rsquo;s proposal</Tag>
+              </span>
+            )}
           </div>
         }
         actions={
@@ -1289,6 +1297,13 @@ export default async function TaskDetailPage({
             <div key={c.id} className="mb-2">
               <div className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
                 {memberNameById.get(c.memberId) ?? "—"} — {clock.dateTime(c.createdAt)}
+                {c.viaTokenLabel != null && (
+                  <>
+                    {" "}
+                    · <Tag tone="warning">Written by an agent</Tag> on {memberNameById.get(c.memberId) ?? "their"} connection &ldquo;
+                    {c.viaTokenLabel}&rdquo;
+                  </>
+                )}
               </div>
               <p className="text-[length:var(--text-body)] text-[var(--text)]">{c.body}</p>
             </div>
