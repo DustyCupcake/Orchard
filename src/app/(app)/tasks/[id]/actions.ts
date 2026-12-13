@@ -1034,7 +1034,9 @@ export async function resumeAction(formData: FormData) {
 // Concerns about a holder (permissions overhaul plan §2.8). Anyone may raise one,
 // at any time, with a reason; the handlers of a conduct concern may pause and
 // resume the holder's grants and settle it.
-export async function raiseObjectionAction(formData: FormData) {
+// Returns state (for useActionState in RaiseConcern) so the form can close and
+// confirm at once; a failure still redirects with ?error=, as elsewhere here.
+export async function raiseObjectionAction(_prev: { raised: boolean }, formData: FormData): Promise<{ raised: boolean }> {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
   try {
@@ -1044,6 +1046,7 @@ export async function raiseObjectionAction(formData: FormData) {
     redirectWithError(taskId, err);
   }
   revalidatePath(`/tasks/${taskId}`);
+  return { raised: true };
 }
 
 export async function withdrawObjectionAction(formData: FormData) {

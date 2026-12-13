@@ -104,7 +104,8 @@ import {
   withdrawJoinRequestAction,
   nominateForTaskAction,
 } from "./actions";
-import { ObjectionsPanel, RaiseConcern } from "./ObjectionsPanel";
+import { ObjectionsPanel } from "./ObjectionsPanel";
+import { RaiseConcern } from "./RaiseConcern";
 import ClaimGate from "@/components/tasks/ClaimGate";
 import { requestTime } from "@/lib/request-time";
 

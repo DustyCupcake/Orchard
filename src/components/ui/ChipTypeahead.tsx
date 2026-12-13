@@ -88,6 +88,9 @@ export default function ChipTypeahead({
     setStatus(`${option.label} added.`);
     setQuery("");
     setActive(0);
+    // Close the list after a pick so it doesn't cover the form. Focus stays in the
+    // input; typing or ArrowDown reopens it (onChange and ArrowDown set open).
+    setOpen(false);
   }
   function remove(value: string) {
     if (locked.has(value)) return;
