@@ -7,7 +7,7 @@ import SelectField from "@/components/ui/SelectField";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { LINKABLE_PERMISSION_MODULE_KEYS, listBranchPermissionLinks } from "@/lib/branch-permission-modules";
-import { CONFIRMATION_SEAM_WIRED, listSetupPresets, SETUP_BROWSE_DAYS, SETUP_ENDORSEMENT_THRESHOLD } from "@/lib/founding-setup";
+import { listSetupPresets, SETUP_BROWSE_DAYS, SETUP_ENDORSEMENT_THRESHOLD } from "@/lib/founding-setup";
 import { isModuleEnabled } from "@/lib/modules";
 import { PERMISSION_MODULE_HINTS, PERMISSION_MODULE_LABELS } from "@/lib/permissions";
 import SetupFrame from "../SetupFrame";
@@ -100,11 +100,8 @@ export default async function SetupWhoHoldsPage({ searchParams }: { searchParams
                         Chosen by endorsement
                       </label>
                       <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                        {/* The confirmation seam: slice 7 wires it up
-                            (src/lib/founding-setup.ts, CONFIRMATION_SEAM_WIRED). */}
-                        <input type="checkbox" name="confirmation" value={p.key} disabled={!CONFIRMATION_SEAM_WIRED} />
-                        Holders confirm each year that they are continuing
-                        {!CONFIRMATION_SEAM_WIRED && <span className="text-[var(--text-muted)]">(not available yet)</span>}
+                        <input type="checkbox" name="confirmation" value={p.key} />
+                        Holders confirm every so often that they are continuing
                       </label>
                     </div>
                   </fieldset>

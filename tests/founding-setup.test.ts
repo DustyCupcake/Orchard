@@ -209,6 +209,21 @@ describe("the preset step", () => {
     expect(presets.every((p) => !p.present)).toBe(true);
   });
 
+  it("turns confirmation on only for the tasks that asked, leaving the period to the community default", async () => {
+    await createSetupTasks(fc.founder, fc.fruit.id, [
+      { key: "admin", endorsed: false, confirmation: false },
+      { key: "community_coordination", endorsed: false, confirmation: true },
+      { key: "module:budget", endorsed: false, confirmation: true },
+    ]);
+    const admins = await taskByTitle(fc.c, "Admins");
+    const coord = await taskByTitle(fc.c, "Community coordination");
+    const budget = await taskByTitle(fc.c, "Budget owner");
+    expect(admins.confirmationRequired).toBe(false);
+    expect(coord.confirmationRequired).toBe(true);
+    expect(coord.confirmationPeriodMonths).toBeNull();
+    expect(budget.confirmationRequired).toBe(true);
+  });
+
   it("creates the chosen tasks with the right grants, placement and openness", async () => {
     const created = await createSetupTasks(fc.founder, fc.fruit.id, [
       { key: "admin", endorsed: true, confirmation: false },
@@ -383,11 +398,15 @@ describe("where the founder lands", () => {
 });
 
 describe("the review screen", () => {
-  it("lists the defaults with the tab each lives on, and the confirmation placeholder", async () => {
+  it("lists the defaults with the tab each lives on, and the confirmation default linked to its settings tab", async () => {
     const fc = await foundingCommunity();
     const rows = await setupDefaultsReview(fc.c.id);
     expect(rows.map((r) => r.key)).toEqual(["confirmation", "staleness", "nomination", "input_round", "recruitment", "accompaniment"]);
-    expect(rows.find((r) => r.key === "confirmation")?.value).toMatch(/not available yet/i);
+    const confirmation = rows.find((r) => r.key === "confirmation");
+    expect(confirmation?.value).toContain("12 months");
+    expect(confirmation?.href).toBe("/settings?tab=operations#response-windows");
+    await db.update(community).set({ defaultConfirmationPeriodMonths: 1 }).where(eq(community.id, fc.c.id));
+    expect((await setupDefaultsReview(fc.c.id)).find((r) => r.key === "confirmation")?.value).toContain("1 month,");
     expect(rows.find((r) => r.key === "nomination")?.href).toContain("/settings?tab=operations");
     expect(rows.find((r) => r.key === "accompaniment")?.href).toContain("tab=recruitment");
     expect(rows.find((r) => r.key === "staleness")?.value).toContain("7 days");

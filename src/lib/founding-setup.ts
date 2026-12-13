@@ -13,6 +13,7 @@ import {
 } from "./permissions";
 import { requireAdmins } from "./settings/admins";
 import { claimTask } from "./tasks/lifecycle";
+import { setTaskConfirmation } from "./tasks/confirmation";
 import { createTask } from "./tasks/crud";
 
 type Member = typeof memberTable.$inferSelect;
@@ -54,33 +55,6 @@ export interface FoundingSetup {
 // COMMUNITY_NAME is not set. A community still called this has not had its
 // basics done.
 export const PLACEHOLDER_COMMUNITY_NAME = "My Community";
-
-// ---------------------------------------------------------------------------
-// The confirmation seam.
-//
-// Slice 7 (confirmation and admin succession) adds `task.confirmation_required`
-// and `task.confirmation_period_months` and `community.default_confirmation_
-// period_months` in migration 0141. Slice 8 was built in parallel and does not
-// have those columns, so the preset step collects the choice ("holders confirm
-// they are continuing") and passes it here, and this is the ONE place the merge
-// wires up.
-//
-// TODO(slice 7 merge): set CONFIRMATION_SEAM_WIRED to true and make
-// applyConfirmationChoice write `confirmationRequired` on the task (leave the
-// period null so the community default applies). Then replace the review
-// row's placeholder in setupDefaultsReview with the community's default
-// period, and drop the "not available yet" copy on /setup/who-holds.
-export const CONFIRMATION_SEAM_WIRED = false;
-
-export async function applyConfirmationChoice(request: {
-  actor: Member;
-  taskId: string;
-  confirmationRequired: boolean;
-}): Promise<void> {
-  void request;
-  if (!CONFIRMATION_SEAM_WIRED) return;
-  // TODO(slice 7 merge): await db.update(task).set({ confirmationRequired: request.confirmationRequired }).where(eq(task.id, request.taskId));
-}
 
 // ---------------------------------------------------------------------------
 // Presets: the permission-holding tasks the founder can trim.
@@ -337,7 +311,12 @@ export async function createSetupTasks(
     for (const moduleKey of preset.grants) {
       await addPermissionGrant(actor, moduleKey, row.id);
     }
-    await applyConfirmationChoice({ actor, taskId: row.id, confirmationRequired: choice.confirmation });
+    // "Holders confirm they are continuing" (slice 7). Only turned on when
+    // asked for: off is the task's default, the period stays null so the
+    // community default applies, and code requires it for nothing (plan §2.6).
+    if (choice.confirmation) {
+      await setTaskConfirmation(actor, row.id, { required: true });
+    }
     created.push({ key: preset.key, taskId: row.id, title: preset.title });
   }
   return created;
@@ -557,14 +536,14 @@ export interface SetupDefaultRow {
 export async function setupDefaultsReview(communityId: string): Promise<SetupDefaultRow[]> {
   const [row] = await db.select().from(community).where(eq(community.id, communityId));
   if (!row) throw new NotFoundError("Community not found");
+  const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
   const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
   return [
     {
       key: "confirmation",
       label: "How often holders confirm they are continuing",
-      // TODO(slice 7 merge): the community's default confirmation period.
-      value: "Not available yet — it arrives with yearly confirmation",
-      href: null,
+      value: `Every ${months(row.defaultConfirmationPeriodMonths)}, for tasks that ask for it`,
+      href: "/settings?tab=operations#response-windows",
     },
     {
       key: "staleness",
