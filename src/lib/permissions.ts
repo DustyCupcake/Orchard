@@ -291,14 +291,6 @@ export function isMisplacedCommunityGrant(moduleKey: PermissionModuleKey, cycleI
 // grants a module confers it, and the people holding any of them all hold
 // it. Each module's "the owner" behaviour is set-based for that reason (the
 // backstop's authority and notifications, the budget's atomic status guards).
-//
-// Kept only so the settings tab, which still calls it until its own rework
-// lands, compiles: it is always true now. Delete once nothing imports it.
-/** @deprecated every module allows several granting tasks. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function allowsMultipleGrants(_moduleKey: PermissionModuleKey): boolean {
-  return true;
-}
 
 // Which task(s) currently grant this module for a Community — the one
 // thing every one of the original fields/tags actually meant, and the

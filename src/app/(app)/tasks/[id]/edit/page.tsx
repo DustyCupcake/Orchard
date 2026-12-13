@@ -566,9 +566,9 @@ export default async function TaskEditPage({
         <section className="mt-8">
           <SectionHeading>Permissions granted by this task</SectionHeading>
           <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            These are the same <code>PermissionGrant</code> rows the settings panel edits, in the same
-            groups. A grant&rsquo;s scope comes from this task&rsquo;s own placement, shown on each row.
-            You can change the ones your role covers; the others are shown disabled, with why.
+            A grant&rsquo;s scope comes from this task&rsquo;s own placement. You can add and remove the
+            permissions your role covers; any other the task already grants shows as a locked chip, with why.
+            Settings &rarr; Access &amp; permissions lists who holds each one.
           </p>
           {/* The list below is collapsed, so say what is currently granted
               up here, including what you cannot change. */}

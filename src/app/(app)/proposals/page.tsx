@@ -8,10 +8,9 @@ import { getViewingContext } from "@/lib/view-as";
 import { listProposals } from "@/lib/proposals";
 import { listTasks } from "@/lib/tasks";
 import { curatesAnywhere } from "@/lib/curation";
-import { getCommunity, isAdmin, listTiers } from "@/lib/settings";
-import {
-  type PermissionModuleKey,
-} from "@/lib/permissions";
+import { getCommunity, listTiers } from "@/lib/settings";
+import { PERMISSION_MODULE_KEYS, type PermissionModuleKey } from "@/lib/permissions";
+import { resolveGrantAttach } from "@/lib/grant-attach";
 import { resolveDefaultScopeSegment, resolveViewScopeFromSegment, listCycles } from "@/lib/cycles";
 import { listAllDistinctTags } from "@/lib/tags";
 import { COMMITMENT_PREFERENCE_AXIS_KEY, listTraitAxes } from "@/lib/trait-axes";
@@ -32,7 +31,6 @@ export default async function ProposalsPage({
 
   const { error, submitted, status } = await searchParams;
 
-  const canGrantPermissions = await isAdmin(viewing);
   // The placement is picked in the form, so show Activate to anyone who
   // curates somewhere; the server gates the placement actually chosen.
   const canActivate = await curatesAnywhere(viewing);
@@ -43,9 +41,7 @@ export default async function ProposalsPage({
       db.select().from(member).where(eq(member.communityId, viewing.communityId)),
       listTiers(viewing),
       listTasks(viewing),
-      // Ungated by canGrantPermissions — every member activating a
-      // proposal picks the new task's own cycle (below), not just an
-      // admin granting permissions on it.
+      // Every member activating a proposal picks the new task's own cycle.
       listCycles(viewing),
       listAllDistinctTags(viewing),
       listTraitAxes(viewing),
@@ -70,10 +66,28 @@ export default async function ProposalsPage({
     return scope?.kind === "single" ? scope.cycle.id : null;
   })();
 
-  // No "this moves it here" warning any more: no module is limited to one
-  // task (plan §2.3), so activating a proposal that grants a module another
-  // task already grants just adds a second grant.
-  const elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>> = {};
+  // Who may attach what depends on where the task lands, which the form
+  // picks. Offer a module if the viewer could attach it on a task in any
+  // branch (at the default event or outside one); the server re-checks the
+  // placement actually chosen and skips what the viewer may not attach there.
+  // The field shows to anyone who can attach at least one module somewhere.
+  const placementCycleIds = [...new Set<string | null>([null, defaultCycleId])];
+  const reasonByModule = new Map<PermissionModuleKey, string>();
+  const attachable = new Set<PermissionModuleKey>();
+  for (const b of branches) {
+    for (const cycleId of placementCycleIds) {
+      const decisions = await resolveGrantAttach(viewing, { communityId: viewing.communityId, branchId: b.id, cycleId });
+      for (const [k, d] of decisions) {
+        if (d.allowed) attachable.add(k);
+        else if (!reasonByModule.has(k)) reasonByModule.set(k, d.reason);
+      }
+    }
+  }
+  const canGrantPermissions = attachable.size > 0;
+  const disabledReasonByModule: Partial<Record<PermissionModuleKey, string>> = {};
+  for (const k of PERMISSION_MODULE_KEYS) {
+    if (!attachable.has(k)) disabledReasonByModule[k] = reasonByModule.get(k) ?? "You can't attach this permission.";
+  }
 
   return (
     <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
@@ -106,7 +120,7 @@ export default async function ProposalsPage({
             canGrantPermissions={canGrantPermissions}
             canActivate={canActivate}
             canDecline={canActivate || p.submittedBy === viewing.id}
-            elsewhereHolderByModule={elsewhereHolderByModule}
+            disabledReasonByModule={disabledReasonByModule}
             cyclesEnabled={communityRow.cyclesEnabled}
             cycles={cycles}
             defaultCycleId={defaultCycleId}

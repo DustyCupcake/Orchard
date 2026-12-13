@@ -1,6 +1,6 @@
 # Permissions Overhaul Plan
 
-**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) and slice 3 (multi-cardinality everywhere; no migration). Everything else is still design. It supersedes
+**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) slice 3 (multi-cardinality everywhere; no migration) and slice 4 (autocomplete field and the settings overview; no migration). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 
 **Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
@@ -138,11 +138,10 @@ per-scope lock in `payBack`; the loser gets a `ConflictError`; interleaving test
 membership), recruitment's "pick one" reads (filing task for the interview poll and the
 accompaniment task, the poll organizer) are deterministic, `listMyAnnouncementCycles` is
 `DISTINCT`, `listConflictTeamMemberIds` is deduplicated, and the "managed by" lines join names.
-The edit and proposal pages show "Already granted by X; both tasks will hold it" instead of
-"checking this moves it here". Still to do in the UI slice: `PermissionsTab.tsx` and
-`PermissionGrantFields.tsx` keep the old "Replace" / "One task per scope" copy, fed by two
-deprecated shims (`allowsMultipleGrants`, always true, and `setPermissionGrantAction`, now just
-the add action) that slice 4 deletes. Pre-existing and left alone: the recruitment hub's
+The edit page shows "Already granted by X; both tasks will hold it" instead of
+"checking this moves it here" (slice 4 keeps it as a hint on the Permissions option); the proposals page
+no longer warns. The two deprecated shims (`allowsMultipleGrants`, `setPermissionGrantAction`) were
+deleted by slice 4. Pre-existing and left alone: the recruitment hub's
 `evaluatorCount` counts distinct holders across all scopes, not per scope.
 
 Drop single-cardinality. `setPermissionGrant`'s replace path goes; adding a grant never removes
@@ -151,6 +150,8 @@ co-holders all act, notifications go to all of them, and the UI shows a plain wa
 already held by *Treasurer 2027*; both tasks will hold it") instead of a silent replacement.
 
 ### 2.4 Autocomplete instead of checkboxes
+
+**Built (slice 4, `feat/permissions-overhaul-s4`).** `PermissionGrantFields` is a `ChipTypeahead` on the task edit page and the proposal activation form (shown to anyone who can attach at least one module); Settings → Access & permissions is the overview (holders, placements, links to tasks), with open toggles, Branch links and admin-only attach of the sensitive tier. The old Replace flow and `setPermissionGrantAction` are gone.
 
 - **On a task:** one "Permissions" field of chips with a typeahead. It offers only the modules the
   viewer may attach *on this task* (per §2.2), each with its one-line hint from `permissions.ts`.

@@ -38,6 +38,8 @@ export default function ChipTypeahead({
   selected: initialSelected,
   lockedValues = [],
   lockedReason = "This can't be removed here.",
+  lockedReasonByValue = {},
+  helper,
   name,
   onChange,
   label,
@@ -48,6 +50,10 @@ export default function ChipTypeahead({
   selected: string[];
   lockedValues?: string[];
   lockedReason?: string;
+  /** A per-value reason, read before the generic `lockedReason`. */
+  lockedReasonByValue?: Record<string, string>;
+  /** Helper text under the label; wired to the input with aria-describedby. */
+  helper?: string;
   name: string;
   onChange?: (selected: string[]) => void;
   label: string;
@@ -58,9 +64,12 @@ export default function ChipTypeahead({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  // Polite announcement of the last add/remove, for screen readers.
+  const [status, setStatus] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const baseId = useId();
   const listId = `${baseId}-list`;
+  const helperId = `${baseId}-helper`;
   const optionId = (i: number) => `${baseId}-opt-${i}`;
 
   const locked = new Set(lockedValues);
@@ -76,11 +85,13 @@ export default function ChipTypeahead({
   function add(option: ChipOption) {
     if (option.disabled) return;
     commit([...selected, option.value]);
+    setStatus(`${option.label} added.`);
     setQuery("");
     setActive(0);
   }
   function remove(value: string) {
     if (locked.has(value)) return;
+    setStatus(`${labelOf(value)} removed.`);
     commit(selected.filter((v) => v !== value));
     inputRef.current?.focus();
   }
@@ -112,9 +123,17 @@ export default function ChipTypeahead({
       <label htmlFor={`${baseId}-input`} className={LABEL}>
         {label}
       </label>
+      {helper ? (
+        <p id={helperId} className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+          {helper}
+        </p>
+      ) : null}
       {selected.map((value) => (
         <input key={value} type="hidden" name={name} value={value} />
       ))}
+      <span role="status" aria-live="polite" className="sr-only">
+        {status}
+      </span>
       <div className="relative">
         <div
           className={`${INPUT} flex flex-wrap items-center gap-1.5 focus-within:border-[var(--accent-1)] focus-within:ring-2 focus-within:ring-[var(--accent-1-softer)]`}
@@ -125,11 +144,13 @@ export default function ChipTypeahead({
             return (
               <span
                 key={value}
-                title={isLocked ? lockedReason : undefined}
+                title={isLocked ? (lockedReasonByValue[value] ?? lockedReason) : undefined}
                 className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--accent-1-softer)] px-2 py-0.5 text-[length:var(--text-meta)] text-[var(--text)]"
               >
                 {labelOf(value)}
-                {isLocked ? null : (
+                {isLocked ? (
+                  <span className="sr-only"> (locked: {lockedReasonByValue[value] ?? lockedReason})</span>
+                ) : (
                   <button
                     type="button"
                     onClick={() => remove(value)}
@@ -150,6 +171,7 @@ export default function ChipTypeahead({
             aria-expanded={showList}
             aria-controls={listId}
             aria-autocomplete="list"
+            aria-describedby={helper ? helperId : undefined}
             aria-activedescendant={showList && matches.length > 0 ? optionId(activeIndex) : undefined}
             value={query}
             onChange={(e) => {

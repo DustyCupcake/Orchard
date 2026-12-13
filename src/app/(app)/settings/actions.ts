@@ -715,15 +715,9 @@ async function requireTaskInActorCommunity(taskId: string, communityId: string) 
 }
 
 // Adds one more granting task for a module without touching any others
-// already granting it (plan §2.3: no module is limited to one task; a second
-// grant means both tasks' holders hold it). Budget is deliberately
-// configurable only from this Settings action; generic task/proposal
-// surfaces omit it. Clearing a grant is the per-row Remove button
-// (removePermissionGrantAction), not an empty taskId. Replaces the old
-// free-text "type a tag"
-// fields (adminsTag/coordinationTag) and supportTag's previously-
-// nonexistent settings UI alike — see docs/plans/development-plan.md's Phase
-// 63 on why a tag string could never safely stay the mechanism.
+// already granting it (every grant is additive). This is the admin's attach
+// from Settings, which is how the sensitive tier is attached; ordinary
+// modules are attached on the task page (updateTaskPermissionGrantsAction).
 export async function addPermissionGrantAction(formData: FormData) {
   const actor = await requireMember();
   const tab = String(formData.get("tab") ?? "") || undefined;
@@ -741,14 +735,6 @@ export async function addPermissionGrantAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
-}
-
-// Kept only so the settings tab, which still posts to it until its own rework
-// lands, keeps working: there is no replace path any more, so it is exactly
-// addPermissionGrantAction. Delete once nothing imports it.
-/** @deprecated use addPermissionGrantAction */
-export async function setPermissionGrantAction(formData: FormData) {
-  return addPermissionGrantAction(formData);
 }
 
 export async function removePermissionGrantAction(formData: FormData) {
