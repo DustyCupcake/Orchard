@@ -10,7 +10,7 @@ const PROFILE_QUESTION_RESPONSE_TYPES: ResponseType[] = [...RESPONSE_TYPES];
 export default function ProfileQuestionEditor({
   initial,
 }: {
-  initial: Omit<EditableFieldShape, "isNameField" | "isEmailField" | "mapsToProfileQuestionId">;
+  initial: Omit<EditableFieldShape, "isNameField" | "isEmailField" | "isLanguageField" | "mapsToProfileQuestionId">;
 }) {
   const [field, setField] = useState<EditableFieldShape>(initial);
 
@@ -30,17 +30,15 @@ export default function ProfileQuestionEditor({
       <input type="hidden" name="min" value={field.min ?? ""} />
       <input type="hidden" name="max" value={field.max ?? ""} />
       <input type="hidden" name="step" value={field.step ?? ""} />
+      <input type="hidden" name="label" value={field.label} />
+      <input type="hidden" name="helpText" value={field.helpText ?? ""} />
 
       <div className="min-w-[16rem] flex-1">
-        <input
-          type="text"
-          name="label"
-          required
-          value={field.label}
-          onChange={(e) => setField({ ...field, label: e.target.value })}
-          placeholder="Question label"
-          className="mb-2 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[length:var(--text-body)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-1)] focus:outline-none"
-        />
+        {/* The question and its help text are typed inside
+            FieldShapeEditor's own card; this used to print a second
+            "Question label" box above it, so the same label could be
+            edited in two places. They're submitted as the hidden inputs
+            above. */}
         <FieldShapeEditor
           value={field}
           onChange={setField}

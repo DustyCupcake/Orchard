@@ -46,6 +46,9 @@ export default async function QuestionGroup({
                 </span>
               )}
             </p>
+            {question.helpText && (
+              <p className="mt-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">{question.helpText}</p>
+            )}
             {existingAnswer?.status === "deferred" && (
               <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">You said you didn&rsquo;t know yet.</p>
             )}

@@ -1,9 +1,9 @@
 import type { form as formTable } from "@/db/schema";
 import { BUTTON_SECONDARY, Tag } from "@/components/ui/kit";
-import { SettingsCard, SettingsSection } from "../ui";
+import { SettingsSection } from "../ui";
 import { archiveFormAction, createFormAction, unarchiveFormAction, updateFormAction } from "../actions";
 import FormBuilder from "../FormBuilder";
-import { toEditableFieldShape } from "@/lib/field-shape";
+import { toEditableFieldShape, type LinkableQuestion } from "@/lib/field-shape";
 import type { FormField } from "@/lib/forms";
 
 function toBuilderFields(fields: FormField[]) {
@@ -11,6 +11,7 @@ function toBuilderFields(fields: FormField[]) {
     key: field.key,
     ...toEditableFieldShape({
       label: field.label,
+      helpText: field.helpText,
       responseType: field.responseType,
       options: field.options,
       required: field.required,
@@ -30,16 +31,16 @@ function toBuilderFields(fields: FormField[]) {
 
 export default function FormsTab({
   forms,
-  profileQuestionOptions,
+  profileQuestions,
 }: {
   forms: (typeof formTable.$inferSelect)[];
-  profileQuestionOptions: { id: string; label: string }[];
+  profileQuestions: LinkableQuestion[];
 }) {
   return (
     <SettingsSection
       id="forms-list"
       title="Forms"
-      description="Every set of questions in the app is a form — the application, post-event feedback, scheduling polls, anything. A form can be tagged so a field maps onto a profile question, which is how a person's application fills in their own profile instead of asking twice."
+      description="Every set of questions in the app is a form. Public forms are for people who aren't members yet, like the application; members forms are for everyone signed in, like post-event feedback. A question can be linked to the profile, so an applicant's answer fills in their profile instead of being asked twice."
     >
       {forms.length === 0 && (
         <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -56,7 +57,10 @@ export default function FormsTab({
         >
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">{f.title}</h3>
-            {f.allowAnonymous && <Tag>anonymous submissions</Tag>}
+            <Tag tone={f.audience === "public" ? "accent2" : "neutral"}>
+              {f.audience === "public" ? "public" : "members"}
+            </Tag>
+            {f.allowAnonymous && <Tag>name optional</Tag>}
             {f.archivedAt && <Tag tone="warning">archived</Tag>}
           </div>
           {f.description && (
@@ -73,13 +77,13 @@ export default function FormsTab({
             <div className="mt-3">
               <FormBuilder
                 action={updateFormAction}
-                mode="edit"
                 formId={f.id}
                 initialTitle={f.title}
                 initialDescription={f.description ?? ""}
+                initialAudience={f.audience}
                 initialAllowAnonymous={f.allowAnonymous}
                 initialFields={toBuilderFields(f.fields as FormField[])}
-                profileQuestionOptions={profileQuestionOptions}
+                profileQuestions={profileQuestions}
                 submitLabel="Save form"
               />
             </div>
@@ -94,24 +98,31 @@ export default function FormsTab({
         </div>
       ))}
 
-      <SettingsCard
-        action={createFormAction}
-        submitLabel="Create form"
-        title="New form"
-        affordance="Create"
-        description="Start with the questions. You can reorder, rewrite and archive afterwards without losing anything that has already been answered."
-      >
-        <FormBuilder
-          action={createFormAction}
-          mode="create"
-          initialTitle=""
-          initialDescription=""
-          initialAllowAnonymous={false}
-          initialFields={[]}
-          profileQuestionOptions={profileQuestionOptions}
-          submitLabel="Create form"
-        />
-      </SettingsCard>
+      {/* Not a SettingsCard: that wraps its children in a <form> of its own,
+          and the builder is a form, so the two nested and the page showed
+          two "Create form" buttons. Same disclosure look, one form. */}
+      <details className="scroll-mt-6 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-4">
+        <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">New form</h3>
+          <span className="ml-auto text-[length:var(--text-meta)] text-[var(--accent-1)]">Create</span>
+        </summary>
+        <p className="mt-2 max-w-[560px] text-[length:var(--text-meta)] leading-relaxed text-[var(--text-muted)]">
+          Say who fills it in, then add the questions. You can reorder, rewrite and archive afterwards without
+          losing anything that has already been answered.
+        </p>
+        <div className="mt-3">
+          <FormBuilder
+            action={createFormAction}
+            initialTitle=""
+            initialDescription=""
+            initialAudience="members"
+            initialAllowAnonymous={false}
+            initialFields={[]}
+            profileQuestions={profileQuestions}
+            submitLabel="Create form"
+          />
+        </div>
+      </details>
     </SettingsSection>
   );
 }

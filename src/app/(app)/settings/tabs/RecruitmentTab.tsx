@@ -64,7 +64,9 @@ export default async function RecruitmentTab({
   const laneRules = (await listLanes(community.id)).map(laneRuleOf);
   const eventSets = (await listEventLaneSets(community.id)).map((e) => ({ id: e.id, label: e.name, laneIds: e.laneIds }));
 
-  const activeForms = forms.filter((f) => !f.archivedAt);
+  // Applications are filled in by people who aren't members yet, so only
+  // public forms are offered (src/lib/forms.ts's requireFormAudience).
+  const activeForms = forms.filter((f) => !f.archivedAt && f.audience === "public");
   const noFormConfigured = !community.recruitmentApplicationFormId;
 
   // What the lanes involve decides which of the sections below exist at all (§3): nobody is

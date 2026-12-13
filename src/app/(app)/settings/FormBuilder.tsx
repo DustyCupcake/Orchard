@@ -2,16 +2,22 @@
 
 import { useState } from "react";
 import FieldPreview, { toPreviewShape } from "@/components/FieldPreview";
+import SegmentedControl from "@/components/ui/SegmentedControl";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import FieldShapeEditor from "./FieldShapeEditor";
-import { RESPONSE_TYPES, emptyFieldShape, type EditableFieldShape, type ResponseType } from "@/lib/field-shape";
+import LinkCombobox, { type LinkOption } from "./LinkCombobox";
+import {
+  PERSON_FIELDS,
+  RESPONSE_TYPES,
+  emptyFieldShape,
+  type EditableFieldShape,
+  type LinkableQuestion,
+  type PersonTag,
+} from "@/lib/field-shape";
+import type { FormAudience } from "@/db/schema/form";
 
 type BuilderField = EditableFieldShape & { key: string };
-
-// Forms previously offered only three of the six types and no `date` at
-// all, despite already sharing this exact editor with ProfileQuestion.
-// Now the same six, from the same list — a Form field and a ProfileQuestion
-// can answer the same question the same way.
-const FORM_RESPONSE_TYPES: ResponseType[] = [...RESPONSE_TYPES];
 
 // A field's key is generated once, here, when it's added — and never
 // touched again for the life of the field, even as its label/type/
@@ -19,71 +25,148 @@ const FORM_RESPONSE_TYPES: ResponseType[] = [...RESPONSE_TYPES];
 // existing Form's fields (docs/plans/development-plan.md's Phase 58) stay
 // safe: an existing FormResponse.values lookup is keyed on this same
 // string, so silently regenerating it from the (now-different) label
-// would orphan every past answer under the old key. It also sidesteps
-// "a field key must be unique within the same Form" by construction —
-// random suffixes don't collide, so there's nothing for the builder to
-// catch and flag here.
+// would orphan every past answer under the old key.
 function generateFieldKey(): string {
   return `field_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function emptyField(): BuilderField {
-  return { key: generateFieldKey(), ...emptyFieldShape() };
+  return { key: generateFieldKey(), ...emptyFieldShape(), helpText: "" };
 }
+
+const PERSON_TAGS = PERSON_FIELDS.map((p) => p.tag);
+
+// What a field is linked to, as the combobox's one value: a person field
+// ("person:isEmailField") or a profile question ("pq:<id>"). The stored
+// field keeps the separate flags it always had, so admission and past
+// responses read it exactly as before; this is only how the builder
+// shows them.
+function linkOf(f: EditableFieldShape): string | null {
+  const tag = PERSON_TAGS.find((t) => f[t]);
+  if (tag) return `person:${tag}`;
+  if (f.mapsToProfileQuestionId) return `pq:${f.mapsToProfileQuestionId}`;
+  return null;
+}
+
+function withoutLink(f: BuilderField): BuilderField {
+  return {
+    ...f,
+    isNameField: undefined,
+    isEmailField: undefined,
+    isLanguageField: undefined,
+    mapsToProfileQuestionId: undefined,
+  };
+}
+
+const AUDIENCE_HINT: Record<FormAudience, string> = {
+  members:
+    "Filled in by signed-in members — post-event feedback, a survey. Each response is attached to the member who sent it, unless you let them leave their name off.",
+  public:
+    "Filled in by people who aren't members yet — an application. Link one question to Name and one to Email so an accepted applicant can become a member.",
+};
 
 export default function FormBuilder({
   action,
-  mode,
   formId,
   initialTitle,
   initialDescription,
+  initialAudience,
   initialAllowAnonymous,
   initialFields,
-  profileQuestionOptions,
+  profileQuestions,
   submitLabel,
 }: {
   action: (formData: FormData) => void;
-  mode: "create" | "edit";
   formId?: string;
   initialTitle: string;
   initialDescription: string;
+  initialAudience: FormAudience;
   initialAllowAnonymous: boolean;
   initialFields: BuilderField[];
-  // Once-ever ProfileQuestions this community has defined — offered as
-  // the "maps to profile question" dropdown per field (src/lib/
-  // forms.ts's mapsToProfileQuestionId). Empty list renders no dropdown
-  // (FieldShapeEditor's own guard), the same as a community with no
-  // ProfileQuestions defined yet.
-  profileQuestionOptions: { id: string; label: string }[];
+  // Once-ever, non-sensitive ProfileQuestions this community has defined,
+  // with their shapes — the profile half of the "link to the profile" box
+  // (src/lib/forms.ts's resolveLinkedFields is the server's half).
+  profileQuestions: LinkableQuestion[];
   submitLabel: string;
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
+  const [audience, setAudience] = useState<FormAudience>(initialAudience);
+  const [allowAnonymous, setAllowAnonymous] = useState(initialAllowAnonymous);
   const [fields, setFields] = useState<BuilderField[]>(initialFields.length > 0 ? initialFields : [emptyField()]);
 
-  // Enforces "at most one field can be tagged as the name/email/language
-  // field" and "at most one field can map to the same profile question"
-  // client-side too — src/lib/forms.ts's requireValidFields/
-  // requireValidMappedProfileQuestions are the real, load-bearing
-  // checks; this just keeps the builder itself from ever producing
-  // what those would reject, by clearing the same tag (or the same
-  // mapped question) on every other row the instant one row's is set.
+  const questionsById = new Map(profileQuestions.map((q) => [q.id, q]));
+  const takenAt = new Map<string, number>();
+  fields.forEach((f, i) => {
+    const link = linkOf(f);
+    if (link) takenAt.set(link, i);
+  });
+
+  // Each thing can be linked once per form. Already-linked entries stay in
+  // the list, greyed and saying where, rather than silently moving the link
+  // off another question.
+  function optionsFor(index: number): LinkOption[] {
+    const taken = (value: string) => {
+      const at = takenAt.get(value);
+      return at !== undefined && at !== index ? `already question ${at + 1}` : undefined;
+    };
+    return [
+      // A members form knows who is answering, so it never asks for them.
+      ...(audience === "public"
+        ? PERSON_FIELDS.map((p) => ({
+            value: `person:${p.tag}`,
+            label: p.label,
+            group: "Person",
+            disabledReason: taken(`person:${p.tag}`),
+          }))
+        : []),
+      ...profileQuestions.map((q) => ({
+        value: `pq:${q.id}`,
+        label: q.label,
+        group: "Profile question",
+        disabledReason: taken(`pq:${q.id}`),
+      })),
+    ];
+  }
+
   function updateFieldAt(index: number, next: EditableFieldShape) {
+    setFields((prev) => prev.map((f, i) => (i === index ? { ...next, key: f.key } : f)));
+  }
+
+  // Linking copies what the field is linked to: its answer shape always
+  // (the server copies it again on save, which is the copy that counts),
+  // and its wording and help text when the author hasn't written their
+  // own yet — a form often asks the same thing in different words, so an
+  // existing question text is kept. Unlinking keeps the copied shape, now
+  // editable, so nothing on screen jumps.
+  function linkFieldAt(index: number, value: string | null) {
     setFields((prev) =>
       prev.map((f, i) => {
-        if (i === index) return { ...next, key: f.key };
+        if (i !== index) return f;
+        const bare = withoutLink(f);
+        if (!value) return bare;
+        const [kind, id] = value.split(":") as ["person" | "pq", string];
+        const source = kind === "person" ? PERSON_FIELDS.find((p) => p.tag === id) : questionsById.get(id);
+        if (!source) return bare;
         return {
-          ...f,
-          isNameField: next.isNameField ? false : f.isNameField,
-          isEmailField: next.isEmailField ? false : f.isEmailField,
-          isLanguageField: next.isLanguageField ? false : f.isLanguageField,
-          mapsToProfileQuestionId:
-            next.mapsToProfileQuestionId && next.mapsToProfileQuestionId === f.mapsToProfileQuestionId
-              ? undefined
-              : f.mapsToProfileQuestionId,
+          ...bare,
+          ...source.shape,
+          options: [...source.shape.options],
+          label: f.label.trim() ? f.label : source.label,
+          helpText: f.helpText?.trim() ? f.helpText : source.helpText,
+          ...(kind === "person" ? { [id as PersonTag]: true } : { mapsToProfileQuestionId: id }),
         };
       }),
     );
+  }
+
+  function changeAudience(next: FormAudience) {
+    setAudience(next);
+    // A members form can't carry person fields; unlinking them keeps their
+    // wording and shape, so nothing typed is lost.
+    if (next === "members") {
+      setFields((prev) => prev.map((f) => (PERSON_TAGS.some((t) => f[t]) ? withoutLink(f) : f)));
+    }
   }
 
   function removeFieldAt(index: number) {
@@ -100,86 +183,132 @@ export default function FormBuilder({
     });
   }
 
+  const missingPerson =
+    audience === "public" ? (["isNameField", "isEmailField"] as const).filter((t) => !fields.some((f) => f[t])) : [];
+
   return (
-    <form
-      action={action}
-      style={{ display: "flex", flexDirection: "row", gap: "1.5rem", flexWrap: "wrap", alignItems: "flex-start" }}
-    >
+    <form action={action} className="flex flex-wrap items-start gap-6">
       {formId && <input type="hidden" name="formId" value={formId} />}
       <input type="hidden" name="fieldsJson" value={JSON.stringify(fields)} />
+      <input type="hidden" name="audience" value={audience} />
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", flex: 1, minWidth: "20rem" }}>
-        <input
-          type="text"
-          name="title"
-          required
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Form title"
-          style={{ padding: "0.4rem" }}
-        />
-        <textarea
-          name="description"
-          rows={2}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="description (optional)"
-          style={{ padding: "0.4rem" }}
-        />
+      <div className="flex min-w-[20rem] flex-1 flex-col gap-4">
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">
+            Who fills this in?
+          </legend>
+          <SegmentedControl
+            value={audience}
+            onChange={changeAudience}
+            options={[
+              { value: "members", label: "Members" },
+              { value: "public", label: "The public" },
+            ]}
+          />
+          <p className="max-w-[560px] text-[length:var(--text-meta)] text-[var(--text-muted)]">{AUDIENCE_HINT[audience]}</p>
+          {audience === "members" && (
+            <label className="flex items-start gap-1.5 text-[length:var(--text-meta)] text-[var(--text)]">
+              <input
+                type="checkbox"
+                name="allowAnonymous"
+                checked={allowAnonymous}
+                onChange={(e) => setAllowAnonymous(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                Members can choose to leave their name off
+                <span className="block text-[var(--text-muted)]">
+                  They get a tick-box when sending it; a response sent that way is stored with no member attached.
+                </span>
+              </span>
+            </label>
+          )}
+        </fieldset>
 
-        {mode === "create" ? (
-          <label>
-            <input type="checkbox" name="allowAnonymous" defaultChecked={initialAllowAnonymous} /> allow anonymous
-            submissions
-          </label>
-        ) : (
-          <p style={{ fontSize: "0.8rem", color: "#666", margin: 0 }}>
-            {initialAllowAnonymous ? "Anonymous submissions allowed" : "Anonymous submissions not allowed"} — set
-            at creation, not editable here.
-          </p>
-        )}
+        <div className="flex flex-col gap-1.5">
+          <input
+            type="text"
+            name="title"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Form title"
+            aria-label="Form title"
+            className={`${INPUT} font-medium`}
+          />
+          <textarea
+            name="description"
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Description (optional) — shown above the questions"
+            aria-label="Form description"
+            className={INPUT}
+          />
+        </div>
 
-        <p style={{ fontSize: "0.75rem", color: "#666", margin: "0.25rem 0" }}>
-          Tag at most one field each as the name/email field if this form should be able to convert
-          its submissions into real members (e.g. a Recruitment application form). A field can also
-          map to a once-ever profile question, so its answer seeds that member&rsquo;s profile directly
-          instead of being asked again later.
-        </p>
-        <div>
-          {fields.map((f, i) => (
-            <FieldShapeEditor
-              key={f.key}
-              value={f}
-              onChange={(next) => updateFieldAt(i, next)}
-              allowedResponseTypes={FORM_RESPONSE_TYPES}
-              showRoleTags
-              profileQuestionOptions={profileQuestionOptions}
-              fieldKey={f.key}
-              onRemove={fields.length > 1 ? () => removeFieldAt(i) : undefined}
-              onMoveUp={i > 0 ? () => moveField(i, -1) : undefined}
-              onMoveDown={i < fields.length - 1 ? () => moveField(i, 1) : undefined}
-            />
-          ))}
-          <button type="button" onClick={() => setFields((prev) => [...prev, emptyField()])}>
-            + Add field
+        <div className="flex flex-col gap-2">
+          {fields.map((f, i) => {
+            const link = linkOf(f);
+            const person = PERSON_FIELDS.find((p) => f[p.tag]);
+            const linkedQuestion = f.mapsToProfileQuestionId ? questionsById.get(f.mapsToProfileQuestionId) : undefined;
+            const note = person
+              ? `becomes the new member's ${person.label.toLowerCase()}`
+              : f.mapsToProfileQuestionId
+                ? linkedQuestion
+                  ? "as the profile asks it; the answer fills in the new member's profile"
+                  : "kept from a profile question that was archived; unlink it to save"
+                : undefined;
+            return (
+              <FieldShapeEditor
+                key={f.key}
+                value={f}
+                onChange={(next) => updateFieldAt(i, next)}
+                allowedResponseTypes={[...RESPONSE_TYPES]}
+                linkSlot={<LinkCombobox options={optionsFor(i)} value={link} onChange={(v) => linkFieldAt(i, v)} />}
+                linkedShapeNote={note}
+                onRemove={fields.length > 1 ? () => removeFieldAt(i) : undefined}
+                onMoveUp={i > 0 ? () => moveField(i, -1) : undefined}
+                onMoveDown={i < fields.length - 1 ? () => moveField(i, 1) : undefined}
+              />
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setFields((prev) => [...prev, emptyField()])}
+            className={`${BUTTON_SECONDARY} w-fit`}
+          >
+            + Add question
           </button>
         </div>
 
-        <button type="submit" style={{ padding: "0.4rem 1rem", width: "fit-content" }}>
-          {submitLabel}
-        </button>
+        {missingPerson.length > 0 && (
+          <p className="max-w-[560px] rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] px-3 py-2 text-[length:var(--text-meta)] text-[var(--text)]">
+            Link a question to {missingPerson.map((t) => (t === "isNameField" ? "Name" : "Email")).join(" and ")} before
+            using this as an application form — without both, an accepted applicant can&rsquo;t become a member.
+          </p>
+        )}
+
+        <div>
+          <SubmitButton className={BUTTON_PRIMARY}>{submitLabel}</SubmitButton>
+        </div>
       </div>
 
-      <div style={{ flex: 1, minWidth: "18rem", border: "1px dashed #ccc", borderRadius: 6, padding: "0.75rem" }}>
-        <p style={{ margin: "0 0 0.5rem", fontSize: "0.75rem", color: "#999", textTransform: "uppercase" }}>
+      <div className="min-w-[18rem] flex-1 rounded-[var(--radius-md)] border border-dashed border-[var(--border)] p-4">
+        <p className="mb-2 text-[length:var(--text-micro)] uppercase tracking-wide text-[var(--text-muted)]">
           Preview — not submittable
         </p>
-        <h3 style={{ margin: "0 0 0.25rem" }}>{title || "(untitled form)"}</h3>
-        {description && <p style={{ color: "#666", margin: "0 0 0.75rem" }}>{description}</p>}
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+        <h3 className="mb-1 text-[length:var(--text-heading)] font-medium text-[var(--text)]">{title || "(untitled form)"}</h3>
+        {description && <p className="mb-3 text-[length:var(--text-body)] text-[var(--text-muted)]">{description}</p>}
+        <div className="flex flex-col gap-3">
           {fields.map((f) => (
             <FieldPreview key={f.key} field={toPreviewShape(f)} disabled />
           ))}
+          {audience === "members" && allowAnonymous && (
+            <label className="flex items-center gap-1.5 text-[length:var(--text-body)] text-[var(--text)]">
+              <input type="checkbox" disabled /> Send without my name
+            </label>
+          )}
         </div>
       </div>
     </form>

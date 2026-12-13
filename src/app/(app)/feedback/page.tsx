@@ -118,7 +118,7 @@ export default async function FeedbackPage({
                 />
               ))}
 
-              {form.allowAnonymous && <CheckField label="submit anonymously" name="anonymous" />}
+              {form.allowAnonymous && <CheckField label="Send without my name" name="anonymous" />}
 
               <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
                 Submit

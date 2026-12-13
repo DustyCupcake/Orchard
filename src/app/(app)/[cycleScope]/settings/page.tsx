@@ -241,7 +241,7 @@ export default async function EventSettingsPage({
               >
                 <option value="">— use the community&apos;s form —</option>
                 {forms
-                  .filter((f) => !f.archivedAt)
+                  .filter((f) => !f.archivedAt && f.audience === "public")
                   .map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.title}
