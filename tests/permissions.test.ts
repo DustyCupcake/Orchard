@@ -35,7 +35,7 @@ async function enableCycles(communityId: string) {
 
 // Both functions here are what the settings panel's Access & permissions
 // tab, the task detail view, and the proposal-activation screen read to
-// render (Budget remains settings-only) — see docs/plans/development-plan.md's
+// render — see docs/plans/development-plan.md's
 // Phase 64.
 describe("listGrantsWithTaskInfo", () => {
   beforeEach(async () => {

@@ -191,7 +191,10 @@ describe("activating a proposal", () => {
     expect(await listGrantingTaskIds(testCommunity.id, "recruitment")).toEqual([created.id]);
   });
 
-  it("never configures Budget authority through proposal activation", async () => {
+  // Budget is an ordinary sensitive module now (permissions overhaul, slice 2):
+  // an Admin may attach it from the activation form like any other grant; a
+  // non-admin curator is refused it (tests/permissions-tiers.test.ts).
+  it("lets an Admin attach Budget through proposal activation", async () => {
     const { branch, alice, bob, community: testCommunity } = await createFixtures();
     const proposal = await createProposal(bob, { title: "Fix the gate latch" });
 
@@ -202,8 +205,7 @@ describe("activating a proposal", () => {
       grantModuleKeys: ["budget"],
     });
 
-    expect(created.id).toBeTruthy();
-    expect(await listGrantingTaskIds(testCommunity.id, "budget")).toEqual([]);
+    expect(await listGrantingTaskIds(testCommunity.id, "budget")).toEqual([created.id]);
   });
 
   it("silently skips grantModuleKeys for a non-Admin activator, without blocking activation itself", async () => {

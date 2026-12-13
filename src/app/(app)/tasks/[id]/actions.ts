@@ -58,15 +58,7 @@ import {
   type MilestoneDateInput,
 } from "@/lib/tasks";
 import { createQuestion, createQuestionInput } from "@/lib/input-rounds";
-import { requireAdmins } from "@/lib/settings";
-import {
-  addPermissionGrant,
-  allowsMultipleGrants,
-  listModuleKeysGrantedByTask,
-  removePermissionGrant,
-  setPermissionGrant,
-  TASK_GRANTABLE_PERMISSION_MODULE_KEYS,
-} from "@/lib/permissions";
+import { applyTaskGrantSelection } from "@/lib/grant-attach";
 import { AppError } from "@/lib/errors";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
 
@@ -813,21 +805,23 @@ export async function removeDependencyAction(formData: FormData) {
 }
 
 // The task-side entry point onto the PermissionGrant rows the settings
-// panel's Access & permissions tab edits (docs/plans/development-plan.md's
-// Phase 64). One underlying code path, with Budget deliberately absent:
-// its only configuration surface is Settings → Access & permissions.
-// Admin-gated here too (requireAdmins), a genuinely stricter check than
-// the rest of this file's own actions — the page only renders these checkboxes for an
-// Admin in the first place, but this re-checks server-side regardless,
-// since a forged POST could otherwise reach this code path without
-// ever seeing the UI. Diffs against a fresh DB read of what this task
-// currently grants (never the form's own stale render-time snapshot)
-// so a concurrent change elsewhere can't get silently clobbered. A
-// grant's scope was never a form field here (docs/cycle-scope-
-// remediation-plan.md §2.1): it comes from this task's own placement
-// (task.cycleId), so "set" for a single-cardinality module means
-// exactly "this task now grants this module" and "remove" simply drops
-// its row.
+// panel's Access & permissions tab edits. One underlying code path; who may
+// attach or remove which module is decided per module by resolveGrantAttach
+// (src/lib/grant-attach.ts: the sensitive / branch-linked / unlinked tiers of
+// docs/plans/permissions-overhaul-plan.md §2.2), re-checked here server-side
+// because a forged POST could reach this without ever seeing the UI.
+//
+// Diffs the requested set against a fresh DB read of what this task currently
+// grants (never the form's own stale render-time snapshot) so a concurrent
+// change elsewhere can't get silently clobbered, then touches only the
+// modules that differ. A module the actor may not attach or remove is left
+// exactly as it is, silently: the form posts the whole checked set, and a
+// curator who cannot see (or cannot change) a module must not lose it just
+// because it was absent from what they could submit. A grant's scope was
+// never a form field here (docs/cycle-scope-remediation-plan.md §2.1): it
+// comes from this task's own placement (task.cycleId), so "set" for a
+// single-cardinality module means exactly "this task now grants this module"
+// and "remove" simply drops its row.
 export async function updateTaskPermissionGrantsAction(formData: FormData) {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
@@ -835,21 +829,7 @@ export async function updateTaskPermissionGrantsAction(formData: FormData) {
   const selectedModuleKeys = new Set(formData.getAll("moduleKeys").map(String));
 
   try {
-    await requireAdmins(actor);
-    const currentModuleKeys = await listModuleKeysGrantedByTask(actor.communityId, taskId);
-    for (const moduleKey of TASK_GRANTABLE_PERMISSION_MODULE_KEYS) {
-      const selected = selectedModuleKeys.has(moduleKey);
-      const current = currentModuleKeys.has(moduleKey);
-      if (selected && !current) {
-        if (allowsMultipleGrants(moduleKey)) {
-          await addPermissionGrant(actor, moduleKey, taskId);
-        } else {
-          await setPermissionGrant(actor, moduleKey, taskId);
-        }
-      } else if (!selected && current) {
-        await removePermissionGrant(actor, moduleKey, taskId);
-      }
-    }
+    await applyTaskGrantSelection(actor, taskId, selectedModuleKeys);
   } catch (err) {
     redirectWithError(taskId, err, returnTo);
   }

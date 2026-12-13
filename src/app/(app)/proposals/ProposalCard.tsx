@@ -337,8 +337,8 @@ export default async function ProposalCard({
                 <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
                   One rule, same as everywhere grants are edited (docs/plans/archive/cycle-scope-remediation-plan.md
                   §5.4): a task grants what it sits in — wherever this proposal lands on the board,
-                  each checked module is granted for that task&rsquo;s own scope only. Budget stays
-                  settings-only and is shown locked below.
+                  each checked module is granted for that task&rsquo;s own scope only, and only if
+                  your role covers it there.
                 </p>
                 <div className="mt-3">
                   <PermissionGrantFields

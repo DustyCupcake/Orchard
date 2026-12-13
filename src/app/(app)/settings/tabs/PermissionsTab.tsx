@@ -1,7 +1,9 @@
 import Link from "next/link";
 import Modal from "@/components/ui/Modal";
+import ChipTypeahead from "@/components/ui/ChipTypeahead";
 import type { cycleType as cycleTypeTable, tier as tierTable } from "@/db/schema";
 import { Banner, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import { LINKABLE_PERMISSION_MODULE_KEYS } from "@/lib/branch-permission-modules";
 import {
   allowsMultipleGrants,
   describeGrantScope,
@@ -19,6 +21,7 @@ import {
   createTierAction,
   deleteTierAction,
   removePermissionGrantAction,
+  setBranchPermissionLinksAction,
   setModuleOpenAction,
   setPermissionGrantAction,
   updateTierAction,
@@ -45,6 +48,7 @@ export default function PermissionsTab({
   sensitiveFieldsByModule,
   communityTasksForPicker,
   conflictReportsAtStake,
+  branchLinks,
   tiers,
   cycleTypes,
 }: {
@@ -57,6 +61,8 @@ export default function PermissionsTab({
   // `conflict_team` to everyone would hand to every member. Zero when it is
   // already open.
   conflictReportsAtStake: number;
+  // Every confirmed branch with the modules its curators may hand out (plan §2.2).
+  branchLinks: { branchId: string; branchName: string; moduleKeys: PermissionModuleKey[] }[];
   tiers: (typeof tierTable.$inferSelect)[];
   cycleTypes: (typeof cycleTypeTable.$inferSelect)[];
 }) {
@@ -92,6 +98,51 @@ export default function PermissionsTab({
           ))}
         </section>
       ))}
+      <SettingsSection
+        id="branch-links"
+        title="Branch links"
+        description={
+          <>
+            Which permissions a branch&rsquo;s curators may hand out on tasks in their own branch. Community
+            curators and admins can attach any of these anywhere, and need no link. Admin, Support, Backstop,
+            Budget, Conflict team and Announcements are sensitive: only an admin attaches them, so they cannot
+            be linked.
+          </>
+        }
+      >
+        {branchLinks.length === 0 && (
+          <SettingsPanel>
+            <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">No branches yet.</p>
+          </SettingsPanel>
+        )}
+        {branchLinks.map((b) => (
+          <SettingsCard
+            key={b.branchId}
+            action={setBranchPermissionLinksAction}
+            submitLabel="Save links"
+            title={b.branchName}
+            stateLabel={`${b.branchName}, a branch. Which permissions its curators may hand out`}
+            state={
+              b.moduleKeys.length === 0
+                ? "Its curators may hand out only branch coordination and task curation."
+                : `Its curators may also hand out: ${b.moduleKeys.map((k) => PERMISSION_MODULE_LABELS[k]).join(", ")}.`
+            }
+          >
+            <input type="hidden" name="branchId" value={b.branchId} />
+            <ChipTypeahead
+              label={`Permissions ${b.branchName} may hand out`}
+              name="moduleKeys"
+              selected={b.moduleKeys}
+              options={LINKABLE_PERMISSION_MODULE_KEYS.map((k) => ({
+                value: k,
+                label: PERMISSION_MODULE_LABELS[k],
+                hint: PERMISSION_MODULE_HINTS[k],
+              }))}
+              placeholder="Add a permission…"
+            />
+          </SettingsCard>
+        ))}
+      </SettingsSection>
       <SettingsSection
         id="tiers"
         title="Tiers"

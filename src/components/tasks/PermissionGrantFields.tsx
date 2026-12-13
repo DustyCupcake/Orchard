@@ -1,42 +1,36 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { CheckField } from "@/components/ui/kit";
 import {
   describeGrantScope,
   isMisplacedCommunityGrant,
   PERMISSION_MODULE_LABELS,
   PERMISSION_MODULE_SECTIONS,
-  TASK_GRANTABLE_PERMISSION_MODULE_KEYS,
   type PermissionModuleKey,
 } from "@/lib/permissions";
 
 // The checkbox list every task-side grant editor uses. The settings panel
-// lists all modules grouped by reach; the task and proposal editors used to
-// render a flat 14-item list that simply dropped Budget, which made the two
-// surfaces look like different permission systems. Here they show the same
-// grouped list, with the settings-only modules present but disabled — so the
-// rules stay identical while the interfaces read as one.
-const TASK_GRANTABLE = new Set<PermissionModuleKey>(TASK_GRANTABLE_PERMISSION_MODULE_KEYS);
-
-function settingsHref(moduleKey: PermissionModuleKey): string {
-  // Matches permissionAnchor() + settingsEntryHref() in the settings search.
-  return `/settings?tab=permissions#permission-${moduleKey}`;
-}
-
+// lists all modules grouped by reach, and so does this: the same grouped list,
+// so the rules read identically on both surfaces. A module the viewer may not
+// attach or remove on this task (docs/plans/permissions-overhaul-plan.md §2.2)
+// is shown disabled with the reason as its hint; the server leaves it exactly
+// as it is whatever a forged form posts.
 export default function PermissionGrantFields({
   name,
   grantedModuleKeys,
   elsewhereHolderByModule = {},
   cycle,
   noteByModule,
+  disabledReasonByModule = {},
 }: {
   name: string;
-  /** What the task already grants, including settings-only modules. */
+  /** What the task already grants, including modules the viewer cannot change. */
   grantedModuleKeys?: ReadonlySet<PermissionModuleKey>;
   elsewhereHolderByModule?: Partial<Record<PermissionModuleKey, string>>;
   /** Omit when the new task's placement isn't decided yet (proposals). */
   cycle?: { id: string | null; name: string | null };
   noteByModule?: Partial<Record<PermissionModuleKey, ReactNode>>;
+  /** Modules the viewer cannot attach or remove here, with why. */
+  disabledReasonByModule?: Partial<Record<PermissionModuleKey, string>>;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -47,7 +41,7 @@ export default function PermissionGrantFields({
           </legend>
           <div className="mt-1 flex flex-col gap-2">
             {section.moduleKeys.map((moduleKey) => {
-              const locked = !TASK_GRANTABLE.has(moduleKey);
+              const disabledReason = disabledReasonByModule[moduleKey];
               const granted = grantedModuleKeys?.has(moduleKey) ?? false;
               const heldElsewhere = elsewhereHolderByModule[moduleKey];
               return (
@@ -57,15 +51,12 @@ export default function PermissionGrantFields({
                     name={name}
                     value={moduleKey}
                     defaultChecked={granted}
-                    disabled={locked}
+                    disabled={disabledReason !== undefined}
                   />
-                  {locked ? (
+                  {disabledReason !== undefined ? (
                     <p className="ml-6 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                      Configured only in{" "}
-                      <Link href={settingsHref(moduleKey)} className="text-[var(--accent-1)] hover:underline">
-                        Settings &rarr; Access &amp; permissions
-                      </Link>
-                      {granted ? " — already set on this task from there" : ""}.
+                      {disabledReason}
+                      {granted ? " It is already set on this task." : ""}
                     </p>
                   ) : (
                     <>

@@ -16,7 +16,8 @@ import {
   tierNameLookup,
 } from "@/lib/tasks";
 import { isCuratorFor } from "@/lib/curation";
-import { getCommunity, isAdmin, listBranches } from "@/lib/settings";
+import { getCommunity, listBranches } from "@/lib/settings";
+import { resolveGrantAttach } from "@/lib/grant-attach";
 import {
   allowsMultipleGrants,
   listGrantsWithTaskInfo,
@@ -52,8 +53,8 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 
 // The task's one edit screen (docs/plans/task-interface-plan.md D1):
 // every piece of task *config* — the core details form, requirements,
-// dependencies, milestone add/edit/remove, and the admin-only
-// permission grants — lives here, reached via the read page's ⋯ menu
+// dependencies, milestone add/edit/remove, and the permission
+// grants the viewer may attach — lives here, reached via the read page's ⋯ menu
 // ("Edit task…"). The read page keeps state actions (milestone
 // mark-done, confirm/reject-pending) and content (wiki, comments,
 // resources). Open to any member for everything but the permissions
@@ -113,12 +114,21 @@ export default async function TaskEditPage({
   );
 
   // "Permissions granted by this task" reads/writes the exact same
-  // PermissionGrant rows the settings panel's Access & permissions tab
-  // does — visibility and the underlying write path are both Admin-only
-  // here too, a genuinely stricter gate than the rest of this screen's
-  // editing surface (see updateTaskPermissionGrantsAction in
-  // ../actions.ts for the server-side enforcement this mirrors).
-  const canGrantPermissions = await isAdmin(viewing);
+  // PermissionGrant rows the settings panel's Access & permissions tab does.
+  // Who may attach or remove which module is per module and per task
+  // (resolveGrantAttach, plan §2.2): the field shows to anyone who can change
+  // at least one module here, and the rest render disabled with the reason.
+  // The server re-checks every module regardless (updateTaskPermissionGrantsAction).
+  const grantDecisions = await resolveGrantAttach(viewing, {
+    communityId: taskRow.communityId,
+    branchId: taskRow.branchId,
+    cycleId: taskRow.cycleId,
+  });
+  const canGrantPermissions = [...grantDecisions.values()].some((d) => d.allowed);
+  const disabledReasonByModule: Partial<Record<PermissionModuleKey, string>> = {};
+  for (const [moduleKey, d] of grantDecisions) {
+    if (!d.allowed) disabledReasonByModule[moduleKey] = d.reason;
+  }
   // Structure (placement, criticality, requirements, dependencies) is a
   // curation act (docs/plans/permissions-overhaul-plan.md §2.1); the server
   // refuses it for anyone else, so this only decides what the page offers.
@@ -558,10 +568,10 @@ export default async function TaskEditPage({
           <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
             These are the same <code>PermissionGrant</code> rows the settings panel edits, in the same
             groups. A grant&rsquo;s scope comes from this task&rsquo;s own placement, shown on each row.
-            Budget stays settings-only and is shown locked below.
+            You can change the ones your role covers; the others are shown disabled, with why.
           </p>
           {/* The list below is collapsed, so say what is currently granted
-              up here — Budget included, since it can be set from settings. */}
+              up here, including what you cannot change. */}
           <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">
             <span className="text-[var(--text-muted)]">Grants:</span>{" "}
             {grantedByThisTask.size === 0
@@ -582,6 +592,7 @@ export default async function TaskEditPage({
                 grantedModuleKeys={grantedByThisTask}
                 elsewhereHolderByModule={elsewhereHolderByModule}
                 cycle={{ id: taskRow.cycleId, name: taskCycle?.name ?? null }}
+                disabledReasonByModule={disabledReasonByModule}
               />
               <button type="submit" className={`${BUTTON_SECONDARY} w-fit`}>
                 Save

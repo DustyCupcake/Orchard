@@ -12,10 +12,12 @@ import {
   addPermissionGrant,
   PERMISSION_MODULE_KEYS,
   PERMISSION_MODULE_LABELS,
+  type PermissionModuleKey,
   removePermissionGrant,
   setModuleOpen,
   setPermissionGrant,
 } from "@/lib/permissions";
+import { setBranchPermissionLinks } from "@/lib/branch-permission-modules";
 import { NotFoundError } from "@/lib/errors";
 import {
   confirmPendingBranch,
@@ -780,6 +782,28 @@ export async function removePermissionGrantAction(formData: FormData) {
     });
   } catch (err) {
     redirectWithError(err, tab);
+  }
+
+  revalidatePath("/settings");
+}
+
+// The admin's branch ↔ module links (plan §2.2): which non-sensitive modules a
+// branch's curators may hand out on tasks in that branch. The editor posts the
+// branch's whole set; setBranchPermissionLinks diffs it and refuses sensitive
+// modules.
+export async function setBranchPermissionLinksAction(formData: FormData) {
+  const actor = await requireMember();
+
+  try {
+    await requireAdmins(actor);
+    const branchId = String(formData.get("branchId") ?? "");
+    const moduleKeys = formData
+      .getAll("moduleKeys")
+      .map(String)
+      .filter((k): k is PermissionModuleKey => (PERMISSION_MODULE_KEYS as readonly string[]).includes(k));
+    await setBranchPermissionLinks(actor, branchId, moduleKeys);
+  } catch (err) {
+    redirectWithError(err, "permissions");
   }
 
   revalidatePath("/settings");

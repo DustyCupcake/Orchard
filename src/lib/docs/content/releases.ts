@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Curators can hand out permissions in their own area",
+    summary:
+      "Attaching a permission to a task is no longer only for Admins. People who curate a branch or an event can give out the permissions an Admin has allowed for that branch, on tasks in their own area.",
+    points: [
+      "Admin, Support, Backstop, Budget, Conflict team and Announcements stay with Admins only. Budget can now be attached from a task by an Admin, like any other permission, instead of only from Settings.",
+      "In Settings, Access & permissions, a new Branch links section lets an Admin say which permissions each branch's curators may hand out, for example Kitchen for the Fruit branch.",
+      "A branch's curators can also hand out Branch coordination and Task curation in their own branch. Community-wide ones, and everything else, are for community curators and Admins.",
+      "On a task's edit page, a permission you cannot change is shown greyed out with the reason, and is left as it was when you save.",
+      "Nothing changes while task curation is open to everyone: only people who hold a curation task, and Admins, can attach permissions.",
+    ],
+    source: "permissions overhaul: grant tiers and branch links",
+  },
+  {
+    date: "2026-12-13",
     title: "Tighter rules on who can edit, split and decline",
     summary:
       "A review of the new task permissions closed several gaps. Day to day, a few things are now limited to the people they concern.",

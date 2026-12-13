@@ -34,6 +34,7 @@ const ROWS: Row[] = [
   { tab: "general", anchor: "branches", title: "Branches", summary: "The community's branches: add, rename, confirm or remove them.", keywords: "teams groups working groups circles" },
 
   // --- Access & permissions ---
+  { tab: "permissions", anchor: "branch-links", title: "Branch links", summary: "Which permissions each branch's curators may hand out on tasks in their own branch.", keywords: "branch curators attach grant permissions modules kitchen delegate" },
   { tab: "permissions", anchor: "tiers", title: "Tiers", summary: "A bar somebody has to clear — gates starting an event, holding a role, seeing a field.", keywords: "levels criteria membership standing eligibility" },
   // (one entry per permission module is added in buildSettingsIndex)
 

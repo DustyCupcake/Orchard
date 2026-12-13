@@ -1,6 +1,6 @@
 # Permissions Overhaul Plan
 
-**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap) and slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`). Everything else is still design. It supersedes
+**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) and slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 
 **Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
@@ -38,10 +38,10 @@ logged-in member who is not in View-as.
 - **One task per scope for 9 of the 15 modules.** `MULTI_CARDINALITY_MODULES` (permissions.ts:251)
   lists the six exceptions. `setPermissionGrant` (:725) silently *replaces* the existing task, so
   a holder can lose authority without anyone noticing.
-- **Only an admin attaches grants**, either from Settings → Access & permissions
+- **Only an admin attaches grants** (before slice 2), either from Settings → Access & permissions
   (`settings/tabs/PermissionsTab.tsx`, one row per module with a modal) or from the task edit page's
   checkbox list (`src/components/tasks/PermissionGrantFields.tsx`, one checkbox per module).
-- **Budget is the one module a task cannot carry.** `TASK_GRANTABLE_PERMISSION_MODULE_KEYS`
+- **Budget was the one module a task could not carry (until slice 2).** `TASK_GRANTABLE_PERMISSION_MODULE_KEYS`
   (permissions.ts:33) filters it out; `copyPermissionGrants` (:953), pack export, pack import
   (`task-packs/import.ts:368`) and pack files (`file.ts:107`) all skip it. The reasons (comments at
   permissions.ts:29-32): a cloned or imported event must never appoint a budget owner, and a generic
@@ -94,6 +94,8 @@ every lifecycle action. Curators can edit these too.
 **Anyone can still propose a task.** Only activation moves to curators.
 
 ### 2.2 Who may attach which grant
+
+**Built (slice 2, `feat/permissions-overhaul-s2`).** The table and rules below are enforced by `resolveGrantAttach` / `canAttachGrant` in `src/lib/grant-attach.ts` on the task edit action and on proposal activation, and the branch ↔ module links are editable in Settings → Access & permissions → Branch links. Two choices the plan left open: the sensitive tier asks `requireAdmins`, so the Admins bootstrap counts (a community with no held Admins task still lets every member set itself up); and curation that is merely *open to everyone* does not count for attaching grants (it would widen what only an admin could do; plan §4), only granted curation does, as for deletion.
 
 Each module gets one of three grant tiers:
 
@@ -361,7 +363,7 @@ Each is a standalone feature, tested against real Postgres, verified in Docker, 
 
 1. **Curation grant and gates.** Enum values, migration with defaults and open rows, the helper,
    gates on create/activate/structure/requirements/dependencies/delete. Closes the real hole.
-2. **Tiers and branch links.** Sensitive tier constant, `branch_permission_module`, curators
+2. **Tiers and branch links (built).** Sensitive tier constant, `branch_permission_module`, curators
    attaching grants, budget joins the ordinary path, clone/import filter generalised to the tier.
 3. **Multi-cardinality everywhere.** Remove the replace path, per-module owner review (§6),
    co-holder warnings.

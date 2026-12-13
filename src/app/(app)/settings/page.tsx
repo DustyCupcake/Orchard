@@ -32,6 +32,7 @@ import { buildSettingsIndex } from "./search-index";
 import FoundersAssemblyPrompt from "./FoundersAssemblyPrompt";
 import GeneralTab from "./tabs/GeneralTab";
 import PermissionsTab from "./tabs/PermissionsTab";
+import { listBranchPermissionLinks } from "@/lib/branch-permission-modules";
 import OperationsTab from "./tabs/OperationsTab";
 import { unwiredKitchenSignals } from "./KitchenQuestionsPanel";
 import { isModuleEnabled } from "@/lib/modules";
@@ -198,6 +199,7 @@ export default async function SettingsPage({
     sensitiveFieldsByModule: Map<PermissionModuleKey, string[]>;
     communityTasksForPicker: { id: string; title: string; branchName: string }[];
     conflictReportsAtStake: number;
+    branchLinks: { branchId: string; branchName: string; moduleKeys: PermissionModuleKey[] }[];
   } | null = null;
   if (activeTab === "permissions") {
     const allGrants = await listGrantsWithTaskInfo(communityRow.id);
@@ -252,7 +254,15 @@ export default async function SettingsPage({
       sensitiveFieldsByModule.set(rule.unlockedByGrantModuleKey, existing);
     }
 
+    const linkRows = await listBranchPermissionLinks(communityRow.id);
+    const branchLinks = confirmedBranches.map((b) => ({
+      branchId: b.id,
+      branchName: b.name,
+      moduleKeys: linkRows.filter((l) => l.branchId === b.id).map((l) => l.moduleKey),
+    }));
+
     permissionsData = {
+      branchLinks,
       conflictReportsAtStake: openModuleKeys.has("conflict_team")
         ? 0
         : await countConflictReportsVisibleToWholeTeam(communityRow.id),

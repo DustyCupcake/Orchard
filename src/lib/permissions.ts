@@ -28,22 +28,20 @@ export const PERMISSION_MODULE_KEYS = [
 ] as const;
 export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
 
-// Task and proposal flows may attach the ordinary module grants inline,
-// but Budget authority is deliberately settings-only. Keeping that
-// exception in one named list prevents a generic task/proposal checkbox
-// or forged POST from becoming a second Budget-owner configuration path.
-export const TASK_GRANTABLE_PERMISSION_MODULE_KEYS = PERMISSION_MODULE_KEYS.filter(
-  (moduleKey) => moduleKey !== "budget",
-);
+// Every module can be attached from a task (the task edit page and
+// proposal activation): who may attach which one is decided by the grant
+// tiers below and enforced by canAttachGrant (src/lib/grant-attach.ts), not
+// by leaving a module off this list. Budget used to be the one module a task
+// could not carry; it is now an ordinary member of the sensitive tier.
+export const TASK_GRANTABLE_PERMISSION_MODULE_KEYS: readonly PermissionModuleKey[] = PERMISSION_MODULE_KEYS;
 
 // The sensitive tier (docs/plans/permissions-overhaul-plan.md §2.2): modules
 // whose authority is money, safety, View-as or the community's own
 // governance. Only an Admin attaches them, and they are never carried by
 // event cloning, pack export, pack files or pack import — a copy of a task
 // must not appoint anyone to them (Budget was the one such exception before;
-// it is now just a member of this set). TASK_GRANTABLE above is still the
-// budget-only task/proposal list; the slice that adds the grant-tier gate
-// builds on this constant.
+// it is now just a member of this set). canAttachGrant (src/lib/grant-attach.ts)
+// reads this constant for the admin-only gate.
 export const SENSITIVE_PERMISSION_MODULE_KEYS: ReadonlySet<PermissionModuleKey> = new Set<PermissionModuleKey>([
   "admin",
   "support",
@@ -134,7 +132,7 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
   shift_management:
     "Opens sign-ups, confirms proposals and re-places series. A roster with no grant-backed manager stays visibly closed.",
   budget:
-    "Edits the budget period while proposals are open, closes proposals, confirms the funded set and marks it done. Settings-only — never granted from a task or proposal.",
+    "Edits the budget period while proposals are open, closes proposals, confirms the funded set and marks it done. Sensitive: only an admin attaches it, and cloning or importing never carries it.",
   kitchen:
     "Builds and publishes the menu, reviews the food-ideas inbox, and — once the allergies field is linked to this grant — reads member constraints. Members can still file food ideas without it.",
   task_curation:

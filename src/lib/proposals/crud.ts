@@ -12,7 +12,7 @@ import { addSuggestions } from "../tasks/suggestions";
 import { createTaskMilestone } from "../tasks/milestones";
 import { createRequirement, createRequirementInput } from "../tasks/requirements";
 import { setTaskAxisValues } from "../trait-axes";
-import { isAdmin } from "../settings/admins";
+import { resolveGrantAttach } from "../grant-attach";
 import {
   addPermissionGrant,
   allowsMultipleGrants,
@@ -194,20 +194,16 @@ export async function activateProposal(
   // "Permissions granted by this task" (docs/plans/development-plan.md's
   // Phase 64) — deliberately a follow-up write, not folded into
   // createTask above: PermissionGrant.taskId needs a real task row,
-  // which doesn't exist until createTask returns. Re-checked here,
-  // not just trusted from the caller, since activateProposal/
-  // activateProposalAction are intentionally open to any member
-  // (proposals/page.tsx: "no coordinator role gating this yet") while
-  // every other PermissionGrant write in this codebase is Admin-only
-  // (settings/actions.ts's setPermissionGrantAction et al.) — silently
-  // skipping rather than throwing keeps a forged grantModuleKeys field
-  // from blocking the rest of an otherwise-legitimate activation.
-  if (input.grantModuleKeys && input.grantModuleKeys.length > 0 && (await isAdmin(actor))) {
-    for (const moduleKey of input.grantModuleKeys) {
-      // Budget is intentionally configurable only from Settings → Access &
-      // permissions. The broad schema remains useful for rejecting complete
-      // nonsense, while this runtime guard also covers forged form/API input.
-      if (moduleKey === "budget") continue;
+  // which doesn't exist until createTask returns. Re-checked here, not
+  // just trusted from the caller, with the same per-module rule as the task
+  // edit page (resolveGrantAttach, plan §2.2): a module the actor may not
+  // attach to the new task is skipped rather than thrown on, which keeps a
+  // forged grantModuleKeys field from blocking the rest of an
+  // otherwise-legitimate activation.
+  if (input.grantModuleKeys && input.grantModuleKeys.length > 0) {
+    const decisions = await resolveGrantAttach(actor, newTask, input.grantModuleKeys);
+    for (const moduleKey of new Set(input.grantModuleKeys)) {
+      if (!decisions.get(moduleKey)?.allowed) continue;
       if (allowsMultipleGrants(moduleKey)) {
         await addPermissionGrant(actor, moduleKey, newTask.id);
       } else {
