@@ -8,6 +8,14 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## admins no longer have to be chosen by endorsement, and any first holder ends the open bootstrap
+
+Slice 6 of [`docs/plans/permissions-overhaul-plan.md`](docs/plans/permissions-overhaul-plan.md) (§2.6), on `feat/permissions-overhaul`. `community.adminsEverClaimed` was only set when an endorsement confirmed a holder, so an Admins task claimed through the ordinary path left `requireAdmins` in its bootstrap state and every member passed it: the holder looked like the admin, and everyone was.
+
+`latchAdminsEverClaimedForTask` (permissions.ts) sets the latch when a task carrying an `admin` grant has a non-shadow holder. It runs inside `performClaimInTx` (so claim, accepted request, nomination, waiver and confirmed candidacy all latch) and in `setPermissionGrant`/`addPermissionGrant` (attaching admin to a task someone already holds); the endorsement-only copy is gone. `requireAdmins` counts any non-shadow holder of an admin-granting task whatever its openness, and `updateTask` no longer refuses moving an Admins task off `community_endorsed` (changing openness on a grant-carrying task still needs `requireAdmins`). Migration `0138` is data only: it latches every community where an admin-granting task already has a non-shadow holder.
+
+Checked: new cases in `tests/settings.test.ts` (ordinary claim passes only the holder, attaching to a held task latches, a shadow does not count, the 0138 statement) alongside the existing endorsement and admin suites.
+
 ## forms say who fills them in, and linked questions are asked the way the profile asks them
 
 [`docs/plans/forms-builder-redesign-plan.md`](docs/plans/forms-builder-redesign-plan.md), on `feat/forms-redesign`. Linking a form field to a profile question only stored the question's id: the field kept whatever answer type the builder row had, so a "Diet" field left as free text but linked to a single-choice question took any text, and `seedFromApplication` silently dropped the answer at admission for not fitting. The builder around it was also hard to read.

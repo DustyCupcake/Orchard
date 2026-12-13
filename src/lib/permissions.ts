@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, type DbOrTx, type Tx } from "@/db";
-import { conflictReport, member, openPermissionGrant, permissionGrant, permissionHolding, task, taskAssignment } from "@/db/schema";
+import { community, conflictReport, member, openPermissionGrant, permissionGrant, permissionHolding, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConfirmationRequiredError, NotFoundError } from "./errors";
 import { recordSettingChanges } from "./settings/history";
@@ -658,6 +658,42 @@ async function acquireAdvisoryTransactionLock(tx: Tx, namespace: string, identit
 // Shared with task placement updates. All cooperating operations take this
 // before reading the task's current placement, then take any affected scope
 // locks in sorted order.
+// The Admins bootstrap latch (`community.adminsEverClaimed`, read by
+// requireAdmins): once a task carrying an `admin` grant has a real
+// (non-shadow) holder, the community has an Admins and stops being in the
+// "every member may" bootstrap state. It is one shared helper because the
+// latch has two ways to become true and several doors into each: someone
+// becomes a holder of an admin-granting task (performClaimInTx, which every
+// claim, accepted request, nomination, waiver and confirmed candidacy passes
+// through), or the admin grant is attached to a task somebody already holds
+// (setPermissionGrant / addPermissionGrant). Only the endorsement path used to
+// set it, so an Admins task claimed any other way left every member an admin.
+// Idempotent, and never un-sets: the latch is permanent by design.
+export async function latchAdminsEverClaimedForTask(tx: Tx, communityId: string, taskId: string): Promise<void> {
+  const [grant] = await tx
+    .select({ id: permissionGrant.id })
+    .from(permissionGrant)
+    .where(
+      and(
+        eq(permissionGrant.communityId, communityId),
+        eq(permissionGrant.moduleKey, "admin"),
+        eq(permissionGrant.taskId, taskId),
+      ),
+    )
+    .limit(1);
+  if (!grant) return;
+  const [holder] = await tx
+    .select({ taskId: taskAssignment.taskId })
+    .from(taskAssignment)
+    .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.isShadow, false)))
+    .limit(1);
+  if (!holder) return;
+  await tx
+    .update(community)
+    .set({ adminsEverClaimed: true })
+    .where(and(eq(community.id, communityId), eq(community.adminsEverClaimed, false)));
+}
+
 export async function lockPermissionGrantTask(tx: Tx, taskId: string) {
   await acquireAdvisoryTransactionLock(tx, TASK_LOCK_NAMESPACE, taskId);
 }
@@ -772,6 +808,7 @@ export async function setPermissionGrant(
       )
       .returning({ taskId: permissionGrant.taskId });
     await tx.insert(permissionGrant).values({ communityId, moduleKey, taskId });
+    if (moduleKey === "admin") await latchAdminsEverClaimedForTask(tx, communityId, taskId);
 
     // A set on a single-cardinality module is a *replacement*, and the row
     // that got replaced is the interesting half: "budget moved from the
@@ -838,6 +875,7 @@ export async function addPermissionGrant(
     // did not happen is the fastest way to make a log untrustworthy.
     if (existing.length === 0) {
       await tx.insert(permissionGrant).values({ communityId, moduleKey, taskId });
+      if (moduleKey === "admin") await latchAdminsEverClaimedForTask(tx, communityId, taskId);
       const [held] = await tx.select({ title: task.title }).from(task).where(eq(task.id, taskId));
       await recordSettingChanges(tx, {
         actor,

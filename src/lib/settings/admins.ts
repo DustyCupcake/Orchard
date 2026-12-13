@@ -10,9 +10,11 @@ type Member = typeof memberTable.$inferSelect;
 
 // The first real access gate in the system — see docs/spec.md's
 // "Community settings & Admins". "The Admins task" isn't a dedicated
-// relationship; it's whichever community_endorsed task(s) have a real
-// `admin`-module PermissionGrant row (docs/plans/development-plan.md's Phase
-// 63 — previously a Task.tags match against Community.adminsTag).
+// relationship; it's whichever task(s) have a real `admin`-module
+// PermissionGrant row (docs/plans/development-plan.md's Phase 63 —
+// previously a Task.tags match against Community.adminsTag), however they
+// are claimed. Whether Admins is chosen by endorsement is the community's
+// choice per task, not something this gate requires.
 // Before any such task has ever actually been claimed, this falls back
 // to "any member" — otherwise a fresh install would lock itself out of
 // the one screen that could grant an Admins task into existence in the
@@ -28,11 +30,17 @@ type Member = typeof memberTable.$inferSelect;
 // the lockout guard, and one that opens Admin has chosen its state.
 //
 // Worth remembering when reading the rest of this gate: `admin` was never
-// really single-holder. The granting task must be `community_endorsed`,
-// and a community_endorsed task is created with `capacity: null`
-// (tasks/crud.ts) — which is *unlimited* holders, since the capacity check
-// is skipped for a null. So several people can already hold Admins
-// simultaneously, and any one of them passes this gate.
+// really single-holder. A task's capacity decides how many people can hold
+// it (a community_endorsed task is created with `capacity: null`, which is
+// *unlimited*), and several tasks may carry the grant, so several people can
+// hold Admins simultaneously, and any one of them passes this gate.
+//
+// `adminsEverClaimed` is latched by latchAdminsEverClaimedForTask
+// (permissions.ts) whenever a task carrying the admin grant first has a
+// non-shadow holder — by any route, or when the grant is attached to a task
+// somebody already holds. Before that was shared, only an endorsement set it,
+// so an Admins task claimed the ordinary way left the gate in its bootstrap
+// state and every member passed it.
 export async function requireAdmins(actor: Member) {
   if (await isModuleOpenToEveryone(actor.communityId, "admin")) {
     return;
@@ -69,7 +77,7 @@ export async function requireAdmins(actor: Member) {
       and(
         eq(taskAssignment.memberId, actor.id),
         eq(task.communityId, actor.communityId),
-        eq(task.openness, "community_endorsed"),
+        eq(taskAssignment.isShadow, false),
         inArray(taskAssignment.taskId, grantingTaskIds),
       ),
     );

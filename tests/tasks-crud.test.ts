@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { branch, community, cycle, phase, task, taskDependency } from "@/db/schema";
 import { claimTask, createTask, deleteTask, listDistinctTags, listTasks, updateTask } from "@/lib/tasks";
 import { createCycle } from "@/lib/cycles";
+import { requireAdmins } from "@/lib/settings";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { createFixtures, grantPermission, insertTask, resetDatabase } from "./helpers";
 import { listGrantingTaskIdsForScope } from "@/lib/permissions";
@@ -515,11 +516,10 @@ describe("tag filtering (bulk task selection's clustering mechanism)", () => {
 // updateTaskInput behind requireWriteMember, so any member could retune
 // someone else's ladder.
 //
-// The Admin case was the sharp end of it. `requireAdmins` filters on
-// `openness = 'community_endorsed'` and ignores placement, so moving an Admins
-// task off that rung strips Admin from every current holder — who is then
-// refused at the very screen that would fix it, and which no task-edit form
-// exposes `openness` to undo. Demonstrated, then fixed.
+// The Admin case used to be refused outright because `requireAdmins` filtered
+// on `openness = 'community_endorsed'`. It no longer does (endorsement is the
+// community's choice, permissions-overhaul-plan §2.6), so the change is
+// allowed to an admin and strips nobody.
 describe("openness on a permission-granting task", () => {
   beforeEach(async () => {
     await resetDatabase();
@@ -550,24 +550,27 @@ describe("openness on a permission-granting task", () => {
       .where(eq(community.id, communityId));
   }
 
-  it("refuses to move an Admins task off community-endorsed, even for an admin", async () => {
-    const { community: c, branch, alice } = await createFixtures();
+  it("lets an admin move an Admins task off community-endorsed, and its holders stay admins", async () => {
+    const { community: c, branch, alice, bob } = await createFixtures();
     const t = await makeAdminsTask(c.id, branch.id, alice);
     await latchAdmins(c.id);
-    // The actor has to actually hold it, or requireAdmins refuses first and
-    // the test would pass for the wrong reason.
     await claimTask(alice, t.id);
 
-    await expect(updateTask(alice, t.id, { openness: "open" })).rejects.toThrow(
-      /only a community-endorsed task can confer them/i,
-    );
-    await expect(updateTask(alice, t.id, { openness: "coordination_approved" })).rejects.toThrow(
-      ConflictError,
-    );
+    const updated = await updateTask(alice, t.id, { openness: "open" });
+    expect(updated.openness).toBe("open");
 
-    // Untouched, so the grant still works.
-    const [after] = await db.select().from(task).where(eq(task.id, t.id));
-    expect(after.openness).toBe("community_endorsed");
+    // Openness no longer decides who counts as an admin.
+    await expect(requireAdmins(alice)).resolves.toBeUndefined();
+    await expect(requireAdmins(bob)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("still refuses a non-holder moving an Admins task's openness", async () => {
+    const { community: c, branch, alice, bob } = await createFixtures();
+    const t = await makeAdminsTask(c.id, branch.id, alice);
+    await latchAdmins(c.id);
+    await claimTask(alice, t.id);
+
+    await expect(updateTask(bob, t.id, { openness: "open" })).rejects.toThrow(ForbiddenError);
   });
 
   it("refuses the openness change to a non-admin even for a harmless module", async () => {

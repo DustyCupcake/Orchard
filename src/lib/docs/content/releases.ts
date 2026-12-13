@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Admins no longer have to be chosen by endorsement",
+    summary:
+      "Whether Admins is chosen by endorsement is now the community's choice, task by task. This also fixes a case where everyone could change settings after Admins was claimed the ordinary way.",
+    points: [
+      "A task that gives Admins can use any way of being claimed, not only community endorsement, and you can change it later.",
+      "Fixed: if the Admins task was claimed without an endorsement, every member could still change community settings. Now only the people holding Admins can.",
+      "The same applies when Admins is added to a task that someone already holds.",
+    ],
+    source: "admins no longer have to be chosen by endorsement, and any first holder ends the open bootstrap",
+  },
+  {
+    date: "2026-12-13",
     title: "Clearer forms, and application answers that reach the profile",
     summary:
       "A form now starts by saying who fills it in, and a question linked to the profile is asked exactly the way the profile asks it, so the answer is kept when an applicant becomes a member.",

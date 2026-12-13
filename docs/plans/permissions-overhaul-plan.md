@@ -1,0 +1,407 @@
+# Permissions Overhaul Plan
+
+**Status:** design only. Nothing here is built, migrated or changed in the schema. It supersedes
+§3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
+
+**Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
+something because they hold a task that carries the grant, and the grant's reach comes from where
+that task sits. This plan keeps that, closes the gaps, and moves the day-to-day handing-out of
+grants from the admin to the people who coordinate each area.
+
+---
+
+## 1. Current state (verified against the code, 2026-12-13)
+
+### Tasks are almost entirely ungated
+
+Every task action needs only `requireMember` / `requireWriteMember` (`src/lib/api.ts:27`): a
+logged-in member who is not in View-as.
+
+| Action | Gate today |
+|---|---|
+| Create a task directly (`createTask`, `src/lib/tasks/crud.ts:176`; `POST /api/tasks`) | Any member. Bypasses proposals entirely. |
+| Activate a proposal (`activateProposal`, `src/lib/proposals/crud.ts:138`) | Any member. The spec says branch coordination does this; the code does not check. |
+| Edit title, description, branch, event, phase, tags, effort, capacity, `critical` (`updateTask`, crud.ts:419) | Any member, on any task. |
+| Change openness on a task that carries a grant | Admin (crud.ts:520-534). |
+| Move a task carrying a single-cardinality grant to another event | Admin. |
+| Add/edit/remove requirements and dependencies (`requirements.ts`, `dependencies.ts`) | Any member. A safety gate any member can delete is not a gate. |
+| Delete (`deleteTask`, crud.ts:574) | Creator only, and only while unclaimed. Coordinators and admins cannot. |
+| Attach permission grants (`updateTaskPermissionGrantsAction`, `tasks/[id]/actions.ts:823`) | Admin. |
+| Milestones confirm/done/delete, subtasks | Current holder. |
+| Approve a join request, nominate, waive, signal, escalate | Coordination (or holders where nobody coordinates). |
+
+### Grants
+
+- `permission_grant(module_key, task_id)` (`src/db/schema/permission-grant.ts:63`), 15 modules
+  (`src/lib/permissions.ts:10-26`). Scope comes from the granting task's placement: cycle-placed
+  means that event; cycle-less means community-wide, or branch-wide for `branch_coordination`.
+- **One task per scope for 9 of the 15 modules.** `MULTI_CARDINALITY_MODULES` (permissions.ts:251)
+  lists the six exceptions. `setPermissionGrant` (:725) silently *replaces* the existing task, so
+  a holder can lose authority without anyone noticing.
+- **Only an admin attaches grants**, either from Settings → Access & permissions
+  (`settings/tabs/PermissionsTab.tsx`, one row per module with a modal) or from the task edit page's
+  checkbox list (`src/components/tasks/PermissionGrantFields.tsx`, one checkbox per module).
+- **Budget is the one module a task cannot carry.** `TASK_GRANTABLE_PERMISSION_MODULE_KEYS`
+  (permissions.ts:33) filters it out; `copyPermissionGrants` (:953), pack export, pack import
+  (`task-packs/import.ts:368`) and pack files (`file.ts:107`) all skip it. The reasons (comments at
+  permissions.ts:29-32): a cloned or imported event must never appoint a budget owner, and a generic
+  checkbox or forged POST must not become a second route to the owner. The second reason exists
+  only because the task form was a weak path; once grant attachment is properly gated it goes away.
+  The first reason is real but applies to other modules too.
+- **Branches carry no grants.** Kitchen authority follows the event (`src/lib/kitchen/access.ts`),
+  not the branch. Nothing links a module to a branch.
+- **Coordination** is any task carrying `branch_coordination` or `community_coordination`
+  (`src/lib/coordination.ts:153/164`). Today it is "matching" only: nominating, waiving, join
+  approval, escalation, check-ins. It cannot shape tasks or hand out grants.
+
+---
+
+## 2. Design
+
+### 2.1 Curation: a separate grant that coordination holds by default
+
+Two new module keys, mirroring the coordination pair:
+
+- `task_curation`: covers tasks in the granting task's branch (and only its event, when
+  cycle-placed).
+- `community_task_curation`: covers the whole community (or one event when placed in one).
+
+Multi-cardinality, no rank between co-holders, same scope resolution as coordination. A person's
+authority is the union of what they hold.
+
+**Why separate, when the same people will usually hold both:** every gate checks *curation*, never
+coordination. A community that later wants to split "matching people" from "shaping tasks" moves
+the curation grant to a different task. That needs no code change and no re-audit of gates. Folding
+curation into coordination would make that split a code change touching every call site below.
+
+**Default:** every coordination task also carries the matching curation grant (§4). In the UI the
+two read as one thing until someone separates them.
+
+**What curation gates:**
+
+- Creating a task directly, and activating a proposal onto the board.
+- Structural fields: branch, event/phase placement, `critical`, openness (including endorsement
+  threshold and browse period), requirements, dependencies.
+- Deleting a task, claimed or not. A creator can still delete their own unclaimed task.
+- Moving a task between branches needs curation over both the source and the destination.
+- Attaching or removing grants on tasks in scope, limited by §2.2.
+
+**What stays with the task's holders (unchanged):** title, description, effort and magnitude,
+capacity (an owner can raise it to ask for help), next check-in, milestones, notes, subtasks and
+every lifecycle action. Curators can edit these too.
+
+**Anyone can still propose a task.** Only activation moves to curators.
+
+### 2.2 Who may attach which grant
+
+Each module gets one of three grant tiers:
+
+| Tier | Modules | Who attaches it |
+|---|---|---|
+| **Sensitive** | admin, support (View-as), backstop, budget, conflict_team, announcements | Admin only. Never copied by event cloning, pack export or pack import. |
+| **Branch-linked** | Any non-sensitive module the admin has linked to a branch (e.g. kitchen → Fruit) | Curators of that branch, on tasks in that branch. Community curators and admins anywhere. |
+| **Unlinked** | Every other non-sensitive module | Community curators and admins. |
+
+- The admin keeps the **branch ↔ module links**. This is the only thing that has to come from
+  someone who knows how the community is set up; everything below it is decided in the branch.
+- A curator can attach a grant only to a task inside their own curation scope. The grant's reach
+  is still the task's placement, so a Fruit curator handing out kitchen on a Fruit task gives
+  kitchen authority for that task's event, exactly as today.
+- Coordination and curation grants themselves: branch curators may attach `branch_coordination`
+  and `task_curation` within their branch (to hand off or share the role). Only community curators
+  and admins attach the community-wide pair.
+- Budget loses its special case: it becomes an ordinary sensitive module. The "no second path"
+  concern is met by the gate, and the clone/import guarantee now covers all six sensitive modules.
+  `holdsBudgetGrant` vs `isBudgetOwner` (money confirmation needs a real holder) is unaffected.
+
+**New storage:** `branch_permission_module(community_id, branch_id, module_key)`, PK on all three,
+changes logged to `settings_change` as the other permission settings are. The tier itself is a
+constant in `permissions.ts`, like `NON_OPENABLE_MODULE_KEYS`, not a setting.
+
+### 2.3 Every module allows several tasks
+
+Drop single-cardinality. `setPermissionGrant`'s replace path goes; adding a grant never removes
+another. Where a module has real "the owner" behavior, decide per module (§6):
+co-holders all act, notifications go to all of them, and the UI shows a plain warning ("Budget is
+already held by *Treasurer 2027*; both tasks will hold it") instead of a silent replacement.
+
+### 2.4 Autocomplete instead of checkboxes
+
+- **On a task:** one "Permissions" field of chips with a typeahead. It offers only the modules the
+  viewer may attach *on this task* (per §2.2), each with its one-line hint from `permissions.ts`.
+  Read-only chips for grants the viewer cannot remove. Replaces `PermissionGrantFields`. No generic
+  combobox exists in `src/components/ui`; build one following
+  `src/app/(app)/kitchen/RecipeTypeahead.tsx` (client-side, options as props).
+- **Settings → Access & permissions** becomes an overview and the admin's tools:
+  who holds each module and where, a branch-links editor ("Fruit may hand out: kitchen ×,
+  [add…]"), open-to-everyone toggles, and admin-only attach for the sensitive tier. Attaching
+  ordinary grants mostly moves to the task page.
+- The same rules apply on proposals: a curator activating a proposal sees the same field.
+
+### 2.5 Autonomy safeguards
+
+- Every grant change and structural edit goes to the existing change log with actor and scope.
+- A task's holders are notified when a grant is added to or removed from their task, or a
+  structural field changes, so they can push back.
+- Curation cannot reach outside its scope and cannot touch the sensitive tier, so no curator can
+  grant themselves or anyone else admin, money or View-as.
+
+### 2.6 Endorsement and confirmation are the community's choice
+
+Which tasks are chosen by endorsement, and which need their holders to confirm they are carrying
+on, are decided by the community, task by task. Code does not require either for any module. Both
+are structural fields, so changing them needs curation over the task (or admin, for a task that
+carries a sensitive grant).
+
+**Endorsement (built, but admin's enforcement does not hold).** `community_endorsed` openness
+exists with candidacy, endorsements, a threshold and a browse window (`src/lib/tasks/
+endorsements.ts`). Admin is the only module that tries to require it, and the attempt fails:
+
+- Attaching the admin grant does not check the task's openness
+  (`updateTaskPermissionGrantsAction`, `tasks/[id]/actions.ts:823`), so an open task can carry
+  admin and be claimed through the ordinary claim path.
+- `community.adminsEverClaimed` is only set when an *endorsement* confirms a holder
+  (`endorsements.ts:136-155`). An ordinary claim never sets it, so `requireAdmins`
+  (`settings/admins.ts:60`) stays in its bootstrap state and lets **every member** through. The
+  holder looks like the admin; in fact everyone is.
+- A threshold of 0 confirms a candidate instantly, so "endorsed" can also mean zero endorsements.
+
+**Change:**
+
+- `requireAdmins` counts any holder of an admin-granting task, whatever its openness. The
+  `openness = 'community_endorsed'` filter and the "cannot change an Admins task's openness" refusal
+  (`crud.ts:535`) are removed.
+- The bootstrap latch is set by the first holder of an admin-granting task, however they got it
+  (claim, endorsement, nomination or waiver), not only by endorsement. This fixes the
+  everyone-is-admin state above and can ship before the rest of the plan.
+- The founding setup (§4.1) suggests endorsement for the Admins and coordination tasks it creates;
+  the community can change that.
+
+**Confirmation (new).** A task gets a "holders confirm they are continuing" setting. The community
+sets a default period (for example 12 months) and can override it per task.
+
+- Each task is confirmed on its own, even when one person holds several: every task carries its
+  own responsibility.
+- Reminders start a month before the due date; the task shows "awaiting confirmation" to whoever
+  curates or coordinates its scope.
+- A missed confirmation makes the holder outgoing (`task_assignment.isOutgoing`, which handovers
+  already use). They keep the task but lose any grant it carries, and the task reopens for
+  candidates through its normal openness.
+- Confirming is one click, on the task and from the notification. It does not re-run endorsement.
+- Reuse `task.nextCheckinAt` and the existing check-in reminders where they fit, instead of adding a
+  second reminder system.
+
+### 2.7 Admin succession by event
+
+Admin is community-wide however its task is placed, so placement can only mark *renewal*, not
+scope. The intended rule (not what the code does today):
+
+- **One open event at a time.** An admin-granting task may sit in at most one open event. Attaching
+  admin to a task in an open event, or moving such a task into one, is refused while another open
+  event has an admin-granting task. That removes the overlap question.
+- **Succession.** Once a newer event's admin-granting task has a holder, admin-granting tasks in
+  older events stop conferring admin. "Newer" means the event that started later.
+- **An event without an Admins task changes nothing.** A reunion weekend leaves the current admins
+  in place; the next event that appoints admins replaces them.
+- **No gap.** The old grant keeps working until the new one has a holder, even after the old event
+  closes.
+- **Cycle-less admin tasks** are not superseded by events. They rely on confirmation (§2.6) if the
+  community turns it on.
+- Today the previous event's admin grant keeps working until someone removes it (comment at
+  `permissions.ts:127-146`). This is a behavior change and needs a release note.
+
+Coordination and curation do **not** use succession: their placement *is* their scope, so a
+weekend event's coordinator and next summer's are different jobs. They rely on confirmation where
+the community wants it. This includes `community_coordination` and `community_task_curation`: an
+event-placed one covers that event only, so succession would need a separate permission, which
+would confuse more than it helps. Decided: confirmation only.
+
+### 2.8 Objections to a holder (decided: option E)
+
+**What exists today.** Nothing lets a member object to someone holding, or standing for, a task.
+Endorsement is support-only: you can endorse a candidate but not oppose one. Things that come close:
+
+| Mechanism | Who sees it | Does it hold anything up? |
+|---|---|---|
+| Anonymous task signal (`tasks/signals.ts`, spec "Anonymous task signal"): four fixed choices, no text | Coordination for the branch | No. A nudge nobody has to answer. |
+| Escalation | Every coordinator | No. Puts a task on the shared queue. |
+| Conflict report (spec "Conflict management") | Conflict team, with recusal | No hold. Acknowledged within a window (24h default), then a conversation. |
+| Recruitment community-check concern (spec around line 1213) | Mediation body; objector shielded | **Yes, indefinitely.** A standing concern holds the arrival until mediation clears, upholds, overrules (majority or quorum plus a note) or asks for more. No timer ever decides. |
+
+Recruitment is the only place an objection blocks, and it is the slow case the question worries
+about: it waits on a mediation body that nobody holds by default.
+
+**Options for an objection at confirmation (or at any time):**
+
+- **A. Signal only.** An objection is a richer task signal sent to coordination (and the mediation
+  body, if one exists). Confirmation goes ahead. Light, never stalls, easy to ignore.
+- **B. Hold, as recruitment does.** A standing objection blocks confirmation until mediation
+  settles it; the holder is outgoing meanwhile. Takes objections most seriously, but can leave a
+  task without authority indefinitely, and depends on a responsive mediation body.
+- **C. Hold with a clock, status quo meanwhile.** The holder keeps the task and its authority while
+  an objection is reviewed. If it isn't settled by a community-set deadline, a community-set default
+  applies (carry on, or reopen the task). Never stalls, but a timer decides, which recruitment
+  deliberately refused.
+- **D. Back to the community.** An objection (or a community-set number of them) turns the
+  confirmation into a fresh endorsement round, with the current holder as a standing candidate and
+  others free to stand. The holder keeps authority until the round closes. It needs no mediation
+  team, and the browse window bounds it in time. It asks "does this person still have support?",
+  which is what endorsement is for. Risks: in a small community it can feel like a public vote on a
+  person, and a single objector can force a round.
+- **E. Split by kind.** The objector picks *about the work* ("not doing it", "not a good fit") or
+  *about conduct or safety*. Work objections follow D. Conduct objections go to the existing
+  conflict process, and the conflict team gains one new power: pausing the holder's grants (not the
+  task) until they resolve it. Fast where speed matters, community-led otherwise, and it reuses what
+  exists.
+
+**Decided: E (2026-12-13).** Most objections are about fit and are best answered by whether the community still
+backs the person (D). The rare serious one should not wait for an endorsement round, and the
+conflict team is already the trusted, recusal-aware body for it. Whatever is chosen:
+
+- The objector's identity follows recruitment's shielding: visible to whoever settles it, never to
+  the holder by default.
+- An objection needs a short reason, unlike a signal, because someone has to act on it.
+- The community chooses how many work objections trigger a round (default 1? 2?) and whether
+  objections can be raised at any time or only in the month before a confirmation is due.
+
+---
+
+## 3. Enforcement
+
+All checks live in the library layer (`src/lib/tasks/*`, `src/lib/proposals/crud.ts`,
+`src/lib/permissions.ts`), never only in the UI. A shared helper, along the lines of
+`requireCurationFor(actor, task)` / `canAttachGrant(actor, task, moduleKey)`, resolves:
+
+1. Module open to everyone → allowed.
+2. Actor holds community curation covering the task's event (or community-wide) → allowed.
+3. Actor holds branch curation covering the task's branch and event → allowed, and for grants only
+   if the module is branch-linked to that branch and not sensitive.
+4. Admin → allowed (admin keeps full reach for structure and is the only route for sensitive
+   grants).
+5. Otherwise `ForbiddenError`.
+
+Call sites to change: `createTask`, `updateTask` (structural fields only), `deleteTask`,
+`activateProposal`, requirement and dependency writes, `updateTaskPermissionGrantsAction`, the
+`POST`/`PATCH /api/tasks` routes, and the Settings grant actions. The MCP interface (not yet merged)
+only proposes tasks, so it needs nothing beyond this.
+
+---
+
+## 4. Rollout without changing anyone's behavior
+
+- Migration adds the two enum values and `branch_permission_module`.
+- For every existing grant of `branch_coordination` / `community_coordination`, attach
+  `task_curation` / `community_task_curation` to the same task.
+- **Existing communities:** insert an **open** row for both curation keys. Nothing changes until a
+  community closes curation deliberately, and when it does, its coordinators already hold it.
+  The close-confirmation copy states what open means: *anyone can create tasks, change a task's
+  requirements or criticality, and delete tasks.* Settings shows a standing nudge while it is open.
+- **New communities:** curation starts **closed**. A founding setup walkthrough (§4.1) creates the
+  first event and the first permission-holding tasks, so nobody is ever left unable to create a
+  task.
+- Existing single-cardinality grants stay as they are; dropping the limit only stops future
+  replacements.
+- Budget keeps being skipped on clone and import because it is in the sensitive tier, so that
+  behavior is preserved, not reintroduced.
+- Pack defaults: a coordination task in a pack carries both grants.
+
+### 4.1 Founding setup walkthrough
+
+A guided flow for whoever creates a community, in the style of the getting-started walkthrough
+(`getting-started-plan.md`: computed steps, a visible "what's left", never a lock on the rest of
+the app). It should take a few minutes. Every step shows sensible defaults that can be accepted as
+they are, and each links to the full settings tab for later.
+
+**Asked during setup** (things that are awkward to change once people are using the community, or
+that the permission model depends on):
+
+1. **Basics:** community name, time zone, language and date display.
+2. **How you're organised:** branches, and whether you run events (`cyclesEnabled`); if so, create
+   the first event. Membership model (cohort, rolling or fixed).
+3. **What you use:** which modules to turn on (budget, kitchen, shifts, recruitment, spatial
+   planning, event scheduling).
+4. **Who holds what:** the basic permission-holding tasks from a preset list the founder can trim:
+   Admins, community coordination (+ community curation), one coordination task per branch
+   (+ curation), and one task per enabled module that needs an owner (budget, kitchen and so on).
+   For each, whether it is chosen by endorsement and whether holders confirm yearly, with
+   endorsement suggested for Admins and coordination. Then which branch may hand out which modules
+   (§2.2), suggested from the modules just enabled.
+5. **Claim:** the founder claims Admins and community coordination, or leaves them open for
+   candidates. Until someone holds them, the founder is treated as admin and curator, so the
+   walkthrough is never blocked.
+
+**Shown as a quick review, not asked** (one screen, "these are the defaults; change any now or
+later"): confirmation period, staleness days, nomination response days, input round interval,
+recruitment admission rules, and accompaniment. Each row links to its tab.
+
+**Left for later entirely:** branding and logos, SSO, forms, call defaults, privacy fields. The
+getting-started checklist can point at them once the community is running.
+
+Existing communities can open the same walkthrough from Settings to fill gaps. Its steps are
+computed, so it only shows what is missing.
+
+---
+
+## 5. Suggested slices
+
+Each is a standalone feature, tested against real Postgres, verified in Docker, with a line in
+`src/lib/docs/content/releases.ts` where members would notice it.
+
+1. **Curation grant and gates.** Enum values, migration with defaults and open rows, the helper,
+   gates on create/activate/structure/requirements/dependencies/delete. Closes the real hole.
+2. **Tiers and branch links.** Sensitive tier constant, `branch_permission_module`, curators
+   attaching grants, budget joins the ordinary path, clone/import filter generalised to the tier.
+3. **Multi-cardinality everywhere.** Remove the replace path, per-module owner review (§6),
+   co-holder warnings.
+4. **Autocomplete and Settings overview.** Typeahead component, task-page field, proposals, the
+   reworked Access & permissions tab with the branch-links editor.
+5. **Notifications and log surfacing** for grant and structural changes (§2.5).
+6. **Admin bootstrap fix** (§2.6): the latch set by any first holder, and the openness filter
+   removed. Small, independent, and worth shipping first because today every member can pass
+   `requireAdmins` in communities whose admin was claimed without endorsement.
+7. **Confirmation and admin succession** (§2.6, §2.7).
+7b. **Objections** (§2.8). Needs 7; the conduct route needs the conflict-team grant pause.
+8. **Founding setup walkthrough** (§4.1). Needs slices 1 and 2. Until it ships, new communities
+   get the open default like existing ones.
+
+Slice 1 can ship alone. Slice 2 needs 1. Slices 3 and 4 are independent of each other.
+
+---
+
+## 6. Open questions
+
+- **Single-owner modules:** which of event_scheduling_owner, recruitment, spatial_planning,
+  shift_management, backstop, budget, conflict_team, feedback_review, announcements behave as
+  "the one owner" in notifications, nudges ("no_holder") or copy, and does each read sensibly with
+  several holders?
+- **Holder pushback:** is notification enough, or should a holder be able to revert a structural
+  change to their own task?
+
+## 7. Decisions made
+
+- Curation is a **separate grant**; the coordination task holds it by default, so a community can
+  split the two later without code changes.
+- Sensitive tier: **admin, support, backstop, budget, conflict_team, announcements**, admin-only
+  and never cloned.
+- The admin sets **branch ↔ module links**; branch curators hand out linked modules inside their
+  branch.
+- **No module is limited to one task.**
+- **Endorsement and confirmation are set per task by the community**, never required by code for
+  any module. Admin's openness filter goes.
+- **Confirmation is per task**: a person holding several confirms each, because each carries its
+  own responsibility. The community sets the period and which tasks need it.
+- **Admin-granting tasks sit in at most one open event**, and a newer event's admin supersedes older
+  ones once it has a holder. An event without an Admins task changes nothing.
+- **Objections are split by kind** (§2.8): work objections turn confirmation into an endorsement
+  round with the holder keeping authority meanwhile; conduct or safety objections go to the conflict
+  team, which can pause the holder's grants until it is resolved. Objectors are shielded.
+- **Objection details:** the number of work objections that trigger a round is a community setting,
+  default **2**; objections can be raised **at any time**, not only near confirmation; with no
+  conflict team held, a conduct objection goes to the **mediation body**, then to **admins**, never
+  to an endorsement round.
+- **Coordination and curation, community-wide included, renew by confirmation only**, never by
+  event succession: their placement is their scope.
+- **New communities start with curation closed** and a founding setup walkthrough (§4.1) that
+  covers basics, organisation, modules and the permission-holding tasks, with the remaining
+  important defaults shown as a one-screen review. Existing communities start open.
+- Grants are attached with an **autocomplete** on the task, not a checkbox per module.

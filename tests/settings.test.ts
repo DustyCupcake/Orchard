@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { community, member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { removePermissionGrant } from "@/lib/permissions";
+import { claimTask } from "@/lib/tasks";
+import { readFileSync } from "node:fs";
+import { sql } from "drizzle-orm";
 import {
   createBranch,
   createTier,
@@ -418,5 +421,82 @@ describe("Admins gate (requireAdmins)", () => {
     await removePermissionGrant(alice, "admin", second.id);
     await expect(requireAdmins(bob)).rejects.toThrow(ForbiddenError);
     await expect(requireAdmins(alice)).resolves.toBeUndefined();
+  });
+});
+
+// The Admins bootstrap latch (permissions-overhaul-plan §2.6): any first
+// non-shadow holder of an admin-granting task ends the "every member may"
+// state, by whatever route, and the gate then counts holders whatever the
+// task's openness. Before, only an endorsement set the latch.
+describe("the Admins bootstrap latch", () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  async function latched(communityId: string) {
+    const [row] = await db.select().from(community).where(eq(community.id, communityId));
+    return row.adminsEverClaimed;
+  }
+
+  it("an ordinary claim of an open Admins task passes only its holder", async () => {
+    const { community: c, branch, alice, bob } = await createFixtures();
+    const t = await insertTask(c.id, branch.id, alice.id, { title: "Admins", openness: "open" });
+    await grantPermission(c.id, "admin", t.id);
+    expect(await latched(c.id)).toBe(false);
+    // Bootstrap: nobody holds it yet, so everyone passes.
+    await expect(requireAdmins(bob)).resolves.toBeUndefined();
+
+    await claimTask(alice, t.id);
+
+    expect(await latched(c.id)).toBe(true);
+    await expect(requireAdmins(alice)).resolves.toBeUndefined();
+    await expect(requireAdmins(bob)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("attaching admin to a task that is already held latches", async () => {
+    const { community: c, branch, alice, bob } = await createFixtures();
+    const t = await insertTask(c.id, branch.id, alice.id, { title: "Hosts", openness: "open" });
+    await claimTask(alice, t.id);
+    expect(await latched(c.id)).toBe(false);
+
+    await grantPermission(c.id, "admin", t.id);
+
+    expect(await latched(c.id)).toBe(true);
+    await expect(requireAdmins(alice)).resolves.toBeUndefined();
+    await expect(requireAdmins(bob)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("a shadow does not latch it or pass the gate", async () => {
+    const { community: c, branch, alice, bob } = await createFixtures();
+    const t = await insertTask(c.id, branch.id, alice.id, { title: "Admins", openness: "open" });
+    await grantPermission(c.id, "admin", t.id);
+    await db.insert(taskAssignment).values({ taskId: t.id, memberId: bob.id, isShadow: true });
+    await grantPermission(c.id, "admin", t.id);
+    expect(await latched(c.id)).toBe(false);
+
+    await claimTask(alice, t.id);
+    expect(await latched(c.id)).toBe(true);
+    await expect(requireAdmins(bob)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("claiming a task with no admin grant does not latch it", async () => {
+    const { community: c, branch, alice } = await createFixtures();
+    const t = await insertTask(c.id, branch.id, alice.id, { title: "Water the trees", openness: "open" });
+    await claimTask(alice, t.id);
+    expect(await latched(c.id)).toBe(false);
+  });
+
+  it("migration 0138 latches communities whose admin-granting task already has a holder", async () => {
+    const { community: c, branch, alice, bob } = await createFixtures();
+    const t = await insertTask(c.id, branch.id, alice.id, { title: "Admins", openness: "open" });
+    await grantPermission(c.id, "admin", t.id);
+    // Written directly, the way a pre-fix claim left the data.
+    await db.insert(taskAssignment).values({ taskId: t.id, memberId: alice.id });
+    expect(await latched(c.id)).toBe(false);
+    expect(bob).toBeTruthy();
+
+    await db.execute(sql.raw(readFileSync("drizzle/0138_admins_latch_backfill.sql", "utf8")));
+
+    expect(await latched(c.id)).toBe(true);
   });
 });

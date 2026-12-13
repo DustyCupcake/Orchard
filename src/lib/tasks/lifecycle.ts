@@ -4,7 +4,7 @@ import { task, taskAssignment, taskDependency } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { resolveEngagementForMember } from "../engagement";
-import { logPermissionClaim, logPermissionRelease } from "../permissions";
+import { latchAdminsEverClaimedForTask, logPermissionClaim, logPermissionRelease } from "../permissions";
 import { getUnmetRequirements, describeRequirement } from "./requirements";
 
 type Member = typeof memberTable.$inferSelect;
@@ -149,6 +149,10 @@ export async function performClaimInTx(
   // crash cannot leave a claim unrecorded; a log that can have gaps is
   // worse than none, because it reads as complete.
   await logPermissionClaim(tx, member, current);
+
+  // The Admins bootstrap latch, set here so every route to a holding sets it
+  // (see latchAdminsEverClaimedForTask).
+  await latchAdminsEverClaimedForTask(tx, member.communityId, taskId);
 
   return updated;
 }
