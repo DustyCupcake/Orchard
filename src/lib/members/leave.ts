@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import {
+  agentToken,
   browseInterest,
   contactMethod,
   member,
@@ -126,6 +127,16 @@ export async function anonymiseMember(
     await tx
       .delete(tierRequest)
       .where(and(eq(tierRequest.memberId, target.id), isNull(tierRequest.decidedAt)));
+
+    // Connected agents: every token this member made stops working now, in
+    // this transaction (docs/plans/mcp-interface-plan.md D1, "tokens die with
+    // the member"). Revoked rather than deleted, so the community still has the
+    // record that an agent was connected. The resolver also refuses a member
+    // who has left, so this is the second lock on the same door.
+    await tx
+      .update(agentToken)
+      .set({ revokedAt: new Date(), revokedBy: "left" })
+      .where(and(eq(agentToken.memberId, target.id), isNull(agentToken.revokedAt)));
 
     // Task holdings: released rather than left. See the note above.
     const releasedTasks = await releaseAllTaskHoldings(tx, target);

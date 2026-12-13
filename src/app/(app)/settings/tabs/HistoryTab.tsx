@@ -26,6 +26,7 @@ const ENTITY_LABEL: Record<string, string> = {
   permission_grant: "Access & permissions",
   open_permission_grant: "Modules",
   bulk_member_import: "Member import",
+  agent_access: "Connected agents",
 };
 
 const ENTITY_ORDER = [
@@ -41,6 +42,7 @@ const ENTITY_ORDER = [
   "permission_grant",
   "open_permission_grant",
   "bulk_member_import",
+  "agent_access",
 ];
 
 /** The entity a row belongs to, as the reader sees it. `entityLabel` is

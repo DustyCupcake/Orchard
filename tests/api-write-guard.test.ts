@@ -22,6 +22,10 @@ const PUBLIC_OR_AUTH = new Set([
   "src/app/api/auth/request/route.ts",
   "src/app/api/invite/[token]/redeem/route.ts",
   "src/app/api/admission/[token]/availability/route.ts",
+  // Authenticated by a member's personal access token alone and never by the
+  // session cookie, so a View-as session cannot be involved
+  // (tests/mcp-tool-guard.test.ts pins that, and that no tool writes yet).
+  "src/app/api/mcp/route.ts",
 ]);
 
 function routeFiles(dir: string): string[] {

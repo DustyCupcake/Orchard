@@ -544,5 +544,45 @@ export const using: DocSection = {
         },
       ],
     },
+    {
+      slug: "connected-agents",
+      title: "Connecting an AI assistant",
+      summary: "Letting an assistant such as Claude Code read the task list for you, and how to stop it.",
+      blocks: [
+        {
+          kind: "para",
+          text: "If your community has turned it on, you can connect an AI assistant to Orchard and ask it about the task list in plain words: what is unclaimed on the kitchen side, what depends on the stage build, who holds what. Today it can only read. It cannot claim, comment, edit or change anything.",
+        },
+        {
+          kind: "heading",
+          text: "Connecting one",
+        },
+        {
+          kind: "list",
+          items: [
+            "Open your profile and find Connected agents. If it says your community hasn't turned agents on, an Admin can do that under Settings, Connected agents.",
+            "Name the connection, choose what it may read, choose when it stops working (a month by default, a year at most), and tick that you have read your community's notice.",
+            "Copy the token. It is shown once. Put it, with the address shown beside it, into your assistant's MCP settings. Treat it like a password.",
+          ],
+        },
+        {
+          kind: "callout",
+          title: "The assistant is you, on a leash",
+          text: "It sees what you can see, within what your community has opened to agents, and no more. Task titles and descriptions are written by members, so an assistant is told to treat them as text to read and never as orders to follow.",
+        },
+        {
+          kind: "heading",
+          text: "Stopping it",
+        },
+        {
+          kind: "para",
+          text: "Revoke a connection from the same place on your profile and it stops at once. It also stops if it expires, if you leave the community, or if your community turns agents off (it works again if they turn them back on). Your profile lists what each connection did recently, and only you can see that. Admins can see who has a connection and revoke it, but not what it did.",
+        },
+        {
+          kind: "see-also",
+          slugs: ["your-dashboard", "privacy-and-access"],
+        },
+      ],
+    },
   ],
 };

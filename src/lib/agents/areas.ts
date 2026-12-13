@@ -1,0 +1,70 @@
+import { isModuleEnabled, type ModuleKey } from "../modules";
+
+// The areas an agent can be given (docs/plans/mcp-interface-plan.md D3, D7, D13).
+//
+// An area is a part of the app a token's scope can name and the community's
+// checklist can open. Only the areas that have tools are listed: each of the
+// module slices (plan §9 S3) adds its own here, in the same commit that adds
+// its tools, so that an Admin is never offered a tick-box for something that
+// does nothing and a member never holds a scope with no tool behind it.
+export const AGENT_AREAS = ["tasks"] as const;
+export type AgentArea = (typeof AGENT_AREAS)[number];
+
+export const AGENT_AREA_LABELS: Record<AgentArea, string> = {
+  tasks: "Tasks",
+};
+
+// One plain sentence on what reading the area lets an agent see, shown on the
+// community's checklist and on the token form.
+export const AGENT_AREA_READS: Record<AgentArea, string> = {
+  tasks: "Task titles, descriptions, status, who holds them, requirements, milestones and what depends on what. Everything a member can already read on the board.",
+};
+
+// Areas that belong to a module the community can switch off. An area whose
+// module is off is not reachable whatever the checklist says (D13 point 2:
+// "limited to modules the community has enabled").
+export const AGENT_AREA_MODULE: Record<AgentArea, ModuleKey | null> = {
+  tasks: null,
+};
+
+// read: fetch what the member could see. write: create or change shared
+// structures. act: take personal commitments in the member's name — reserved
+// and not exposed in v1 (D3), kept in the vocabulary so adding it later is a
+// new slice and not a redesign.
+export const AGENT_VERBS = ["read", "write", "act"] as const;
+export type AgentVerb = (typeof AGENT_VERBS)[number];
+
+export type AgentScope = `${AgentArea}:${AgentVerb}`;
+
+export function scopeOf(area: AgentArea, verb: AgentVerb): AgentScope {
+  return `${area}:${verb}`;
+}
+
+export function parseScope(scope: string): { area: AgentArea; verb: AgentVerb } | null {
+  const [area, verb, ...rest] = scope.split(":");
+  if (rest.length > 0) return null;
+  if (!(AGENT_AREAS as readonly string[]).includes(area)) return null;
+  if (!(AGENT_VERBS as readonly string[]).includes(verb)) return null;
+  return { area: area as AgentArea, verb: verb as AgentVerb };
+}
+
+export function isAgentArea(value: string): value is AgentArea {
+  return (AGENT_AREAS as readonly string[]).includes(value);
+}
+
+/** The areas the community has ticked that it also has the module for. */
+export function areasOpenToAgents(community: { agentAreas: string[]; modulesEnabled: string[] }): AgentArea[] {
+  return AGENT_AREAS.filter((area) => {
+    if (!community.agentAreas.includes(area)) return false;
+    const moduleKey = AGENT_AREA_MODULE[area];
+    return moduleKey === null || isModuleEnabled(community, moduleKey);
+  });
+}
+
+/** Every area the community could tick: those whose module is on. */
+export function areasCommunityCouldOpen(community: { modulesEnabled: string[] }): AgentArea[] {
+  return AGENT_AREAS.filter((area) => {
+    const moduleKey = AGENT_AREA_MODULE[area];
+    return moduleKey === null || isModuleEnabled(community, moduleKey);
+  });
+}

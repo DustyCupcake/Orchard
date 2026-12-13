@@ -960,6 +960,13 @@
       "when": 1797096429976,
       "tag": "0136_budget_shared_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797161818271,
+      "tag": "0137_mcp_connected_agents",
+      "breakpoints": true
     }
   ]
 }

@@ -37,6 +37,12 @@ export const objectionOverruleModeEnum = pgEnum("objection_overrule_mode", ["maj
 export const ssoJoinPolicyEnum = pgEnum("sso_join_policy", ["anyone_with_role", "admitted_only"]);
 export const SSO_JOIN_POLICIES = ["anyone_with_role", "admitted_only"] as const;
 
+// How far a community lets members' AI agents reach into it
+// (docs/plans/mcp-interface-plan.md D13). The ceiling on every token's own
+// scopes, evaluated on each call, so changing it never touches a token.
+export const agentAccessEnum = pgEnum("agent_access", ["off", "read", "read_write"]);
+export const AGENT_ACCESS_LEVELS = ["off", "read", "read_write"] as const;
+
 export const community = pgTable("community", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -310,4 +316,24 @@ export const community = pgTable("community", {
   // rule needs no column here: it's read off assembly.templateKey, so
   // the truth stays with the Assembly rather than being mirrored.
   foundersAssemblyPromptedAt: timestamp("founders_assembly_prompted_at", { withTimezone: true }),
+  // Connected agents (docs/plans/mcp-interface-plan.md D13): whether members
+  // may connect an AI agent to this community at all, and how far. Off for
+  // every community until an Admin decides otherwise, so the migration that
+  // added these changed nothing about anyone's data.
+  //   agentAccess: the ceiling. Off refuses every token call without deleting
+  //     a token, so switching back on restores them.
+  //   agentAreas: which areas an agent may reach (src/lib/agents/areas.ts).
+  //     Empty by default even once access is on: opening an area is a
+  //     deliberate choice, Budget and Kitchen above all.
+  //   agentNotice: the community's own words shown, and acknowledged, when a
+  //     member creates a token. Null reads as the shipped default.
+  //   agentNoticeVersion goes up whenever the notice changes;
+  //     agentNoticeRequiredVersion is the version a token must have
+  //     acknowledged to work, and only moves when an Admin ticks "ask
+  //     members to confirm again" with the change.
+  agentAccess: agentAccessEnum("agent_access").notNull().default("off"),
+  agentAreas: text("agent_areas").array().notNull().default([]),
+  agentNotice: text("agent_notice"),
+  agentNoticeVersion: integer("agent_notice_version").notNull().default(1),
+  agentNoticeRequiredVersion: integer("agent_notice_required_version").notNull().default(0),
 });

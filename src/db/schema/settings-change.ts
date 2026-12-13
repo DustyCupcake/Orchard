@@ -35,6 +35,9 @@ export const settingsChangeEntityEnum = pgEnum("settings_change_entity", [
   "open_permission_grant",
   "bulk_member_import",
   "member_sign_in",
+  // Connected agents: the community's ceiling, areas and notice
+  // (docs/plans/mcp-interface-plan.md D13), and an Admin revoking someone's token.
+  "agent_access",
 ]);
 
 // One row per changed FIELD, not per save. A save that touches six columns is
