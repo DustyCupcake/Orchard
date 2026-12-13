@@ -5,6 +5,7 @@ import type { member as memberTable } from "@/db/schema";
 import { getCurrentSession, setViewAsOverlay } from "./session";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "./permissions";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -42,6 +43,7 @@ export async function isSupportHolder(actor: Member) {
         eq(taskAssignment.isShadow, false),
         eq(task.communityId, actor.communityId),
         inArray(taskAssignment.taskId, grantingTaskIds),
+        holdsGrants,
       ),
     );
 

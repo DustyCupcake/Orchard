@@ -19,6 +19,7 @@ import { listOutstandingRequiredQuestions } from "./profile-questions";
 import { getMyParticipation } from "./participation";
 import { canInitiateCycle, listOpenCycles, resolveDefaultScopeSegment } from "./cycles";
 import { listOpenAssemblies } from "./assemblies";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -87,6 +88,7 @@ async function holdsGrantedTaskForPin(
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
         notInClosedEvent(task.cycleId),
         scope === "active" ? undefined : or(isNull(task.cycleId), eq(task.cycleId, scope.cycleId)),
       ),

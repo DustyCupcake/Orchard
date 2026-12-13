@@ -191,6 +191,24 @@ const DEFINED = defineCategories([
     lockScreen: "specific",
   },
   {
+    key: "objection_to_you",
+    group: "duty",
+    label: "A concern about a task you hold is acted on",
+    description:
+      "An endorsement round opens or closes on a task you hold because of concerns about the work, or your grants on a task are paused while a concern about conduct is looked into. It never says who raised it.",
+    defaults: { push: false, email: true },
+    lockScreen: "generic",
+  },
+  {
+    key: "objection_to_handle",
+    group: "duty",
+    label: "A concern about a task holder reaches you",
+    description:
+      "You are on the conflict team, the mediation body or Admins, and someone raised a conduct or safety concern about a task holder. It says only which task; the details are on a page only you can open.",
+    defaults: { push: false, email: true },
+    lockScreen: "generic",
+  },
+  {
     key: "backstop_hard_flag",
     group: "duty",
     label: "A critical task nobody has claimed",

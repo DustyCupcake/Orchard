@@ -36,6 +36,8 @@ type Assignment = {
   isShadow: boolean;
   // Set when a missed confirmation made the holder outgoing: their seat reads as open.
   confirmationLapsedAt?: Date | null;
+  // Set when an endorsement round opened by objections did not endorse the holder: same, their seat reads as open.
+  displacedAt?: Date | null;
 };
 type Requirement = typeof requirementTable.$inferSelect;
 type Task = {
@@ -104,7 +106,7 @@ export default async function TaskCard({
   const shadowAssignments = assignments.filter((a) => a.isShadow);
   const holds = realAssignments.some((a) => a.memberId === currentMemberId);
   const shadowing = shadowAssignments.some((a) => a.memberId === currentMemberId);
-  const seated = realAssignments.filter((a) => !a.confirmationLapsedAt).length;
+  const seated = realAssignments.filter((a) => !a.confirmationLapsedAt && !a.displacedAt).length;
   const hasRoom = task.capacity === null || seated < task.capacity;
   const unmetIds = new Set(unmetRequirements.map((r) => r.id));
   const eligible = unmetRequirements.length === 0;

@@ -8,6 +8,7 @@ import { isAdmin } from "./settings/admins";
 import { notify } from "./notifications/dispatch";
 import { listConferringAdminTaskIds } from "./admin-succession";
 import { isModuleOpenToEveryone } from "./permissions";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -85,7 +86,7 @@ async function listTierConfirmerIds(communityId: string, tierId: string): Promis
       const holders = await db
         .select({ memberId: taskAssignment.memberId })
         .from(taskAssignment)
-        .where(and(inArray(taskAssignment.taskId, grantingTaskIds), eq(taskAssignment.isShadow, false)));
+        .where(and(inArray(taskAssignment.taskId, grantingTaskIds), eq(taskAssignment.isShadow, false), holdsGrants));
       for (const h of holders) ids.add(h.memberId);
     }
   }

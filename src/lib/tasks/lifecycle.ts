@@ -1,5 +1,5 @@
 import { and, count, eq, isNull } from "drizzle-orm";
-import { db, type Tx } from "@/db";
+import { db, type DbOrTx, type Tx } from "@/db";
 import { task, taskAssignment, taskDependency } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -58,12 +58,13 @@ export async function assignmentCount(tx: Tx, taskId: string) {
 }
 
 // Holders whose seat is actually taken: real holders minus any whose
-// confirmation lapsed (docs/plans/permissions-overhaul-plan.md §2.6). A lapsed
+// confirmation lapsed (docs/plans/permissions-overhaul-plan.md §2.6) or whom an
+// objection round did not endorse (§2.8). A lapsed
 // holder keeps the task but their seat reads as open, which is how the task
 // "reopens for candidates through its normal openness". Capacity checks use this;
 // "does anyone still hold this" (releasing the last holder) keeps using
 // assignmentCount, because a lapsed holder is still on the task.
-export async function seatedCount(tx: Tx, taskId: string) {
+export async function seatedCount(tx: DbOrTx, taskId: string) {
   const [row] = await tx
     .select({ value: count() })
     .from(taskAssignment)
@@ -72,6 +73,8 @@ export async function seatedCount(tx: Tx, taskId: string) {
         eq(taskAssignment.taskId, taskId),
         eq(taskAssignment.isShadow, false),
         isNull(taskAssignment.confirmationLapsedAt),
+        // Also open: a holder an objection round did not endorse (§2.8).
+        isNull(taskAssignment.displacedAt),
       ),
     );
   return row.value;

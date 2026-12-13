@@ -4,6 +4,7 @@ import { task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError } from "../errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -35,6 +36,7 @@ export async function isKitchenOwner(actor: Member, cycleId?: string | null): Pr
     inArray(task.id, grantingTaskIds),
     eq(taskAssignment.memberId, actor.id),
     eq(taskAssignment.isShadow, false),
+    holdsGrants,
   ];
   if (cycleId !== undefined) {
     conditions.push(cycleId === null ? isNull(task.cycleId) : eq(task.cycleId, cycleId));

@@ -12,7 +12,7 @@ export async function register() {
 
   const { registerJob } = await import("@/lib/scheduler");
   const { recomputeAttentionLevels } = await import("@/lib/attention");
-  const { resolveBrowsePeriods } = await import("@/lib/tasks");
+  const { resolveBrowsePeriods, resolveObjectionRounds } = await import("@/lib/tasks");
   const { resolveInputRounds, remindInputRoundClosing } = await import("@/lib/input-rounds");
   const { closeDueChecks } = await import("@/lib/recruitment");
   const { runAccompaniments } = await import("@/lib/accompaniment");
@@ -25,6 +25,9 @@ export async function register() {
   // Fails any candidacy that never cleared its endorsement threshold
   // before its task's browse window closed — see endorsements.ts.
   registerJob("browse-period-resolution", "*/5 * * * *", resolveBrowsePeriods);
+  // Closes the one-off endorsement rounds that concerns about a holder opened,
+  // once their window has run out — see src/lib/tasks/objections.ts.
+  registerJob("objection-round-close", "*/5 * * * *", () => resolveObjectionRounds());
   // Cuts a new Input round whenever a Community's cadence clock comes
   // due — see src/lib/input-rounds/scheduler.ts.
   registerJob("input-round-cutoff", "*/5 * * * *", resolveInputRounds);

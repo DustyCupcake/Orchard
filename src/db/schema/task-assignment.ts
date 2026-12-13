@@ -1,6 +1,7 @@
 import { boolean, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { task } from "./task";
 import { member } from "./member";
+import { holderObjection } from "./holder-objection";
 
 // Join table between Task and Member — replaces a single owner_id now
 // that capacity can exceed 1. See "Multi-slot & collaborative tasks" and
@@ -36,6 +37,20 @@ export const taskAssignment = pgTable(
     // only a lapsed holder is restored by confirming late. Cleared by
     // confirming (and so restoring).
     confirmationLapsedAt: timestamp("confirmation_lapsed_at", { withTimezone: true }),
+    // Objections (plan §2.8). Set when an endorsement round opened by objections
+    // closed without endorsing this holder: they are outgoing and their seat
+    // reads as open (lifecycle.ts's seatedCount), so the candidates the round
+    // endorsed can be seated. Like a lapse, it cannot be undone by hand.
+    displacedAt: timestamp("displaced_at", { withTimezone: true }),
+    // The grant pause: a handler of a conduct objection can suspend what this
+    // holder's task grants (not the task itself) until it is settled. While
+    // grants_paused_at is set every authority resolver treats this assignment as
+    // not holding the task's grants (see src/lib/grant-pause.ts). Who paused it
+    // and why live on the objection (holder_objection.paused_*), not here: this
+    // row is read by everyone who can see the task, and the handler's reason is
+    // not for the holder's eyes.
+    grantsPausedAt: timestamp("grants_paused_at", { withTimezone: true }),
+    grantsPausedObjectionId: uuid("grants_paused_objection_id").references(() => holderObjection.id),
   },
   (t) => [primaryKey({ columns: [t.taskId, t.memberId] })],
 );

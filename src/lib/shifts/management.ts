@@ -4,6 +4,7 @@ import { member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError } from "../errors";
 import { isModuleOpenToEveryone } from "../permissions";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -29,7 +30,7 @@ export async function resolveShiftManagers(
     .select()
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), holdsGrants))
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
     .where(
       and(
@@ -89,7 +90,7 @@ export async function listShiftManagerScopesForMember(actor: Member): Promise<(s
     .select({ cycleId: task.cycleId })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), holdsGrants))
     .where(
       and(
         eq(permissionGrant.communityId, actor.communityId),
@@ -126,7 +127,7 @@ export async function listShiftManagersForScopes(
     })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), holdsGrants))
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
     .where(
       and(

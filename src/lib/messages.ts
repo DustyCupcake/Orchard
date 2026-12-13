@@ -19,6 +19,7 @@ import { branchRosterMemberIds } from "./calendar-events";
 import { sendOutboundMessageEmail } from "./mailer";
 import { notify } from "./notifications/dispatch";
 import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "./permissions";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 type OutboundMessageRow = typeof outboundMessageTable.$inferSelect;
@@ -41,6 +42,7 @@ async function holdsAnyGrantingTask(actor: Member, grantingTaskIds: string[]): P
         inArray(task.id, grantingTaskIds),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
       ),
     );
   return Boolean(holding);
@@ -112,6 +114,7 @@ export async function listMyAnnouncementCycles(actor: Member) {
         eq(permissionGrant.moduleKey, "announcements"),
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
+        holdsGrants,
       ),
     )
     .orderBy(cycle.name);

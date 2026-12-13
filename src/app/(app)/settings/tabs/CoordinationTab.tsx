@@ -26,7 +26,9 @@ export default function CoordinationTab({ community }: { community: typeof commu
               nomination goes back after {pluralDays(community.taskNominationResponseDays)} · a
               published call summary counts as unread after {pluralDays(community.callSummaryReadWindowDays)}
               {" "}· a holder confirms they are still doing a task every{" "}
-              {pluralMonths(community.defaultConfirmationPeriodMonths)} (where a task asks for it)
+              {pluralMonths(community.defaultConfirmationPeriodMonths)} (where a task asks for it) · a holder
+              goes back to the community for endorsement once {community.workObjectionThreshold} members
+              raise a concern about their work
             </>
           }
           description="All counted from the moment the thing was sent. The conflict window is in hours because it is a working-hours judgement; the other two are in days, because they are read by a person between other things."
@@ -58,6 +60,13 @@ export default function CoordinationTab({ community }: { community: typeof commu
             type="number"
             defaultValue={community.defaultConfirmationPeriodMonths}
             hint="Only for tasks a curator has set to ask for confirmation, and each task can have its own period. Holders are reminded a month before and on the day; a miss means they keep the task but lose what it grants, and it opens up for others."
+          />
+          <TextField
+            label="Concerns about the work that send a holder back for endorsement"
+            name="workObjectionThreshold"
+            type="number"
+            defaultValue={community.workObjectionThreshold}
+            hint="Any member can raise a concern about a holder, with a reason, at any time. This many about the same holder's work and the community is asked whether it still backs them; they keep the task and what it grants until that round closes. Concerns about conduct or safety never count here: they go to the conflict team."
           />
         </SettingsGroup>
       </SettingsSection>

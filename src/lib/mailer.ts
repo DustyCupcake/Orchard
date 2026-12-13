@@ -187,6 +187,16 @@ export async function sendTaskConfirmationEmail(
   await sendPlainTextEmail(email, subject, text, `task confirmation for ${email} ("${input.taskTitle}")`);
 }
 
+// A holder told what became of a concern about a task they hold, or a handler told
+// one reached them (permissions overhaul plan §2.8). Never says who raised it.
+export async function sendObjectionNoticeEmail(
+  email: string,
+  input: { subject: string; body: string; url: string },
+) {
+  const text = [input.body, ``, input.url].join("\n");
+  await sendPlainTextEmail(email, input.subject, text, `objection notice for ${email} ("${input.subject}")`);
+}
+
 // "Confirm this address receives mail" — the last step before a member
 // points their delivery at it, and therefore everything
 // `contact_method.verified_at` is asserting. One action, one URL, and no

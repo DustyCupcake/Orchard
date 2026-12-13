@@ -23,6 +23,9 @@ import {
   resolveConflictReportAction,
 } from "./actions";
 import { requestTime } from "@/lib/request-time";
+import { getObjectionForConflictReport } from "@/lib/tasks";
+import { pauseHolderGrantsAction, resumeHolderGrantsAction } from "@/app/(app)/tasks/[id]/actions";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +66,15 @@ export default async function ConflictReportsPage({
   const excludableMembers = teamMemberIds
     .filter((id) => id !== viewing.id)
     .map((id) => ({ id, name: memberNameById.get(id) ?? "—" }));
+
+  // A report that began as a concern about a task holder (plan §2.8): the handler can
+  // pause that holder's grants from here. Only returned to someone who may settle it.
+  const objectionByReport = new Map<string, Awaited<ReturnType<typeof getObjectionForConflictReport>>>();
+  await Promise.all(
+    reports.map(async (r) => {
+      objectionByReport.set(r.id, await getObjectionForConflictReport(viewing, r.id));
+    }),
+  );
 
   const exclusionsByReport = new Map<string, { memberId: string; addedBy: string }[]>();
   await Promise.all(
@@ -148,7 +160,36 @@ export default async function ConflictReportsPage({
                       {r.escalated && <Tag tone="warning">escalated</Tag>}
                       {overdue && <Tag tone="danger">overdue for acknowledgment</Tag>}
                     </div>
-                    {r.description && <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">{r.description}</p>}
+                    {r.description && <p className="mt-2 whitespace-pre-line text-[length:var(--text-body)] text-[var(--text)]">{r.description}</p>}
+
+                    {(() => {
+                      const o = objectionByReport.get(r.id);
+                      if (!o) return null;
+                      return (
+                        <div className="mt-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
+                          <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                            About {o.holderName} as a holder of{" "}
+                            <Link href={`/tasks/${o.taskId}`} className="text-[var(--accent-1)] hover:underline">{o.taskTitle}</Link>.
+                            {" "}You can pause what the task grants them (they keep the task) until this is resolved.
+                          </p>
+                          {o.paused ? (
+                            <form action={resumeHolderGrantsAction} className="mt-2 flex flex-wrap items-center gap-2">
+                              <Tag tone="danger">grants paused</Tag>
+                              <input type="hidden" name="taskId" value={o.taskId} />
+                              <input type="hidden" name="objectionId" value={o.id} />
+                              <button type="submit" className={BUTTON_SECONDARY}>Resume their grants</button>
+                            </form>
+                          ) : (
+                            <form action={pauseHolderGrantsAction} className="mt-2 flex flex-wrap gap-2">
+                              <input type="hidden" name="taskId" value={o.taskId} />
+                              <input type="hidden" name="objectionId" value={o.id} />
+                              <input type="text" name="reason" required placeholder="Why pause" className={INPUT} />
+                              <button type="submit" className={BUTTON_PRIMARY}>Pause {o.holderName}&rsquo;s grants</button>
+                            </form>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {exclusions.length > 0 && (
                       <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">

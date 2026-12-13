@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "You can raise a concern about someone holding a task",
+    summary:
+      "Anyone can now say, with a short reason and at any time, that they have a concern about someone who holds a task. What happens next depends on whether it is about the work or about conduct or safety.",
+    points: [
+      "On a task, next to each holder, choose Raise a concern about this holder. You say whether it is about the work (not doing it, not a good fit) or about conduct or safety, and give a reason.",
+      "If enough people raise concerns about the work (two, to begin with; your community can change it in Settings, Coordination), the community is asked whether it still backs that person. They stand for endorsement, anyone else can put themselves forward, and they keep the task and what it grants until the round closes. If they are endorsed again they carry on; if not, they become outgoing and the people who were endorsed take the seat.",
+      "A concern about conduct or safety never becomes a vote. It goes to the conflict team, who can pause what the task grants that person (they keep the task) while it is looked into. If nobody else is on the conflict team it goes to the mediation body, then to admins.",
+      "Who raised a concern is seen by whoever settles it, and by you. The person it is about is told that a round opened or that their grants are paused, never by whom.",
+    ],
+    source: "permissions overhaul: objections to a task holder",
+  },
+  {
+    date: "2026-12-13",
     title: "A new event's admins replace the old event's",
     summary:
       "Until now, the admins from an earlier event kept their admin rights until somebody removed them. Now they step aside on their own once the next event's admins are in place.",

@@ -18,6 +18,11 @@ import {
   claimAsShadow,
   claimOrRequestToJoin,
   confirmContinuing,
+  pauseHolderGrants,
+  raiseObjection,
+  resolveObjection,
+  resumeHolderGrants,
+  withdrawObjection,
   confirmTaskMilestone,
   setTaskMilestoneDone,
   createRequirement,
@@ -1024,4 +1029,66 @@ export async function resumeAction(formData: FormData) {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/board");
   revalidatePath("/dashboard");
+}
+
+// Concerns about a holder (permissions overhaul plan §2.8). Anyone may raise one,
+// at any time, with a reason; the handlers of a conduct concern may pause and
+// resume the holder's grants and settle it.
+export async function raiseObjectionAction(formData: FormData) {
+  const actor = await requireMember();
+  const taskId = String(formData.get("taskId"));
+  try {
+    const kind = String(formData.get("kind")) === "conduct" ? "conduct" : "work";
+    await raiseObjection(actor, taskId, String(formData.get("holderMemberId")), kind, String(formData.get("reason") ?? ""));
+  } catch (err) {
+    redirectWithError(taskId, err);
+  }
+  revalidatePath(`/tasks/${taskId}`);
+}
+
+export async function withdrawObjectionAction(formData: FormData) {
+  const actor = await requireMember();
+  const taskId = String(formData.get("taskId"));
+  try {
+    await withdrawObjection(actor, String(formData.get("objectionId")));
+  } catch (err) {
+    redirectWithError(taskId, err);
+  }
+  revalidatePath(`/tasks/${taskId}`);
+}
+
+export async function pauseHolderGrantsAction(formData: FormData) {
+  const actor = await requireMember();
+  const taskId = String(formData.get("taskId"));
+  const returnTo = validReturnTo(taskId, formData);
+  try {
+    await pauseHolderGrants(actor, String(formData.get("objectionId")), String(formData.get("reason") ?? ""));
+  } catch (err) {
+    redirectWithError(taskId, err, returnTo);
+  }
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/conflict-reports");
+}
+
+export async function resumeHolderGrantsAction(formData: FormData) {
+  const actor = await requireMember();
+  const taskId = String(formData.get("taskId"));
+  try {
+    await resumeHolderGrants(actor, String(formData.get("objectionId")));
+  } catch (err) {
+    redirectWithError(taskId, err);
+  }
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/conflict-reports");
+}
+
+export async function resolveObjectionAction(formData: FormData) {
+  const actor = await requireMember();
+  const taskId = String(formData.get("taskId"));
+  try {
+    await resolveObjection(actor, String(formData.get("objectionId")), String(formData.get("note") ?? ""));
+  } catch (err) {
+    redirectWithError(taskId, err);
+  }
+  revalidatePath(`/tasks/${taskId}`);
 }

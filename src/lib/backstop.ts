@@ -5,6 +5,7 @@ import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError } from "./errors";
 import { sendBackstopHardFlagEmail } from "./mailer";
 import { notify } from "./notifications/dispatch";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -38,6 +39,7 @@ export async function resolveBackstopHolders(
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     )
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
@@ -72,6 +74,7 @@ export async function isBackstopForScope(actor: Member, cycleId: string | null):
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     )
     .where(
@@ -111,6 +114,7 @@ export async function listBackstopScopesForMember(actor: Member): Promise<(strin
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     );
   return [...new Set(rows.map((r) => r.cycleId))];
@@ -147,6 +151,7 @@ export async function listBackstopHoldersForScopes(
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     )
     .innerJoin(member, eq(member.id, taskAssignment.memberId))

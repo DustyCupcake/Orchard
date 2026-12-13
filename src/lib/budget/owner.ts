@@ -8,6 +8,7 @@ import { isModuleOpenToEveryone } from "../permissions";
 import { isAdmin } from "../settings/admins";
 import type { NeedsAction } from "../needs-action";
 import { getBudgetCycle, listActiveBudgetCycles } from "./cycles";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 type BudgetCycleRow = typeof budgetCycle.$inferSelect;
@@ -52,6 +53,7 @@ export async function holdsBudgetGrant(actor: Member, cycleRow: Pick<BudgetCycle
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
         cycleRow.cycleId === null ? isNull(task.cycleId) : eq(task.cycleId, cycleRow.cycleId),
       ),
     );
@@ -145,6 +147,7 @@ export async function scopeHasHolder(communityId: string, cycleId: string | null
         eq(permissionGrant.moduleKey, "budget"),
         eq(task.communityId, communityId),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
         cycleId === null ? isNull(task.cycleId) : eq(task.cycleId, cycleId),
       ),
     )

@@ -9,6 +9,7 @@ import { listOutstandingQuestions, stillOwesAnswer } from "./profile-questions/a
 import { isModuleEnabled } from "./modules";
 export { formatEventDates } from "./event-dates";
 import { listGrantingTaskIds } from "./permissions";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 type ProfileQuestion = typeof profileQuestion.$inferSelect;
@@ -81,7 +82,7 @@ async function holdsRecruitmentTask(actor: Member) {
   const [held] = await db
     .select({ taskId: taskAssignment.taskId })
     .from(taskAssignment)
-    .where(and(inArray(taskAssignment.taskId, grantingTaskIds), eq(taskAssignment.memberId, actor.id), eq(taskAssignment.isShadow, false)))
+    .where(and(inArray(taskAssignment.taskId, grantingTaskIds), eq(taskAssignment.memberId, actor.id), eq(taskAssignment.isShadow, false), holdsGrants))
     .limit(1);
   return Boolean(held);
 }

@@ -220,6 +220,7 @@ export async function confirmContinuing(actor: Member, taskId: string): Promise<
               eq(taskAssignment.taskId, taskId),
               eq(taskAssignment.isShadow, false),
               isNull(taskAssignment.confirmationLapsedAt),
+              isNull(taskAssignment.displacedAt),
             ),
           );
         if (others.length >= current.capacity) {

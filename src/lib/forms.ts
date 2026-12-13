@@ -17,6 +17,7 @@ import {
 } from "./field-shape";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "./permissions";
 import { recordSettingChanges } from "./settings/history";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -830,6 +831,7 @@ async function listHeldFeedbackReviewScopes(actor: Member): Promise<Set<string |
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
       ),
     );
   return new Set(rows.map((r) => r.cycleId));

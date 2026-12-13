@@ -1,6 +1,7 @@
 import { boolean, pgEnum, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
 import { task } from "./task";
 import { member } from "./member";
+import { objectionRound } from "./holder-objection";
 
 export const browseInterestStatusEnum = pgEnum("browse_interest_status", [
   "open",
@@ -27,4 +28,9 @@ export const browseInterest = pgTable("browse_interest", {
   expressedAt: timestamp("expressed_at", { withTimezone: true }).notNull().defaultNow(),
   reachedOut: boolean("reached_out").notNull().default(false),
   status: browseInterestStatusEnum("status").notNull().default("open"),
+  // Set on a candidacy in a one-off endorsement round opened by objections to a
+  // holder (src/lib/tasks/objections.ts): it follows that round's window and
+  // threshold rather than the task's openness, and the scheduled close-out of
+  // ordinary browse windows leaves it alone.
+  objectionRoundId: uuid("objection_round_id").references(() => objectionRound.id),
 });

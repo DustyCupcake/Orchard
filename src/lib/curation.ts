@@ -4,6 +4,7 @@ import { member, openPermissionGrant, permissionGrant, task, taskAssignment } fr
 import { ForbiddenError, NotFoundError } from "./errors";
 import { isModuleOpenToEveryone, type PermissionModuleKey } from "./permissions";
 import { isAdmin, isAdminHolder } from "./settings/admins";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof member.$inferSelect;
 
@@ -111,6 +112,7 @@ export async function resolveCurationCoverage(
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     )
     .where(

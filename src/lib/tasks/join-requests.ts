@@ -161,6 +161,7 @@ export async function listJoinRequestApproverIds(
         eq(taskAssignment.taskId, taskRow.id),
         eq(taskAssignment.isShadow, false),
         isNull(taskAssignment.confirmationLapsedAt),
+        isNull(taskAssignment.displacedAt),
       ),
     );
   const coordinators = await listCoordinatorIdsForScope(taskRow.communityId, {
@@ -268,6 +269,7 @@ export async function canResolveJoinRequest(
         eq(taskAssignment.taskId, taskRow.id),
         eq(taskAssignment.isShadow, false),
         isNull(taskAssignment.confirmationLapsedAt),
+        isNull(taskAssignment.displacedAt),
       ),
     );
   const actorHolds = holders.some((h) => h.memberId === actor.id);
