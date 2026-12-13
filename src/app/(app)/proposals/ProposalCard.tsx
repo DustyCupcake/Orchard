@@ -75,6 +75,7 @@ export default async function ProposalCard({
   suggestedMemberName,
   canGrantPermissions,
   canActivate,
+  canDecline,
   elsewhereHolderByModule,
   cyclesEnabled,
   cycles,
@@ -92,6 +93,8 @@ export default async function ProposalCard({
   canGrantPermissions: boolean;
   // Whether the viewer curates anywhere; the activation form is hidden otherwise.
   canActivate: boolean;
+  // The proposer (to withdraw) or a curator; the server enforces it.
+  canDecline: boolean;
   elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>>;
   cyclesEnabled: boolean;
   // The new task's own placement select — its grants' scopes derive
@@ -363,13 +366,15 @@ export default async function ProposalCard({
             </p>
           )}
 
-          <form action={declineProposalAction} className="mt-2 flex gap-2">
-            <input type="hidden" name="proposalId" value={proposal.id} />
-            <input type="text" name="reason" placeholder="reason (optional)" className={`${INPUT} flex-1`} />
-            <button type="submit" className={BUTTON_SECONDARY}>
-              Decline
-            </button>
-          </form>
+          {canDecline && (
+            <form action={declineProposalAction} className="mt-2 flex gap-2">
+              <input type="hidden" name="proposalId" value={proposal.id} />
+              <input type="text" name="reason" placeholder="reason (optional)" className={`${INPUT} flex-1`} />
+              <button type="submit" className={BUTTON_SECONDARY}>
+                Decline
+              </button>
+            </form>
+          )}
         </>
       )}
     </div>

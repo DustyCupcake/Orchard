@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accompaniment, admission, community, member, memberIdentity, requirement, task, taskAssignment, taskComment, tier } from "@/db/schema";
-import { createFixtures, grantPermission, insertTask, resetDatabase, setLanes } from "./helpers";
+import { createFixtures, grantPermission, holdGrantTask, insertMember, insertTask, resetDatabase, setLanes } from "./helpers";
+import { addSuggestions } from "@/lib/tasks/suggestions";
 import { admitArrival, createAdmissionArrival } from "@/lib/recruitment";
 import { claimTask, finishTask } from "@/lib/tasks";
 import { updateCommunity } from "@/lib/settings";
-import { askForSomeoneElse, ensureAccompaniment, getAccompaniedMemberId, getMyAccompaniment, runAccompaniments } from "@/lib/accompaniment";
+import { askForSomeoneElse, claimAccompanimentTask, ensureAccompaniment, getAccompaniedMemberId, getMyAccompaniment, runAccompaniments } from "@/lib/accompaniment";
 import { ConflictError, NotFoundError } from "@/lib/errors";
 
 // docs/plans/accompaniment-plan.md, step 1: a new member has someone to ask questions of, the
@@ -249,5 +250,76 @@ describe("a task someone finishes by hand", () => {
     await runAccompaniments();
     const [row] = await db.select().from(accompaniment).where(and(eq(accompaniment.id, accompanimentRow!.id)));
     expect(row.endedAt).not.toBeNull();
+  });
+});
+
+// Security review H1: claimAccompanimentAction used to call claimTask with a client-chosen task
+// id, and claimTask checks neither openness nor endorsement.
+describe("claiming an accompaniment from the dashboard", () => {
+  beforeEach(resetDatabase);
+
+  async function makeCoordinator(setup: Awaited<ReturnType<typeof setUp>>) {
+    const carol = await insertMember(setup.community.id, "Carol");
+    await holdGrantTask(carol, setup.branch.id, "branch_coordination");
+    return carol;
+  }
+
+  it("claims directly only the accompaniment task the member was suggested on", async () => {
+    const setup = await setUp();
+    const { accompanimentRow } = await admit(setup);
+    const taskId = accompanimentRow!.taskId;
+    await makeCoordinator(setup);
+    // Coordination approval would stop an ordinary claim; the suggestion is the invitation.
+    await db.update(task).set({ openness: "coordination_approved" }).where(eq(task.id, taskId));
+    await addSuggestions(db, [{ taskId, memberId: setup.bob.id, reason: "said_yes" }]);
+
+    await claimAccompanimentTask(setup.bob, taskId);
+
+    const holders = await db.select().from(taskAssignment).where(eq(taskAssignment.taskId, taskId));
+    expect(holders.map((h) => h.memberId)).toEqual([setup.bob.id]);
+  });
+
+  it("sends anyone who was not suggested through the ordinary claim path (a request here)", async () => {
+    const setup = await setUp();
+    const { accompanimentRow } = await admit(setup);
+    const taskId = accompanimentRow!.taskId;
+    await makeCoordinator(setup);
+    await db.update(task).set({ openness: "coordination_approved" }).where(eq(task.id, taskId));
+
+    const result = await claimAccompanimentTask(setup.bob, taskId);
+
+    expect(result).toMatchObject({ status: "requested" });
+    expect(await db.select().from(taskAssignment).where(eq(taskAssignment.taskId, taskId))).toHaveLength(0);
+  });
+
+  it("will not claim an endorsed Admins task, however the form is forged", async () => {
+    const setup = await setUp();
+    const adminTask = await insertTask(setup.community.id, setup.branch.id, setup.alice.id, {
+      title: "Admins",
+      openness: "community_endorsed",
+      capacity: null,
+      endorsementThreshold: 2,
+      browsePeriodEnd: new Date(Date.now() + 7 * DAY),
+    });
+    await grantPermission(setup.community.id, "admin", adminTask.id);
+    // Even a suggestion row on a task that is not an accompaniment changes nothing.
+    await addSuggestions(db, [{ taskId: adminTask.id, memberId: setup.bob.id, reason: "suggested" }]);
+
+    await expect(claimAccompanimentTask(setup.bob, adminTask.id)).rejects.toThrow(ConflictError);
+    expect(await db.select().from(taskAssignment).where(eq(taskAssignment.taskId, adminTask.id))).toHaveLength(0);
+  });
+
+  it("does not let a non-accompaniment task skip coordination approval", async () => {
+    const setup = await setUp();
+    await makeCoordinator(setup);
+    const ordinary = await insertTask(setup.community.id, setup.branch.id, setup.alice.id, {
+      openness: "coordination_approved",
+    });
+    await addSuggestions(db, [{ taskId: ordinary.id, memberId: setup.bob.id, reason: "suggested" }]);
+
+    const result = await claimAccompanimentTask(setup.bob, ordinary.id);
+
+    expect(result).toMatchObject({ status: "requested" });
+    expect(await db.select().from(taskAssignment).where(eq(taskAssignment.taskId, ordinary.id))).toHaveLength(0);
   });
 });

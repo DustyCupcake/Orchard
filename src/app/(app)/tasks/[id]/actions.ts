@@ -151,9 +151,9 @@ export async function addResourceAction(formData: FormData) {
 // Backs the details form on the task edit screen (/tasks/[id]/edit) —
 // the only place a task's core fields (title, description, branch, cycle,
 // phase, effort, capacity, critical, tags) are edited after creation.
-// Open to any member for the everyday fields; placement and criticality
-// need curation (updateTask enforces it, and the form hides them from
-// anyone who lacks it). Submitting a blank
+// The everyday fields are for the task's holders and its curators; placement
+// and criticality need curation (updateTask enforces both, and the form hides
+// the latter from anyone who lacks it). Submitting a blank
 // "No cycle" clears the cycle and likewise "No phase" clears the phase;
 // updateTask itself guards the "phase belongs to the resulting cycle"
 // invariant when the two are changed together. Saving returns to the
@@ -345,12 +345,10 @@ export async function splitSubtaskAction(formData: FormData) {
       : { hours_per_week: Number(hoursPerWeekRaw) || 1 };
 
   const capacityRaw = String(formData.get("capacity") ?? "");
-  const branchId = String(formData.get("branchId") ?? "") || undefined;
 
   let created;
   try {
     const input = splitSubtaskInput.parse({
-      branchId,
       title: String(formData.get("title") ?? ""),
       description: String(formData.get("description") ?? ""),
       effort,

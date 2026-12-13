@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { accompaniment, admission, admissionSupport, community, cycle, evaluation, member, profileAnswer, profileQuestion, recruitmentDecision, sensitiveFieldAccessRule, task, taskAssignment, taskMilestone } from "@/db/schema";
+import { accompaniment, admission, admissionSupport, community, cycle, evaluation, member, profileAnswer, profileQuestion, recruitmentDecision, sensitiveFieldAccessRule, task, taskAssignment, taskMilestone, taskSuggestion } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, NotFoundError } from "./errors";
-import { createRequirement, createTask } from "./tasks";
+import { claimOrRequestToJoin, claimTask, createRequirement, createTask } from "./tasks";
 import { addComment } from "./tasks/notes";
 import { addSuggestions } from "./tasks/suggestions";
 import { releaseAssignmentInTx } from "./tasks/lifecycle";
@@ -479,6 +479,38 @@ export async function getAccompaniedMemberId(taskId: string): Promise<string | n
     .where(eq(accompaniment.taskId, taskId));
   if (!row || row.endedAt || row.status === "done") return null;
   return row.memberId;
+}
+
+/**
+ * "I'll accompany them" on a dashboard suggestion. The direct claim (the invited accompanier
+ * simply takes it, no request to approve) is for exactly one thing: the open accompaniment
+ * task of a new member, for a person who was named on it as someone with a reason to be asked
+ * and who is not the new member themselves. For anything else — an arbitrary task id from a
+ * forged form, a task that is not an accompaniment, one the actor was never suggested on —
+ * this is the ordinary claim path, with its openness and endorsement checks, so the action
+ * cannot be used to take a task (Admins included) around them (security review H1;
+ * claimTask itself checks neither). Returns whichever the claim path returned.
+ */
+export async function claimAccompanimentTask(actor: Member, taskId: string) {
+  const [meant] = await db
+    .select({ taskId: accompaniment.taskId })
+    .from(accompaniment)
+    .innerJoin(task, eq(accompaniment.taskId, task.id))
+    .innerJoin(taskSuggestion, and(eq(taskSuggestion.taskId, task.id), eq(taskSuggestion.memberId, actor.id)))
+    .where(
+      and(
+        eq(accompaniment.taskId, taskId),
+        eq(accompaniment.communityId, actor.communityId),
+        isNotNull(accompaniment.arrivalId),
+        isNull(accompaniment.endedAt),
+        ne(accompaniment.memberId, actor.id),
+        eq(task.communityId, actor.communityId),
+        eq(task.status, "unclaimed"),
+      ),
+    )
+    .limit(1);
+  if (meant) return claimTask(actor, taskId);
+  return claimOrRequestToJoin(actor, taskId);
 }
 
 /**

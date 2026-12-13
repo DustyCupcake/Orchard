@@ -3,8 +3,9 @@ import { z } from "zod";
 import { db } from "@/db";
 import { member, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { ForbiddenError, NotFoundError } from "../errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isAuthorizedToWaive } from "../coordination";
+import { taskCarriesSensitiveGrant } from "../permissions";
 import { performClaimInTx } from "./lifecycle";
 
 type Member = typeof memberTable.$inferSelect;
@@ -31,11 +32,26 @@ export async function waiveAndClaim(
   input: WaiveAndClaimInput,
 ) {
   const [taskRow] = await db
-    .select({ id: task.id, branchId: task.branchId, cycleId: task.cycleId, communityId: task.communityId })
+    .select({
+      id: task.id,
+      branchId: task.branchId,
+      cycleId: task.cycleId,
+      communityId: task.communityId,
+      openness: task.openness,
+    })
     .from(task)
     .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)));
   if (!taskRow) {
     throw new NotFoundError("Task not found");
+  }
+
+  // Endorsement is the community's chosen route onto this task, and a waiver
+  // would walk round it (candidacies, endorsements and confirmation never
+  // happen). Nomination refuses endorsed tasks for the same reason.
+  if (taskRow.openness === "community_endorsed") {
+    throw new ConflictError(
+      "This task requires community endorsement — waiving a requirement doesn't apply here",
+    );
   }
 
   const authorized = await isAuthorizedToWaive(
@@ -55,6 +71,14 @@ export async function waiveAndClaim(
     .where(and(eq(member.id, input.memberId), eq(member.communityId, actor.communityId)));
   if (!targetMember) {
     throw new NotFoundError("Member not found in your community");
+  }
+
+  // A waiver skips the task's requirements and openness, so it must not be a
+  // way to put yourself on a task that carries a sensitive grant (Admins,
+  // Budget, View-as...). Claim it the ordinary way, or have someone else
+  // waive you in.
+  if (targetMember.id === actor.id && (await taskCarriesSensitiveGrant(actor.communityId, taskId))) {
+    throw new ForbiddenError("You can't waive yourself onto a task that carries a sensitive permission");
   }
 
   return db.transaction((tx) =>

@@ -27,7 +27,7 @@ import {
   taskWikiRevision,
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { isRealCuratorFor, requireCuratorFor } from "../curation";
+import { isCuratorFor, isRealCuratorFor, requireCuratorFor } from "../curation";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import {
   allowsMultipleGrants,
@@ -478,100 +478,143 @@ function changesStructure(
   return false;
 }
 
+// Whether the edit changes any content field (title, description, tags,
+// effort, magnitude, capacity). Compared against the stored row, like
+// changesStructure, so resubmitting an unchanged value is not an edit.
+function changesContent(existing: typeof task.$inferSelect, input: UpdateTaskInput): boolean {
+  if (input.title !== undefined && input.title !== existing.title) return true;
+  if (input.description !== undefined && input.description !== existing.description) return true;
+  if (input.tags !== undefined && JSON.stringify(input.tags) !== JSON.stringify(existing.tags)) return true;
+  if (input.effort !== undefined && input.effort !== existing.effort) return true;
+  if (
+    input.effortMagnitude !== undefined &&
+    JSON.stringify(input.effortMagnitude) !== JSON.stringify(existing.effortMagnitude)
+  ) {
+    return true;
+  }
+  if (input.capacity !== undefined && input.capacity !== existing.capacity) return true;
+  return false;
+}
+
+// The whole read-check-write runs in one transaction with the task row locked
+// (FOR UPDATE), after the same advisory lock the grant writers take, so a
+// concurrent move or claim cannot change the placement or holders between the
+// curation check and the write (security review L2). Lock order is advisory
+// then row, the same as setPermissionGrant / addPermissionGrant.
 export async function updateTask(actor: Member, taskId: string, input: UpdateTaskInput) {
-  const [existing] = await db
-    .select()
-    .from(task)
-    .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)));
-  if (!existing) {
-    throw new NotFoundError("Task not found");
-  }
-
-  if (input.branchId && input.branchId !== existing.branchId) {
-    const [branchRow] = await db
+  return db.transaction(async (tx) => {
+    await lockPermissionGrantTask(tx, taskId);
+    const [existing] = await tx
       .select()
-      .from(branch)
-      .where(and(eq(branch.id, input.branchId), eq(branch.communityId, actor.communityId)));
-    if (!branchRow) {
-      throw new NotFoundError("Branch not found in your community");
+      .from(task)
+      .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)))
+      .for("update");
+    if (!existing) {
+      throw new NotFoundError("Task not found");
     }
-  }
 
-  // A task's phase must belong to the cycle it ends up in — moving a
-  // task to another cycle (or clearing its cycle) while it still points
-  // at a phase from the old cycle leaves it dangling. The task page's
-  // Edit panel is one such path (its phase select lists the *current*
-  // cycle's phases), but this guard lives here so the invariant holds
-  // for every updater, REST PATCH included. When the cycle changes: an
-  // unnamed phase is dropped, and a named phase that isn't in the new
-  // cycle is dropped too. This runs BEFORE validation so the resulting
-  // phase is used for validation.
-  if (input.cycleId !== undefined && input.cycleId !== existing.cycleId) {
-    if (input.phaseId === undefined) {
-      input.phaseId = null;
-    } else if (input.phaseId !== null) {
-      const [phaseRow] = await db
-        .select({ phaseCycleId: phase.cycleId })
-        .from(phase)
-        .where(eq(phase.id, input.phaseId));
-      if (!phaseRow || phaseRow.phaseCycleId !== input.cycleId) input.phaseId = null;
+    if (input.branchId && input.branchId !== existing.branchId) {
+      const [branchRow] = await tx
+        .select()
+        .from(branch)
+        .where(and(eq(branch.id, input.branchId), eq(branch.communityId, actor.communityId)));
+      if (!branchRow) {
+        throw new NotFoundError("Branch not found in your community");
+      }
     }
-  }
 
-  const resultingCycleId = input.cycleId !== undefined ? input.cycleId : existing.cycleId;
-  const resultingPhaseId = input.phaseId !== undefined ? input.phaseId : existing.phaseId;
+    // A task's phase must belong to the cycle it ends up in — moving a
+    // task to another cycle (or clearing its cycle) while it still points
+    // at a phase from the old cycle leaves it dangling. The task page's
+    // Edit panel is one such path (its phase select lists the *current*
+    // cycle's phases), but this guard lives here so the invariant holds
+    // for every updater, REST PATCH included. When the cycle changes: an
+    // unnamed phase is dropped, and a named phase that isn't in the new
+    // cycle is dropped too. This runs BEFORE validation so the resulting
+    // phase is used for validation.
+    if (input.cycleId !== undefined && input.cycleId !== existing.cycleId) {
+      if (input.phaseId === undefined) {
+        input.phaseId = null;
+      } else if (input.phaseId !== null) {
+        const [phaseRow] = await tx
+          .select({ phaseCycleId: phase.cycleId })
+          .from(phase)
+          .where(eq(phase.id, input.phaseId));
+        if (!phaseRow || phaseRow.phaseCycleId !== input.cycleId) input.phaseId = null;
+      }
+    }
 
-  // Validate destination cycle and phase
-  await validateCycleBelongsToCommunity(actor, resultingCycleId);
-  await validatePhaseBelongsToCycle(actor, resultingCycleId, resultingPhaseId);
+    const resultingCycleId = input.cycleId !== undefined ? input.cycleId : existing.cycleId;
+    const resultingPhaseId = input.phaseId !== undefined ? input.phaseId : existing.phaseId;
 
-  const resultingOpenness = input.openness ?? existing.openness;
-  const resultingBrowsePeriodEnd =
-    input.browsePeriodEnd !== undefined
-      ? input.browsePeriodEnd
-        ? new Date(input.browsePeriodEnd)
-        : null
-      : existing.browsePeriodEnd;
-  const resultingThreshold =
-    input.endorsementThreshold !== undefined
-      ? input.endorsementThreshold
-      : existing.endorsementThreshold;
-  requireEndorsementFields(resultingOpenness, resultingBrowsePeriodEnd, resultingThreshold);
+    // Validate destination cycle and phase
+    await validateCycleBelongsToCommunity(actor, resultingCycleId);
+    await validatePhaseBelongsToCycle(actor, resultingCycleId, resultingPhaseId);
 
-  // Structure is a curation act, ordinary editing is not (plan §2.1). Title,
-  // description, tags, effort, magnitude and capacity stay with whoever can
-  // edit the task, so a holder can still raise capacity to ask for help.
-  // "Structural" means the value actually changes: the edit form resubmits
-  // every field, and an unchanged one must not turn a holder's edit into a
-  // curation request. A move needs curation over where the task is now AND
-  // where it ends up — otherwise a Fruit curator could push a task out of
-  // reach, or pull one in from a branch they do not shape.
-  const resultingBranchId = input.branchId ?? existing.branchId;
-  const structuralChange = changesStructure(existing, input, {
-    cycleId: resultingCycleId,
-    phaseId: resultingPhaseId,
-    browsePeriodEnd: resultingBrowsePeriodEnd,
-  });
-  if (structuralChange) {
-    await requireCuratorFor(
-      actor,
-      { branchId: existing.branchId, cycleId: existing.cycleId },
-      { branchId: resultingBranchId, cycleId: resultingCycleId },
-    );
-  }
+    const resultingOpenness = input.openness ?? existing.openness;
+    const resultingBrowsePeriodEnd =
+      input.browsePeriodEnd !== undefined
+        ? input.browsePeriodEnd
+          ? new Date(input.browsePeriodEnd)
+          : null
+        : existing.browsePeriodEnd;
+    const resultingThreshold =
+      input.endorsementThreshold !== undefined
+        ? input.endorsementThreshold
+        : existing.endorsementThreshold;
+    requireEndorsementFields(resultingOpenness, resultingBrowsePeriodEnd, resultingThreshold);
 
-  // If the task's cycle is changing and it carries single-cardinality grants,
-  // check for destination collisions. (This used to claim it required Admin
-  // and never checked; any move is now gated by curation over both ends,
-  // above, and only a changed openness on a grant-carrying task needs Admin.)
-  const cycleIsChanging = input.cycleId !== undefined && input.cycleId !== existing.cycleId;
-  if (cycleIsChanging) {
-    const grantScopes = await getSingleCardinalityGrantScopesForTask(actor.communityId, taskId);
-    if (grantScopes.length > 0) {
-      // Require Admin to move a task that carries authority
-      await db.transaction(async (tx) => {
-        // Acquire locks on the task and affected scopes in deterministic order
-        await lockPermissionGrantTask(tx, taskId);
+    // Structure is a curation act, and so is editing somebody else's task
+    // (plan §2.1). Content (title, description, tags, effort, magnitude,
+    // capacity) stays with the task's holders — a non-shadow holder can still
+    // raise capacity to ask for help — and curators for its placement can
+    // edit it too; open curation still means everyone. Capacity is a content
+    // edit on purpose: raising it on a full task that carries a grant would
+    // otherwise be a way for anyone to make room for themselves (review M1).
+    // "Structural" means the value actually changes: the edit form resubmits
+    // every field, and an unchanged one must not turn a holder's edit into a
+    // curation request. A move needs curation over where the task is now AND
+    // where it ends up — otherwise a Fruit curator could push a task out of
+    // reach, or pull one in from a branch they do not shape.
+    const resultingBranchId = input.branchId ?? existing.branchId;
+    const structuralChange = changesStructure(existing, input, {
+      cycleId: resultingCycleId,
+      phaseId: resultingPhaseId,
+      browsePeriodEnd: resultingBrowsePeriodEnd,
+    });
+    if (structuralChange) {
+      await requireCuratorFor(
+        actor,
+        { branchId: existing.branchId, cycleId: existing.cycleId },
+        { branchId: resultingBranchId, cycleId: resultingCycleId },
+      );
+    }
+    if (changesContent(existing, input)) {
+      const [holds] = await tx
+        .select({ taskId: taskAssignment.taskId })
+        .from(taskAssignment)
+        .where(
+          and(
+            eq(taskAssignment.taskId, taskId),
+            eq(taskAssignment.memberId, actor.id),
+            eq(taskAssignment.isShadow, false),
+          ),
+        );
+      if (!holds && !(await isCuratorFor(actor, { branchId: existing.branchId, cycleId: existing.cycleId }))) {
+        throw new ForbiddenError("Only a holder of this task or a task curator can edit it");
+      }
+    }
+
+    // If the task's cycle is changing and it carries single-cardinality grants,
+    // check for destination collisions. (This used to claim it required Admin
+    // and never checked; any move is now gated by curation over both ends,
+    // above, and only a changed openness on a grant-carrying task needs Admin.)
+    const cycleIsChanging = input.cycleId !== undefined && input.cycleId !== existing.cycleId;
+    if (cycleIsChanging) {
+      const grantScopes = await getSingleCardinalityGrantScopesForTask(actor.communityId, taskId);
+      if (grantScopes.length > 0) {
+        // The task lock is already held (above); take the affected scopes in
+        // deterministic order.
         await lockSingleCardinalityGrantScopes(
           tx,
           grantScopes.map((s) => ({ ...s, cycleId: existing.cycleId })).concat(
@@ -591,126 +634,134 @@ export async function updateTask(actor: Member, taskId: string, input: UpdateTas
           moduleKeys,
           taskId,
         );
-      });
+      }
     }
-  }
 
-  // Openness is an authority control, not a cosmetic field: which rung of the
-  // approval ladder a permission-granting task sits on is what decides who can
-  // take the role. The cycle move above is guarded for exactly that reason, and
-  // openness was not — so `PATCH /api/tasks/[id]` (which takes the whole
-  // updateTaskInput behind requireWriteMember, i.e. any member) could retune
-  // the ladder on someone else's task.
-  //
-  // Which rung a task sits on is the community's choice, including for a task
-  // that grants Admins: requireAdmins counts any holder of an admin-granting
-  // task whatever its openness, so changing it never strips anyone's access.
-  // It still needs requireAdmins while the task carries a grant, because it
-  // changes who can take that role.
-  const opennessIsChanging =
-    input.openness !== undefined && input.openness !== existing.openness;
-  if (opennessIsChanging) {
-    const grantedModules = await listModuleKeysGrantedByTask(actor.communityId, taskId);
-    if (grantedModules.size > 0) {
-      await requireAdmins(actor);
+    // Openness is an authority control, not a cosmetic field: which rung of the
+    // approval ladder a permission-granting task sits on is what decides who can
+    // take the role. The cycle move above is guarded for exactly that reason, and
+    // openness was not — so `PATCH /api/tasks/[id]` (which takes the whole
+    // updateTaskInput behind requireWriteMember, i.e. any member) could retune
+    // the ladder on someone else's task.
+    //
+    // Which rung a task sits on is the community's choice, including for a task
+    // that grants Admins: requireAdmins counts any holder of an admin-granting
+    // task whatever its openness, so changing it never strips anyone's access.
+    // It still needs requireAdmins while the task carries a grant, because it
+    // changes who can take that role.
+    const opennessIsChanging =
+      input.openness !== undefined && input.openness !== existing.openness;
+    if (opennessIsChanging) {
+      const grantedModules = await listModuleKeysGrantedByTask(actor.communityId, taskId);
+      if (grantedModules.size > 0) {
+        await requireAdmins(actor);
+      }
     }
-  }
 
-  const [updated] = await db
-    .update(task)
-    .set({
-      ...(input.branchId !== undefined && { branchId: input.branchId }),
-      ...(input.cycleId !== undefined && { cycleId: input.cycleId }),
-      ...(input.phaseId !== undefined && { phaseId: input.phaseId }),
-      ...(input.title !== undefined && { title: input.title }),
-      ...(input.description !== undefined && { description: input.description }),
-      ...(input.tags !== undefined && { tags: input.tags }),
-      ...(input.effort !== undefined && { effort: input.effort }),
-      ...(input.effortMagnitude !== undefined && { effortMagnitude: input.effortMagnitude }),
-      ...(input.capacity !== undefined && { capacity: input.capacity }),
-      ...(input.openness !== undefined && { openness: input.openness }),
-      ...(input.endorsementThreshold !== undefined && {
-        endorsementThreshold: input.endorsementThreshold,
-      }),
-      ...(input.critical !== undefined && { critical: input.critical }),
-      ...(input.browsePeriodEnd !== undefined && {
-        browsePeriodEnd: input.browsePeriodEnd ? new Date(input.browsePeriodEnd) : null,
-      }),
-    })
-    .where(eq(task.id, taskId))
-    .returning();
+    const [updated] = await tx
+      .update(task)
+      .set({
+        ...(input.branchId !== undefined && { branchId: input.branchId }),
+        ...(input.cycleId !== undefined && { cycleId: input.cycleId }),
+        ...(input.phaseId !== undefined && { phaseId: input.phaseId }),
+        ...(input.title !== undefined && { title: input.title }),
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.tags !== undefined && { tags: input.tags }),
+        ...(input.effort !== undefined && { effort: input.effort }),
+        ...(input.effortMagnitude !== undefined && { effortMagnitude: input.effortMagnitude }),
+        ...(input.capacity !== undefined && { capacity: input.capacity }),
+        ...(input.openness !== undefined && { openness: input.openness }),
+        ...(input.endorsementThreshold !== undefined && {
+          endorsementThreshold: input.endorsementThreshold,
+        }),
+        ...(input.critical !== undefined && { critical: input.critical }),
+        ...(input.browsePeriodEnd !== undefined && {
+          browsePeriodEnd: input.browsePeriodEnd ? new Date(input.browsePeriodEnd) : null,
+        }),
+      })
+      .where(eq(task.id, taskId))
+      .returning();
 
-  return updated;
+    return updated;
+  });
 }
 
 // Conservative on purpose: this domain treats tasks as durable records
 // (see docs/spec.md — nothing in the lifecycle actually deletes a task,
 // only claims/releases/finishes it), so delete only allows removing a
 // task nobody has ever claimed and nothing else references.
+//
+// The ownership and unclaimed check, the grant and dependency checks and the
+// delete all run in one transaction with the task row locked FOR UPDATE: a
+// claim landing between a check made outside it and the delete would
+// otherwise have its assignment, milestones and notes deleted with the task
+// (security review M5). A claim takes the same row lock, so it either commits
+// first (and the creator's own-unclaimed check then fails) or waits.
 export async function deleteTask(actor: Member, taskId: string) {
-  const [existing] = await db
-    .select()
-    .from(task)
-    .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)));
-  if (!existing) {
-    throw new NotFoundError("Task not found");
-  }
-  // Plan §2.1: a creator can still delete their own unclaimed task; anyone
-  // else needs curation over where it sits, and a curator can delete a
-  // claimed one too. Only *real* curation counts here, never the open
-  // default (isRealCuratorFor): until now only the creator of an unclaimed
-  // task could delete it, and curation shipping open must not hand every
-  // member the power to delete other people's — or claimed — tasks.
-  const ownUnclaimed = existing.createdBy === actor.id && existing.status === "unclaimed";
-  if (!ownUnclaimed) {
-    const curator = await isRealCuratorFor(actor, { branchId: existing.branchId, cycleId: existing.cycleId });
-    if (!curator) {
-      throw new ForbiddenError(
-        existing.createdBy === actor.id
-          ? "Only a task curator can delete a task that has been claimed"
-          : "Only the task's creator or a task curator can delete it",
-      );
-    }
-  }
-
-  // Authority is never deleted by accident: a task that grants a permission
-  // is a role, and removing the grant is its own (admin-gated) decision. The
-  // grant row has always blocked this through its foreign key; say so.
-  const [grants] = await db
-    .select({ id: permissionGrant.id })
-    .from(permissionGrant)
-    .where(eq(permissionGrant.taskId, taskId))
-    .limit(1);
-  if (grants) {
-    throw new ConflictError("This task carries a permission grant — remove the grant before deleting it");
-  }
-
-  const [referencedBy] = await db
-    .select({ id: task.id })
-    .from(task)
-    .where(or(eq(task.parentTaskId, taskId), eq(task.clonedFromTaskId, taskId)))
-    .limit(1);
-  if (referencedBy) {
-    throw new ConflictError("Another task references this one and would be orphaned");
-  }
-
-  const [dependedOn] = await db
-    .select({ taskId: taskDependency.taskId })
-    .from(taskDependency)
-    .where(eq(taskDependency.dependsOnTaskId, taskId))
-    .limit(1);
-  if (dependedOn) {
-    throw new ConflictError("Another task depends on this one");
-  }
-
-  // A claimed task has rows hanging off it that an unclaimed one does not
-  // (holders, milestones, notes, join requests...). Own rows go with it;
-  // soft references from history and planning are cleared rather than
-  // blocking; anything that still points here (a Q&A, an accompaniment, a
-  // sensitive-field rule) stops the delete with a plain message instead of
-  // a database error.
   try {
     await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(task)
+        .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)))
+        .for("update");
+      if (!existing) {
+        throw new NotFoundError("Task not found");
+      }
+      // Plan §2.1: a creator can still delete their own unclaimed task; anyone
+      // else needs curation over where it sits, and a curator can delete a
+      // claimed one too. Only *real* curation counts here, never the open
+      // default (isRealCuratorFor): until now only the creator of an unclaimed
+      // task could delete it, and curation shipping open must not hand every
+      // member the power to delete other people's — or claimed — tasks.
+      const ownUnclaimed = existing.createdBy === actor.id && existing.status === "unclaimed";
+      if (!ownUnclaimed) {
+        const curator = await isRealCuratorFor(actor, { branchId: existing.branchId, cycleId: existing.cycleId });
+        if (!curator) {
+          throw new ForbiddenError(
+            existing.createdBy === actor.id
+              ? "Only a task curator can delete a task that has been claimed"
+              : "Only the task's creator or a task curator can delete it",
+          );
+        }
+      }
+
+      // Authority is never deleted by accident: a task that grants a permission
+      // is a role, and removing the grant is its own (admin-gated) decision. The
+      // grant row has always blocked this through its foreign key; say so.
+      const [grants] = await tx
+        .select({ id: permissionGrant.id })
+        .from(permissionGrant)
+        .where(eq(permissionGrant.taskId, taskId))
+        .limit(1);
+      if (grants) {
+        throw new ConflictError("This task carries a permission grant — remove the grant before deleting it");
+      }
+
+      const [referencedBy] = await tx
+        .select({ id: task.id })
+        .from(task)
+        .where(or(eq(task.parentTaskId, taskId), eq(task.clonedFromTaskId, taskId)))
+        .limit(1);
+      if (referencedBy) {
+        throw new ConflictError("Another task references this one and would be orphaned");
+      }
+
+      const [dependedOn] = await tx
+        .select({ taskId: taskDependency.taskId })
+        .from(taskDependency)
+        .where(eq(taskDependency.dependsOnTaskId, taskId))
+        .limit(1);
+      if (dependedOn) {
+        throw new ConflictError("Another task depends on this one");
+      }
+
+      // A claimed task has rows hanging off it that an unclaimed one does not
+      // (holders, milestones, notes, join requests...). Own rows go with it;
+      // soft references from history and planning are cleared rather than
+      // blocking; anything that still points here (a Q&A, an accompaniment, a
+      // sensitive-field rule) stops the delete with a plain message instead of
+      // a database error.
       for (const t of [
         taskAssignment,
         taskMilestone,

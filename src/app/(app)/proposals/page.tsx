@@ -118,6 +118,7 @@ export default async function ProposalsPage({
             }
             canGrantPermissions={canGrantPermissions}
             canActivate={canActivate}
+            canDecline={canActivate || p.submittedBy === viewing.id}
             elsewhereHolderByModule={elsewhereHolderByModule}
             cyclesEnabled={communityRow.cyclesEnabled}
             cycles={cycles}

@@ -351,11 +351,13 @@ describe("cloning the previous cycle", () => {
       cycleId: previous.id,
       title: "Admins",
     });
+    await grantPermission(testCommunity.id, "kitchen", adminTask.id);
+    // Sensitive modules (admin here) are never carried by a clone.
     await grantPermission(testCommunity.id, "admin", adminTask.id);
 
     const cloned = await createCycle(alice, { source: "clone_previous", name: "2027 Season", confirmed: true });
     const clonedTasks = await db.select().from(task).where(eq(task.cycleId, cloned.id));
-    // The cycle's auto-created Backstop task cloned alongside "Admins".
+    // The new cycle's own fresh Backstop task sits alongside the clone of "Admins".
     expect(clonedTasks).toHaveLength(2);
 
     const clonedAdmin = clonedTasks.find((ct) => ct.title === "Admins")!;
@@ -363,8 +365,7 @@ describe("cloning the previous cycle", () => {
       .select()
       .from(permissionGrant)
       .where(eq(permissionGrant.taskId, clonedAdmin.id));
-    expect(clonedGrants).toHaveLength(1);
-    expect(clonedGrants[0].moduleKey).toBe("admin");
+    expect(clonedGrants.map((g) => g.moduleKey)).toEqual(["kitchen"]);
   });
 });
 

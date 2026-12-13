@@ -101,6 +101,10 @@ export async function ensureInterviewPoll(arrivalId: string): Promise<Poll | nul
     requiredParticipantIds: [arrival.id],
     rangeStart: isoDate(now),
     rangeEnd: isoDate(new Date(now.getTime() + INTERVIEW_WINDOW_DAYS * 86_400_000)),
+  }, {
+    // System-made, filed under the recruitment task's own branch and
+    // organized by its holder — not a member shaping the board.
+    skipCurationGate: true,
   });
 
   // Claimed with a guard, so two callers racing to make it can't leave two polls

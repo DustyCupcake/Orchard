@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Tighter rules on who can edit, split and decline",
+    summary:
+      "A review of the new task permissions closed several gaps. Day to day, a few things are now limited to the people they concern.",
+    points: [
+      "Editing a task's title, description, effort, capacity or tags is for the people holding it and for curators. Everyone can still edit while task curation is open to everyone.",
+      "Declining a proposal is for the person who made it (to withdraw it) and for curators.",
+      "A subtask belongs to its parent's branch and event. If you are not a curator, it starts as an ordinary open task, not a critical one.",
+      "Scheduling a call, which adds two tasks to a branch, needs the same permission as adding a task there.",
+      "Importing a task pack that carries permissions needs Admins, and Admin, Budget, View-as and similar permissions are never copied by a pack or when an event is cloned.",
+    ],
+    source: "permissions overhaul: security review fixes",
+  },
+  {
+    date: "2026-12-13",
     title: "Who shapes tasks is now a permission",
     summary:
       "Creating tasks, changing a task's branch, event or criticality, editing requirements and dependencies, and deleting tasks can now be limited to the people who curate that part of the community. Nothing changes until your community turns it off for everyone.",

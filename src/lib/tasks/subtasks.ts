@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { isCuratorFor } from "../curation";
 import { db } from "@/db";
 import { task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -8,18 +9,25 @@ import { createTask, createTaskInput } from "./crud";
 
 type Member = typeof memberTable.$inferSelect;
 
-// Splitting off a subtask is a unilateral act by any current holder, not
+// Splitting off a subtask is a unilateral act by a current holder, not
 // a request — see docs/spec.md's "Subtasks" section ("the structural
-// equivalent of the 'talk to my coordinator' button"). Cycle/phase
-// always inherit silently from the parent rather than being exposed as
-// their own form fields — no task-creation UI in this codebase picks
-// cycle/phase yet (proposal activation doesn't either), so this stays
-// consistent rather than being the first to invent that picker. Branch
-// is the one field with real precedent (the proposal activation form)
-// for being editable in a form shaped like this one.
-export const splitSubtaskInput = createTaskInput
-  .omit({ parentTaskId: true, cycleId: true, phaseId: true, branchId: true })
-  .extend({ branchId: z.string().uuid().optional() });
+// equivalent of the 'talk to my coordinator' button"). Branch, event and
+// phase always inherit from the parent and cannot be chosen: a subtask is
+// work *inside* its parent's placement, so letting the caller pick a
+// branch would be a way round the create gate (permissions overhaul
+// security review H2).
+//
+// Who may: a real holder of the parent (not a shadow, not an outgoing
+// holder), or a curator for the parent's placement. Structural fields
+// (critical, openness, endorsement threshold, browse period) belong to
+// curation (plan §2.1), so a holder who does not curate the parent's
+// placement gets safe defaults — not critical, open — whatever they sent.
+export const splitSubtaskInput = createTaskInput.omit({
+  parentTaskId: true,
+  cycleId: true,
+  phaseId: true,
+  branchId: true,
+});
 export type SplitSubtaskInput = z.infer<typeof splitSubtaskInput>;
 
 export async function splitSubtask(actor: Member, parentTaskId: string, input: SplitSubtaskInput) {
@@ -31,16 +39,26 @@ export async function splitSubtask(actor: Member, parentTaskId: string, input: S
     throw new NotFoundError("Task not found");
   }
 
+  const placement = { branchId: parent.branchId, cycleId: parent.cycleId };
+  const curates = await isCuratorFor(actor, placement);
+
   const [holds] = await db
     .select({ taskId: taskAssignment.taskId })
     .from(taskAssignment)
-    .where(and(eq(taskAssignment.taskId, parentTaskId), eq(taskAssignment.memberId, actor.id)));
-  if (!holds) {
-    throw new ForbiddenError("Only a current holder of this task can split off a subtask");
+    .where(
+      and(
+        eq(taskAssignment.taskId, parentTaskId),
+        eq(taskAssignment.memberId, actor.id),
+        eq(taskAssignment.isShadow, false),
+        eq(taskAssignment.isOutgoing, false),
+      ),
+    );
+  if (!holds && !curates) {
+    throw new ForbiddenError("Only a current holder of this task, or a curator, can split off a subtask");
   }
 
   return createTask(actor, {
-    branchId: input.branchId ?? parent.branchId,
+    branchId: parent.branchId,
     cycleId: parent.cycleId,
     phaseId: parent.phaseId,
     parentTaskId: parent.id,
@@ -50,13 +68,16 @@ export async function splitSubtask(actor: Member, parentTaskId: string, input: S
     effort: input.effort,
     effortMagnitude: input.effortMagnitude,
     capacity: input.capacity,
-    openness: input.openness,
-    critical: input.critical,
-    browsePeriodEnd: input.browsePeriodEnd,
+    ...(curates
+      ? {
+          openness: input.openness,
+          endorsementThreshold: input.endorsementThreshold,
+          critical: input.critical,
+          browsePeriodEnd: input.browsePeriodEnd,
+        }
+      : { openness: "open" as const, critical: false }),
   }, undefined, {
-    // A holder splitting work off their own task is the holder's job
-    // (docs/plans/permissions-overhaul-plan.md §2.1: subtasks stay with
-    // holders), already authorized by the holds-the-parent check above.
+    // Authorized by the holder-or-curator check above.
     skipCurationGate: true,
   });
 }

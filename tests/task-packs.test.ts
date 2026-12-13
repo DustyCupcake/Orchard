@@ -30,7 +30,7 @@ import {
 } from "@/lib/task-packs";
 import { confirmPendingBranch, isAdmin, rejectPendingBranch } from "@/lib/settings";
 import { AppError, ConflictError, NotFoundError } from "@/lib/errors";
-import { createFixtures, grantPermission, resetDatabase } from "./helpers";
+import { createFixtures, grantPermission, holdAdminsTask, resetDatabase } from "./helpers";
 
 async function enableCycles(communityId: string) {
   await db.update(community).set({ cyclesEnabled: true }).where(eq(community.id, communityId));
@@ -182,7 +182,8 @@ describe("exportCycleAsTaskPack", () => {
     const loaded = await getTaskPack(alice, pack.id);
 
     const ownerItem = loaded.items.find((i) => i.title === "Scheduling owner")!;
-    expect(ownerItem.grantModuleKeys).toEqual(["event_scheduling_owner", "admin"]);
+    // admin is sensitive (plan §2.2): granted on the source, never exported.
+    expect(ownerItem.grantModuleKeys).toEqual(["event_scheduling_owner"]);
     const plainItem = loaded.items.find((i) => i.title === "Plain task")!;
     expect(plainItem.grantModuleKeys).toEqual([]);
   });
@@ -318,6 +319,8 @@ describe("commitPackImport", () => {
   it("re-grants imported tasks, scoped to the imported cycle", async () => {
     const { community: testCommunity, branch, alice } = await createFixtures();
     await enableCycles(testCommunity.id);
+    // A pack that carries grants is imported by a real Admins holder.
+    await holdAdminsTask(alice, branch.id);
     const sourceCycle = await createCycle(alice, { source: "blank", name: "Source" });
     const ownerTask = await insertTask(testCommunity.id, branch.id, sourceCycle.id, alice.id, { title: "Scheduling owner" });
     await grantPermission(testCommunity.id, "event_scheduling_owner", ownerTask.id);

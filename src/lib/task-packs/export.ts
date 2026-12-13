@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { NotFoundError } from "../errors";
+import { isSensitivePermissionModule } from "../permissions";
 import { requireCycleInitiationEligibility, startBoundaryOf, endBoundaryOf } from "../cycles";
 import { deriveClonedBoundaryRecipe } from "../dates";
 import { packManifestInput } from "./crud";
@@ -117,7 +118,8 @@ export async function exportCycleAsTaskPack(actor: Member, cycleId: string, inpu
   // import can re-grant the imported task (docs/plans/archive/cycle-scope-remediation-plan.md
   // §4.4: a pack is a cycle "in a box"). Budget is excluded because its
   // owner is designated explicitly in Settings → Access & permissions, not
-  // inherited through cloning or a pack. Only the module key travels, never
+  // inherited through cloning or a pack — and so is every other sensitive
+  // module (SENSITIVE_PERMISSION_MODULE_KEYS). Only the module key travels, never
   // a scope: the imported task's own placement decides that (§2.1).
   const allGrants = await db
     .select({ taskId: permissionGrant.taskId, moduleKey: permissionGrant.moduleKey })
@@ -125,7 +127,7 @@ export async function exportCycleAsTaskPack(actor: Member, cycleId: string, inpu
     .where(inArray(permissionGrant.taskId, taskIdsToExport));
   const grantModuleKeysByTask = new Map<string, string[]>();
   for (const g of allGrants) {
-    if (g.moduleKey === "budget") continue;
+    if (isSensitivePermissionModule(g.moduleKey)) continue;
     const list = grantModuleKeysByTask.get(g.taskId) ?? [];
     list.push(g.moduleKey);
     grantModuleKeysByTask.set(g.taskId, list);

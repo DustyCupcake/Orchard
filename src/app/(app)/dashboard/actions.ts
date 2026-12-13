@@ -6,9 +6,8 @@ import { revalidatePath } from "next/cache";
 import { requireMember as requireRealMember } from "@/lib/api";
 import { assertNotViewingAs } from "@/lib/view-as";
 import { respondToNomination, respondToNominationInput } from "@/lib/tasks";
-import { askForSomeoneElse, setMyShares } from "@/lib/accompaniment";
+import { askForSomeoneElse, claimAccompanimentTask, setMyShares } from "@/lib/accompaniment";
 import { dismissMySuggestion } from "@/lib/tasks/suggestions";
-import { claimTask } from "@/lib/tasks";
 import { setTaskMilestoneDone } from "@/lib/tasks/milestones";
 import { answerCompanionRequest } from "@/lib/recruitment/interview-companions";
 import { listOutstandingQuestions } from "@/lib/profile-questions/answers";
@@ -130,12 +129,14 @@ export async function askForSomeoneElseAction() {
 }
 
 // "I'll accompany them" on a suggestion (docs/plans/accompaniment-plan.md §3.5): the ordinary claim,
-// so a requirement the task carries (a tier, say) is checked exactly as it is anywhere else.
+// so a requirement the task carries (a tier, say) is checked exactly as it is anywhere else. Only
+// the accompaniment task this member was suggested on is claimed directly; any other task id goes
+// through the normal claim-or-request path (claimAccompanimentTask).
 export async function claimAccompanimentAction(formData: FormData) {
   await assertNotViewingAs();
   const actor = await requireRealMember();
   try {
-    await claimTask(actor, String(formData.get("taskId") ?? ""));
+    await claimAccompanimentTask(actor, String(formData.get("taskId") ?? ""));
   } catch (err) {
     redirectWithError(err);
   }

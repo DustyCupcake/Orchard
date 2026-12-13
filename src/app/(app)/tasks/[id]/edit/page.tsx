@@ -122,7 +122,8 @@ export default async function TaskEditPage({
   // Structure (placement, criticality, requirements, dependencies) is a
   // curation act (docs/plans/permissions-overhaul-plan.md §2.1); the server
   // refuses it for anyone else, so this only decides what the page offers.
-  // Title, description, effort, capacity and tags stay open to every editor.
+  // Title, description, effort, capacity and tags stay with the task's holders
+  // and its curators (updateTask refuses anyone else).
   const canCurate = await isCuratorFor(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId });
   const placementLabels = {
     branch: branchRow?.name ?? "—",

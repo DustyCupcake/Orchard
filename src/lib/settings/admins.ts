@@ -78,6 +78,7 @@ export async function requireAdmins(actor: Member) {
         eq(taskAssignment.memberId, actor.id),
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.isShadow, false),
+        eq(taskAssignment.isOutgoing, false),
         inArray(taskAssignment.taskId, grantingTaskIds),
       ),
     );
@@ -100,4 +101,30 @@ export async function isAdmin(actor: Member): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+// A *real* Admins holder: a non-shadow, non-outgoing holder of a task that
+// carries the admin grant. Unlike isAdmin / requireAdmins it ignores the
+// open flag and the bootstrap ("no Admins task yet, so every member may"),
+// which are deliberate states about who may *configure* the community and
+// say nothing about who actually holds Admins. Use this where a real admin is
+// meant: deleting someone else's task, importing a pack that carries grants.
+export async function isAdminHolder(actor: Member): Promise<boolean> {
+  const grantingTaskIds = await listGrantingTaskIds(actor.communityId, "admin");
+  if (grantingTaskIds.length === 0) return false;
+  const [holding] = await db
+    .select({ taskId: taskAssignment.taskId })
+    .from(taskAssignment)
+    .innerJoin(task, eq(taskAssignment.taskId, task.id))
+    .where(
+      and(
+        eq(taskAssignment.memberId, actor.id),
+        eq(task.communityId, actor.communityId),
+        eq(taskAssignment.isShadow, false),
+        eq(taskAssignment.isOutgoing, false),
+        inArray(taskAssignment.taskId, grantingTaskIds),
+      ),
+    )
+    .limit(1);
+  return Boolean(holding);
 }

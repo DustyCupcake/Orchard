@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { branch, community, schedulingPoll, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { requireCuratorFor } from "../curation";
 import { NotFoundError } from "../errors";
 import { createTask } from "../tasks/crud";
 
@@ -43,8 +44,10 @@ async function resolveCallDefaults(branchId: string, communityId: string) {
 // (that's the whole point of the poll) — confirmSlot() in resolve.ts
 // updates both titles to the real date once one is confirmed.
 //
-// Created with skipCurationGate: they are a side effect of scheduling a poll,
-// which any member may do, not a member shaping the board directly.
+// Created with skipCurationGate because createPoll has already made the
+// curation check (or its caller vouched for the poll, see createPoll): the gate
+// must come *before* this, never be replaced by it — otherwise scheduling a
+// poll is a way to put two tasks on any branch (security review M2).
 async function createSourceTasks(actor: Member, poll: typeof schedulingPoll.$inferSelect) {
   const facilitate = await createTask(actor, {
     branchId: poll.branchId,
@@ -69,13 +72,26 @@ async function createSourceTasks(actor: Member, poll: typeof schedulingPoll.$inf
     .where(eq(task.id, summary.id));
 }
 
-export async function createPoll(actor: Member, input: CreatePollInput) {
+// A poll puts two tasks on the board, so scheduling one is a curation act over
+// the chosen branch (a poll has no event, so its tasks sit outside every one):
+// the organizer needs curation there, open curation meaning everyone.
+// `skipCurationGate` is for the system-made recruitment interview poll only,
+// whose branch is the recruitment task's own and whose organizer is that
+// task's holder; never pass it from a route or a form handler.
+export async function createPoll(
+  actor: Member,
+  input: CreatePollInput,
+  options: { skipCurationGate?: boolean } = {},
+) {
   const [branchRow] = await db
     .select()
     .from(branch)
     .where(and(eq(branch.id, input.branchId), eq(branch.communityId, actor.communityId)));
   if (!branchRow) {
     throw new NotFoundError("Branch not found in your community");
+  }
+  if (!options.skipCurationGate) {
+    await requireCuratorFor(actor, { branchId: input.branchId, cycleId: null });
   }
 
   const defaults = await resolveCallDefaults(input.branchId, actor.communityId);

@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { member, openPermissionGrant, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { isModuleOpenToEveryone, type PermissionModuleKey } from "./permissions";
-import { isAdmin } from "./settings/admins";
+import { isAdmin, isAdminHolder } from "./settings/admins";
 
 type Member = typeof member.$inferSelect;
 
@@ -57,6 +57,16 @@ export interface CurationCoverage {
   branchIds: Set<string>;
 }
 
+//
+// Two things that make "closed" less closed than it reads (plan §4, security
+// review M4), and are deliberate: (1) the module counts as open when EITHER
+// key is open, so closing `task_curation` while `community_task_curation`
+// stays open leaves everything open; (2) admin is the last resort, and
+// `isAdmin` is true for every member while Admin is open to everyone or the
+// community is still in the Admins bootstrap (no admin task held yet), so
+// until Admins is really held, a closed curation module still lets everyone
+// in. Anything that must not follow either rule asks for real curation
+// (isRealCuratorFor) or a real admin (isAdminHolder) instead.
 export async function resolveCurationCoverage(
   actor: Member,
   options: { ignoreOpen?: boolean } = {},
@@ -97,7 +107,11 @@ export async function resolveCurationCoverage(
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
     .innerJoin(
       taskAssignment,
-      and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)),
+      and(
+        eq(taskAssignment.taskId, task.id),
+        eq(taskAssignment.isShadow, false),
+        eq(taskAssignment.isOutgoing, false),
+      ),
     )
     .where(
       and(
@@ -150,13 +164,18 @@ export async function curatesAnywhere(actor: Member): Promise<boolean> {
 // curation shipped open must not widen: deleting a task someone else made or
 // that is claimed, which only the creator (unclaimed) could ever do. A
 // community that closes curation gets the same answer from both functions.
+//
+// The admin fallback is a *held* Admins task (isAdminHolder), never isAdmin:
+// isAdmin is true for every member while Admin is open or in bootstrap, which
+// would let anyone delete anyone's task in exactly the communities this
+// function exists to protect.
 export async function isRealCuratorFor(
   actor: Member,
   ...placements: CurationPlacement[]
 ): Promise<boolean> {
   const coverage = await resolveCurationCoverage(actor, { ignoreOpen: true });
   if (placements.every((p) => curationCovers(coverage, p))) return true;
-  return isAdmin(actor);
+  return isAdminHolder(actor);
 }
 
 export async function requireCuratorFor(

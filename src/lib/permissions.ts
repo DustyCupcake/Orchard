@@ -36,6 +36,37 @@ export const TASK_GRANTABLE_PERMISSION_MODULE_KEYS = PERMISSION_MODULE_KEYS.filt
   (moduleKey) => moduleKey !== "budget",
 );
 
+// The sensitive tier (docs/plans/permissions-overhaul-plan.md §2.2): modules
+// whose authority is money, safety, View-as or the community's own
+// governance. Only an Admin attaches them, and they are never carried by
+// event cloning, pack export, pack files or pack import — a copy of a task
+// must not appoint anyone to them (Budget was the one such exception before;
+// it is now just a member of this set). TASK_GRANTABLE above is still the
+// budget-only task/proposal list; the slice that adds the grant-tier gate
+// builds on this constant.
+export const SENSITIVE_PERMISSION_MODULE_KEYS: ReadonlySet<PermissionModuleKey> = new Set<PermissionModuleKey>([
+  "admin",
+  "support",
+  "backstop",
+  "budget",
+  "conflict_team",
+  "announcements",
+]);
+
+export function isSensitivePermissionModule(moduleKey: string): boolean {
+  return SENSITIVE_PERMISSION_MODULE_KEYS.has(moduleKey as PermissionModuleKey);
+}
+
+// What a copy (clone, pack export, pack file, pack import) may carry: a known
+// module that is not sensitive. Unknown strings (a hand-edited pack file) are
+// dropped too, so they cannot reach the enum column.
+export function copyableGrantModuleKeys(moduleKeys: readonly string[]): PermissionModuleKey[] {
+  return moduleKeys.filter(
+    (k): k is PermissionModuleKey =>
+      (PERMISSION_MODULE_KEYS as readonly string[]).includes(k) && !isSensitivePermissionModule(k),
+  );
+}
+
 // Human-readable label/description per module — the single source of
 // truth for the settings panel's Access & permissions tab and the task
 // and proposal grant controls where applicable (docs/plans/development-plan.md's
@@ -658,6 +689,16 @@ export async function listModuleKeysGrantedByTask(
   return new Set(rows.map((r) => r.moduleKey));
 }
 
+// Whether a task carries any sensitive-tier grant (SENSITIVE_PERMISSION_MODULE_KEYS).
+// The doors that put someone on a task *without* its openness and
+// endorsement route (a coordinator's waiver or nomination) refuse to let a
+// member use them on themselves when this is true: those doors are for
+// placing a fit, never for appointing yourself to Admins, money or View-as.
+export async function taskCarriesSensitiveGrant(communityId: string, taskId: string): Promise<boolean> {
+  const granted = await listModuleKeysGrantedByTask(communityId, taskId);
+  return [...granted].some((k) => SENSITIVE_PERMISSION_MODULE_KEYS.has(k));
+}
+
 // Placement-derived scope has no database row of its own to lock, and
 // PermissionGrant has no unique key from which PostgreSQL can derive the
 // Cycle scope. These transaction-scoped advisory locks are the concurrency
@@ -699,7 +740,16 @@ async function acquireAdvisoryTransactionLock(tx: Tx, namespace: string, identit
 // (setPermissionGrant / addPermissionGrant). Only the endorsement path used to
 // set it, so an Admins task claimed any other way left every member an admin.
 // Idempotent, and never un-sets: the latch is permanent by design.
+//
+// The two ways race each other: a claim holds the task row FOR UPDATE, a grant
+// writer holds only the advisory lock, and under READ COMMITTED each side's
+// latch read would miss the other's uncommitted row, leaving a held Admins
+// task with the latch unset (every member stays "admin"). So both take the
+// task row lock here, before the read: whichever commits second then sees the
+// other's row. A claim already holds it (re-locking in the same transaction
+// is free).
 export async function latchAdminsEverClaimedForTask(tx: Tx, communityId: string, taskId: string): Promise<void> {
+  await tx.select({ id: task.id }).from(task).where(eq(task.id, taskId)).for("update");
   const [grant] = await tx
     .select({ id: permissionGrant.id })
     .from(permissionGrant)
@@ -715,7 +765,13 @@ export async function latchAdminsEverClaimedForTask(tx: Tx, communityId: string,
   const [holder] = await tx
     .select({ taskId: taskAssignment.taskId })
     .from(taskAssignment)
-    .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.isShadow, false)))
+    .where(
+      and(
+        eq(taskAssignment.taskId, taskId),
+        eq(taskAssignment.isShadow, false),
+        eq(taskAssignment.isOutgoing, false),
+      ),
+    )
     .limit(1);
   if (!holder) return;
   await tx
@@ -1014,10 +1070,11 @@ export async function removePermissionGrant(
 // (docs/plans/archive/cycle-scope-remediation-plan.md §4.4): a copied task keeps the
 // ordinary module grants its source had, as new bare { communityId,
 // moduleKey, taskId } rows keyed by the copy's task id. No scope is copied
-// — the copy's own placement re-scopes everything (§2.1). Budget is the
-// deliberate exception: it is a settings-only, cycle-scoped authority, so
-// cloning/importing must never appoint an owner for the destination scope;
-// an Admin designates it explicitly in Settings → Access & permissions.
+// — the copy's own placement re-scopes everything (§2.1). The sensitive tier
+// (SENSITIVE_PERMISSION_MODULE_KEYS: admin, support, backstop, budget,
+// conflict_team, announcements) is the deliberate exception: cloning or
+// importing must never appoint a holder of those, so they are skipped here
+// whatever the caller passes. An Admin attaches them explicitly.
 export async function copyPermissionGrants(
   tx: Tx,
   communityId: string,
@@ -1026,7 +1083,7 @@ export async function copyPermissionGrants(
   const rows: { communityId: string; moduleKey: PermissionModuleKey; taskId: string }[] = [];
   for (const [taskId, moduleKeys] of moduleKeysByTask) {
     for (const moduleKey of moduleKeys) {
-      if (moduleKey === "budget") continue;
+      if (isSensitivePermissionModule(moduleKey)) continue;
       rows.push({ communityId, moduleKey, taskId });
     }
   }

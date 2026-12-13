@@ -6,7 +6,6 @@ import { db } from "@/db";
 import { member, schedulingEntry, schedulingPoll, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError } from "../errors";
-import { updateTask } from "../tasks/crud";
 import { getPollAggregate } from "./availability";
 import { requirePollInCommunity } from "./crud";
 
@@ -69,7 +68,10 @@ export async function confirmSlot(actor: Member, pollId: string, input: ConfirmS
       t.sourcePollRole === "facilitate"
         ? `Facilitate ${whenLabel}'s call ("${poll.title}")`
         : `Take notes & publish the summary for ${whenLabel}'s call ("${poll.title}")`;
-    await updateTask(actor, t.id, { title });
+    // Written directly: these titles are generated from the confirmed slot,
+    // not an edit by the confirmer, who need not hold or curate the task
+    // (updateTask limits content edits to holders and curators).
+    await db.update(task).set({ title }).where(eq(task.id, t.id));
   }
 
   // An interview: the arrival's facts follow and the person is told.

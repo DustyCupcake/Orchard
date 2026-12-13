@@ -38,7 +38,8 @@ import {
   rankByTagFit,
 } from "@/lib/tasks";
 import { SUGGESTION_REASON_LABEL, joinReasons, listSuggestionsForTasks } from "@/lib/tasks/suggestions";
-import { getCommunity, listBranches } from "@/lib/settings";
+import { getCommunity } from "@/lib/settings";
+import { isCuratorFor } from "@/lib/curation";
 import { getCycle, resolveCrossCycleContext, scopeLabel } from "@/lib/cycles";
 import { isModuleEnabled } from "@/lib/modules";
 import { getDayLabeler } from "@/lib/day-labeler";
@@ -96,7 +97,6 @@ import {
   nominateForTaskAction,
 } from "./actions";
 import ClaimGate from "@/components/tasks/ClaimGate";
-import SelectField from "@/components/ui/SelectField";
 import { requestTime } from "@/lib/request-time";
 
 const SIGNAL_LABELS: Record<string, string> = {
@@ -179,7 +179,6 @@ export default async function TaskDetailPage({
     tierNames,
     subtasks,
     parentTask,
-    branches,
     joinRequests,
     candidacies,
     isCoordHolderForBranch,
@@ -201,7 +200,6 @@ export default async function TaskDetailPage({
     tierNameLookup(viewing.communityId),
     listSubtasks(viewing, id),
     taskRow.parentTaskId ? getParentTaskSummary(viewing, taskRow.parentTaskId) : null,
-    listBranches(viewing),
     listJoinRequests(viewing, id),
     isCommunityEndorsed ? listCandidacies(viewing, id) : [],
     isCoordinationHolder(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId }),
@@ -259,6 +257,9 @@ export default async function TaskDetailPage({
   const shadowAssignments = taskRow.assignments.filter((a) => a.isShadow);
   const myAssignment = taskRow.assignments.find((a) => a.memberId === viewing.id);
   const holdsTask = realAssignments.some((a) => a.memberId === viewing.id);
+  // Only a curator for this task's placement can set a subtask's structural
+  // fields (critical); everyone else's subtask is born not critical and open.
+  const canCurateTask = await isCuratorFor(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId });
   // "The accompanier gets explicit... visibility into the new member's
   // engagement record" — see docs/spec.md's Recruitment and
   // docs/plans/development-plan.md's Phase 52. Only ever resolves to
@@ -1662,14 +1663,6 @@ export default async function TaskDetailPage({
                 <textarea name="description" rows={2} placeholder="Description" className={INPUT} />
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <SelectField name="branchId" defaultValue={taskRow.branchId} className={INPUT}>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </SelectField>
-
                   <EffortFields defaultEffort={taskRow.effort} />
                 </div>
 
@@ -1678,9 +1671,11 @@ export default async function TaskDetailPage({
                     Capacity:
                     <input type="number" name="capacity" defaultValue={1} min={1} className={`${INPUT} w-20`} />
                   </label>
-                  <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                    <input type="checkbox" name="critical" /> Critical
-                  </label>
+                  {canCurateTask && (
+                    <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+                      <input type="checkbox" name="critical" /> Critical
+                    </label>
+                  )}
                 </div>
 
                 <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>

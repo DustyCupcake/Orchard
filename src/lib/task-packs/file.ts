@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError } from "../errors";
+import { copyableGrantModuleKeys } from "../permissions";
 import { getTaskPack } from "./crud";
 
 type Member = typeof memberTable.$inferSelect;
@@ -104,7 +105,7 @@ export async function exportTaskPackToFile(actor: Member, packId: string): Promi
       wikiSummarySeed: i.wikiSummarySeed,
       resources: i.resources as PackFile["items"][number]["resources"],
       milestones: i.milestones as PackFile["items"][number]["milestones"],
-      grantModuleKeys: i.grantModuleKeys.filter((moduleKey) => moduleKey !== "budget"),
+      grantModuleKeys: copyableGrantModuleKeys(i.grantModuleKeys),
     })),
   };
 }
@@ -143,6 +144,10 @@ export async function importTaskPackFromFile(actor: Member, rawJson: unknown) {
         file.items.map((i) => ({
           packId: pack.id,
           ...i,
+          // An uploaded file is attacker-controlled: keep only known,
+          // non-sensitive module keys (plan §2.2), so a sensitive grant
+          // never even reaches the stored pack.
+          grantModuleKeys: copyableGrantModuleKeys(i.grantModuleKeys),
           effortMagnitude: i.effortMagnitude as object,
         })),
       );

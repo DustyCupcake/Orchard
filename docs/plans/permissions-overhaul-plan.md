@@ -303,7 +303,18 @@ only proposes tasks, so it needs nothing beyond this.
 - Existing single-cardinality grants stay as they are; dropping the limit only stops future
   replacements.
 - Budget keeps being skipped on clone and import because it is in the sensitive tier, so that
-  behavior is preserved, not reintroduced.
+  behavior is preserved, not reintroduced. The whole sensitive tier is skipped there now
+  (`SENSITIVE_PERMISSION_MODULE_KEYS`), and importing a pack that carries any other grant needs a
+  real Admins holder (`isAdminHolder`).
+- **Closed is only as closed as Admin is.** Two behaviours that read oddly and are deliberate
+  (security review M4): curation counts as open when *either* of its two keys is open, so closing
+  one while the other stays open changes nothing; and Admin is the last step of every gate, but
+  `isAdmin` is true for every member in the Admins bootstrap (no admin task held yet) or while
+  Admin is open to everyone. Until Admins is really held, a "closed" curation module still lets
+  everyone in. Acts that must not follow either rule use real curation (`isRealCuratorFor`:
+  deletion) or a real admin holder (`isAdminHolder`: deletion fallback, pack import with grants),
+  which ignore the open flag and the bootstrap. Settings should say so when it shows curation as
+  closed (not yet built).
 - Pack defaults: a coordination task in a pack carries both grants.
 
 ### 4.1 Founding setup walkthrough

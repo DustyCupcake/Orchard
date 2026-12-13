@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { branch, community, member, task } from "@/db/schema";
-import { claimTask, getParentTaskSummary, listSubtasks, splitSubtask } from "@/lib/tasks";
+import { eq } from "drizzle-orm";
+import { branch, community, cycle, member, phase, task, taskAssignment } from "@/db/schema";
+import { claimAsShadow, claimTask, getParentTaskSummary, listSubtasks, splitSubtask } from "@/lib/tasks";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
-import { createFixtures, resetDatabase } from "./helpers";
+import { createFixtures, holdAdminsTask, holdGrantTask, insertMember, resetDatabase } from "./helpers";
+
+// With no held Admins task every member is an admin (the bootstrap) and so a
+// curator; tests of who is refused need somebody else to hold Admins.
+async function withAdminsHeldByCarol(communityId: string, branchId: string) {
+  const carol = await insertMember(communityId, "Carol");
+  await holdAdminsTask(carol, branchId);
+  return carol;
+}
 
 async function insertTask(
   communityId: string,
@@ -52,28 +61,32 @@ describe("subtasks", () => {
     expect(sub.status).toBe("unclaimed");
   });
 
-  it("allows overriding the branch on the new subtask", async () => {
+  it("inherits branch, event and phase from the parent; they cannot be chosen (H2)", async () => {
     const { community, branch: testBranch, alice } = await createFixtures();
-    const parent = await insertTask(community.id, testBranch.id, alice.id);
+    const [event] = await db.insert(cycle).values({ communityId: community.id, name: "Summer", status: "active" }).returning();
+    const [ph] = await db.insert(phase).values({ cycleId: event.id, name: "Build", order: 1 }).returning();
+    const parent = await insertTask(community.id, testBranch.id, alice.id, { cycleId: event.id, phaseId: ph.id });
     await claimTask(alice, parent.id);
+    const [otherBranch] = await db.insert(branch).values({ communityId: community.id, name: "Wood" }).returning();
 
-    const [otherBranch] = await db
-      .insert(branch)
-      .values({ communityId: community.id, name: "Wood" })
-      .returning();
-
+    // A forged request body can carry a branch; the lib ignores it.
     const sub = await splitSubtask(alice, parent.id, {
       branchId: otherBranch.id,
+      cycleId: null,
+      phaseId: null,
       title: "Source lumber",
       effort: "one_off",
       effortMagnitude: { duration: "half_day" },
-    });
+    } as unknown as Parameters<typeof splitSubtask>[2]);
 
-    expect(sub.branchId).toBe(otherBranch.id);
+    expect(sub.branchId).toBe(testBranch.id);
+    expect(sub.cycleId).toBe(event.id);
+    expect(sub.phaseId).toBe(ph.id);
   });
 
   it("rejects splitting off a subtask from someone who doesn't hold the task", async () => {
     const { community, branch: testBranch, alice, bob } = await createFixtures();
+    await withAdminsHeldByCarol(community.id, testBranch.id);
     const parent = await insertTask(community.id, testBranch.id, alice.id);
     await claimTask(alice, parent.id);
 
@@ -88,6 +101,7 @@ describe("subtasks", () => {
 
   it("rejects splitting off a subtask from an unclaimed task (no current holder)", async () => {
     const { community, branch: testBranch, alice } = await createFixtures();
+    await withAdminsHeldByCarol(community.id, testBranch.id);
     const parent = await insertTask(community.id, testBranch.id, alice.id);
 
     await expect(
@@ -97,6 +111,81 @@ describe("subtasks", () => {
         effortMagnitude: { duration: "few_hours" },
       }),
     ).rejects.toThrow(ForbiddenError);
+  });
+
+  it("refuses a shadow of the parent (H2: a shadow could previously create tasks anywhere)", async () => {
+    const { community, branch: testBranch, alice, bob } = await createFixtures();
+    await withAdminsHeldByCarol(community.id, testBranch.id);
+    const parent = await insertTask(community.id, testBranch.id, alice.id);
+    await claimTask(alice, parent.id);
+    await claimAsShadow(bob, parent.id);
+
+    await expect(
+      splitSubtask(bob, parent.id, {
+        title: "From the shadows",
+        effort: "one_off",
+        effortMagnitude: { duration: "few_hours" },
+      }),
+    ).rejects.toThrow(ForbiddenError);
+    expect(await listSubtasks(alice, parent.id)).toHaveLength(0);
+  });
+
+  it("refuses an outgoing holder of the parent", async () => {
+    const { community, branch: testBranch, alice } = await createFixtures();
+    await withAdminsHeldByCarol(community.id, testBranch.id);
+    const parent = await insertTask(community.id, testBranch.id, alice.id);
+    await claimTask(alice, parent.id);
+    await db.update(taskAssignment).set({ isOutgoing: true }).where(eq(taskAssignment.taskId, parent.id));
+
+    await expect(
+      splitSubtask(alice, parent.id, {
+        title: "Leaving",
+        effort: "one_off",
+        effortMagnitude: { duration: "few_hours" },
+      }),
+    ).rejects.toThrow(ForbiddenError);
+  });
+
+  it("gives a holder who does not curate the safe defaults: not critical, open, no endorsement fields", async () => {
+    const { community, branch: testBranch, alice } = await createFixtures();
+    await withAdminsHeldByCarol(community.id, testBranch.id);
+    const parent = await insertTask(community.id, testBranch.id, alice.id);
+    await claimTask(alice, parent.id);
+
+    const sub = await splitSubtask(alice, parent.id, {
+      title: "Try to be critical",
+      effort: "one_off",
+      effortMagnitude: { duration: "few_hours" },
+      critical: true,
+      openness: "community_endorsed",
+      endorsementThreshold: 3,
+      browsePeriodEnd: "2030-01-01T00:00:00.000Z",
+    });
+
+    expect(sub.critical).toBe(false);
+    expect(sub.openness).toBe("open");
+    expect(sub.endorsementThreshold).toBeNull();
+    expect(sub.browsePeriodEnd).toBeNull();
+  });
+
+  it("lets a curator for the parent's placement set structural fields, and split off without holding", async () => {
+    const { community, branch: testBranch, alice, bob } = await createFixtures();
+    await withAdminsHeldByCarol(community.id, testBranch.id);
+    const parent = await insertTask(community.id, testBranch.id, alice.id);
+    await claimTask(alice, parent.id);
+    await holdGrantTask(bob, testBranch.id, "task_curation");
+
+    const sub = await splitSubtask(bob, parent.id, {
+      title: "Curated",
+      effort: "one_off",
+      effortMagnitude: { duration: "few_hours" },
+      critical: true,
+      openness: "coordination_approved",
+    });
+
+    expect(sub.critical).toBe(true);
+    expect(sub.openness).toBe("coordination_approved");
+    expect(sub.branchId).toBe(testBranch.id);
   });
 
   it("allows any current holder of a multi-slot task to split one off, not just its creator", async () => {

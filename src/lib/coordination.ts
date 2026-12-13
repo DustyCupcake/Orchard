@@ -123,7 +123,11 @@ async function resolveCoordinationCoverage(actor: Member): Promise<CoordinationC
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
     .innerJoin(
       taskAssignment,
-      and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)),
+      and(
+        eq(taskAssignment.taskId, task.id),
+        eq(taskAssignment.isShadow, false),
+        eq(taskAssignment.isOutgoing, false),
+      ),
     )
     .where(
       and(
@@ -247,7 +251,7 @@ export async function listCoordinationHoldersForScopes(
     })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), eq(taskAssignment.isOutgoing, false)))
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
     .where(
       and(
@@ -320,7 +324,7 @@ export async function listCoordinatorIdsForScope(
     .selectDistinct({ memberId: taskAssignment.memberId })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false)))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), eq(taskAssignment.isOutgoing, false)))
     .where(
       and(
         eq(permissionGrant.communityId, communityId),

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { member, taskProposal } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { requireCuratorFor } from "../curation";
-import { ConflictError, NotFoundError } from "../errors";
+import { curatesAnywhere, isCuratorFor, requireCuratorFor } from "../curation";
+import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { createTask, createTaskInput } from "../tasks/crud";
 import { addTaskDependency } from "../tasks/dependencies";
 import { claimTask } from "../tasks/lifecycle";
@@ -252,10 +252,27 @@ export async function activateProposal(
   return { task: newTask, autoClaimed };
 }
 
+// Declining mirrors activating (plan §2.1): the proposer may withdraw their
+// own proposal, and otherwise it takes a curator over the placement the
+// proposal suggests — anyone who curates anywhere when it suggests no branch,
+// since the placement is only chosen at activation. Without this any member
+// could silently kill every proposal, which is the one way a non-curator gets
+// a task on the board when curation is closed (security review M3).
 export async function declineProposal(actor: Member, proposalId: string, reason?: string) {
   const proposalRow = await getProposal(actor, proposalId);
   if (proposalRow.status !== "pending") {
     throw new ConflictError(`Cannot decline a proposal that is ${proposalRow.status}`);
+  }
+  if (proposalRow.submittedBy !== actor.id) {
+    const curator = proposalRow.suggestedBranchId
+      ? await isCuratorFor(actor, {
+          branchId: proposalRow.suggestedBranchId,
+          cycleId: proposalRow.suggestedCycleId ?? null,
+        })
+      : await curatesAnywhere(actor);
+    if (!curator) {
+      throw new ForbiddenError("Only the proposer or a task curator can decline a proposal");
+    }
   }
 
   const [updated] = await db

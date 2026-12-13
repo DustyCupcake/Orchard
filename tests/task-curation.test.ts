@@ -10,6 +10,7 @@ import { ForbiddenError } from "@/lib/errors";
 import { activateProposal, createProposal } from "@/lib/proposals";
 import {
   addTaskDependency,
+  claimAsShadow,
   claimTask,
   createRequirement,
   createTask,
@@ -105,9 +106,10 @@ describe("task curation: the closed gate", () => {
     expect(proposal.status).toBe("pending");
   });
 
-  it("refuses a non-curator changing structure, but lets anyone edit the everyday fields", async () => {
+  it("refuses a non-curator changing structure, but lets a holder edit the everyday fields", async () => {
     const s = await setup();
     const t = await newTask(s);
+    await claimTask(s.bob, t.id);
 
     await expect(updateTask(s.bob, t.id, { branchId: s.veg.id })).rejects.toThrow(ForbiddenError);
     await expect(updateTask(s.bob, t.id, { cycleId: s.event.id })).rejects.toThrow(ForbiddenError);
@@ -128,9 +130,68 @@ describe("task curation: the closed gate", () => {
     expect(edited.branchId).toBe(s.fruit.id);
   });
 
+  // Review M1: content edits (and capacity, which is a gate on a full
+  // grant-bearing task) were open to every member.
+  it("refuses a non-holder editing content, including raising capacity on a full task (M1)", async () => {
+    const s = await setup();
+    const t = await newTask(s);
+    await claimTask(s.carol, t.id);
+    const grantTask = await holdGrantTask(s.carol, s.fruit.id, "recruitment");
+
+    await expect(updateTask(s.bob, t.id, { title: "Hijacked" })).rejects.toThrow(ForbiddenError);
+    await expect(updateTask(s.bob, t.id, { description: "x" })).rejects.toThrow(ForbiddenError);
+    await expect(updateTask(s.bob, t.id, { effort: "ongoing" })).rejects.toThrow(ForbiddenError);
+    await expect(updateTask(s.bob, t.id, { tags: ["x"] })).rejects.toThrow(ForbiddenError);
+    await expect(updateTask(s.bob, t.id, { capacity: 5 })).rejects.toThrow(ForbiddenError);
+    // The grant-bearing task is full (capacity 1, held by carol): same refusal.
+    await expect(updateTask(s.bob, grantTask.id, { capacity: 5 })).rejects.toThrow(ForbiddenError);
+    const [unchanged] = await db.select().from(task).where(eq(task.id, grantTask.id));
+    expect(unchanged.capacity).toBe(1);
+  });
+
+  it("refuses a shadow editing content, lets a curator for the placement", async () => {
+    const s = await setup();
+    const t = await newTask(s);
+    await claimTask(s.carol, t.id);
+    await claimAsShadow(s.bob, t.id);
+    await expect(updateTask(s.bob, t.id, { title: "Shadow edit" })).rejects.toThrow(ForbiddenError);
+
+    await holdGrantTask(s.alice, s.fruit.id, "task_curation");
+    const edited = await updateTask(s.alice, t.id, { title: "Curated edit", capacity: 3 });
+    expect(edited.title).toBe("Curated edit");
+    // Only for the placement they curate.
+    const veggie = await insertTask(s.community.id, s.veg.id, s.carol.id, { title: "Veg task" });
+    await expect(updateTask(s.alice, veggie.id, { title: "Nope" })).rejects.toThrow(ForbiddenError);
+  });
+
+  it("lets everyone edit content while curation is open", async () => {
+    const s = await setup();
+    const t = await newTask(s);
+    await openCurationForNewCommunity(s.community.id);
+    const edited = await updateTask(s.bob, t.id, { title: "Open edit", capacity: 2 });
+    expect(edited.capacity).toBe(2);
+  });
+
+  it("does not treat resubmitting unchanged content or structure as an edit by a non-holder", async () => {
+    const s = await setup();
+    const t = await newTask(s, { cycleId: s.event.id });
+    const same = await updateTask(s.bob, t.id, {
+      title: t.title,
+      description: t.description,
+      capacity: t.capacity,
+      tags: t.tags,
+      effort: t.effort,
+      effortMagnitude: t.effortMagnitude as Record<string, unknown>,
+      branchId: s.fruit.id,
+      cycleId: s.event.id,
+    });
+    expect(same.title).toBe(t.title);
+  });
+
   it("does not treat resubmitting unchanged structure as a structural edit", async () => {
     const s = await setup();
     const t = await newTask(s, { cycleId: s.event.id, critical: true });
+    await claimTask(s.bob, t.id);
 
     // The edit form sends every field back. A holder who only changed the
     // description must not be refused because the rest is unchanged.

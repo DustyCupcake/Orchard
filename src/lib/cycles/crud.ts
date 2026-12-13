@@ -595,7 +595,27 @@ async function cloneTasks(
   newCycleId: string,
   phaseIdMap: Map<string, string>,
 ) {
-  const oldTasks = await tx.select().from(task).where(eq(task.cycleId, previousCycleId));
+  const allOldTasks = await tx.select().from(task).where(eq(task.cycleId, previousCycleId));
+  // The Backstop task is never cloned: backstop is a sensitive grant (plan
+  // §2.2) that copies must not carry, and a copy without it would be a stray
+  // lookalike task. ensureCloneHasBackstop mints a fresh one, held by the
+  // person starting the event.
+  const backstopTaskIds = new Set(
+    allOldTasks.length === 0
+      ? []
+      : (
+          await tx
+            .select({ taskId: permissionGrant.taskId })
+            .from(permissionGrant)
+            .where(
+              and(
+                eq(permissionGrant.moduleKey, "backstop"),
+                inArray(permissionGrant.taskId, allOldTasks.map((t) => t.id)),
+              ),
+            )
+        ).map((r) => r.taskId),
+  );
+  const oldTasks = allOldTasks.filter((t) => !backstopTaskIds.has(t.id));
   // A clone puts a task on the board for every task of the old event, so it
   // needs curation over each of their branches at the new event (admin
   // passes) — otherwise cloning is a way round the create gate.
@@ -833,47 +853,19 @@ async function createBackstopTask(tx: Tx, actor: Member, cycleId: string) {
 
   // The grant is written first precisely so this sees it: logPermissionClaim
   // reads the task's grants to snapshot what the claim was worth, and inside
-  // this transaction it can only see rows this same transaction wrote. With
-  // ensureCloneHasBackstop below, this is one of two places that mint
-  // authority outside performClaimInTx — see the note there.
+  // this transaction it can only see rows this same transaction wrote. Like
+  // ensureCloneHasBackstop, which calls this, it mints authority outside
+  // performClaimInTx.
   await logPermissionClaim(tx, actor, backstopTask);
 }
 
 // D6 — a cloned cycle must be born with its backstop filled regardless
-// of whether the previous cycle had one. If it did, that task was cloned
-// like everything else (§4.4 carries its `backstop` grant) but clones
-// come over unclaimed, so it's auto-claimed to the new startedBy. If it
-// didn't (every cycle that predates the module), the task is created
-// fresh. Either way the new cycle ends up with exactly one backstop task
-// — no single-cardinality-per-scope collision — held by the person who
-// just started this cycle.
+// of whether the previous cycle had one. The previous cycle's Backstop task
+// is not cloned (cloneTasks skips it, and copyPermissionGrants never carries
+// a sensitive grant), so the new cycle always gets a fresh one, held by the
+// person who just started it — exactly one backstop task per cycle.
 async function ensureCloneHasBackstop(tx: Tx, actor: Member, newCycleId: string) {
-  const [clonedBackstop] = await tx
-    .select({ id: task.id, title: task.title })
-    .from(permissionGrant)
-    .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .where(
-      and(
-        eq(permissionGrant.communityId, actor.communityId),
-        eq(permissionGrant.moduleKey, "backstop"),
-        eq(task.cycleId, newCycleId),
-      ),
-    )
-    .limit(1);
-  if (clonedBackstop) {
-    await tx.insert(taskAssignment).values({ taskId: clonedBackstop.id, memberId: actor.id });
-    // A real claim on a task that carries a grant, so the holding log needs
-    // it. This insertion predates performClaimInTx being the single claim
-    // chokepoint and still bypasses it — nothing here would be refused (the
-    // task is unclaimed, request-open, under capacity, requirement-free), so
-    // the gap is historical rather than a constraint. Calling logPermissionClaim
-    // directly keeps the log free of holes; it is not a claim that routing
-    // through performClaimInTx would have disallowed. `title` is selected
-    // above only to tombstone it into the log row.
-    await logPermissionClaim(tx, actor, clonedBackstop);
-  } else {
-    await createBackstopTask(tx, actor, newCycleId);
-  }
+  await createBackstopTask(tx, actor, newCycleId);
 }
 
 // PermissionGrants travel with their task on clone — a task that

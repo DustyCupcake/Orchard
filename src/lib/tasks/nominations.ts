@@ -6,6 +6,7 @@ import { community, member, task, taskAssignment, taskNomination } from "@/db/sc
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isCoordinationHolder } from "../coordination";
+import { taskCarriesSensitiveGrant } from "../permissions";
 import { issueActionToken, consumeActionToken } from "../notifications";
 import { sendNominationReminderEmail, sendTaskNominationEmail } from "../mailer";
 import { publicAppUrl } from "../public-url";
@@ -163,6 +164,12 @@ export async function nominateForTask(
     .where(and(eq(member.id, input.memberId), eq(member.communityId, actor.communityId)));
   if (!targetMember) {
     throw new NotFoundError("Member not found in your community");
+  }
+
+  // Same rule as a waiver: nominating is for placing a fit, not for appointing
+  // yourself to a task that carries a sensitive grant.
+  if (targetMember.id === actor.id && (await taskCarriesSensitiveGrant(actor.communityId, taskId))) {
+    throw new ForbiddenError("You can't nominate yourself onto a task that carries a sensitive permission");
   }
 
   const [existingPending] = await db

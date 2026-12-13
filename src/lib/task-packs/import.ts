@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db, type Tx } from "@/db";
 import { branch, cycle, phase, requirement, task, taskMilestone, taskResource, taskWikiRevision } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { AppError, NotFoundError } from "../errors";
+import { AppError, ForbiddenError, NotFoundError } from "../errors";
 import {
   requireCycleInitiationEligibility,
   requireCycleTypeInCommunity,
@@ -14,9 +14,9 @@ import {
 } from "../cycles";
 import { recomputeBoundary, type StoredBoundary } from "../dates";
 import { curationChecker } from "../curation";
-import { isAdmin } from "../settings/admins";
+import { isAdmin, isAdminHolder } from "../settings/admins";
 import { ensureNewEventBudget } from "../budget/cycles";
-import { copyPermissionGrants, type PermissionModuleKey } from "../permissions";
+import { copyableGrantModuleKeys, copyPermissionGrants, type PermissionModuleKey } from "../permissions";
 import { getTaskPack } from "./crud";
 import { findClosestNameMatch } from "./match-name";
 
@@ -201,6 +201,17 @@ export async function commitPackImport(actor: Member, input: CommitPackImportInp
 
   const { pack, phases, items } = await getTaskPack(actor, input.packId);
   const actorIsAdmin = await isAdmin(actor);
+  // A pack that carries permission grants hands authority to whoever claims
+  // the imported tasks, so importing one is an Admin's act — a real holder
+  // of an Admins task, not the "everyone may" bootstrap/open fallback.
+  // Sensitive modules are dropped regardless (copyableGrantModuleKeys), so
+  // only the non-sensitive ones count here.
+  if (
+    items.some((item) => copyableGrantModuleKeys(item.grantModuleKeys).length > 0) &&
+    !(await isAdminHolder(actor))
+  ) {
+    throw new ForbiddenError("Only an Admins holder can import a pack that carries permission grants");
+  }
   // Importing creates tasks, so it needs curation over every branch it puts
   // one in, at the new event (admin passes). A branch the import creates has
   // no curator of its own, so only community-wide curation, an open module
@@ -371,9 +382,10 @@ export async function commitPackImport(actor: Member, input: CommitPackImportInp
       // its source (export) or the file shape's own validation — re-
       // granted below via the shared copy helper alongside every other
       // imported task's, not here one-by-one.
-      const grantModuleKeys = (item.grantModuleKeys as PermissionModuleKey[]).filter(
-        (moduleKey) => moduleKey !== "budget",
-      );
+      // The sensitive tier never travels (plan §2.2), whatever a stored
+      // pack holds; commitPackImport has already required a real Admin
+      // holder for any grant that remains.
+      const grantModuleKeys = copyableGrantModuleKeys(item.grantModuleKeys);
       if (grantModuleKeys.length > 0) {
         grantModuleKeysByTask.set(newTask.id, grantModuleKeys);
       }
