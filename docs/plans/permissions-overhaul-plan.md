@@ -1,6 +1,6 @@
 # Permissions Overhaul Plan
 
-**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) and slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`). Everything else is still design. It supersedes
+**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) and slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) and slice 4 (autocomplete and the settings overview). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 
 **Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
@@ -129,6 +129,8 @@ co-holders all act, notifications go to all of them, and the UI shows a plain wa
 already held by *Treasurer 2027*; both tasks will hold it") instead of a silent replacement.
 
 ### 2.4 Autocomplete instead of checkboxes
+
+**Built (slice 4, `feat/permissions-overhaul-s4`).** `PermissionGrantFields` is a `ChipTypeahead` on the task edit page and the proposal activation form (shown to anyone who can attach at least one module); Settings → Access & permissions is the overview (holders, placements, links to tasks), with open toggles, Branch links and admin-only attach of the sensitive tier. The old Replace flow and `setPermissionGrantAction` are gone.
 
 - **On a task:** one "Permissions" field of chips with a typeahead. It offers only the modules the
   viewer may attach *on this task* (per §2.2), each with its one-line hint from `permissions.ts`.

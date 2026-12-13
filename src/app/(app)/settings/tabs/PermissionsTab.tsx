@@ -5,7 +5,7 @@ import type { cycleType as cycleTypeTable, tier as tierTable } from "@/db/schema
 import { Banner, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import { LINKABLE_PERMISSION_MODULE_KEYS } from "@/lib/branch-permission-modules";
 import {
-  allowsMultipleGrants,
+  isSensitivePermissionModule,
   describeGrantScope,
   isMisplacedCommunityGrant,
   isOpenableModule,
@@ -23,7 +23,6 @@ import {
   removePermissionGrantAction,
   setBranchPermissionLinksAction,
   setModuleOpenAction,
-  setPermissionGrantAction,
   updateTierAction,
 } from "../actions";
 import { SelectField, SettingsCard, SettingsPanel, SettingsSection, TextField } from "../ui";
@@ -69,9 +68,10 @@ export default function PermissionsTab({
   return (
     <div className="flex flex-col gap-7">
       <p className="max-w-[620px] text-[length:var(--text-body)] text-[var(--text-muted)]">
-        A task grants what it sits in. Add or replace a grant from a row&rsquo;s{" "}
-        <span className="text-[var(--text)]">Set</span> button; a task&rsquo;s own screen has the
-        same control.
+        A task grants what it sits in, and a permission can be granted by any number of tasks: adding
+        one never takes it from another. This page shows who holds each permission and where, and is
+        where an admin attaches the sensitive ones. Ordinary permissions are attached on the task
+        itself, from its edit page, by the curators whose scope covers it; each row below links there.
       </p>
       <datalist id="permissions-community-tasks">
         {communityTasksForPicker.map((t) => (
@@ -257,8 +257,8 @@ export default function PermissionsTab({
  *     and misplaced-grant warnings, which are properties of a specific
  *     grant and belong next to that grant.
  *
- * The grant editing itself — datalist picker, Add/Replace, Remove — is
- * unchanged, and unchanged in being server-action forms. The dialog is a
+ * The grant editing itself — datalist picker (sensitive modules only), Remove — is
+ * still server-action forms; ordinary modules are attached on the task page. The dialog is a
  * client component only because `showModal()` is a DOM call; its children
  * are still server-rendered.
  */
@@ -281,7 +281,7 @@ function PermissionRow({
   sensitiveFieldsGatedByThisModule: string[];
   reportsAtStake: number;
 }) {
-  const multi = allowsMultipleGrants(moduleKey);
+  const sensitive = isSensitivePermissionModule(moduleKey);
   const label = PERMISSION_MODULE_LABELS[moduleKey];
   const holders = grants.reduce((n, g) => n + (holdersByTaskId.get(g.taskId)?.length ?? 0), 0);
   const unheld = open && grants.length > 0 && holders === 0;
@@ -293,13 +293,29 @@ function PermissionRow({
     >
       <div className="min-w-[12rem] flex-1">
         <p className="text-[length:var(--text-body)] text-[var(--text)]">{label}</p>
-        <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">{describeState(grants, open, holders)}</p>
+        <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+          {describeState(grants, open, holders)}
+          {sensitive ? " · admin-only to attach" : ""}
+        </p>
+        {grants.length > 0 && (
+          <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+            {grants.map((g, i) => (
+              <span key={g.taskId}>
+                {i > 0 ? ", " : "On "}
+                <Link href={`/tasks/${g.taskId}`} className="text-[var(--accent-1)] hover:underline">
+                  {g.title}
+                </Link>{" "}
+                ({describeGrantScope(moduleKey, g.cycleId, g.cycleName)})
+              </span>
+            ))}
+          </p>
+        )}
       </div>
       {unheld && (
         <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">no one named</span>
       )}
       <Modal
-        trigger="Set"
+        trigger={sensitive ? "Manage" : "Details"}
         triggerClassName={BUTTON_SECONDARY}
         title={label}
         description={
@@ -388,7 +404,10 @@ function PermissionRow({
               return (
                 <li key={g.taskId} className="flex flex-col gap-1 text-[length:var(--text-body)] text-[var(--text)]">
                   <div className="flex flex-wrap items-center gap-2">
-                    {g.title} — {g.branchName}
+                    <Link href={`/tasks/${g.taskId}/edit`} className="text-[var(--accent-1)] hover:underline">
+                      {g.title}
+                    </Link>{" "}
+                    — {g.branchName}
                     <span className="text-[var(--text-muted)]">
                       — {describeGrantScope(moduleKey, g.cycleId, g.cycleName)}
                     </span>
@@ -455,30 +474,30 @@ function PermissionRow({
           </p>
         )}
 
-        {!multi && grants.length > 0 && (
+        {sensitive ? (
+          <form action={addPermissionGrantAction} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="moduleKey" value={moduleKey} />
+            <input type="hidden" name="tab" value="permissions" />
+            <label className="flex min-w-[16rem] flex-1 flex-col gap-1">
+              <span className={LABEL}>Attach to a task</span>
+              <input
+                type="text"
+                name="taskId"
+                list="permissions-community-tasks"
+                placeholder="search by task title…"
+                className={INPUT}
+              />
+            </label>
+            <button type="submit" className={BUTTON_SECONDARY}>
+              Add
+            </button>
+          </form>
+        ) : (
           <p className="text-[length:var(--text-meta)] leading-relaxed text-[var(--text-muted)]">
-            One task per scope: adding a task in the same scope moves it here rather than adding a
-            second.
+            Attach this from a task&rsquo;s edit page (Permissions). Curators can do it there for tasks in
+            their own scope.
           </p>
         )}
-
-        <form
-          action={multi ? addPermissionGrantAction : setPermissionGrantAction}
-          className="flex flex-wrap items-center gap-2"
-        >
-          <input type="hidden" name="moduleKey" value={moduleKey} />
-          <input type="hidden" name="tab" value="permissions" />
-          <input
-            type="text"
-            name="taskId"
-            list="permissions-community-tasks"
-            placeholder="search by task title…"
-            className={`${INPUT} min-w-[16rem] flex-1`}
-          />
-          <button type="submit" className={BUTTON_SECONDARY}>
-            {multi ? "Add" : grants.length > 0 ? "Replace" : "Grant"}
-          </button>
-        </form>
       </Modal>
     </div>
   );

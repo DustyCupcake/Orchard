@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "Permissions are picked by typing, and Settings shows who holds what",
+    summary:
+      "On a task, the permission checkboxes are now one Permissions field: type to find a permission, press Enter to add it. It only offers what you are allowed to hand out on that task.",
+    points: [
+      "A permission the task already has but you cannot change shows as a locked chip, with the reason.",
+      "Proposals: anyone who can hand out at least one permission now sees the same field when activating a proposal, not only Admins.",
+      "Settings, Access & permissions lists for each permission which tasks grant it, where, and who holds them, with a link to each task. Admins still attach the sensitive ones there; the rest are attached on the task itself.",
+      "A permission can now be held by any number of tasks. Adding it somewhere never takes it from another task.",
+    ],
+    source: "permissions overhaul: autocomplete and the settings overview",
+  },
+  {
+    date: "2026-12-13",
     title: "Curators can hand out permissions in their own area",
     summary:
       "Attaching a permission to a task is no longer only for Admins. People who curate a branch or an event can give out the permissions an Admin has allowed for that branch, on tasks in their own area.",

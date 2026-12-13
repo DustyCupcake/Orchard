@@ -19,8 +19,6 @@ import { isCuratorFor } from "@/lib/curation";
 import { getCommunity, listBranches } from "@/lib/settings";
 import { resolveGrantAttach } from "@/lib/grant-attach";
 import {
-  allowsMultipleGrants,
-  listGrantsWithTaskInfo,
   listModuleKeysGrantedByTask,
   PERMISSION_MODULE_KEYS,
   PERMISSION_MODULE_LABELS,
@@ -140,24 +138,9 @@ export default async function TaskEditPage({
     event: taskCycle?.name ?? "No event (unscoped)",
     phase: cyclePhases.find((p) => p.id === taskRow.phaseId)?.name ?? "No phase",
   };
-  const [communityGrants, grantedByThisTask] = canGrantPermissions
-    ? await Promise.all([
-        listGrantsWithTaskInfo(taskRow.communityId),
-        listModuleKeysGrantedByTask(taskRow.communityId, taskRow.id),
-      ])
-    : [[], new Set<PermissionModuleKey>()];
-  // The "currently held elsewhere" warning below is keyed against this
-  // task's *own* placement (taskRow.cycleId — the one scope read): a
-  // grant in a different cycle isn't in this task's scope at all, so
-  // checking the same module here creates a second, coexisting grant
-  // instead of moving it.
-  const elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>> = {};
-  for (const g of communityGrants) {
-    if (g.taskId === taskRow.id || allowsMultipleGrants(g.moduleKey)) continue;
-    if (g.cycleId !== taskRow.cycleId) continue;
-    elsewhereHolderByModule[g.moduleKey] = g.title;
-  }
-
+  const grantedByThisTask = canGrantPermissions
+    ? await listModuleKeysGrantedByTask(taskRow.communityId, taskRow.id)
+    : new Set<PermissionModuleKey>();
   const taskPath = `/tasks/${taskRow.id}`;
   const editPath = `${taskPath}/edit`;
 
@@ -566,9 +549,9 @@ export default async function TaskEditPage({
         <section className="mt-8">
           <SectionHeading>Permissions granted by this task</SectionHeading>
           <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            These are the same <code>PermissionGrant</code> rows the settings panel edits, in the same
-            groups. A grant&rsquo;s scope comes from this task&rsquo;s own placement, shown on each row.
-            You can change the ones your role covers; the others are shown disabled, with why.
+            A grant&rsquo;s scope comes from this task&rsquo;s own placement. You can add and remove the
+            permissions your role covers; any other the task already grants shows as a locked chip, with why.
+            Settings &rarr; Access &amp; permissions lists who holds each one.
           </p>
           {/* The list below is collapsed, so say what is currently granted
               up here, including what you cannot change. */}
@@ -590,7 +573,6 @@ export default async function TaskEditPage({
               <PermissionGrantFields
                 name="moduleKeys"
                 grantedModuleKeys={grantedByThisTask}
-                elsewhereHolderByModule={elsewhereHolderByModule}
                 cycle={{ id: taskRow.cycleId, name: taskCycle?.name ?? null }}
                 disabledReasonByModule={disabledReasonByModule}
               />

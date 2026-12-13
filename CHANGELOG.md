@@ -8,6 +8,18 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## permissions overhaul: autocomplete and the settings overview
+
+Slice 4 of [`docs/plans/permissions-overhaul-plan.md`](docs/plans/permissions-overhaul-plan.md) (§2.4), on `feat/permissions-overhaul-s4`, written for the end state of slice 3 (every grant additive).
+
+**Task field.** `PermissionGrantFields` is now a `ChipTypeahead` "Permissions" field, posting the same `moduleKeys` / `grantModuleKeys` values, so `applyTaskGrantSelection` and `activateProposal` are untouched. It offers only the modules `resolveGrantAttach` allows on this task, each with its hint (plus the reach on the edit page); a granted module the viewer cannot change is a locked chip with the reason. The "held elsewhere, checking this moves it here" warning is gone. `ChipTypeahead` gained `helper` (wired by `aria-describedby`), per-value `lockedReasonByValue` (also read out for screen readers) and a polite live region announcing each add and remove; it was already a keyboard combobox (arrows, Enter, Escape, Backspace).
+
+**Proposals.** The activation form shows the field to anyone who could attach at least one module in some branch (checked at the default event and outside one), not only admins. The branch and event are picked in the form, so this only decides what is offered; the server still skips whatever the viewer may not attach at the placement actually chosen.
+
+**Settings.** Access & permissions is an overview: each row lists the tasks that grant the module, their reach and holders, each linking to the task; open-to-everyone toggles and their confirms, Branch links and the admin-only attach (for the sensitive tier only) stay. The Replace / "one task per scope" flows and copy, and `setPermissionGrantAction` (now unused, with no tests), are removed. Ordinary modules are attached from the task's edit page.
+
+Tests: no new behaviour in the library; existing suites cover the rules.
+
 ## permissions overhaul: grant tiers and branch links
 
 Slice 2 of [`docs/plans/permissions-overhaul-plan.md`](docs/plans/permissions-overhaul-plan.md) (§2.2, §2.5, §3), on `feat/permissions-overhaul-s2`. Until now only an admin could attach a permission grant to a task, and Budget could not be attached from a task at all. Curators may now hand out grants inside their own scope, in three tiers; Budget is an ordinary sensitive module.

@@ -76,7 +76,7 @@ export default async function ProposalCard({
   canGrantPermissions,
   canActivate,
   canDecline,
-  elsewhereHolderByModule,
+  disabledReasonByModule,
   cyclesEnabled,
   cycles,
   defaultCycleId,
@@ -95,7 +95,8 @@ export default async function ProposalCard({
   canActivate: boolean;
   // The proposer (to withdraw) or a curator; the server enforces it.
   canDecline: boolean;
-  elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>>;
+  // Modules the viewer can attach nowhere they could place this task, with why.
+  disabledReasonByModule: Partial<Record<PermissionModuleKey, string>>;
   cyclesEnabled: boolean;
   // The new task's own placement select — its grants' scopes derive
   // from wherever it lands (docs/plans/archive/cycle-scope-remediation-plan.md §2.1),
@@ -335,15 +336,14 @@ export default async function ProposalCard({
                   Permissions granted by this task (optional)
                 </summary>
                 <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                  One rule, same as everywhere grants are edited (docs/plans/archive/cycle-scope-remediation-plan.md
-                  §5.4): a task grants what it sits in — wherever this proposal lands on the board,
-                  each checked module is granted for that task&rsquo;s own scope only, and only if
-                  your role covers it there.
+                  A task grants what it sits in: wherever this proposal lands on the board, each permission
+                  you add is granted for that task&rsquo;s own scope only, and only if your role covers it
+                  there. The placement you pick below decides that.
                 </p>
                 <div className="mt-3">
                   <PermissionGrantFields
                     name="grantModuleKeys"
-                    elsewhereHolderByModule={elsewhereHolderByModule}
+                    disabledReasonByModule={disabledReasonByModule}
                     noteByModule={{
                       // The one check here whose reach the branch dropdown
                       // above can't narrow — worth saying at the point of

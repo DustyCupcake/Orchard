@@ -8,12 +8,9 @@ import { getViewingContext } from "@/lib/view-as";
 import { listProposals } from "@/lib/proposals";
 import { listTasks } from "@/lib/tasks";
 import { curatesAnywhere } from "@/lib/curation";
-import { getCommunity, isAdmin, listTiers } from "@/lib/settings";
-import {
-  allowsMultipleGrants,
-  listGrantsWithTaskInfo,
-  type PermissionModuleKey,
-} from "@/lib/permissions";
+import { getCommunity, listTiers } from "@/lib/settings";
+import { PERMISSION_MODULE_KEYS, type PermissionModuleKey } from "@/lib/permissions";
+import { resolveGrantAttach } from "@/lib/grant-attach";
 import { resolveDefaultScopeSegment, resolveViewScopeFromSegment, listCycles } from "@/lib/cycles";
 import { listAllDistinctTags } from "@/lib/tags";
 import { COMMITMENT_PREFERENCE_AXIS_KEY, listTraitAxes } from "@/lib/trait-axes";
@@ -34,21 +31,17 @@ export default async function ProposalsPage({
 
   const { error, submitted, status } = await searchParams;
 
-  const canGrantPermissions = await isAdmin(viewing);
   // The placement is picked in the form, so show Activate to anyone who
   // curates somewhere; the server gates the placement actually chosen.
   const canActivate = await curatesAnywhere(viewing);
-  const [proposals, branches, members, tiers, communityTasksRaw, communityGrants, cycles, tagSuggestions, traitAxesRaw] =
+  const [proposals, branches, members, tiers, communityTasksRaw, cycles, tagSuggestions, traitAxesRaw] =
     await Promise.all([
       listProposals(viewing, { status }),
       db.select().from(branch).where(eq(branch.communityId, viewing.communityId)),
       db.select().from(member).where(eq(member.communityId, viewing.communityId)),
       listTiers(viewing),
       listTasks(viewing),
-      canGrantPermissions ? listGrantsWithTaskInfo(viewing.communityId) : Promise.resolve([]),
-      // Ungated by canGrantPermissions — every member activating a
-      // proposal picks the new task's own cycle (below), not just an
-      // admin granting permissions on it.
+      // Every member activating a proposal picks the new task's own cycle.
       listCycles(viewing),
       listAllDistinctTags(viewing),
       listTraitAxes(viewing),
@@ -73,19 +66,27 @@ export default async function ProposalsPage({
     return scope?.kind === "single" ? scope.cycle.id : null;
   })();
 
-  // A brand-new proposal task can't already hold anything itself, so
-  // "granted elsewhere" here just means "granted at all" — every
-  // single-cardinality module with an existing grantee gets the same
-  // "checking this moves it here" warning the settings panel and the
-  // task detail view both show (docs/plans/development-plan.md's Phase 64).
-  // For the two cycle-scoped modules, only a grant matching the form's
-  // own default cycle counts as a conflict — a grant on a different
-  // cycle isn't one.
-  const elsewhereHolderByModule: Partial<Record<PermissionModuleKey, string>> = {};
-  for (const g of communityGrants) {
-    if (allowsMultipleGrants(g.moduleKey)) continue;
-    if (g.cycleId !== defaultCycleId) continue;
-    elsewhereHolderByModule[g.moduleKey] = g.title;
+  // Who may attach what depends on where the task lands, which the form
+  // picks. Offer a module if the viewer could attach it on a task in any
+  // branch (at the default event or outside one); the server re-checks the
+  // placement actually chosen and skips what the viewer may not attach there.
+  // The field shows to anyone who can attach at least one module somewhere.
+  const placementCycleIds = [...new Set<string | null>([null, defaultCycleId])];
+  const reasonByModule = new Map<PermissionModuleKey, string>();
+  const attachable = new Set<PermissionModuleKey>();
+  for (const b of branches) {
+    for (const cycleId of placementCycleIds) {
+      const decisions = await resolveGrantAttach(viewing, { communityId: viewing.communityId, branchId: b.id, cycleId });
+      for (const [k, d] of decisions) {
+        if (d.allowed) attachable.add(k);
+        else if (!reasonByModule.has(k)) reasonByModule.set(k, d.reason);
+      }
+    }
+  }
+  const canGrantPermissions = attachable.size > 0;
+  const disabledReasonByModule: Partial<Record<PermissionModuleKey, string>> = {};
+  for (const k of PERMISSION_MODULE_KEYS) {
+    if (!attachable.has(k)) disabledReasonByModule[k] = reasonByModule.get(k) ?? "You can't attach this permission.";
   }
 
   return (
@@ -119,7 +120,7 @@ export default async function ProposalsPage({
             canGrantPermissions={canGrantPermissions}
             canActivate={canActivate}
             canDecline={canActivate || p.submittedBy === viewing.id}
-            elsewhereHolderByModule={elsewhereHolderByModule}
+            disabledReasonByModule={disabledReasonByModule}
             cyclesEnabled={communityRow.cyclesEnabled}
             cycles={cycles}
             defaultCycleId={defaultCycleId}
