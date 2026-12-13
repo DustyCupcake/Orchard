@@ -7,6 +7,7 @@ import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
 import { cycleScopeCondition } from "./crud";
 import type { EventSlot } from "./crud";
 import { windowMinutes, windowsForceClash } from "./availability";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 type EventProposalRow = typeof eventProposal.$inferSelect;
@@ -44,6 +45,7 @@ export async function isEventSchedulingOwner(actor: Member, cycleId?: string | n
     inArray(task.id, grantingTaskIds),
     eq(taskAssignment.memberId, actor.id),
     eq(taskAssignment.isShadow, false),
+    holdsGrants,
   ];
   if (cycleId !== undefined) {
     conditions.push(cycleId === null ? isNull(task.cycleId) : eq(task.cycleId, cycleId));

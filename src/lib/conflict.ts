@@ -6,6 +6,8 @@ import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "./permissions";
 import { isSharedByOpenness, type NeedsAction } from "./needs-action";
+import { holdsGrants } from "./grant-pause";
+import { settleObjectionForConflictReport } from "./tasks/objection-settle";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -44,6 +46,7 @@ export async function isConflictTeamMemberId(communityId: string, memberId: stri
         inArray(taskAssignment.taskId, grantingTaskIds),
         eq(taskAssignment.memberId, memberId),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
         eq(task.communityId, communityId),
       ),
     );
@@ -90,6 +93,7 @@ export async function listConflictTeamMemberIds(communityId: string) {
       and(
         inArray(taskAssignment.taskId, grantingTaskIds),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
         eq(task.communityId, communityId),
       ),
     );
@@ -336,6 +340,9 @@ export async function resolveConflictReport(
     .set({ resolvedAt: new Date(), resolutionNote: input.resolutionNote })
     .where(eq(conflictReport.id, reportId))
     .returning();
+  // A report that came from an objection to a task holder settles that objection
+  // too, and lifts any grant pause the team put on the holder (plan §2.8).
+  await settleObjectionForConflictReport(reportId, actor.id, input.resolutionNote);
   return updated;
 }
 

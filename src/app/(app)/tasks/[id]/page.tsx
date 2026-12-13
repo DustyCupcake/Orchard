@@ -14,6 +14,11 @@ import {
 } from "@/lib/field-shape";
 import {
   getGroupCoverageStatus,
+  getMyGrantPause,
+  getOpenObjectionRound,
+  listMyObjections,
+  listObjectionsToHandle,
+  roundAcceptsCandidacies,
   getParentTaskSummary,
   getTask,
   getTaskConfirmationState,
@@ -99,6 +104,7 @@ import {
   withdrawJoinRequestAction,
   nominateForTaskAction,
 } from "./actions";
+import { ObjectionsPanel, RaiseConcern } from "./ObjectionsPanel";
 import ClaimGate from "@/components/tasks/ClaimGate";
 import { requestTime } from "@/lib/request-time";
 
@@ -174,6 +180,11 @@ export default async function TaskDetailPage({
 
   const taskRow = await getTask(viewing, id);
   const isCommunityEndorsed = taskRow.openness === "community_endorsed";
+  // A one-off round opened by concerns about a holder (objections.ts): it shows the
+  // candidacy section on any task, whatever its openness.
+  const openObjectionRound = await getOpenObjectionRound(taskRow.id);
+  const roundOpen = roundAcceptsCandidacies(openObjectionRound, new Date(requestTime()));
+  const showCandidacy = isCommunityEndorsed || openObjectionRound !== null;
   const [
     branchRow,
     notes,
@@ -204,7 +215,7 @@ export default async function TaskDetailPage({
     listSubtasks(viewing, id),
     taskRow.parentTaskId ? getParentTaskSummary(viewing, taskRow.parentTaskId) : null,
     listJoinRequests(viewing, id),
-    isCommunityEndorsed ? listCandidacies(viewing, id) : [],
+    showCandidacy ? listCandidacies(viewing, id) : [],
     isCoordinationHolder(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId }),
     isAuthorizedToWaive(viewing, { branchId: taskRow.branchId, cycleId: taskRow.cycleId }, id),
     isAuthorizedToNominate(viewing, { id, branchId: taskRow.branchId, cycleId: taskRow.cycleId }),
@@ -232,13 +243,18 @@ export default async function TaskDetailPage({
   const taskPath = `/tasks/${taskRow.id}`;
 
   const taskChanges = await listTaskChanges(viewing, id, 10);
+  const [myObjections, objectionsToHandle, myGrantPause] = await Promise.all([
+    listMyObjections(viewing, id),
+    listObjectionsToHandle(viewing, id),
+    getMyGrantPause(viewing, id),
+  ]);
   const groupCoverage = await getGroupCoverageStatus(db, id, requirements);
   const shiftsModuleOn = isModuleEnabled(communityRow, "shifts");
   // D10 (§4.8) — a standing series is the standing scope's shift manager's
   // act; holding the source task no longer grants it. Show the link to the
   // pre-filled "add a shift series" form to whoever can actually take it.
   const isStandingShiftManager = shiftsModuleOn && (await isShiftManagerForScope(viewing, null));
-  const myEndorsements = isCommunityEndorsed
+  const myEndorsements = showCandidacy
     ? await listMyEndorsements(
         viewing,
         candidacies.map((c) => c.id),
@@ -263,7 +279,7 @@ export default async function TaskDetailPage({
   const holdsTask = realAssignments.some((a) => a.memberId === viewing.id);
   // A holder whose confirmation lapsed keeps the task but their seat reads as
   // open (lifecycle.ts's seatedCount), so room and empty slots count without them.
-  const seatedCount = realAssignments.filter((a) => !a.confirmationLapsedAt).length;
+  const seatedCount = realAssignments.filter((a) => !a.confirmationLapsedAt && !a.displacedAt).length;
   const confirmation = await getTaskConfirmationState(taskRow.communityId, taskRow.id, new Date(requestTime()));
   const myConfirmation = confirmation?.holders.find((h) => h.memberId === viewing.id && h.status !== "ok");
   const awaitingConfirmation = confirmation?.holders.filter((h) => h.status !== "ok") ?? [];
@@ -293,14 +309,14 @@ export default async function TaskDetailPage({
   const resolvedRequests = joinRequests.filter((r) => r.status !== "pending");
   const myRequest = joinRequests.find((r) => r.memberId === viewing.id);
 
-  const browseWindowOpen = Boolean(
-    taskRow.browsePeriodEnd && taskRow.browsePeriodEnd.getTime() > requestTime(),
-  );
+  const browseWindowOpen =
+    roundOpen || Boolean(taskRow.browsePeriodEnd && taskRow.browsePeriodEnd.getTime() > requestTime());
+  const candidacyThreshold = openObjectionRound?.threshold ?? taskRow.endorsementThreshold;
   const myCandidacy = candidacies.find((c) => c.memberId === viewing.id);
   const openCandidacies = candidacies.filter((c) => c.status === "open");
   const resolvedCandidacies = candidacies.filter((c) => c.status !== "open");
   const canExpressCandidacy =
-    isCommunityEndorsed && browseWindowOpen && !holdsTask && !myCandidacy;
+    showCandidacy && browseWindowOpen && !holdsTask && !myCandidacy;
 
   const hasRoom = taskRow.capacity === null || seatedCount < taskRow.capacity;
   // D3 (docs/plans/task-interface-plan.md) — the "Who's on it" section
@@ -384,7 +400,7 @@ export default async function TaskDetailPage({
   // something. Join requests used to be part of this wrapper; they
   // moved into "Who's on it" (docs/plans/task-interface-plan.md D3),
   // leaving the candidacy flow and the declined notice here.
-  const showPeopleTab = isCommunityEndorsed || myRequest?.status === "declined";
+  const showPeopleTab = showCandidacy || myRequest?.status === "declined";
   const showCoordinationTab =
     (!!accompaniedMemberId && !!accompanimentEngagement) ||
     nominations.length > 0 ||
@@ -674,6 +690,15 @@ export default async function TaskDetailPage({
           </Banner>
         </div>
       )}
+      <ObjectionsPanel
+        taskId={taskRow.id}
+        round={roundOpen && openObjectionRound ? { closesAt: openObjectionRound.closesAt, threshold: openObjectionRound.threshold } : null}
+        holderPausedAt={myGrantPause?.pausedAt ?? null}
+        mine={myObjections}
+        toHandle={objectionsToHandle}
+        holderNames={memberNameById}
+        formatDate={(d) => clock.date(d)}
+      />
       {awaitingConfirmation.length > 0 && (canCurateTask || isCoordHolderForBranch) && (
         <p className="mt-3 text-[length:var(--text-meta)] text-[var(--text-muted)]">
           <Tag tone="warning">awaiting confirmation</Tag>{" "}
@@ -1037,6 +1062,9 @@ export default async function TaskDetailPage({
                 <span className="text-[length:var(--text-meta)] text-[var(--warning)]">
                   requirement waived by {memberNameById.get(a.gateWaivedBy) ?? "—"}: {a.gateWaivedReason}
                 </span>
+              )}
+              {a.memberId !== viewing.id && (
+                <RaiseConcern taskId={taskRow.id} holderMemberId={a.memberId} holderName={memberNameById.get(a.memberId) ?? "them"} />
               )}
             </li>
           ))}
@@ -1466,18 +1494,25 @@ export default async function TaskDetailPage({
 
       {showPeopleTab && (
       <>
-      {isCommunityEndorsed && (
+      {showCandidacy && (
         <section className="mt-8">
           <SectionHeading>Candidacy</SectionHeading>
-          <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            Needs {taskRow.endorsementThreshold} endorsement
-            {taskRow.endorsementThreshold === 1 ? "" : "s"} to confirm · browse window{" "}
-            {taskRow.browsePeriodEnd
-              ? browseWindowOpen
-                ? `closes ${clock.deadline(taskRow.browsePeriodEnd)}`
-                : `closed ${clock.deadline(taskRow.browsePeriodEnd)}`
-              : "not set"}
-          </p>
+          {openObjectionRound ? (
+            <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+              Endorsement round because of concerns about the work · each candidate, a holder included, needs {candidacyThreshold}{" "}
+              endorsement{candidacyThreshold === 1 ? "" : "s"} · closes {clock.deadline(openObjectionRound.closesAt)}
+            </p>
+          ) : (
+            <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+              Needs {candidacyThreshold} endorsement
+              {candidacyThreshold === 1 ? "" : "s"} to confirm · browse window{" "}
+              {taskRow.browsePeriodEnd
+                ? browseWindowOpen
+                  ? `closes ${clock.deadline(taskRow.browsePeriodEnd)}`
+                  : `closed ${clock.deadline(taskRow.browsePeriodEnd)}`
+                : "not set"}
+            </p>
+          )}
 
           {openCandidacies.length === 0 && resolvedCandidacies.length === 0 && (
             <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">Nobody has put themselves forward yet.</p>
@@ -1487,9 +1522,9 @@ export default async function TaskDetailPage({
             {openCandidacies.map((c) => (
               <div key={c.id} className="mb-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
                 <p className="text-[length:var(--text-body)] text-[var(--text)]">
-                  {memberNameById.get(c.memberId) ?? "—"} — {c.endorsementCount}/{taskRow.endorsementThreshold} endorsements
+                  {memberNameById.get(c.memberId) ?? "—"} — {c.endorsementCount}/{candidacyThreshold} endorsements
                 </p>
-                {c.memberId === viewing.id && (
+                {c.memberId === viewing.id && !(c.objectionRoundId && holdsTask) && (
                   <form action={withdrawCandidacyAction} className="mt-2">
                     <input type="hidden" name="taskId" value={taskRow.id} />
                     <input type="hidden" name="candidacyId" value={c.id} />

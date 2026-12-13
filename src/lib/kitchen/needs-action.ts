@@ -6,6 +6,7 @@ import type { member as memberTable } from "@/db/schema";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
 import { isSharedByOpenness, type NeedsAction } from "../needs-action";
 import { isKitchenOwner } from "./access";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -37,6 +38,7 @@ async function ownedKitchenScopeIds(actor: Member): Promise<Set<string | null>> 
         inArray(task.id, grantingTaskIds),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
       ),
     );
   return new Set(rows.map((r) => r.cycleId));

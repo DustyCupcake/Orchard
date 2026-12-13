@@ -229,6 +229,9 @@ export const community = pgTable("community", {
   // override it (task.confirmationPeriodMonths). Permissions overhaul plan
   // §2.6, src/lib/tasks/confirmation.ts.
   defaultConfirmationPeriodMonths: integer("default_confirmation_period_months").notNull().default(12),
+  // How many open WORK objections against one holder of a task open an
+  // endorsement round on it (plan §2.8, src/lib/tasks/objections.ts).
+  workObjectionThreshold: integer("work_objection_threshold").notNull().default(2),
   // "One is just noted, a couple becomes a soft flag... three or more
   // surfaces as a pattern" — see docs/spec.md's Response tracking and
   // docs/plans/development-plan.md's Phase 52. "Noted" itself needs no

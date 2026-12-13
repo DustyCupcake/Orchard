@@ -357,6 +357,7 @@ export async function updateCoordinationTimingsAction(formData: FormData) {
         taskNominationResponseDays: number(formData, "taskNominationResponseDays"),
         callSummaryReadWindowDays: number(formData, "callSummaryReadWindowDays"),
         defaultConfirmationPeriodMonths: number(formData, "defaultConfirmationPeriodMonths"),
+        workObjectionThreshold: number(formData, "workObjectionThreshold"),
       }),
     );
     await updateCommunity(actor, input);

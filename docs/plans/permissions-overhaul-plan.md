@@ -299,6 +299,16 @@ conflict team is already the trusted, recusal-aware body for it. Whatever is cho
 - The community chooses how many work objections trigger a round (default 1? 2?) and whether
   objections can be raised at any time or only in the month before a confirmation is due.
 
+**Built (slice 7b, `feat/permissions-overhaul-s7b`).** `src/lib/tasks/objections.ts`; tables `holder_objection` and `objection_round`, columns on `task_assignment` (`grants_paused_at`, `grants_paused_objection_id`, `displaced_at`), `browse_interest.objection_round_id` and `community.work_objection_threshold`. Choices the plan left open:
+
+- **A one-off round, not a change of openness.** A task need not be `community_endorsed`: `objection_round` carries its own window (14 days) and threshold (the task's, else 2), and its candidacies are `browse_interest` rows tagged with the round, which the ordinary browse-window close-out ignores. While a round runs, `expressCandidacy`/`endorseCandidacy` use it instead of the task's openness. Nothing is seated early.
+- **One round per task**, covering every holder who has reached the threshold; a second holder reaching it while it runs joins it.
+- **Close.** A holder with enough endorsements continues (objections "answered by the round"). One without is outgoing with `displaced_at` set, which, like a lapse, opens their seat (`seatedCount`) and cannot be undone by hand; endorsed challengers are then seated while there is room. A round in which nobody is endorsed leaves the seat open.
+- **Conduct.** A conflict report (reporter = objector, holder excluded) when anyone other than the holder and objector is on the team; else mediation; else admins (real holders, never the "everyone is admin" bootstrap). The conflict team settles by resolving the report, which also settles the objection and lifts the pause; mediation and admins settle with `resolveObjection`. The pause belongs to the objection that set it.
+- **Pause is per task**, one column every resolver reads (`holdsGrants`, `src/lib/grant-pause.ts`), covering admin (including succession, so a paused newer admin does not suppress an older one), curation, coordination, backstop, budget, kitchen, recruitment, mediation, conflict team, support, announcements, feedback review, event scheduling, spatial planning, shifts, restricted-answer access and the nav pins. It does not pause the task itself, a coordination slot, accompaniment or budget-section access (those follow holding the task, not a grant). `tests/grant-pause.test.ts` walks `src/lib` and fails when a file joins `task_assignment` to a grant without it.
+- **Who sees what.** The holder is told a round opened/closed or that their grants are paused, never who raised it or the handler's reason. Work objections are read by nobody but the objector (the round settles them).
+- **Not done:** an "objections raised only near a confirmation" mode (decided against); a community queue page for mediation and admin routes (they are on the task page); outgoing holders in many modules still keep their grants (as after a lapse, slice 7).
+
 ---
 
 ## 3. Enforcement
@@ -418,7 +428,7 @@ Each is a standalone feature, tested against real Postgres, verified in Docker, 
    removed. Small, independent, and worth shipping first because today every member can pass
    `requireAdmins` in communities whose admin was claimed without endorsement.
 7. **Confirmation and admin succession** (§2.6, §2.7). **Built** (`feat/permissions-overhaul-s7`): see the note at the end of §2.7.
-7b. **Objections** (§2.8). Needs 7; the conduct route needs the conflict-team grant pause.
+7b. **Objections** (§2.8). Needs 7; the conduct route needs the conflict-team grant pause. **Built** (`feat/permissions-overhaul-s7b`, migration `0144_holder_objections`): see the note at the end of §2.8.
 8. **Founding setup walkthrough** (§4.1, built, `feat/permissions-overhaul-s8`). Needs slices 1 and 2.
    New communities now start with curation closed. See "As built" below.
 

@@ -4,6 +4,7 @@ import { community, cycle, member, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "../errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -45,6 +46,7 @@ export async function isRecruitmentTaskHolder(actor: Member) {
         inArray(task.id, grantingTaskIds),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
       ),
     );
   return Boolean(holding);
@@ -165,7 +167,7 @@ export async function describeRecruitmentAuthority(communityId: string): Promise
     .innerJoin(taskAssignment, eq(taskAssignment.taskId, task.id))
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
     .leftJoin(cycle, eq(cycle.id, task.cycleId))
-    .where(and(inArray(task.id, grantingTaskIds), eq(taskAssignment.isShadow, false)))
+    .where(and(inArray(task.id, grantingTaskIds), eq(taskAssignment.isShadow, false), holdsGrants))
     // A fixed order, so "the first holder" (the poll organizer) is the same
     // person every time: the earliest-made granting task's earliest holder.
     .orderBy(asc(task.createdAt), asc(task.id), asc(taskAssignment.claimedAt), asc(member.id));
@@ -242,6 +244,7 @@ export async function listHeldRecruitmentScopes(actor: Member): Promise<Set<stri
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.memberId, actor.id),
         eq(taskAssignment.isShadow, false),
+        holdsGrants,
       ),
     );
   return new Set(rows.map((r) => r.cycleId));

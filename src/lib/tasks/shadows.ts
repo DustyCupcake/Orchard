@@ -60,11 +60,16 @@ export async function setOutgoing(actor: Member, taskId: string, outgoing: boole
   // confirming does, so that is the way back instead.
   if (!outgoing) {
     const [lapsed] = await db
-      .select({ at: taskAssignment.confirmationLapsedAt })
+      .select({ at: taskAssignment.confirmationLapsedAt, displacedAt: taskAssignment.displacedAt })
       .from(taskAssignment)
       .where(and(eq(taskAssignment.taskId, taskId), eq(taskAssignment.memberId, actor.id)));
     if (lapsed?.at) {
       throw new ConflictError("Your confirmation lapsed: confirm that you are still doing this task instead");
+    }
+    // An endorsement round opened by objections did not endorse them (§2.8): their
+    // seat has been opened to the people it did endorse.
+    if (lapsed?.displacedAt) {
+      throw new ConflictError("An endorsement round on this task did not endorse you, so you can't take your seat back");
     }
   }
   const [updated] = await db

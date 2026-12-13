@@ -20,6 +20,7 @@ import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
 import type { PermissionModuleKey } from "../permissions";
 import { isSharedByOpenness, type NeedsAction } from "../needs-action";
 import { assertCanAskForMore, reconcileCheck } from "./check-outcome";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 type CommunityRow = typeof communityTable.$inferSelect;
@@ -67,7 +68,7 @@ export async function listMediationMembers(communityId: string): Promise<Mediati
     .from(task)
     .innerJoin(taskAssignment, eq(taskAssignment.taskId, task.id))
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
-    .where(and(inArray(task.id, grantingTaskIds), eq(taskAssignment.isShadow, false)));
+    .where(and(inArray(task.id, grantingTaskIds), eq(taskAssignment.isShadow, false), holdsGrants));
   const byMember = new Map<string, MediationMember>();
   for (const row of rows) {
     if (!byMember.has(row.memberId)) byMember.set(row.memberId, row);

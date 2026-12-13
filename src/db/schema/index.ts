@@ -17,6 +17,7 @@ export * from "./task-notes";
 export * from "./task-milestone";
 export * from "./calendar-event";
 export * from "./task-assignment";
+export * from "./holder-objection";
 export * from "./task-dependency";
 export * from "./task-join-request";
 export * from "./task-nomination";

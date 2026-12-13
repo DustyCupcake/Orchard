@@ -1009,6 +1009,13 @@
       "when": 1797184700000,
       "tag": "0143_founding_setup",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797190000000,
+      "tag": "0144_holder_objections",
+      "breakpoints": true
     }
   ]
 }

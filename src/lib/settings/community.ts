@@ -125,6 +125,9 @@ export const updateCommunityInput = z.object({
   // How many months a holder of a task that needs confirming can go before
   // confirming again; a task can override it. Plan §2.6.
   defaultConfirmationPeriodMonths: z.number().int().min(1).max(120).optional(),
+  // How many open work objections against one holder open an endorsement round on
+  // their task. Plan §2.8.
+  workObjectionThreshold: z.number().int().min(1).max(50).optional(),
   // Response tracking thresholds and the call-summary read window —
   // see src/db/schema/community.ts's own comments and
   // src/lib/engagement.ts.
@@ -306,6 +309,9 @@ export async function updateCommunity(actor: Member, input: UpdateCommunityInput
         }),
         ...(input.defaultConfirmationPeriodMonths !== undefined && {
           defaultConfirmationPeriodMonths: input.defaultConfirmationPeriodMonths,
+        }),
+        ...(input.workObjectionThreshold !== undefined && {
+          workObjectionThreshold: input.workObjectionThreshold,
         }),
         ...(input.fundSupportPerBacker !== undefined && {
           fundSupportPerBacker: input.fundSupportPerBacker === 0 ? null : input.fundSupportPerBacker,

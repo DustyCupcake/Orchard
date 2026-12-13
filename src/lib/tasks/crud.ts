@@ -17,6 +17,8 @@ import {
   task,
   taskAssignment,
   taskAxisValue,
+  holderObjection,
+  objectionRound,
   taskComment,
   taskDependency,
   taskJoinRequest,
@@ -286,6 +288,7 @@ export async function listTasksWithAssignments(
       isShadow: taskAssignment.isShadow,
       isOutgoing: taskAssignment.isOutgoing,
       confirmationLapsedAt: taskAssignment.confirmationLapsedAt,
+      displacedAt: taskAssignment.displacedAt,
     })
     .from(taskAssignment)
     .innerJoin(member, eq(taskAssignment.memberId, member.id))
@@ -754,6 +757,10 @@ export async function deleteTask(actor: Member, taskId: string) {
         coordinatorPing,
         browseInterest,
         taskAxisValue,
+        // Objections and their one-off rounds (plan §2.8): the objections point at
+        // the round, so they go first.
+        holderObjection,
+        objectionRound,
       ]) {
         await tx.delete(t).where(eq(t.taskId, taskId));
       }

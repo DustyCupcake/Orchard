@@ -5,6 +5,7 @@ import type { member as memberTable, placement as placementTable } from "@/db/sc
 import { ForbiddenError, NotFoundError } from "../errors";
 import { requireModuleEnabled } from "../modules";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -50,6 +51,7 @@ export async function isSpatialPlanningHolder(
     inArray(task.id, grantingTaskIds),
     eq(taskAssignment.memberId, actor.id),
     eq(taskAssignment.isShadow, false),
+    holdsGrants,
   ];
   if (cycleId !== undefined) {
     conditions.push(cycleId === null ? isNull(task.cycleId) : eq(task.cycleId, cycleId));

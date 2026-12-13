@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { ForbiddenError } from "./errors";
 import { isModuleOpenToEveryone, type PermissionModuleKey } from "./permissions";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof member.$inferSelect;
 
@@ -127,6 +128,7 @@ async function resolveCoordinationCoverage(actor: Member): Promise<CoordinationC
         eq(taskAssignment.taskId, task.id),
         eq(taskAssignment.isShadow, false),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     )
     .where(
@@ -251,7 +253,7 @@ export async function listCoordinationHoldersForScopes(
     })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), eq(taskAssignment.isOutgoing, false)))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), eq(taskAssignment.isOutgoing, false), holdsGrants))
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
     .where(
       and(
@@ -324,7 +326,7 @@ export async function listCoordinatorIdsForScope(
     .selectDistinct({ memberId: taskAssignment.memberId })
     .from(permissionGrant)
     .innerJoin(task, eq(task.id, permissionGrant.taskId))
-    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), eq(taskAssignment.isOutgoing, false)))
+    .innerJoin(taskAssignment, and(eq(taskAssignment.taskId, task.id), eq(taskAssignment.isShadow, false), eq(taskAssignment.isOutgoing, false), holdsGrants))
     .where(
       and(
         eq(permissionGrant.communityId, communityId),

@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, type DbOrTx } from "@/db";
 import { cycle, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { ConflictError } from "./errors";
+import { holdsGrants } from "./grant-pause";
 
 // Admin succession by event (docs/plans/permissions-overhaul-plan.md §2.7).
 //
@@ -84,6 +85,7 @@ export async function listConferringAdminTaskIds(communityId: string): Promise<s
         ),
         eq(taskAssignment.isShadow, false),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
       ),
     );
   const heldIds = new Set(held.map((h) => h.taskId));

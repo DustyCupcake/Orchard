@@ -7,6 +7,7 @@ import { ForbiddenError } from "../errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
 import { narrowedAdminBootstrap } from "../founder";
 import { getCommunity } from "./community";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -104,6 +105,7 @@ export async function requireAdmins(actor: Member) {
             eq(task.communityId, actor.communityId),
             eq(taskAssignment.isShadow, false),
             eq(taskAssignment.isOutgoing, false),
+            holdsGrants,
             inArray(taskAssignment.taskId, conferringTaskIds),
           ),
         )
@@ -148,6 +150,7 @@ export async function isAdminHolder(actor: Member): Promise<boolean> {
         eq(task.communityId, actor.communityId),
         eq(taskAssignment.isShadow, false),
         eq(taskAssignment.isOutgoing, false),
+        holdsGrants,
         inArray(taskAssignment.taskId, grantingTaskIds),
       ),
     )

@@ -6,6 +6,7 @@ import { requireNoAdminInAnotherOpenEvent } from "./admin-succession";
 import { ConfirmationRequiredError, NotFoundError } from "./errors";
 import { recordSettingChanges } from "./settings/history";
 import { getTaskRef, notifyTaskHolders } from "./task-change-notice";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -395,7 +396,8 @@ export async function listHoldersOfTasks(taskIds: readonly string[]): Promise<{ 
     .select({ memberId: member.id, name: member.name })
     .from(taskAssignment)
     .innerJoin(member, eq(member.id, taskAssignment.memberId))
-    .where(and(inArray(taskAssignment.taskId, [...taskIds]), eq(taskAssignment.isShadow, false)));
+    // Whoever holds the module, so a holder whose grants are paused (§2.8) is not one.
+    .where(and(inArray(taskAssignment.taskId, [...taskIds]), eq(taskAssignment.isShadow, false), holdsGrants));
   const byMember = new Map(rows.map((r) => [r.memberId, r]));
   return [...byMember.values()];
 }

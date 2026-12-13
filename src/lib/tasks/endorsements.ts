@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import { browseInterest, endorsement, member, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -6,6 +6,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { getUnmetRequirements, describeRequirement } from "./requirements";
 import { loadTaskForUpdate, performClaimInTx, seatedCount } from "./lifecycle";
 import { requireTaskInCommunity } from "./shared";
+import { getOpenObjectionRound, roundAcceptsCandidacies } from "./objections";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -18,11 +19,18 @@ export async function expressCandidacy(actor: Member, taskId: string) {
   return db.transaction(async (tx) => {
     const current = await loadTaskForUpdate(tx, taskId, actor.communityId);
 
-    if (current.openness !== "community_endorsed") {
-      throw new ConflictError("This task doesn't use community-endorsed openness");
-    }
-    if (!current.browsePeriodEnd || current.browsePeriodEnd.getTime() <= Date.now()) {
-      throw new ConflictError("There's no open browse window for this task");
+    // A one-off round opened by concerns about a holder (objections.ts) takes
+    // candidacies on any task, whatever its openness, and has its own window; while
+    // one is running a candidacy belongs to it.
+    const round = await getOpenObjectionRound(taskId, tx);
+    const inRound = roundAcceptsCandidacies(round);
+    if (!inRound) {
+      if (current.openness !== "community_endorsed") {
+        throw new ConflictError("This task doesn't use community-endorsed openness");
+      }
+      if (!current.browsePeriodEnd || current.browsePeriodEnd.getTime() <= Date.now()) {
+        throw new ConflictError("There's no open browse window for this task");
+      }
     }
 
     const [existingAssignment] = await tx
@@ -57,8 +65,12 @@ export async function expressCandidacy(actor: Member, taskId: string) {
 
     const [created] = await tx
       .insert(browseInterest)
-      .values({ taskId, memberId: actor.id })
+      .values({ taskId, memberId: actor.id, objectionRoundId: inRound ? round.id : null })
       .returning();
+
+    // A round's candidates are judged together when it closes, never one at a time:
+    // the holder keeps authority until then.
+    if (inRound) return created;
 
     // A candidacy whose threshold is already met the instant it's
     // created (docs/plans/development-plan.md's Phase 62 — most concretely,
@@ -143,11 +155,23 @@ export async function endorseCandidacy(actor: Member, taskId: string, browseInte
   return db.transaction(async (tx) => {
     const current = await loadTaskForUpdate(tx, taskId, actor.communityId);
 
-    if (current.openness !== "community_endorsed") {
-      throw new ConflictError("This task doesn't use community-endorsed openness");
-    }
-    if (!current.browsePeriodEnd || current.browsePeriodEnd.getTime() <= Date.now()) {
-      throw new ConflictError("The browse window for this task has closed");
+    const [peek] = await tx
+      .select({ objectionRoundId: browseInterest.objectionRoundId })
+      .from(browseInterest)
+      .where(and(eq(browseInterest.id, browseInterestId), eq(browseInterest.taskId, taskId)));
+    const roundId = peek?.objectionRoundId ?? null;
+    if (roundId) {
+      const round = await getOpenObjectionRound(taskId, tx);
+      if (!roundAcceptsCandidacies(round) || round.id !== roundId) {
+        throw new ConflictError("The endorsement round for this task has closed");
+      }
+    } else {
+      if (current.openness !== "community_endorsed") {
+        throw new ConflictError("This task doesn't use community-endorsed openness");
+      }
+      if (!current.browsePeriodEnd || current.browsePeriodEnd.getTime() <= Date.now()) {
+        throw new ConflictError("The browse window for this task has closed");
+      }
     }
 
     const candidacy = await requireOpenCandidacyForUpdate(tx, taskId, browseInterestId);
@@ -167,6 +191,13 @@ export async function endorseCandidacy(actor: Member, taskId: string, browseInte
 
     await tx.insert(endorsement).values({ browseInterestId, endorsedBy: actor.id });
 
+    if (roundId) {
+      const [{ value: endorsementCount }] = await tx
+        .select({ value: count() })
+        .from(endorsement)
+        .where(eq(endorsement.browseInterestId, browseInterestId));
+      return { status: "open" as const, candidacy, endorsementCount };
+    }
     return tryConfirmCandidacy(tx, current, candidacy);
   });
 }
@@ -186,6 +217,23 @@ export async function withdrawCandidacy(actor: Member, taskId: string, browseInt
     }
     if (candidacy.status !== "open") {
       throw new ConflictError(`Cannot withdraw a candidacy that is already ${candidacy.status}`);
+    }
+    if (candidacy.objectionRoundId) {
+      const [holding] = await tx
+        .select({ memberId: taskAssignment.memberId })
+        .from(taskAssignment)
+        .where(
+          and(
+            eq(taskAssignment.taskId, taskId),
+            eq(taskAssignment.memberId, actor.id),
+            eq(taskAssignment.isShadow, false),
+          ),
+        );
+      if (holding) {
+        throw new ConflictError(
+          "You stand automatically while this endorsement round is open. To step back instead, mark yourself as outgoing",
+        );
+      }
     }
 
     await tx.delete(endorsement).where(eq(endorsement.browseInterestId, browseInterestId));
@@ -247,7 +295,15 @@ export async function resolveBrowsePeriods() {
     .select({ id: browseInterest.id })
     .from(browseInterest)
     .innerJoin(task, eq(browseInterest.taskId, task.id))
-    .where(and(eq(browseInterest.status, "open"), lt(task.browsePeriodEnd, new Date())));
+    .where(
+      and(
+        eq(browseInterest.status, "open"),
+        lt(task.browsePeriodEnd, new Date()),
+        // A round's candidacies close with the round (objections.ts), not with the
+        // task's own browse window.
+        isNull(browseInterest.objectionRoundId),
+      ),
+    );
 
   if (expired.length === 0) {
     return { checked: 0, failed: 0 };

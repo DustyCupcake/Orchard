@@ -31,6 +31,7 @@ import { attachArrivalToPairing, createPairings, resolvePairingForApplication } 
 import { assertEmailFreeToArrive, createAdmissionArrival, personFromApplication } from "./admission";
 import { declarationFromInvite, resolveInviteLane, resolvePublicLane, type AdmissionLane } from "./admission-lanes";
 import type { FormField } from "../forms";
+import { holdsGrants } from "../grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -120,6 +121,7 @@ async function listApplicationAlertRecipientIds(communityId: string, cycleId: st
         and(
           inArray(task.id, grantingTaskIds),
           eq(taskAssignment.isShadow, false),
+          holdsGrants,
           cycleId === null ? isNull(task.cycleId) : or(isNull(task.cycleId), eq(task.cycleId, cycleId)),
         ),
       );

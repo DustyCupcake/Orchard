@@ -22,6 +22,7 @@ import {
   PERMISSION_MODULE_LABELS,
   type PermissionModuleKey,
 } from "./permissions";
+import { holdsGrants } from "./grant-pause";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -668,6 +669,8 @@ async function satisfiedRuleIds(actor: Member, rules: (typeof sensitiveFieldAcce
         and(
           eq(taskAssignment.memberId, actor.id),
           eq(taskAssignment.isShadow, false),
+          // A paused holder's access to restricted answers is paused with the rest (§2.8).
+          holdsGrants,
           inArray(taskAssignment.taskId, [...interestingTaskIds]),
         ),
       );
