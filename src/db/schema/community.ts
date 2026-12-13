@@ -74,6 +74,14 @@ export const community = pgTable("community", {
   // than quietly reopening to everyone whenever Admins happens to be
   // between holders.
   adminsEverClaimed: boolean("admins_ever_claimed").notNull().default(false),
+  // True for a community created fresh by getOrCreateCommunity (the founding
+  // setup of docs/plans/permissions-overhaul-plan.md §4.1), false for every
+  // community that existed before slice 8 and for every row inserted any
+  // other way. While it is true and nobody holds Admins (adminsEverClaimed)
+  // only the founder, the earliest member, passes requireAdmins, instead of
+  // every member; and the founder also counts as a curator until someone
+  // holds community coordination. See src/lib/founder.ts.
+  foundingBootstrap: boolean("founding_bootstrap").notNull().default(false),
   inputRoundIntervalDays: integer("input_round_interval_days").notNull().default(7),
   // The next scheduled Input-round cutoff — an explicit, scheduler-
   // managed clock rather than derived from Community/round history, so

@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-13",
+    title: "A new community is set up step by step",
+    summary:
+      "When someone starts a new community, a short guided setup walks them through the basics, how the community is organised, what is switched on, and who holds the basic responsibilities.",
+    points: [
+      "The first person to join is treated as admin and task curator until someone holds those tasks. Nobody else is: a second person arriving on day one is an ordinary member.",
+      "In a new community only people who hold the right task can create or restructure tasks, from the start. Existing communities are not changed.",
+      "The setup suggests the tasks that carry the basic permissions (Admins, coordination for the community and for each branch, an owner for each module you switch on), lets you trim them, and lets you claim Admins and coordination or leave them open for candidates.",
+      "Any Admin can reopen it from Settings, under Review community setup. It only shows what is still missing.",
+    ],
+    source: "permissions overhaul: founding setup walkthrough",
+  },
+  {
+    date: "2026-12-13",
     title: "Any permission can be given to several tasks",
     summary:
       "A permission no longer belongs to just one task. Giving Budget, Backstop, Recruitment or any other permission to a second task adds it beside the first instead of moving it.",

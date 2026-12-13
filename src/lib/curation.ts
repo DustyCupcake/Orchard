@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { member, openPermissionGrant, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { isModuleOpenToEveryone, type PermissionModuleKey } from "./permissions";
+import { founderBootstrapFor } from "./founder";
 import { isAdmin, isAdminHolder } from "./settings/admins";
 
 type Member = typeof member.$inferSelect;
@@ -94,6 +95,14 @@ export async function resolveCurationCoverage(
         );
   if (openRows.length > 0) {
     coverage.open = true;
+    return coverage;
+  }
+
+  // The founder of a fresh community curates everything until someone holds
+  // community coordination (src/lib/founder.ts). Not for real curation
+  // (`ignoreOpen`): that asks who actually holds the grant.
+  if (!options.ignoreOpen && (await founderBootstrapFor(actor)).curator) {
+    coverage.communityWide = true;
     return coverage;
   }
 
@@ -225,14 +234,12 @@ export async function isCurationOpen(communityId: string): Promise<boolean> {
   );
 }
 
-// New communities get curation OPEN for now, like every existing one
-// (migration 0140). Plan §4 wants them to start CLOSED, but that needs the
-// founding setup walkthrough (slice 8) so nobody is left unable to create
-// a task; until that ships, closed-by-default would strand a fresh install.
-// TODO(slice 8): stop calling this when a community is created and let the
-// walkthrough create the first curation tasks instead.
-//
-// `openedBy` is null: the system opened it, no member decided.
+// Opens both curation modules to everyone, with no member having decided it
+// (`openedBy` is null). Migration 0139 did exactly this for every community
+// that existed then; communities created since slice 8 start CLOSED, with the
+// founder bootstrap (src/lib/founder.ts) and the setup walkthrough
+// (src/lib/founding-setup.ts) instead, so nothing calls this on creation any
+// more. Kept for tests that need the legacy open state.
 export async function openCurationForNewCommunity(
   communityId: string,
   executor: Pick<typeof db, "insert"> = db,

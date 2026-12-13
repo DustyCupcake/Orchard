@@ -286,6 +286,10 @@ export const howItWorks: DocSection = {
           text: "Whether a given event re-opens the role is nothing special. It re-opens if Admin was one of the things that event's task set included. A full season including it means a fresh vote of confidence; a quiet weekend that never included it just leaves whoever holds it holding it.",
         },
         {
+          kind: "para",
+          text: "A brand-new community has nobody holding Admins yet, so its founder, the first person to join, stands in as both admin and task curator until someone holds those tasks. Nobody else gets that: a second person arriving on day one is an ordinary member. The founder is walked through a short setup on first login: the basics, how the community is organised, which modules are on, and the tasks that carry the basic permissions, which they can claim or leave open for candidates. It can be reopened any time from Settings, under Review community setup, and then shows only what is still missing.",
+        },
+        {
           kind: "callout",
           title: "Not every setting weighs the same",
           text: "Branches, tiers, cadence, which modules are on — those are ordinary and expected to shift as a community changes, so Admins edit them directly. The bigger, harder-to-reverse ones — the membership model, whether to use phases at all — carry an expectation that the wider community weighs in through an assembly first, measured against the whole membership rather than just whoever's here this season. That's a strong norm rather than something the software enforces, and it's what stops the biggest decisions about how a community works being made by two or three people who happened to be around one quiet weekend.",

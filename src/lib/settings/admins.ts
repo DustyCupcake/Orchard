@@ -4,6 +4,7 @@ import { task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError } from "../errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "../permissions";
+import { narrowedAdminBootstrap } from "../founder";
 import { getCommunity } from "./community";
 
 type Member = typeof memberTable.$inferSelect;
@@ -44,6 +45,19 @@ type Member = typeof memberTable.$inferSelect;
 export async function requireAdmins(actor: Member) {
   if (await isModuleOpenToEveryone(actor.communityId, "admin")) {
     return;
+  }
+
+  // A community created fresh by getOrCreateCommunity (slice 8) has a
+  // narrower bootstrap: until an Admins task has a holder, only the founder
+  // (the earliest member, src/lib/founder.ts) passes, not every member. The
+  // grants list does not matter here, so "no Admins task yet" is the
+  // founder's state too, which is what lets the setup walkthrough create
+  // the first one. Communities that existed before slice 8 are not
+  // founding ones and take the every-member path below unchanged.
+  const narrowed = await narrowedAdminBootstrap(actor);
+  if (narrowed === "founder") return;
+  if (narrowed === "not_founder") {
+    throw new ForbiddenError("Only the founder can change community settings until Admins is held");
   }
 
   // No Admins grant at all means no Admins task exists to hold, which is

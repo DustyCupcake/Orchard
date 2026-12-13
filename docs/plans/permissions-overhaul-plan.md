@@ -1,6 +1,6 @@
 # Permissions Overhaul Plan
 
-**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) slice 3 (multi-cardinality everywhere; no migration) and slice 4 (autocomplete field and the settings overview; no migration). Everything else is still design. It supersedes
+**Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0139`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0140`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) slice 3 (multi-cardinality everywhere; no migration) and slice 4 (autocomplete field and the settings overview; no migration) and slice 8 (founding setup walkthrough; `src/lib/founder.ts`, `src/lib/founding-setup.ts`, `/setup`; migration `0141` there, renumber on merge). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 
 **Principle (unchanged):** *authority follows tasks.* Nobody holds a role. A person can do
@@ -377,6 +377,14 @@ getting-started checklist can point at them once the community is running.
 Existing communities can open the same walkthrough from Settings to fill gaps. Its steps are
 computed, so it only shows what is missing.
 
+**As built (slice 8).** Choices the plan left open:
+
+- **The founder** is the earliest member (joined date, then id): no column to maintain, and sign-up is the only way a first member exists. `community.founding_bootstrap` (new, default false) marks a community created by `getOrCreateCommunity`; every existing row is false.
+- **The bootstrap is narrowed, for new communities only.** In a founding community, until an Admins task has a holder only the founder passes `requireAdmins` (today it is every member), and the founder is also a community-wide curator until a cycle-less Community coordination or Community task curation task has a holder. The two halves end independently. Communities with the flag false keep the old every-member bootstrap unchanged. `isAdminHolder` and `isRealCuratorFor` still ignore it.
+- **Computed steps** (`computeFoundingSetup`): basics = time zone set and name not the placeholder; organisation = at least one branch, and an event if events are on; modules = a module is on, or Admins is held (none on is a legitimate answer, so it is inferred); who holds what = an Admins task and community coordination (or a coordination task in every branch) exist; claim = both held. The review is not a step.
+- **Founder claim** uses `claimTask` directly, even on an endorsement-chosen task: nobody exists to endorse at the start. Later holders go through the endorsement.
+- **Not built, noted for the merge:** the confirmation choice per task is collected and passed to `applyConfirmationChoice`, a no-op until slice 7 adds its columns (`CONFIRMATION_SEAM_WIRED`); the review's confirmation-period row is a placeholder. A community language is not a setting yet, so the basics do not ask for one. Staleness days and the input round interval have no Settings screen, so their review rows do not link. Membership model is now settable through `updateCommunity`.
+
 ---
 
 ## 5. Suggested slices
@@ -398,8 +406,8 @@ Each is a standalone feature, tested against real Postgres, verified in Docker, 
    `requireAdmins` in communities whose admin was claimed without endorsement.
 7. **Confirmation and admin succession** (§2.6, §2.7).
 7b. **Objections** (§2.8). Needs 7; the conduct route needs the conflict-team grant pause.
-8. **Founding setup walkthrough** (§4.1). Needs slices 1 and 2. Until it ships, new communities
-   get the open default like existing ones.
+8. **Founding setup walkthrough** (§4.1, built, `feat/permissions-overhaul-s8`). Needs slices 1 and 2.
+   New communities now start with curation closed. See "As built" below.
 
 Slice 1 can ship alone. Slice 2 needs 1. Slices 3 and 4 are independent of each other.
 
