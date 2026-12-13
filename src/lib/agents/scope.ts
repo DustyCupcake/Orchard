@@ -1,14 +1,19 @@
 import { AppError, ForbiddenError } from "../errors";
 import { reachableAreas, reloadAgentContext, AgentAuthError, type AgentContext } from "./auth";
 import { AGENT_AREA_LABELS, type AgentArea, type AgentVerb } from "./areas";
-import { isOverRateLimit } from "./call-log";
+import { reserveCall, type CallTracker } from "./call-log";
 
 /** A tool's place in the permission model. `meta` tools need no area. */
 export type ToolPlacement = { name: string; area: AgentArea | "meta"; verb: AgentVerb };
 
 export class RateLimitedError extends AppError {
-  constructor() {
-    super("Too many calls in the last minute. Wait a moment and try again.", 429);
+  constructor(reason: "minute" | "day" = "minute") {
+    super(
+      reason === "day"
+        ? "This token has used its writes for the day. Older writes stop counting 24 hours after they were made; until then, ask the member to do it in Orchard."
+        : "Too many calls in the last minute. Wait a moment and try again.",
+      429,
+    );
   }
 }
 
@@ -19,7 +24,9 @@ export class RateLimitedError extends AppError {
  * HTTP request was admitted on, and then asks, in order:
  *
  *   - is the token still good, and the member still here (AgentAuthError);
- *   - is the call within the token's rate limit;
+ *   - is the call within the token's rate limit and, for a write, its daily
+ *     budget. This *takes* the slot (call-log.ts reserveCall) rather than
+ *     checking a count, so calls that arrive together cannot all pass;
  *   - does the community's ceiling allow the verb (read-only refuses writes);
  *   - has the community opened the area, and does its module exist;
  *   - does the token's own scope name `<area>:<verb>`.
@@ -28,12 +35,32 @@ export class RateLimitedError extends AppError {
  * decided here: it is decided by the lib function the tool calls, which is the
  * same one the app uses (D1).
  *
- * Returns the freshly loaded context for the handler to use.
+ * Returns the freshly loaded context for the handler to use. `slot` is filled
+ * in with the call's reserved log row as soon as one is taken, so the caller
+ * can settle it whether or not a later check refuses the call.
+ *
+ * The meta tools pass the area checks below because they are how an agent
+ * finds out what it can reach; what they *say* is cut to the areas it can
+ * reach by the tools themselves (reads/whoami.ts, reads/describe.ts).
  */
-export async function requireMcpScope(ctx: AgentContext, tool: ToolPlacement): Promise<AgentContext> {
+export async function requireMcpScope(
+  ctx: AgentContext,
+  tool: ToolPlacement,
+  slot: CallTracker = {},
+): Promise<AgentContext> {
   const fresh = await reloadAgentContext(ctx.token.id);
 
-  if (await isOverRateLimit(fresh.token.id, tool.verb !== "read")) throw new RateLimitedError();
+  const taken = await reserveCall({
+    tokenId: fresh.token.id,
+    memberId: fresh.member.id,
+    tool: tool.name,
+    isWrite: tool.verb !== "read",
+  });
+  if (!taken.ok) {
+    slot.refusalLogged = true; // reserveCall wrote it, once a minute
+    throw new RateLimitedError(taken.reason);
+  }
+  slot.id = taken.slot.id;
 
   if (tool.area === "meta") return fresh;
 

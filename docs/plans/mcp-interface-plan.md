@@ -6,7 +6,7 @@ whoami, describe_community, list_tasks, get_task and search_tasks, read-only, an
 tests. S2: migration 0138 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two
 write tools, `propose_task` and `add_comment`, a per-area write choice on the token form, "Written by
 an agent" marks on the proposal queue and the comment thread, and `needs_human` results with an
-optional link. Everything after S2 is still design only. Design 2026-11-28, revised 2026-12-12.
+optional link. Security review fixes (2026-12-13, migration-free): batches refused, the limits made atomic with a daily write budget, the meta tools cut to what the token may read, the Origin check made fail-closed, member-written fields marked per field, and a task made from an agent's proposal keeps the mark (D6, D8, D12, D13 below). Open from that review: nothing limits requests that are not tool calls, and the connection's label is shown to the whole community. Everything after S2 is still design only. Design 2026-11-28, revised 2026-12-12.
 Original status: nothing was built, migrated or
 changed in the schema. On 2026-12-12 the product owner answered the open questions (§10): direct
 task creation waits for the curation gate, `act` is out of v1, the v1 modules are Programme, Shifts,
@@ -177,7 +177,10 @@ A new `mcp_call_log` (token, member, tool, read/write, outcome, a bounded input 
 is written for every call that mutates, and for refused calls of any kind. The member sees their own
 log on the same profile section. Created objects show provenance ("added by an agent, on <member>'s
 token <label>") — one nullable `created_via_token_id` on `task` and `task_proposal` to start, not on
-every table. An Admin sees *that* agents exist (owner, label, areas, last used) and can revoke any token, but
+every table. (Built as columns on `task_proposal` and `task_comment`. `task` has none: a task made
+from an agent's proposal is marked by reading the proposal's `activated_task_id`
+(`getTaskProposalOrigin`), so activating does not change how a task is made. Tasks an agent writes
+directly, when S4 builds that, will need the column.) An Admin sees *that* agents exist (owner, label, areas, last used) and can revoke any token, but
 cannot read other members' call logs (agreed 2026-12-12; the list lives on D13's settings tab).
 
 This is the same accountability stance as View-as and Emergency access: powerful things are allowed
@@ -202,6 +205,13 @@ member still active, and rate limit), and fails if a tool is added without `area
 static test pins the **never-exposed list** (D7) by asserting no tool imports from those lib
 modules. The registry shape makes both greppable. Services keep enforcing their own authority
 (D1); the guard is the part a new author could forget.
+
+The verb on a tool is a declaration, so the tests also look from the other side (security review
+M1): a read tool's code may import only lib functions named as reads, may not touch a table with
+`db.insert/update/delete`, and may not reach `agents/writes`; every read tool is run against a
+populated database and a digest of every table must not move (`tests/mcp-read-tools-readonly.test.ts`);
+the `meta` tools are an explicit list; and every call a write wrapper makes into the lib must pass
+`viaTokenId: ctx.token.id`, whichever function it is.
 
 On-site mode's structural lock (`requireNotOnsiteLocked…`) and every other lib-level invariant
 apply unchanged because the lib is what runs.
@@ -233,6 +243,14 @@ field (`authored_by`, `untrusted: true`) instead of splicing it into prose; (b) 
 carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`); (c) `act` scope is a
 separate opt-in (D3), so reading a hostile comment cannot by itself claim anything for a token that
 never had `act`; (d) the client is expected to confirm writes — we mark them, we cannot force it.
+
+Marking is **per field**, because an object mixes authors. `authored_by` names who wrote the text
+and `authored_by_applies_to` says which fields that holds for (a task's creator for its title,
+description and tags; not for the waiting note, which the holder wrote). Where the author is not
+recorded it is `null`, and each requirement, milestone, dependency title and holder name carries its
+own mark. People's names, branch and event names, and the names an error message quotes back are
+member-written too, and are listed (an error that quotes names is marked, and quotes them as JSON
+strings so a line break in a name cannot start a new line).
 
 ### D9 — Direct task creation follows the curation gate, not the other way round (decided 2026-12-12: wait for the gate)
 
@@ -278,11 +296,33 @@ the deployment over HTTPS like any other user.
 Responses are bounded (page size caps, text truncation with a continuation cursor) because the
 consumer pays for tokens and a model drowns in a 400-task dump.
 
-### D12 — Limits (proposed)
+### D12 — Limits (settled in the security review, 2026-12-13)
 
-Per-token rate limit (e.g. 60 calls/min, tighter on writes), a cap of 100 tasks per `plan_tasks`
-call, and a daily write budget per token. Plain counters in Postgres (`mcp_call_log` already has
-what's needed); no Redis. A runaway agent loop is the realistic failure, not a malicious client.
+Per token: 60 calls a minute, 20 writes a minute, and a **daily write budget of 100** in any rolling
+24 hours. A cap of 100 tasks per `plan_tasks` call comes with that slice. Plain counters in
+Postgres: the limits count `mcp_call_log`, no Redis. A runaway agent loop is the realistic failure,
+not a malicious client, but a parallel client is the loop's likelier form, so the limits are
+**taken, not checked**:
+
+- A call takes a slot before its handler runs (`reserveCall`, `src/lib/agents/call-log.ts`): in one
+  transaction, under a per-token `pg_advisory_xact_lock`, it counts the token's recent rows and
+  inserts its own. A call that arrives while another is mid-flight therefore counts it. The row is
+  written as `error` and settled to the real outcome (`ok`, `forbidden`, `invalid`...) when the call
+  ends, so a process that dies mid-call leaves an honest row. A plain count followed by an insert
+  after the handler lets every call of a burst read the same number.
+- The minute counts every call in the last minute except those refused for the limit (or a looping
+  agent would stay limited by being limited); writes have their own lower count. The daily budget
+  counts writes that were allowed to run (`ok`, or still in flight), so a loop of invalid or
+  refused calls cannot use up a day. The refusal says which limit it was.
+- A refused call is recorded once a minute, written in the same locked step.
+- A **JSON-RPC batch** (an array body) is refused at the route with `-32600` after the bearer is
+  checked and before anything runs. The SDK would dispatch up to 100 of them at once, current MCP
+  transports dropped batching, and a limit counted per call is easiest to hold when a request is one
+  call. `tests/mcp-limits.test.ts` fires parallel writes at a limit of 20 and checks exactly 20 get
+  through.
+
+Not limited, and open: requests that are not tool calls (a bad token, `initialize`, `tools/list`)
+each cost a hash and a query (review M4).
 
 ### D13 — Whether agents may connect at all is the community's setting (decided in principle 2026-12-12; shape proposed)
 
@@ -306,6 +346,13 @@ recorded through `recordSettingChanges`, so it lands in the settings history) ho
    default when access is first turned on: **none ticked**, so a deliberate Admin choice is what
    opens each — Budget (money) and Kitchen (dietary information) are exactly the places a
    community may want to say no.
+   The ticks bound **everything** an agent is told, the meta tools included: `describe_community`
+   and `whoami` leave out whatever comes from an area that is not ticked, open and in the token's
+   scopes (the branches, events, tags and vocabulary, and the authority the member holds through
+   tasks, are the Tasks area's). With nothing reachable they give the member, the community's
+   name, and what the token itself can reach (which is how an agent learns it can reach nothing).
+   Each later area adds its own part to those tools under its own check; `meta` is a pinned list in
+   `tests/mcp-tool-guard.test.ts`, so a tool cannot be put there to skip the ticks.
 3. **The community's own words.** A short editable notice, shown on token creation, which the
    member ticks to acknowledge; the token records the notice version it acknowledged. It ships with
    a plain default stating the fact the code can't change — anything an agent reads leaves Orchard

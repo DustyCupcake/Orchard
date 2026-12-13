@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, ne, gte, sql } from "drizzle-orm";
+import { and, desc, eq, lt, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { mcpCallLog } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
@@ -77,33 +77,99 @@ export async function purgeOldMcpCalls(now: Date = new Date()) {
   return { purged: rows.length };
 }
 
-// ───────────────────────────── the rate limit ─────────────────────────────
+// ───────────────────────────── the limits ─────────────────────────────
 
-/** Calls a token may make a minute (D12: "e.g. 60 calls/min"). Writes get a tighter one when they exist. */
+/** Calls a token may make a minute (D12: "e.g. 60 calls/min"). Writes get a tighter one. */
 export const READ_CALLS_PER_MINUTE = 60;
 export const WRITE_CALLS_PER_MINUTE = 20;
+/**
+ * Writes a token may make in any rolling 24 hours (D12: "a daily write
+ * budget per token"). The per-minute limit stops a burst; this stops a slow
+ * runaway, 20 writes a minute for an afternoon, from filling the community's
+ * review queue and threads.
+ */
+export const DAILY_WRITE_BUDGET = 100;
+
+export type CallSlot = { id: string };
+/** What executeTool keeps while a call is in flight: its slot, or that its refusal has already been recorded. */
+export type CallTracker = { id?: string; refusalLogged?: boolean };
 
 /**
- * Whether this call would take the token over its limit, counted from the
- * call log (D12: "plain counters in Postgres"). Calls that were themselves
- * refused for the limit are not counted, or a looping agent would keep itself
- * limited for ever by being limited.
+ * Take one slot against the token's limits, or say it has none. This is the
+ * limit: it is not a count made beforehand and acted on afterwards.
+ *
+ * Counting and taking are one step under a per-token advisory lock, in one
+ * transaction. The lock is what makes it hold when calls arrive at the same
+ * moment (parallel requests, or many calls in one): the second to arrive
+ * waits for the first's row to exist, then counts it. A plain count followed
+ * by an insert after the handler had run lets every call of a burst read the
+ * same "N so far".
+ *
+ * The slot is a real row in the call log, written as `error`: if the process
+ * dies mid-call that is what it was. executeTool settles it to the call's
+ * true outcome with settleCall once the call is over.
+ *
+ * What counts: for the per-minute limit, every call in the last minute except
+ * those that were themselves refused for the limit (or a looping agent would
+ * keep itself limited for ever by being limited); writes have their own, lower
+ * count. For the daily budget, writes in the last 24 hours that were allowed to
+ * run (an `ok` or an unfinished one), so a loop of invalid calls does not use
+ * up a day.
  */
-export async function isOverRateLimit(tokenId: string, isWrite: boolean, now: Date = new Date()): Promise<boolean> {
-  const since = new Date(now.getTime() - 60_000);
-  const limit = isWrite ? WRITE_CALLS_PER_MINUTE : READ_CALLS_PER_MINUTE;
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(mcpCallLog)
-    .where(
-      and(
-        eq(mcpCallLog.tokenId, tokenId),
-        gte(mcpCallLog.createdAt, since),
-        ne(mcpCallLog.outcome, "rate_limited"),
-        ...(isWrite ? [eq(mcpCallLog.isWrite, true)] : []),
-      ),
-    );
-  return (row?.n ?? 0) >= limit;
+export async function reserveCall(
+  entry: { tokenId: string; memberId: string; tool: string; isWrite: boolean },
+  now: Date = new Date(),
+): Promise<{ ok: true; slot: CallSlot } | { ok: false; reason: "minute" | "day" }> {
+  return db.transaction(async (tx) => {
+    // hashtext is stable for a given string; a collision between two tokens
+    // only makes them wait for each other briefly.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mcp-call:${entry.tokenId}`}))`);
+
+    const minuteAgo = new Date(now.getTime() - 60_000);
+    const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const [row] = await tx
+      .select({
+        minute: sql<number>`count(*) filter (where ${mcpCallLog.createdAt} >= ${minuteAgo.toISOString()}::timestamptz and ${mcpCallLog.outcome} <> 'rate_limited' and (${mcpCallLog.isWrite} or ${entry.isWrite ? sql`false` : sql`true`}))::int`,
+        day: sql<number>`count(*) filter (where ${mcpCallLog.isWrite} and ${mcpCallLog.outcome} in ('ok', 'error'))::int`,
+      })
+      .from(mcpCallLog)
+      .where(and(eq(mcpCallLog.tokenId, entry.tokenId), gte(mcpCallLog.createdAt, dayAgo)));
+
+    const reason =
+      (row?.minute ?? 0) >= (entry.isWrite ? WRITE_CALLS_PER_MINUTE : READ_CALLS_PER_MINUTE)
+        ? ("minute" as const)
+        : entry.isWrite && (row?.day ?? 0) >= DAILY_WRITE_BUDGET
+          ? ("day" as const)
+          : null;
+    if (reason) {
+      // A refusal is recorded once a minute, not once per refused call (a
+      // runaway loop would otherwise make the log the thing that grows). Done
+      // here, under the same lock, so a burst of refused calls writes one row
+      // between them rather than each finding none.
+      const [recent] = await tx
+        .select({ id: mcpCallLog.id })
+        .from(mcpCallLog)
+        .where(and(eq(mcpCallLog.tokenId, entry.tokenId), eq(mcpCallLog.outcome, "rate_limited"), gte(mcpCallLog.createdAt, minuteAgo)))
+        .limit(1);
+      if (!recent) {
+        await tx
+          .insert(mcpCallLog)
+          .values({ tokenId: entry.tokenId, memberId: entry.memberId, tool: entry.tool, isWrite: entry.isWrite, outcome: "rate_limited", summary: {} });
+      }
+      return { ok: false, reason } as const;
+    }
+
+    const [slot] = await tx
+      .insert(mcpCallLog)
+      .values({ tokenId: entry.tokenId, memberId: entry.memberId, tool: entry.tool, isWrite: entry.isWrite, outcome: "error", summary: {} })
+      .returning({ id: mcpCallLog.id });
+    return { ok: true, slot } as const;
+  });
+}
+
+/** Record how a reserved call ended, and what it was asked. */
+export async function settleCall(slot: CallSlot, outcome: McpCallOutcome, input?: unknown) {
+  await db.update(mcpCallLog).set({ outcome, summary: summarizeInput(input) }).where(eq(mcpCallLog.id, slot.id));
 }
 
 /**

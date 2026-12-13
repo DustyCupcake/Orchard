@@ -2,12 +2,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { branch, cycle, member, phase, task, taskAssignment, taskDependency } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
-import { AppError, NotFoundError } from "@/lib/errors";
+import { AppError } from "@/lib/errors";
+import { getTaskProposalOrigin } from "@/lib/proposals";
 import { getTask, listTasks } from "@/lib/tasks/crud";
 import { listRequirements } from "@/lib/tasks/requirements";
 import { listTaskDependencies } from "@/lib/tasks/dependencies";
 import { listTaskMilestones } from "@/lib/tasks/milestones";
-import { truncate, untrustedFields, UNTRUSTED_NOTICE } from "./untrusted";
+import { QuotedNameError, truncate, untrustedFields, UNTRUSTED_NOTICE } from "./untrusted";
 
 type Member = typeof memberTable.$inferSelect;
 type TaskRow = typeof task.$inferSelect;
@@ -45,15 +46,16 @@ export function resolveNamed<T extends { id: string; name: string }>(kind: strin
   const exact = rows.filter((r) => r.name.toLowerCase() === text.toLowerCase());
   if (exact.length === 1) return exact[0];
   if (exact.length > 1) {
-    throw new AppError(`More than one ${kind} is named "${text}". Use its id: ${exact.map((r) => `${r.name} = ${r.id}`).join("; ")}`);
+    throw new QuotedNameError(`More than one ${kind} is named "${text}". Use its id: ${exact.map((r) => `${JSON.stringify(r.name)} = ${r.id}`).join("; ")}`, 400);
   }
   const lower = text.toLowerCase();
   const close = rows
     .filter((r) => r.name.toLowerCase().includes(lower) || lower.includes(r.name.toLowerCase()))
     .slice(0, 5)
-    .map((r) => r.name);
+    .map((r) => JSON.stringify(r.name));
   const hint = close.length > 0 ? ` Closest: ${close.join(", ")}.` : ` Call describe_community to see the ${kind}s.`;
-  throw new NotFoundError(`No ${kind} named "${text}".${hint}`);
+  // The names quoted are written by the community, so the message is marked (D8).
+  throw new QuotedNameError(`No ${kind} named "${text}".${hint}`, 404);
 }
 
 // ───────────────────────────────── paging ─────────────────────────────────
@@ -119,7 +121,14 @@ function summarise(t: TaskRow, names: Names, holders: string[]) {
     tags: t.tags,
     holders,
     created_at: t.createdAt.toISOString(),
-    ...untrustedFields(author(names, t.createdBy), ["title", "description", "tags"]),
+    // authored_by is the task's creator and is true of the text they wrote
+    // when they made it. The names of the branch, event, phase and holders are
+    // written by others.
+    ...untrustedFields(
+      author(names, t.createdBy),
+      ["title", "description", "tags", "authored_by.name", "branch.name", "event.name", "phase.name", "holders"],
+      ["title", "description", "tags"],
+    ),
   };
 }
 
@@ -196,7 +205,7 @@ export async function listTasksForAgent(actor: Member, q: ListTasksQuery) {
 
 export async function getTaskForAgent(actor: Member, taskId: string) {
   const row = await getTask(actor, taskId);
-  const [requirements, milestones, dependsOn, dependentRows] = await Promise.all([
+  const [requirements, milestones, dependsOn, dependentRows, origin] = await Promise.all([
     listRequirements(actor, taskId),
     listTaskMilestones(actor, taskId),
     listTaskDependencies(actor, taskId),
@@ -205,6 +214,7 @@ export async function getTaskForAgent(actor: Member, taskId: string) {
       .from(taskDependency)
       .innerJoin(task, eq(taskDependency.taskId, task.id))
       .where(and(eq(taskDependency.dependsOnTaskId, taskId), eq(task.communityId, actor.communityId))),
+    getTaskProposalOrigin(actor, taskId),
   ]);
   const names = await namesFor(actor, [row]);
   const description = truncate(row.description, TASK_DESCRIPTION_CAP);
@@ -235,7 +245,19 @@ export async function getTaskForAgent(actor: Member, taskId: string) {
       tags: row.tags,
       created_at: row.createdAt.toISOString(),
       status_changed_at: row.statusChangedAt.toISOString(),
-      ...untrustedFields(author(names, row.createdBy), ["title", "description", "waiting_note", "tags", "requirements", "milestones", "depends_on", "depended_on_by"]),
+      // True when the task began as a proposal an agent wrote (D4): its title
+      // and description are the agent's words unless a reviewer changed them.
+      started_as_agent_proposal: origin !== null,
+      // authored_by is the creator, and holds for the text they wrote when
+      // they made the task. The waiting note is the current holder's, the
+      // names are other people's: those are listed as untrusted but not
+      // attributed to the creator. Requirements, milestones and dependencies
+      // below carry their own marks, as they have other authors again.
+      ...untrustedFields(
+        author(names, row.createdBy),
+        ["title", "description", "waiting_note", "tags", "authored_by.name", "branch.name", "event.name", "phase.name"],
+        ["title", "description", "tags"],
+      ),
     },
     holders: row.assignments.map((a) => ({
       member: { id: a.memberId, name: names.people.get(a.memberId) ?? "A former member" },
@@ -243,8 +265,9 @@ export async function getTaskForAgent(actor: Member, taskId: string) {
       is_outgoing: a.isOutgoing,
       is_coordination_slot: a.isCoordinationSlot,
       claimed_at: a.claimedAt.toISOString(),
+      ...untrustedFields(null, ["member.name"]),
     })),
-    requirements: requirements.map((r) => ({ id: r.id, type: r.type, mode: r.mode, value: r.value })),
+    requirements: requirements.map((r) => ({ id: r.id, type: r.type, mode: r.mode, value: r.value, ...untrustedFields(null, ["value"]) })),
     milestones: milestones.map((m) => ({
       id: m.id,
       label: m.label,
@@ -253,9 +276,11 @@ export async function getTaskForAgent(actor: Member, taskId: string) {
       status: m.status,
       check_in: m.checkIn,
       completed_at: m.completedAt?.toISOString() ?? null,
+      ...untrustedFields(null, ["label"]),
     })),
-    depends_on: dependsOn.map((d) => ({ id: d.dependsOnTaskId, title: d.title, status: d.status })),
-    depended_on_by: dependentRows.map((d) => ({ id: d.id, title: d.title, status: d.status })),
+    // Other tasks' titles, written by their creators, not this task's.
+    depends_on: dependsOn.map((d) => ({ id: d.dependsOnTaskId, title: d.title, status: d.status, ...untrustedFields(null, ["title"]) })),
+    depended_on_by: dependentRows.map((d) => ({ id: d.id, title: d.title, status: d.status, ...untrustedFields(null, ["title"]) })),
     notice: UNTRUSTED_NOTICE,
   };
 }

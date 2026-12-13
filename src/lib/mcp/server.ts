@@ -64,6 +64,9 @@ export function authInfoFor(ctx: AgentContext, rawToken: string): AuthInfo {
   };
 }
 
+/** The biggest request body the endpoint takes. */
+export const MAX_REQUEST_BYTES = 64 * 1024;
+
 export const mcpHandler = createMcpHandler(
   ({ authInfo }) => {
     const ctx = authInfo?.extra?.agent as AgentContext | undefined;
@@ -71,5 +74,5 @@ export const mcpHandler = createMcpHandler(
     return buildMcpServer(ctx);
   },
   // Stateless, and never streaming: nothing here sends mid-call notifications.
-  { legacy: "stateless", responseMode: "json", maxRequestBodySize: 64 * 1024 },
+  { legacy: "stateless", responseMode: "json", maxRequestBodySize: MAX_REQUEST_BYTES },
 );

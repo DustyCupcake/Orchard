@@ -319,7 +319,7 @@ describe("the MCP endpoint: reading tasks", () => {
     expect(res.isError).toBe(true);
     expect(res.data.code).toBe("not_found");
     expect(res.data.error).toMatch(/No branch named "Fruits and veg"/);
-    expect(res.data.error).toMatch(/Closest: Fruit/);
+    expect(res.data.error).toMatch(/Closest: "Fruit"/);
   });
 
   it("filters by status and by event, including 'none'", async () => {

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { AgentAuthError, authenticateAgentToken, bearerToken } from "@/lib/agents/auth";
 import { hasRecentRow, logMcpCall } from "@/lib/agents/call-log";
 import { isOriginAllowed } from "@/lib/mcp/origin";
-import { authInfoFor, mcpHandler } from "@/lib/mcp/server";
+import { isJsonRpcBatch } from "@/lib/mcp/batch";
+import { MAX_REQUEST_BYTES, authInfoFor, mcpHandler } from "@/lib/mcp/server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
 //     cookie, so adding this did not create a second, token-authenticated REST API;
 //   - no write of any kind. What the tools can do is decided in src/lib/mcp.
 //
-// Order: Origin, then the bearer, then the SDK. Per-tool limits and scope are
+// Order: Origin, then the bearer, then a refusal of batches, then the SDK. Per-tool limits and scope are
 // applied inside the SDK's call, by executeTool.
 
 const RESOURCE = "Orchard MCP";
@@ -58,6 +59,21 @@ export async function POST(request: Request) {
           ? `Bearer realm="${RESOURCE}", error="invalid_token"`
           : undefined;
     return refuse(err.status, err.message, challenge);
+  }
+
+  // A JSON-RPC batch is one HTTP request carrying up to 100 calls, which the
+  // SDK would run all at once. Current MCP transports dropped batching, no
+  // client needs it, and a limit that is counted per call is easiest to hold
+  // when a request is one call (D12). Refused whole, before any of it runs.
+  if (await isJsonRpcBatch(request, MAX_REQUEST_BYTES)) {
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Batch requests are not supported. Send each call as its own request." },
+      },
+      { status: 400 },
+    );
   }
 
   return mcpHandler.fetch(request, { authInfo: authInfoFor(ctx, raw!) });

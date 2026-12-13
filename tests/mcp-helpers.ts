@@ -77,3 +77,23 @@ export async function callTool(raw: string, name: string, args: Record<string, u
     data: result?.structuredContent ?? (result?.content?.[0]?.text ? JSON.parse(result.content[0].text) : undefined),
   };
 }
+
+/** POST an exact body to the route, as a client that does not frame its own JSON-RPC. */
+export async function rawPost(raw: string | null, body: string, headers: Record<string, string> = {}) {
+  const response = await POST(
+    new Request("http://localhost/api/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+        ...(raw ? { authorization: `Bearer ${raw}` } : {}),
+        ...headers,
+      },
+      body,
+    }),
+  );
+  const text = await response.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return { status: response.status, text, body: parseBody(text) as any };
+}

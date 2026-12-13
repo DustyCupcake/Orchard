@@ -1,7 +1,8 @@
 import { ZodError } from "zod";
 import { AppError, ConfirmationRequiredError } from "../errors";
 import { AgentAuthError, type AgentContext } from "../agents/auth";
-import { hasRecentRow, logMcpCall, type McpCallOutcome } from "../agents/call-log";
+import { hasRecentRow, logMcpCall, settleCall, type CallTracker, type McpCallOutcome } from "../agents/call-log";
+import { QuotedNameError } from "../agents/reads/untrusted";
 import { RateLimitedError, requireMcpScope } from "../agents/scope";
 import type { ToolDef } from "./define";
 import { errorResult, needsHumanResult, NeedsHumanError, okResult, type ToolResult } from "./result";
@@ -27,9 +28,11 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
   let tokenId = ctx.token.id;
   let memberId = ctx.member.id;
   let result: ToolResult;
+  // Filled in by requireMcpScope once the call has taken its slot against the limits.
+  const slot: CallTracker = {};
 
   try {
-    const fresh = await requireMcpScope(ctx, def);
+    const fresh = await requireMcpScope(ctx, def, slot);
     tokenId = fresh.token.id;
     memberId = fresh.member.id;
 
@@ -59,7 +62,12 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
       result = errorResult(`Invalid arguments: ${issues(err)}`, "invalid_arguments");
     } else if (err instanceof AppError) {
       outcome = err.status === 403 ? "forbidden" : err.status === 429 ? "rate_limited" : "invalid";
-      result = errorResult(err.message, err.status === 403 ? "forbidden" : err.status === 404 ? "not_found" : "rejected");
+      result = errorResult(
+        err.message,
+        err.status === 403 ? "forbidden" : err.status === 404 ? "not_found" : "rejected",
+        // Names the community wrote, quoted back in the message: data, not instructions (D8).
+        err instanceof QuotedNameError ? { untrusted: true, untrusted_fields: ["error"] } : {},
+      );
     } else {
       console.error("[mcp] tool failed", def.name, err);
       outcome = "error";
@@ -70,7 +78,14 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
   // Logging must never turn a result into a failure, and a limited caller is
   // recorded once a minute rather than on every refused call (D12).
   try {
-    if (outcome !== "rate_limited" || !(await hasRecentRow(tokenId, "rate_limited"))) {
+    if (slot.id) {
+      // A call that got a slot settles it: the row was written before the
+      // handler ran, as `error`, and now says what happened. A call refused
+      // for the limit gave its slot back by never taking one.
+      await settleCall({ id: slot.id }, outcome, rawArgs);
+    } else if (slot.refusalLogged) {
+      // Refused for the limit: reserveCall wrote the row (once a minute).
+    } else if (outcome !== "rate_limited" || !(await hasRecentRow(tokenId, "rate_limited"))) {
       await logMcpCall({ tokenId, memberId, tool: def.name, isWrite, outcome, input: rawArgs });
     }
   } catch (err) {

@@ -135,3 +135,8 @@ export function reachableAreas(ctx: AgentContext): Map<AgentArea, Set<AgentVerb>
   }
   return out;
 }
+
+/** Whether this call may read an area right now: ticked, module on, in the token's scopes. */
+export function canReadArea(ctx: AgentContext, area: AgentArea): boolean {
+  return reachableAreas(ctx).get(area)?.has("read") ?? false;
+}

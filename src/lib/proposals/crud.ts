@@ -107,6 +107,25 @@ export async function listProposals(actor: Member, filters: { status?: string } 
   return rows.map((r) => ({ ...r.proposal, viaTokenLabel: r.viaTokenLabel }));
 }
 
+/**
+ * Whether a task began as a proposal an agent wrote (D4), and on which of the
+ * member's connections. A task carries no mark of its own: activating a
+ * proposal creates an ordinary task, and the proposal row keeps the link both
+ * ways (`activatedTaskId`), so this reads the mark where it already is. The
+ * task's title and description are the proposal's unless the reviewer changed
+ * them, so a task that began this way is read as the agent's words until a
+ * person has said otherwise. Null for any other task.
+ */
+export async function getTaskProposalOrigin(actor: Member, taskId: string) {
+  const [row] = await db
+    .select({ proposalId: taskProposal.id, submittedBy: taskProposal.submittedBy, viaTokenLabel: agentToken.label })
+    .from(taskProposal)
+    .innerJoin(agentToken, eq(taskProposal.createdViaTokenId, agentToken.id))
+    .where(and(eq(taskProposal.activatedTaskId, taskId), eq(taskProposal.communityId, actor.communityId)))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function getProposal(actor: Member, proposalId: string) {
   const [row] = await db
     .select()

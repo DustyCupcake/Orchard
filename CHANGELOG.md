@@ -8,6 +8,26 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## connected agents: the security review's fixes
+
+Fixes to `feat/mcp-interface` (slices S1 and S2) from an adversarial security review, before it merges. No migration. Detail on each is in [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md) (D6, D8, D12, D13).
+
+**The limits hold under concurrency (D12).** The per-minute limit counted the call log before a handler ran and wrote its row after, so every call of a burst read the same count, and one HTTP request could carry up to 100 tool calls as a JSON-RPC batch. `reserveCall` (`src/lib/agents/call-log.ts`) now counts and inserts in one transaction under `pg_advisory_xact_lock` on the token, before the handler, as an `error` row that `settleCall` fixes up when the call ends; a refused call is recorded once a minute under the same lock. A batch (an array body) is refused at the route with a JSON-RPC `-32600` after the bearer check and before the SDK (`src/lib/mcp/batch.ts`, which reads a copy and never more than the size cap). D12's daily write budget, which was missing, is built: 100 writes in a rolling 24 hours per token, counting only writes that were allowed to run, so a loop of invalid calls cannot use up a day.
+
+**The meta tools follow the area ticks and the token's scopes (D13).** `describe_community` and `whoami` skipped the area check entirely, so an Admin unticking Tasks still left task tags, task titles, branches and events readable. Each part of their answer is now checked against its area (`canReadArea`); with nothing reachable they give the member, the community's name and what the token can reach. The `meta` area is a pinned list in the guard test.
+
+**The guard tests look from the other side (D6).** A read tool's code may call only lib functions named as reads, may not write a table, and may not reach the write wrappers; every read tool runs against a populated database and a digest of every table must not change (`tests/mcp-read-tools-readonly.test.ts`); every call a write wrapper makes into the lib must pass `viaTokenId`, whichever function it is, and the scanners are tried on bad examples.
+
+**The Origin check fails closed (M2).** With no `APP_URL` in production the request's own `Host` is no longer trusted (a DNS-rebinding page sends its own name as both); only a request with no `Origin`, or one in `MCP_ALLOWED_ORIGINS`, is admitted. Outside production it still is, so `next dev` works unconfigured.
+
+**Member-written text is marked per field (D8).** `authored_by` was always the task's creator even for the waiting note, requirements and dependency titles others wrote. It now carries `authored_by_applies_to`; requirements, milestones, dependency titles and holders carry their own marks; people's, branch and event names are listed; and an error that quotes names back is marked and quotes them as JSON strings.
+
+**A task made from an agent's proposal keeps the mark (M5).** Read from the proposal's `activated_task_id` (`getTaskProposalOrigin`), so no column on `task` and no change to how activation creates a task: the task page shows "Began as an agent's proposal" and `get_task` returns `started_as_agent_proposal`.
+
+**Tests.** `tests/mcp-limits.test.ts` (50 parallel writes against a limit of 20: exactly 20 succeed and exactly 20 comments exist; parallel reads; a 100-call batch writes nothing; the daily budget), `tests/mcp-review-fixes.test.ts`, `tests/mcp-read-tools-readonly.test.ts`, and the extended `tests/mcp-tool-guard.test.ts`. The batch, concurrency, meta-tool and Origin tests were run with their fix taken out and failed.
+
+**Open from the review, deliberately left.** M4: requests that are not tool calls (a bad token, `initialize`, `tools/list`) are not rate limited. M6: the connection's label is shown to every member beside an agent's comment or proposal, though the token form says only the Admin sees it.
+
 ## connected agents, slice S2: an agent can propose a task and comment, and everyone can tell
 
 Slice S2 of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md) (§9; D3, D4, D6, D8, D10, D13), on `feat/mcp-interface`. The first two write tools, and the only writes before the curation gate (D9). Both end at a person: a proposal waits in the review queue, a comment is a comment.

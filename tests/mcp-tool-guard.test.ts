@@ -25,6 +25,89 @@ function files(dir: string): string[] {
 
 const rel = (f: string) => f.split(path.sep).join("/");
 
+// ── scanners for the checks below. They take source text so they can be tried
+// on bad examples as well as run over the tree.
+
+type Import = { names: string[]; from: string };
+
+/** Value imports (not `import type`, not `type X` members) with their module as an alias path. */
+function importsWithNames(file: string, source: string): Import[] {
+  const out: Import[] = [];
+  for (const m of source.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+from\s+["']([^"']+)["']/g)) {
+    if (m[1]) continue;
+    const names = m[2]
+      .split(",")
+      .map((n) => n.trim())
+      .filter((n) => n && !n.startsWith("type "))
+      .map((n) => n.split(/\s+as\s+/)[0].trim());
+    let from = m[3];
+    if (from.startsWith(".")) {
+      const abs = path.posix.normalize(path.posix.join(path.posix.dirname(file), from));
+      from = abs.startsWith("src/") ? `@/${abs.slice(4)}` : abs;
+    }
+    out.push({ names, from });
+  }
+  return out;
+}
+
+/** Imports from the app's lib that are not the tool layer's own, nor errors: what a tool calls into. */
+const libImports = (file: string, source: string) =>
+  importsWithNames(file, source).filter(
+    (i) => i.from.startsWith("@/lib/") && !i.from.startsWith("@/lib/agents/") && !i.from.startsWith("@/lib/mcp/") && i.from !== "@/lib/errors",
+  );
+
+const READ_NAME = /^(get|list|find|search|count|is|has|can|resolve|compute|format)[A-Z]/;
+/** Constants and error classes are not calls that change anything. */
+const NOT_A_CALL = /^([A-Z][A-Z0-9_]+|[A-Z][A-Za-z]*Error)$/;
+
+/** What a read tool's code may not do: call a lib function that is not a read, write a table, or reach the writes. */
+function readSideViolations(file: string, source: string): string[] {
+  const bad: string[] = [];
+  for (const imp of libImports(file, source)) {
+    for (const name of imp.names) {
+      if (!READ_NAME.test(name) && !NOT_A_CALL.test(name)) bad.push(`imports ${name} from ${imp.from}, which is not named as a read`);
+    }
+  }
+  for (const imp of importsWithNames(file, source)) {
+    if (imp.from.startsWith("@/lib/agents/writes")) bad.push(`imports the write wrappers (${imp.from})`);
+  }
+  if (directTableWrites(source).length > 0) bad.push("writes a table directly");
+  return bad;
+}
+
+const directTableWrites = (source: string) =>
+  [...source.matchAll(/\bdb\s*\.\s*(insert|update|delete|transaction|execute)\s*\(|\btx\s*\.\s*(insert|update|delete)\s*\(/g)].map((m) => m[0]);
+
+/** Names the file imports from the lib that it calls, other than reads. */
+function libCallNames(source: string, file = "src/lib/agents/writes/x.ts"): string[] {
+  const names = libImports(file, source).flatMap((i) => i.names).filter((n) => !READ_NAME.test(n) && !NOT_A_CALL.test(n));
+  return names.filter((n) => new RegExp(`\\b${n}\\s*\\(`).test(source.replace(/import[^;]*;/g, "")));
+}
+
+/** Every call text `name(...)` for the names above, with balanced parentheses. */
+function libCalls(source: string, file?: string): { name: string; text: string }[] {
+  const body = source.replace(/import[^;]*;/g, "");
+  const out: { name: string; text: string }[] = [];
+  for (const name of libCallNames(source, file)) {
+    for (const m of body.matchAll(new RegExp(`\\b${name}\\s*\\(`, "g"))) {
+      let depth = 0;
+      let i = m.index! + m[0].length - 1;
+      const start = i;
+      for (; i < body.length; i++) {
+        if (body[i] === "(") depth++;
+        else if (body[i] === ")" && --depth === 0) break;
+      }
+      out.push({ name, text: body.slice(start, i + 1) });
+    }
+  }
+  return out;
+}
+
+const unmarkedLibCalls = (source: string): string[] =>
+  libCalls(source)
+    .filter((c) => !/viaTokenId:\s*ctx\.token\.id/.test(c.text))
+    .map((c) => c.name);
+
 describe("the tool registry", () => {
   it("finds the tools (guards against every check below passing on nothing)", () => {
     expect(TOOLS.length).toBeGreaterThanOrEqual(5);
@@ -56,6 +139,31 @@ describe("the tool registry", () => {
     for (const t of TOOLS.filter((t) => t.area === "meta")) expect(t.verb, t.name).toBe("read");
   });
 
+  // `meta` is the one area that skips the community's ticks and the token's
+  // scopes (src/lib/agents/scope.ts): the meta tools are how an agent learns
+  // what it can reach. That makes it the place a new tool is most tempting to
+  // put and least safe to put without a thought, so the set is pinned. A tool
+  // that wants to be here must be added to this list, in a change a reviewer
+  // sees, with the reason; anything that reads an area's data belongs in that
+  // area instead. The two below say only what the token may read
+  // (src/lib/agents/reads/whoami.ts and describe.ts check each area they draw on).
+  const META_TOOLS_AND_WHY: Record<string, string> = {
+    whoami: "who this token is and what it can reach; every part drawn from an area is checked against that area",
+    describe_community: "the community's name and the vocabulary of the areas the token can read, each part checked against its area",
+  };
+
+  it("the meta tools are exactly the ones on the list, each with a reason", () => {
+    const metaNames = TOOLS.filter((t) => t.area === "meta").map((t) => t.name).sort();
+    expect(metaNames).toEqual(Object.keys(META_TOOLS_AND_WHY).sort());
+    for (const reason of Object.values(META_TOOLS_AND_WHY)) expect(reason.length).toBeGreaterThan(20);
+  });
+
+  it("a meta tool's handler checks the token's reach before it shows area data", () => {
+    for (const file of ["src/lib/agents/reads/whoami.ts", "src/lib/agents/reads/describe.ts"]) {
+      expect(read(file), file).toMatch(/canReadArea\(|reachableAreas\(/);
+    }
+  });
+
   it("every tool defined in src/lib/mcp/tools is in the registry, and is defined with a builder", () => {
     const sources = files("src/lib/mcp/tools");
     expect(sources.length).toBeGreaterThan(0);
@@ -68,6 +176,51 @@ describe("the tool registry", () => {
       expect(source, rel(file)).not.toMatch(/\bguarded\s*:/);
     }
     expect(defined).toBe(TOOLS.length);
+  });
+});
+
+// D6's other half. The verb on a tool is a declaration: nothing but these
+// checks ties it to what the handler does. A tool declared as a read that
+// writes would be callable in a read-only community with a read-only token, and
+// clients auto-run read-only tools without asking, so a read tool is checked
+// from the other side: what its code is able to call. (tests/mcp-read-tools-
+// readonly.test.ts runs every read tool against a database and checks nothing
+// in it changed.)
+describe("a read tool reads", () => {
+  const readFiles = [
+    ...files("src/lib/agents/reads"),
+    ...files("src/lib/mcp/tools").filter((f) => /\bdefineReadTool\(/.test(read(f))),
+  ];
+
+  it("scans the read side (guards against scanning nothing)", () => {
+    expect(readFiles.map(rel)).toEqual(
+      expect.arrayContaining(["src/lib/agents/reads/tasks.ts", "src/lib/agents/reads/whoami.ts", "src/lib/mcp/tools/tasks.ts", "src/lib/mcp/tools/meta.ts"]),
+    );
+  });
+
+  it("nothing a read tool is built from calls a lib function that is not a read, writes a table, or reaches the writes", () => {
+    const offenders = readFiles.flatMap((f) => readSideViolations(rel(f), read(f)).map((v) => `${rel(f)} ${v}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it("a file that defines read tools does not also define write tools", () => {
+    for (const f of readFiles.filter((f) => f.includes("mcp/tools"))) expect(read(f), rel(f)).not.toMatch(/\bdefineWriteTool\(/);
+  });
+
+  it("the scan catches a read that writes, however it is declared", () => {
+    const file = "src/lib/agents/reads/example.ts";
+    expect(readSideViolations(file, 'import { createTask } from "@/lib/tasks/crud";')).toHaveLength(1);
+    expect(readSideViolations(file, 'import { getTask, claimTask } from "@/lib/tasks/crud";')).toHaveLength(1);
+    expect(readSideViolations(file, 'import { activateProposal as look } from "@/lib/proposals";')).toHaveLength(1);
+    expect(readSideViolations(file, 'import { addComment } from "../../tasks/notes";')).toHaveLength(1); // a relative path is resolved first
+    expect(readSideViolations(file, 'import { addComment } from "@/lib/tasks/notes";')).toHaveLength(1);
+    expect(readSideViolations(file, 'import { addCommentForAgent } from "@/lib/agents/writes/tasks";')).toHaveLength(1);
+    expect(readSideViolations(file, "await db.update(task).set({ title: 'x' });")).toHaveLength(1);
+    expect(readSideViolations(file, "await db.transaction(async (tx) => {});")).toHaveLength(1);
+    // Reads, errors, constants and types are fine.
+    expect(
+      readSideViolations(file, 'import { getTask, listTasks, searchThings } from "@/lib/tasks/crud";\nimport { AppError } from "@/lib/errors";\nimport type { createTask } from "@/lib/tasks/crud";\nawait db.select().from(task);'),
+    ).toEqual([]);
   });
 });
 
@@ -91,21 +244,31 @@ describe("the guard cannot be bypassed", () => {
 
   it("requireMcpScope checks the token afresh, the rate limit, the ceiling, the area and the token's own scope", () => {
     const scope = read("src/lib/agents/scope.ts");
-    for (const needle of ["reloadAgentContext(", "isOverRateLimit(", "agentAccess", "agentAreas", "reachableAreas("]) {
+    for (const needle of ["reloadAgentContext(", "reserveCall(", "agentAccess", "agentAreas", "reachableAreas("]) {
       expect(scope, needle).toContain(needle);
     }
     // The reserved verb is refused here, not left to a tool to remember.
     expect(scope).toMatch(/verb === "act"/);
   });
 
-  it("the route admits a request only through Origin, then the bearer token, then the SDK", () => {
+  it("the route admits a request only through Origin, then the bearer token, then the batch refusal, then the SDK", () => {
     const route = read("src/app/api/mcp/route.ts");
     const origin = route.indexOf("isOriginAllowed(");
     const auth = route.indexOf("authenticateAgentToken(");
+    const batch = route.indexOf("isJsonRpcBatch(");
     const sdk = route.indexOf("mcpHandler.fetch(");
     expect(origin).toBeGreaterThan(-1);
     expect(auth).toBeGreaterThan(origin);
-    expect(sdk).toBeGreaterThan(auth);
+    expect(batch).toBeGreaterThan(auth);
+    expect(sdk).toBeGreaterThan(batch);
+  });
+
+  it("the call that takes a slot against the limits does so in a transaction under a per-token lock", () => {
+    const log = read("src/lib/agents/call-log.ts");
+    expect(log).toMatch(/db\.transaction\(/);
+    expect(log).toContain("pg_advisory_xact_lock");
+    // And no count of the log is acted on outside that step.
+    expect(log).not.toMatch(/export (async )?function isOverRateLimit/);
   });
 
   it("the MCP route reads no session cookie: no ambient authority from a browser tab", () => {
@@ -265,19 +428,30 @@ describe("the write tools", () => {
     }
   });
 
-  it("every write through the lib records which token made it (D4)", () => {
+  it("every write through the lib records which token made it (D4), whichever function it is", () => {
     // A write tool that created something without `viaTokenId` would be an
-    // agent's work that looks like the member's own. Count the calls against
-    // the marks, so a new one cannot be added without one.
-    let calls = 0;
-    let marked = 0;
+    // agent's work that looks like the member's own. This does not look for
+    // two names: every call a write wrapper makes into the lib that is not a
+    // read has to carry the mark, so a new write (createTask, say) cannot be
+    // added without one. The scanner is itself tested below, on bad examples.
+    let writeCalls = 0;
     for (const file of files("src/lib/agents/writes")) {
       const source = read(file);
-      calls += [...source.matchAll(/await (createProposal|addComment)\(/g)].length;
-      marked += [...source.matchAll(/viaTokenId:\s*ctx\.token\.id/g)].length;
+      expect(unmarkedLibCalls(source), rel(file)).toEqual([]);
+      expect(directTableWrites(source), `${rel(file)} writes a table itself instead of through the lib`).toEqual([]);
+      writeCalls += libCalls(source).length;
     }
-    expect(calls).toBeGreaterThan(0);
-    expect(marked).toBe(calls);
+    expect(writeCalls).toBeGreaterThan(0);
+  });
+
+  it("the provenance scanner catches a write with no mark, a wrong mark, and a direct table write", () => {
+    const head = 'import { createTask, getTask } from "@/lib/tasks/crud";\nimport { addComment } from "@/lib/tasks/notes";\n';
+    expect(unmarkedLibCalls(`${head}await createTask(actor, input);`)).toEqual(["createTask"]);
+    expect(unmarkedLibCalls(`${head}await addComment(a, id, i, { viaTokenId: "someone" });`)).toEqual(["addComment"]);
+    expect(unmarkedLibCalls(`${head}await addComment(a, id, i, {\n  viaTokenId: ctx.token.id,\n});\nawait createTask(a, i, undefined);`)).toEqual(["createTask"]);
+    expect(unmarkedLibCalls(`${head}await addComment(a, id, i, { viaTokenId: ctx.token.id });\nawait getTask(a, id);`)).toEqual([]);
+    expect(directTableWrites("await db.update(task).set({ title })")).toHaveLength(1);
+    expect(directTableWrites("await db.select().from(task)")).toEqual([]);
   });
 
   it("provenance cannot be claimed from a request body: it is not in the schemas the app parses", () => {

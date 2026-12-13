@@ -20,8 +20,8 @@ export function okResult(data: Record<string, unknown>): ToolResult {
   return { content: [{ type: "text", text }], structuredContent: data };
 }
 
-export function errorResult(message: string, code: string): ToolResult {
-  return { content: [{ type: "text", text: JSON.stringify({ error: message, code }) }], isError: true };
+export function errorResult(message: string, code: string, extra: Record<string, unknown> = {}): ToolResult {
+  return { content: [{ type: "text", text: JSON.stringify({ error: message, code, ...extra }) }], isError: true };
 }
 
 // docs/plans/mcp-interface-plan.md D10: "this needs you to confirm in the app"
