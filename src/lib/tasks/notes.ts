@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { taskComment, taskResource, taskWikiRevision } from "@/db/schema";
+import { agentToken, taskComment, taskResource, taskWikiRevision } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { requireTaskInCommunity } from "./shared";
 
@@ -39,11 +39,14 @@ export async function listWikiRevisions(actor: Member, taskId: string) {
 export const addCommentInput = z.object({ body: z.string().min(1) });
 export type AddCommentInput = z.infer<typeof addCommentInput>;
 
-export async function addComment(actor: Member, taskId: string, input: AddCommentInput) {
+// `viaTokenId` is passed only by the MCP tool layer, for a comment a connected
+// agent wrote on the member's behalf (docs/plans/mcp-interface-plan.md D4). It is
+// not part of addCommentInput, which parses what a browser or REST client sends.
+export async function addComment(actor: Member, taskId: string, input: AddCommentInput, opts: { viaTokenId?: string } = {}) {
   await requireTaskInCommunity(actor, taskId);
   const [created] = await db
     .insert(taskComment)
-    .values({ taskId, memberId: actor.id, body: input.body })
+    .values({ taskId, memberId: actor.id, body: input.body, createdViaTokenId: opts.viaTokenId ?? null })
     .returning();
   return created;
 }
@@ -90,9 +93,15 @@ export async function getTaskNotes(actor: Member, taskId: string) {
       .from(taskWikiRevision)
       .where(eq(taskWikiRevision.taskId, taskId))
       .orderBy(desc(taskWikiRevision.editedAt)),
-    db.select().from(taskComment).where(eq(taskComment.taskId, taskId)).orderBy(taskComment.createdAt),
+    // With the label of the agent connection that wrote a comment, if one did.
+    db
+      .select({ comment: taskComment, viaTokenLabel: agentToken.label })
+      .from(taskComment)
+      .leftJoin(agentToken, eq(taskComment.createdViaTokenId, agentToken.id))
+      .where(eq(taskComment.taskId, taskId))
+      .orderBy(taskComment.createdAt),
     db.select().from(taskResource).where(eq(taskResource.taskId, taskId)).orderBy(taskResource.createdAt),
   ]);
 
-  return { wikiRevisions, comments, resources };
+  return { wikiRevisions, comments: comments.map((c) => ({ ...c.comment, viaTokenLabel: c.viaTokenLabel })), resources };
 }

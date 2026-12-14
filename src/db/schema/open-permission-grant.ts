@@ -47,7 +47,7 @@ export const openPermissionGrant = pgTable(
     // on close, so this records the opening, not the closing.
     openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
     //
-    // Nullable since migration 0139: a row opened by the system rather
+    // Nullable since migration 0141: a row opened by the system rather
     // than a person (the task_curation defaults inserted for existing
     // communities and for new ones, docs/plans/permissions-overhaul-plan.md
     // §4) has no member who "decided" it.

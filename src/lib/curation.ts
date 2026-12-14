@@ -20,7 +20,7 @@ type Member = typeof member.$inferSelect;
 // asks about *curation*, never coordination, so a community that wants to
 // split "matching people" from "shaping tasks" moves the grant to another
 // task and nothing else changes. Coordination tasks carry the matching
-// curation grant by default (migration 0140), so the two read as one until
+// curation grant by default (migration 0142), so the two read as one until
 // someone separates them.
 export const CURATION_MODULE_KEYS = [
   "task_curation",
@@ -236,7 +236,7 @@ export async function isCurationOpen(communityId: string): Promise<boolean> {
 }
 
 // Opens both curation modules to everyone, with no member having decided it
-// (`openedBy` is null). Migration 0139 did exactly this for every community
+// (`openedBy` is null). Migration 0141 did exactly this for every community
 // that existed then; communities created since slice 8 start CLOSED, with the
 // founder bootstrap (src/lib/founder.ts) and the setup walkthrough
 // (src/lib/founding-setup.ts) instead, so nothing calls this on creation any

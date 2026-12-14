@@ -19,6 +19,7 @@
     "test:raw": "vitest run"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
     "@phosphor-icons/react": "^2.1.10",
     "@tailwindcss/postcss": "^4.3.5",
     "drizzle-orm": "^0.45.4",

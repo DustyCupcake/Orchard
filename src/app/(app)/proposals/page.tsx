@@ -34,9 +34,19 @@ export default async function ProposalsPage({
   // The placement is picked in the form, so show Activate to anyone who
   // curates somewhere; the server gates the placement actually chosen.
   const canActivate = await curatesAnywhere(viewing);
+  // The viewer's own event scope (same resolution the board uses): the
+  // selected event(s) plus community-level proposals, which stay
+  // visible whichever event is selected.
+  const activeScopeSegment = await resolveDefaultScopeSegment(viewing);
+  const activeScope = await resolveViewScopeFromSegment(viewing, activeScopeSegment);
+  const scopeCycleIds = activeScope
+    ? activeScope.kind === "aggregate"
+      ? activeScope.cycles.map((c) => c.id)
+      : [activeScope.cycle.id]
+    : [];
   const [proposals, branches, members, tiers, communityTasksRaw, cycles, tagSuggestions, traitAxesRaw] =
     await Promise.all([
-      listProposals(viewing, { status }),
+      listProposals(viewing, { status, cycleScope: { cycleIds: scopeCycleIds } }),
       db.select().from(branch).where(eq(branch.communityId, viewing.communityId)),
       db.select().from(member).where(eq(member.communityId, viewing.communityId)),
       listTiers(viewing),
@@ -63,7 +73,7 @@ export default async function ProposalsPage({
   const defaultCycleId = await (async () => {
     const segment = await resolveDefaultScopeSegment(viewing);
     const scope = await resolveViewScopeFromSegment(viewing, segment);
-    return scope?.kind === "single" ? scope.cycle.id : null;
+    return scope?.kind === "single" && !scope.cycle.closedAt ? scope.cycle.id : null;
   })();
 
   // Who may attach what depends on where the task lands, which the form

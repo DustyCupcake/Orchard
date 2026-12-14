@@ -70,3 +70,4 @@ export * from "./kitchen";
 export * from "./push-subscription";
 export * from "./notification-preference";
 export * from "./branch-permission-module";
+export * from "./agent";

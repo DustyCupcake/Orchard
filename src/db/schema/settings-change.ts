@@ -35,6 +35,9 @@ export const settingsChangeEntityEnum = pgEnum("settings_change_entity", [
   "open_permission_grant",
   "bulk_member_import",
   "member_sign_in",
+  // Connected agents: the community's ceiling, areas and notice
+  // (docs/plans/mcp-interface-plan.md D13), and an Admin revoking someone's token.
+  "agent_access",
   // A task's structure (branch, placement, openness, requirements,
   // dependencies...), keyed by entityId = the task. Permissions overhaul §2.5.
   "task_structure",

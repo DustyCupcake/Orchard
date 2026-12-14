@@ -71,6 +71,12 @@ const ROWS: Row[] = [
   // --- Forms ---
   { tab: "forms", anchor: "forms-list", title: "Forms", summary: "Every set of questions in the app: the application, feedback, polls and so on.", keywords: "form builder fields application feedback poll questionnaire survey" },
 
+  // --- Connected agents ---
+  { tab: "agents", anchor: "agent-access", title: "Agent access", summary: "Whether members can connect an AI assistant to Orchard, and which areas it may reach.", keywords: "ai agents mcp assistant claude chatgpt token connect llm model" },
+  { tab: "agents", anchor: "agent-access-level", title: "How far agents may reach", summary: "Off, read-only or read and write, and the areas an agent may read.", keywords: "off read-only agents ceiling areas tasks budget kitchen" },
+  { tab: "agents", anchor: "agent-notice", title: "What members are told about agents", summary: "The notice a member acknowledges when they create a token, and whether a change asks them to confirm again.", keywords: "agents notice consent privacy third party ai confirm again wording" },
+  { tab: "agents", anchor: "agent-connections", title: "Connected agents", summary: "Who has connected an agent, how far it reaches, when it was last used, and revoking it.", keywords: "tokens revoke agents connections last used" },
+
   // --- History ---
   { tab: "history", anchor: null, title: "History", summary: "The change log: every settings change, who made it and when.", keywords: "audit log changes who changed undo record" },
 ];

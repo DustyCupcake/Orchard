@@ -486,7 +486,7 @@ describe("the Admins bootstrap latch", () => {
     expect(await latched(c.id)).toBe(false);
   });
 
-  it("migration 0138 latches communities whose admin-granting task already has a holder", async () => {
+  it("migration 0140 latches communities whose admin-granting task already has a holder", async () => {
     const { community: c, branch, alice, bob } = await createFixtures();
     const t = await insertTask(c.id, branch.id, alice.id, { title: "Admins", openness: "open" });
     await grantPermission(c.id, "admin", t.id);
@@ -495,7 +495,7 @@ describe("the Admins bootstrap latch", () => {
     expect(await latched(c.id)).toBe(false);
     expect(bob).toBeTruthy();
 
-    await db.execute(sql.raw(readFileSync("drizzle/0138_admins_latch_backfill.sql", "utf8")));
+    await db.execute(sql.raw(readFileSync("drizzle/0140_admins_latch_backfill.sql", "utf8")));
 
     expect(await latched(c.id)).toBe(true);
   });

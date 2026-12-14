@@ -8,6 +8,7 @@ export const TABS = [
   { key: "recruitment", label: "Recruitment" },
   { key: "profile-privacy", label: "Profile & Privacy" },
   { key: "forms", label: "Forms" },
+  { key: "agents", label: "Connected agents" },
   { key: "history", label: "History" },
 ] as const;
 

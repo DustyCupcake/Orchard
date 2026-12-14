@@ -21,6 +21,7 @@ import ProfileQuestionForm from "@/components/ProfileQuestionForm";
 import { toFieldShape } from "@/lib/field-shape";
 import TimeZoneInput from "@/components/TimeZoneInput";
 import ThemeToggle from "./ThemeToggle";
+import AgentSection from "./agents/AgentSection";
 import {
   addMemberLanguageAction,
   agreeToEmergencyRevealAction,
@@ -661,6 +662,11 @@ export default async function ProfilePage({
           </div>
         </section>
       )}
+
+      {/* A token is a credential in this member's name, so this is shown only
+          to the member themselves: a View-as session reads the viewed member's
+          profile, and must not list their tokens. */}
+      {real.id === viewing.id && <AgentSection member={viewing} />}
     </main>
   );
 }

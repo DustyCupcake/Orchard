@@ -45,6 +45,10 @@ const PERSONAL = new Set([
   "member_language",
   "browse_interest",
   "sign_in_setup",
+  // Connected agents (docs/plans/mcp-interface-plan.md): a token and its call
+  // log belong to the member and go with them; both cascade from member.
+  "agent_token",
+  "mcp_call_log",
 ]);
 
 /** Tables whose names would say too much about what a member is involved in. */

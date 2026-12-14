@@ -803,9 +803,9 @@ describe("migrating a database that already has data", () => {
   // The curation pair (permissions overhaul slice 1). The enum is rebuilt, so
   // this also proves rows already using the old type survive the rebuild, and
   // that the data steps can use the new values in the same migration.
-  it("0139 attaches curation to every coordination task, opens it in every community, and keeps existing grants", async () => {
+  it("0141 attaches curation to every coordination task, opens it in every community, and keeps existing grants", async () => {
     db = await createScratchDatabase();
-    await db.migrateBefore("0139_task_curation_grant");
+    await db.migrateBefore("0141_task_curation_grant");
     const sql = db.sql;
 
     const [communityA, communityB, memberA, branchA, branchB, taskBranch, taskCommunity, taskKitchen, taskBranch2] =
@@ -829,7 +829,7 @@ describe("migrating a database that already has data", () => {
     await sql`insert into permission_holding (community_id, member_id, task_id, task_title, module_keys)
       values (${communityA}, ${memberA}, ${taskBranch}, 'Fruit coordination', '{branch_coordination}')`;
 
-    await db.migrateTo("0139_task_curation_grant");
+    await db.migrateTo("0141_task_curation_grant");
 
     const grants = await sql`select task_id, module_key from permission_grant order by module_key, task_id`;
     const byTask = (id: string) =>

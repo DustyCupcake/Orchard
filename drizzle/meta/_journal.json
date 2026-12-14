@@ -971,57 +971,71 @@
     {
       "idx": 138,
       "version": "7",
-      "when": 1797176040563,
-      "tag": "0138_admins_latch_backfill",
+      "when": 1797177000000,
+      "tag": "0138_mcp_connected_agents",
       "breakpoints": true
     },
     {
       "idx": 139,
       "version": "7",
-      "when": 1797178048313,
-      "tag": "0139_task_curation_grant",
+      "when": 1797177100000,
+      "tag": "0139_mcp_write_provenance",
       "breakpoints": true
     },
     {
       "idx": 140,
       "version": "7",
-      "when": 1797181089573,
-      "tag": "0140_branch_permission_module",
+      "when": 1797177200000,
+      "tag": "0140_admins_latch_backfill",
       "breakpoints": true
     },
     {
       "idx": 141,
       "version": "7",
-      "when": 1797184558188,
-      "tag": "0141_task_confirmation",
+      "when": 1797178048313,
+      "tag": "0141_task_curation_grant",
       "breakpoints": true
     },
     {
       "idx": 142,
       "version": "7",
-      "when": 1797184600000,
-      "tag": "0142_task_structure_log",
+      "when": 1797181089573,
+      "tag": "0142_branch_permission_module",
       "breakpoints": true
     },
     {
       "idx": 143,
       "version": "7",
-      "when": 1797184700000,
-      "tag": "0143_founding_setup",
+      "when": 1797184558188,
+      "tag": "0143_task_confirmation",
       "breakpoints": true
     },
     {
       "idx": 144,
       "version": "7",
-      "when": 1797190000000,
-      "tag": "0144_holder_objections",
+      "when": 1797184600000,
+      "tag": "0144_task_structure_log",
       "breakpoints": true
     },
     {
       "idx": 145,
       "version": "7",
+      "when": 1797184700000,
+      "tag": "0145_founding_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1797190000000,
+      "tag": "0146_holder_objections",
+      "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
       "when": 1797201277622,
-      "tag": "0145_permissions_review_fixes",
+      "tag": "0147_permissions_review_fixes",
       "breakpoints": true
     }
   ]

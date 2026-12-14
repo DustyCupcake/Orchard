@@ -19,6 +19,7 @@ export async function register() {
   const { resolveTaskNominationDeadlines, remindPendingNominations, runConfirmationJob } = await import("@/lib/tasks");
   const { remindUpcomingShifts } = await import("@/lib/shifts/reminders");
   const { logCallSummaryUnreadEngagementEvents } = await import("@/lib/engagement");
+  const { purgeOldMcpCalls } = await import("@/lib/agents/call-log");
 
   // "polled every few minutes" — see CONTRIBUTING.md's "Architecture" section.
   registerJob("attention-level", "*/5 * * * *", recomputeAttentionLevels);
@@ -64,4 +65,7 @@ export async function register() {
   // require_read CallSummary once its read window passes — see
   // src/lib/engagement.ts.
   registerJob("call-summary-engagement", "*/5 * * * *", logCallSummaryUnreadEngagementEvents);
+  // Connected agents keep each member's call log for 90 days
+  // (docs/plans/mcp-interface-plan.md §7), so this runs once a day.
+  registerJob("mcp-call-log-retention", "17 3 * * *", () => purgeOldMcpCalls());
 }

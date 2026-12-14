@@ -1,11 +1,11 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { member, taskProposal } from "@/db/schema";
+import { agentToken, member, task, taskProposal } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { curatesAnywhere, isCuratorFor, requireCuratorFor } from "../curation";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { createTask, createTaskInput } from "../tasks/crud";
+import { createTask, createTaskInput, type CycleScopeFilter } from "../tasks/crud";
 import { addTaskDependency } from "../tasks/dependencies";
 import { claimTask } from "../tasks/lifecycle";
 import { addSuggestions } from "../tasks/suggestions";
@@ -43,7 +43,13 @@ export const createProposalInput = z.object({
 });
 export type CreateProposalInput = z.infer<typeof createProposalInput>;
 
-export async function createProposal(actor: Member, input: CreateProposalInput) {
+/**
+ * `viaTokenId` is passed only by the MCP tool layer, when a connected agent
+ * proposes on the member's behalf (docs/plans/mcp-interface-plan.md D4). It is
+ * deliberately not part of createProposalInput: that schema parses what a
+ * browser or REST client sends, and provenance must not be claimable by one.
+ */
+export async function createProposal(actor: Member, input: CreateProposalInput, opts: { viaTokenId?: string } = {}) {
   if (input.suggestedMemberId) {
     const [suggested] = await db
       .select({ id: member.id })
@@ -73,25 +79,69 @@ export async function createProposal(actor: Member, input: CreateProposalInput) 
       suggestedCritical: input.suggestedCritical ?? null,
       suggestedDueDate: input.suggestedDueDate ?? null,
       suggestedAxisValues: input.suggestedAxisValues ?? null,
+      createdViaTokenId: opts.viaTokenId ?? null,
     })
     .returning();
 
   return created;
 }
 
-export async function listProposals(actor: Member, filters: { status?: string } = {}) {
+// A proposal's event: the task it became once activated (that task's
+// own placement is the truth, even when the proposer suggested another
+// or none), otherwise the event the proposer suggested. Null means
+// community-level — the same "cycle-less" notion the board's scope
+// filter uses, so it stays visible whichever event is selected.
+const proposalCycleId = sql<string | null>`case when ${taskProposal.activatedTaskId} is not null then ${task.cycleId} else ${taskProposal.suggestedCycleId} end`;
+
+// Each row also says which of the member's agent connections wrote it, when one
+// did (D4): the label is the member's own name for the token, shown to the
+// reviewer beside the proposal.
+export async function listProposals(
+  actor: Member,
+  filters: { status?: string; cycleScope?: CycleScopeFilter } = {},
+) {
   const conditions = [eq(taskProposal.communityId, actor.communityId)];
   if (filters.status) {
     conditions.push(
       eq(taskProposal.status, filters.status as (typeof taskProposal.status.enumValues)[number]),
     );
   }
+  if (filters.cycleScope) {
+    const { cycleIds, hideCycleless } = filters.cycleScope;
+    const scopeParts = [];
+    if (cycleIds.length > 0) scopeParts.push(inArray(proposalCycleId, cycleIds));
+    if (!hideCycleless) scopeParts.push(sql`${proposalCycleId} is null`);
+    if (scopeParts.length === 0) return [];
+    conditions.push(or(...scopeParts)!);
+  }
 
-  return db
-    .select()
+  const rows = await db
+    .select({ proposal: taskProposal, viaTokenLabel: agentToken.label })
     .from(taskProposal)
+    .leftJoin(task, eq(task.id, taskProposal.activatedTaskId))
+    .leftJoin(agentToken, eq(taskProposal.createdViaTokenId, agentToken.id))
     .where(and(...conditions))
     .orderBy(desc(taskProposal.createdAt));
+  return rows.map((r) => ({ ...r.proposal, viaTokenLabel: r.viaTokenLabel }));
+}
+
+/**
+ * Whether a task began as a proposal an agent wrote (D4), and on which of the
+ * member's connections. A task carries no mark of its own: activating a
+ * proposal creates an ordinary task, and the proposal row keeps the link both
+ * ways (`activatedTaskId`), so this reads the mark where it already is. The
+ * task's title and description are the proposal's unless the reviewer changed
+ * them, so a task that began this way is read as the agent's words until a
+ * person has said otherwise. Null for any other task.
+ */
+export async function getTaskProposalOrigin(actor: Member, taskId: string) {
+  const [row] = await db
+    .select({ proposalId: taskProposal.id, submittedBy: taskProposal.submittedBy, viaTokenLabel: agentToken.label })
+    .from(taskProposal)
+    .innerJoin(agentToken, eq(taskProposal.createdViaTokenId, agentToken.id))
+    .where(and(eq(taskProposal.activatedTaskId, taskId), eq(taskProposal.communityId, actor.communityId)))
+    .limit(1);
+  return row ?? null;
 }
 
 export async function getProposal(actor: Member, proposalId: string) {

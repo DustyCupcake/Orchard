@@ -1,6 +1,6 @@
 {
-  "id": "60af887d-f536-4260-9aa9-4161cd9594b9",
-  "prevId": "3c7c6a42-50fa-49bd-90ec-68dfdd55ecf2",
+  "id": "e66e6781-d3bf-41ae-9158-f515931d405c",
+  "prevId": "1e8ec2a1-0153-49f8-9e93-d48f868df0bd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -442,6 +442,41 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "agent_access": {
+          "name": "agent_access",
+          "type": "agent_access",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'off'"
+        },
+        "agent_areas": {
+          "name": "agent_areas",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "agent_notice": {
+          "name": "agent_notice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agent_notice_version": {
+          "name": "agent_notice_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "agent_notice_required_version": {
+          "name": "agent_notice_required_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
@@ -2035,6 +2070,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "created_via_token_id": {
+          "name": "created_via_token_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "task_proposal_status",
@@ -2130,6 +2171,19 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "task_proposal_created_via_token_id_agent_token_id_fk": {
+          "name": "task_proposal_created_via_token_id_agent_token_id_fk",
+          "tableFrom": "task_proposal",
+          "tableTo": "agent_token",
+          "columnsFrom": [
+            "created_via_token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "task_proposal_activated_task_id_task_id_fk": {
           "name": "task_proposal_activated_task_id_task_id_fk",
           "tableFrom": "task_proposal",
@@ -2179,6 +2233,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "created_via_token_id": {
+          "name": "created_via_token_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2213,6 +2273,19 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "task_comment_created_via_token_id_agent_token_id_fk": {
+          "name": "task_comment_created_via_token_id_agent_token_id_fk",
+          "tableFrom": "task_comment",
+          "tableTo": "agent_token",
+          "columnsFrom": [
+            "created_via_token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -12569,7 +12642,7 @@
           "name": "opened_by",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         }
       },
       "indexes": {},
@@ -15116,6 +15189,261 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.agent_token": {
+      "name": "agent_token",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "community_id": {
+          "name": "community_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scopes": {
+          "name": "scopes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_by": {
+          "name": "revoked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "acknowledged_notice_version": {
+          "name": "acknowledged_notice_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agent_token_community_id_community_id_fk": {
+          "name": "agent_token_community_id_community_id_fk",
+          "tableFrom": "agent_token",
+          "tableTo": "community",
+          "columnsFrom": [
+            "community_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agent_token_member_id_member_id_fk": {
+          "name": "agent_token_member_id_member_id_fk",
+          "tableFrom": "agent_token",
+          "tableTo": "member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "agent_token_token_hash_unique": {
+          "name": "agent_token_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.mcp_call_log": {
+      "name": "mcp_call_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "token_id": {
+          "name": "token_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool": {
+          "name": "tool",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_write": {
+          "name": "is_write",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "mcp_call_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "name": "summary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result": {
+          "name": "result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "mcp_call_log_token_created_idx": {
+          "name": "mcp_call_log_token_created_idx",
+          "columns": [
+            {
+              "expression": "token_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcp_call_log_token_id_agent_token_id_fk": {
+          "name": "mcp_call_log_token_id_agent_token_id_fk",
+          "tableFrom": "mcp_call_log",
+          "tableTo": "agent_token",
+          "columnsFrom": [
+            "token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "mcp_call_log_member_id_member_id_fk": {
+          "name": "mcp_call_log_member_id_member_id_fk",
+          "tableFrom": "mcp_call_log",
+          "tableTo": "member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -15880,9 +16208,7 @@
         "backstop",
         "shift_management",
         "budget",
-        "kitchen",
-        "task_curation",
-        "community_task_curation"
+        "kitchen"
       ]
     },
     "public.settings_change_entity": {
@@ -15901,7 +16227,8 @@
         "permission_grant",
         "open_permission_grant",
         "bulk_member_import",
-        "member_sign_in"
+        "member_sign_in",
+        "agent_access"
       ]
     },
     "public.sign_in_setup_status": {
@@ -15985,6 +16312,26 @@
         "suggested",
         "accepted",
         "declined"
+      ]
+    },
+    "public.agent_access": {
+      "name": "agent_access",
+      "schema": "public",
+      "values": [
+        "off",
+        "read",
+        "read_write"
+      ]
+    },
+    "public.mcp_call_outcome": {
+      "name": "mcp_call_outcome",
+      "schema": "public",
+      "values": [
+        "ok",
+        "forbidden",
+        "invalid",
+        "rate_limited",
+        "error"
       ]
     }
   },

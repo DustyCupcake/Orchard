@@ -8,7 +8,7 @@ import { community } from "@/db/schema";
 //
 // A community created here is a *founding* one (docs/plans/permissions-
 // overhaul-plan.md §4, slice 8): curation starts CLOSED (no open rows, unlike
-// every community that existed when migration 0139 ran), and
+// every community that existed when migration 0141 ran), and
 // `foundingBootstrap` makes its founder, the earliest member, stand in as
 // admin and curator until someone holds those tasks (src/lib/founder.ts).
 // The setup walkthrough at /setup creates the first tasks that hold them.

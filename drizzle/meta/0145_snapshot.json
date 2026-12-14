@@ -1,6 +1,6 @@
 {
-  "id": "44883c72-3103-4e4a-8936-4fdd71dbbca5",
-  "prevId": "64d464c0-4955-40f2-959f-9e3e8f693a7d",
+  "id": "bb14e23d-0305-4b01-b3e7-7204a0a446a8",
+  "prevId": "c9f9d7ea-51fb-4a71-ae7d-ae863c90e758",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -114,20 +114,6 @@
         },
         "admins_ever_claimed": {
           "name": "admins_ever_claimed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "founding_bootstrap": {
-          "name": "founding_bootstrap",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "curators_ever_claimed": {
-          "name": "curators_ever_claimed",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -348,27 +334,6 @@
           "notNull": true,
           "default": 12
         },
-        "work_objection_threshold": {
-          "name": "work_objection_threshold",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 2
-        },
-        "objection_round_threshold": {
-          "name": "objection_round_threshold",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 2
-        },
-        "grant_pause_max_days": {
-          "name": "grant_pause_max_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 30
-        },
         "fund_support_per_backer": {
           "name": "fund_support_per_backer",
           "type": "integer",
@@ -484,6 +449,48 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "founding_bootstrap": {
+          "name": "founding_bootstrap",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "agent_access": {
+          "name": "agent_access",
+          "type": "agent_access",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'off'"
+        },
+        "agent_areas": {
+          "name": "agent_areas",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "agent_notice": {
+          "name": "agent_notice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agent_notice_version": {
+          "name": "agent_notice_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "agent_notice_required_version": {
+          "name": "agent_notice_required_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
@@ -518,20 +525,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "community_work_objection_threshold_min": {
-          "name": "community_work_objection_threshold_min",
-          "value": "\"community\".\"work_objection_threshold\" >= 1"
-        },
-        "community_objection_round_threshold_min": {
-          "name": "community_objection_round_threshold_min",
-          "value": "\"community\".\"objection_round_threshold\" >= 1"
-        },
-        "community_grant_pause_max_days_min": {
-          "name": "community_grant_pause_max_days_min",
-          "value": "\"community\".\"grant_pause_max_days\" >= 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.community_icon": {
@@ -1832,12 +1826,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "admin_superseded_at": {
-          "name": "admin_superseded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "waiting_note": {
           "name": "waiting_note",
           "type": "text",
@@ -2109,6 +2097,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "created_via_token_id": {
+          "name": "created_via_token_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "task_proposal_status",
@@ -2204,6 +2198,19 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "task_proposal_created_via_token_id_agent_token_id_fk": {
+          "name": "task_proposal_created_via_token_id_agent_token_id_fk",
+          "tableFrom": "task_proposal",
+          "tableTo": "agent_token",
+          "columnsFrom": [
+            "created_via_token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "task_proposal_activated_task_id_task_id_fk": {
           "name": "task_proposal_activated_task_id_task_id_fk",
           "tableFrom": "task_proposal",
@@ -2253,6 +2260,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "created_via_token_id": {
+          "name": "created_via_token_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2287,6 +2300,19 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "task_comment_created_via_token_id_agent_token_id_fk": {
+          "name": "task_comment_created_via_token_id_agent_token_id_fk",
+          "tableFrom": "task_comment",
+          "tableTo": "agent_token",
+          "columnsFrom": [
+            "created_via_token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -2973,12 +2999,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "displaced_at": {
-          "name": "displaced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -3032,528 +3052,6 @@
           ]
         }
       },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.grant_pause": {
-      "name": "grant_pause",
-      "schema": "",
-      "columns": {
-        "task_id": {
-          "name": "task_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "objection_id": {
-          "name": "objection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paused_at": {
-          "name": "paused_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "expiry_reminded_at": {
-          "name": "expiry_reminded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "grant_pause_objection_idx": {
-          "name": "grant_pause_objection_idx",
-          "columns": [
-            {
-              "expression": "objection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "grant_pause_task_id_task_id_fk": {
-          "name": "grant_pause_task_id_task_id_fk",
-          "tableFrom": "grant_pause",
-          "tableTo": "task",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "grant_pause_member_id_member_id_fk": {
-          "name": "grant_pause_member_id_member_id_fk",
-          "tableFrom": "grant_pause",
-          "tableTo": "member",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "grant_pause_objection_id_holder_objection_id_fk": {
-          "name": "grant_pause_objection_id_holder_objection_id_fk",
-          "tableFrom": "grant_pause",
-          "tableTo": "holder_objection",
-          "columnsFrom": [
-            "objection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "grant_pause_task_id_member_id_pk": {
-          "name": "grant_pause_task_id_member_id_pk",
-          "columns": [
-            "task_id",
-            "member_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.holder_objection": {
-      "name": "holder_objection",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "community_id": {
-          "name": "community_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "holder_member_id": {
-          "name": "holder_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raised_by": {
-          "name": "raised_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "holder_objection_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raised_at": {
-          "name": "raised_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "status": {
-          "name": "status",
-          "type": "holder_objection_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "routed_to": {
-          "name": "routed_to",
-          "type": "holder_objection_route",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "conflict_report_id": {
-          "name": "conflict_report_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "round_id": {
-          "name": "round_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "holder_objection_outcome",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolution": {
-          "name": "resolution",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_by": {
-          "name": "resolved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_at": {
-          "name": "resolved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paused_at": {
-          "name": "paused_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paused_by": {
-          "name": "paused_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paused_reason": {
-          "name": "paused_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resumed_at": {
-          "name": "resumed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resumed_by": {
-          "name": "resumed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pause_expired_at": {
-          "name": "pause_expired_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "holder_objection_task_holder_status_idx": {
-          "name": "holder_objection_task_holder_status_idx",
-          "columns": [
-            {
-              "expression": "task_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "holder_member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "holder_objection_round_idx": {
-          "name": "holder_objection_round_idx",
-          "columns": [
-            {
-              "expression": "round_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "holder_objection_community_id_community_id_fk": {
-          "name": "holder_objection_community_id_community_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "community",
-          "columnsFrom": [
-            "community_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_task_id_task_id_fk": {
-          "name": "holder_objection_task_id_task_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "task",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_holder_member_id_member_id_fk": {
-          "name": "holder_objection_holder_member_id_member_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "member",
-          "columnsFrom": [
-            "holder_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_raised_by_member_id_fk": {
-          "name": "holder_objection_raised_by_member_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "member",
-          "columnsFrom": [
-            "raised_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_conflict_report_id_conflict_report_id_fk": {
-          "name": "holder_objection_conflict_report_id_conflict_report_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "conflict_report",
-          "columnsFrom": [
-            "conflict_report_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_round_id_objection_round_id_fk": {
-          "name": "holder_objection_round_id_objection_round_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "objection_round",
-          "columnsFrom": [
-            "round_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_resolved_by_member_id_fk": {
-          "name": "holder_objection_resolved_by_member_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "member",
-          "columnsFrom": [
-            "resolved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_paused_by_member_id_fk": {
-          "name": "holder_objection_paused_by_member_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "member",
-          "columnsFrom": [
-            "paused_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "holder_objection_resumed_by_member_id_fk": {
-          "name": "holder_objection_resumed_by_member_id_fk",
-          "tableFrom": "holder_objection",
-          "tableTo": "member",
-          "columnsFrom": [
-            "resumed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.objection_round": {
-      "name": "objection_round",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "community_id": {
-          "name": "community_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "closes_at": {
-          "name": "closes_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "threshold": {
-          "name": "threshold",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "objection_round_one_open_per_task": {
-          "name": "objection_round_one_open_per_task",
-          "columns": [
-            {
-              "expression": "task_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"objection_round\".\"closed_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "objection_round_community_id_community_id_fk": {
-          "name": "objection_round_community_id_community_id_fk",
-          "tableFrom": "objection_round",
-          "tableTo": "community",
-          "columnsFrom": [
-            "community_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "objection_round_task_id_task_id_fk": {
-          "name": "objection_round_task_id_task_id_fk",
-          "tableFrom": "objection_round",
-          "tableTo": "task",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -4106,31 +3604,9 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'open'"
-        },
-        "objection_round_id": {
-          "name": "objection_round_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
-      "indexes": {
-        "browse_interest_objection_round_idx": {
-          "name": "browse_interest_objection_round_idx",
-          "columns": [
-            {
-              "expression": "objection_round_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "browse_interest_task_id_task_id_fk": {
           "name": "browse_interest_task_id_task_id_fk",
@@ -4151,19 +3627,6 @@
           "tableTo": "member",
           "columnsFrom": [
             "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "browse_interest_objection_round_id_objection_round_id_fk": {
-          "name": "browse_interest_objection_round_id_objection_round_id_fk",
-          "tableFrom": "browse_interest",
-          "tableTo": "objection_round",
-          "columnsFrom": [
-            "objection_round_id"
           ],
           "columnsTo": [
             "id"
@@ -15853,6 +15316,261 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.agent_token": {
+      "name": "agent_token",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "community_id": {
+          "name": "community_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scopes": {
+          "name": "scopes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_by": {
+          "name": "revoked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "acknowledged_notice_version": {
+          "name": "acknowledged_notice_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agent_token_community_id_community_id_fk": {
+          "name": "agent_token_community_id_community_id_fk",
+          "tableFrom": "agent_token",
+          "tableTo": "community",
+          "columnsFrom": [
+            "community_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agent_token_member_id_member_id_fk": {
+          "name": "agent_token_member_id_member_id_fk",
+          "tableFrom": "agent_token",
+          "tableTo": "member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "agent_token_token_hash_unique": {
+          "name": "agent_token_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.mcp_call_log": {
+      "name": "mcp_call_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "token_id": {
+          "name": "token_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool": {
+          "name": "tool",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_write": {
+          "name": "is_write",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "mcp_call_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "name": "summary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result": {
+          "name": "result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "mcp_call_log_token_created_idx": {
+          "name": "mcp_call_log_token_created_idx",
+          "columns": [
+            {
+              "expression": "token_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcp_call_log_token_id_agent_token_id_fk": {
+          "name": "mcp_call_log_token_id_agent_token_id_fk",
+          "tableFrom": "mcp_call_log",
+          "tableTo": "agent_token",
+          "columnsFrom": [
+            "token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "mcp_call_log_member_id_member_id_fk": {
+          "name": "mcp_call_log_member_id_member_id_fk",
+          "tableFrom": "mcp_call_log",
+          "tableTo": "member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -16093,43 +15811,6 @@
         "personal",
         "branch",
         "community"
-      ]
-    },
-    "public.holder_objection_kind": {
-      "name": "holder_objection_kind",
-      "schema": "public",
-      "values": [
-        "work",
-        "conduct"
-      ]
-    },
-    "public.holder_objection_outcome": {
-      "name": "holder_objection_outcome",
-      "schema": "public",
-      "values": [
-        "answered_by_round",
-        "holder_replaced",
-        "holder_left",
-        "handled"
-      ]
-    },
-    "public.holder_objection_route": {
-      "name": "holder_objection_route",
-      "schema": "public",
-      "values": [
-        "round",
-        "conflict_team",
-        "mediation",
-        "admins"
-      ]
-    },
-    "public.holder_objection_status": {
-      "name": "holder_objection_status",
-      "schema": "public",
-      "values": [
-        "open",
-        "resolved",
-        "withdrawn"
       ]
     },
     "public.task_join_request_status": {
@@ -16676,6 +16357,7 @@
         "open_permission_grant",
         "bulk_member_import",
         "member_sign_in",
+        "agent_access",
         "task_structure"
       ]
     },
@@ -16760,6 +16442,26 @@
         "suggested",
         "accepted",
         "declined"
+      ]
+    },
+    "public.agent_access": {
+      "name": "agent_access",
+      "schema": "public",
+      "values": [
+        "off",
+        "read",
+        "read_write"
+      ]
+    },
+    "public.mcp_call_outcome": {
+      "name": "mcp_call_outcome",
+      "schema": "public",
+      "values": [
+        "ok",
+        "forbidden",
+        "invalid",
+        "rate_limited",
+        "error"
       ]
     }
   },

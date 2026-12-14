@@ -79,6 +79,8 @@ import {
   updateTraitAxisInput,
 } from "@/lib/trait-axes";
 import { AppError } from "@/lib/errors";
+import { updateAgentSettings, updateAgentSettingsInput } from "@/lib/agents/settings";
+import { revokeAgentTokenAsAdmin } from "@/lib/agents/tokens";
 
 // Fields arrive as a JSON blob from the real field-builder client
 // component (docs/plans/development-plan.md's Phase 58 —
@@ -1442,5 +1444,54 @@ export async function deleteConsentPurposeAction(formData: FormData) {
     redirectWithError(err, "profile-privacy");
   }
 
+  revalidatePath("/settings");
+}
+
+// Connected agents (docs/plans/mcp-interface-plan.md D13). Two cards, so a
+// notice that fails validation can't roll back an access change somebody just
+// made, and the other way round. updateAgentSettings is the gate
+// (requireAdmins, the settings history, the on-site lock); these only read the form.
+export async function updateAgentAccessAction(formData: FormData) {
+  const actor = await requireMember();
+  try {
+    await updateAgentSettings(
+      actor,
+      updateAgentSettingsInput.parse({
+        agentAccess: text(formData, "agentAccess"),
+        agentAreas: checkboxGroup(formData, "agentAreas"),
+      }),
+    );
+  } catch (err) {
+    redirectWithError(err, "agents");
+  }
+  revalidatePath("/profile");
+  revalidatePath("/settings");
+}
+
+export async function updateAgentNoticeAction(formData: FormData) {
+  const actor = await requireMember();
+  try {
+    await updateAgentSettings(
+      actor,
+      updateAgentSettingsInput.parse({
+        agentNotice: text(formData, "agentNotice"),
+        requireReconfirm: checkboxOf(formData, "requireReconfirm") ?? false,
+      }),
+    );
+  } catch (err) {
+    redirectWithError(err, "agents");
+  }
+  revalidatePath("/profile");
+  revalidatePath("/settings");
+}
+
+export async function revokeAgentTokenAsAdminAction(formData: FormData) {
+  const actor = await requireMember();
+  try {
+    await revokeAgentTokenAsAdmin(actor, text(formData, "tokenId"));
+  } catch (err) {
+    redirectWithError(err, "agents");
+  }
+  revalidatePath("/profile");
   revalidatePath("/settings");
 }
