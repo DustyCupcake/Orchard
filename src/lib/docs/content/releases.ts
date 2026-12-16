@@ -37,6 +37,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "It can do this wherever you could yourself: if your community lets everyone shape tasks, that is everywhere, and where it does not, it is the branches and events you curate. It cannot claim, release, finish or delete a task, or attach permissions to one.",
       "Existing connections with write access get this too. Nothing was paused and nothing needs confirming, and nobody is sent a separate message about it, so this note is the notice. To take it back, revoke the connection on your profile, or make a new read-only one.",
       "What an assistant creates says Created by an agent on the task. When it changes where a task sits, what it requires or what it depends on, the task's Changes list and the message its holders get say the change went through an agent.",
+      "It can also plan a whole set of tasks in one go, with their dependencies, requirements and milestones. It shows you what it would create first, then creates everything or nothing, up to 100 tasks a call.",
       "Your profile now reads out what you curate beside the write box, so you can see what you are handing over. Admins can see in Settings, Connected agents what Read and write covers for Tasks.",
     ],
     source: "connected agents, slice S4a: groundwork for task authoring",

@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { branch, cycle, phase, task, tier } from "@/db/schema";
 import { AppError, ForbiddenError } from "@/lib/errors";
@@ -7,6 +8,7 @@ import { addTaskDependency, addTaskDependencyInput, removeTaskDependency } from 
 import { createTaskMilestone, createTaskMilestoneInput } from "@/lib/tasks/milestones";
 import { createRequirement, createRequirementInput } from "@/lib/tasks/requirements";
 import { splitSubtaskInput } from "@/lib/tasks/subtasks";
+import { planTaskGraph, type PlanIssue, type PlanTaskDraft } from "@/lib/tasks/plan";
 import { authorCreateTask, authorSplitSubtask, authorUpdateTask } from "@/lib/tasks/agent-authoring";
 import type { AgentContext } from "../auth";
 import { resolveNamed, taskUrl } from "../reads/tasks";
@@ -258,4 +260,177 @@ export async function splitSubtaskForAgent(ctx: AgentContext, args: SplitSubtask
     tool: "split_subtask",
   });
   return { task: { ...taskResult(created), parent_task_id: args.task_id } };
+}
+
+// ───────────────────────────────── plan_tasks ─────────────────────────────────
+// docs/plans/mcp-interface-plan.md §5.2. Names to ids and the app's own zod
+// inputs here; the checking, the authority and the one transaction are the lib's.
+
+export type PlanTaskArgs = {
+  ref: string;
+  title: string;
+  description?: string;
+  branch?: string;
+  phase?: string;
+  parent?: string;
+  effort: Effort;
+  duration?: Duration;
+  hours_per_week?: number;
+  capacity?: number;
+  openness?: "open" | "request" | "coordination_approved";
+  critical?: boolean;
+  tags?: string[];
+  dependsOn?: string[];
+  requirements?: Omit<AddRequirementArgs, "task_id">[];
+  milestones?: {
+    label: string;
+    date: { type: "absolute" | "relative"; date: string; parent?: "event" | "phase"; phase?: string; basis?: "start" | "end" | "between"; value?: number };
+    is_deadline?: boolean;
+  }[];
+};
+
+export type PlanTasksArgs = { dry_run: boolean; event?: string; idempotency_key?: string; tasks: PlanTaskArgs[] };
+
+// Stands in for the branch of a subtask, which takes its parent's, so that the
+// app's own zod input for a task, which requires one, can parse the rest.
+const NO_BRANCH = "00000000-0000-4000-8000-000000000000";
+
+function describeError(err: unknown): string {
+  if (err instanceof z.ZodError) return err.issues.map((x) => `${x.path.join(".") || "input"}: ${x.message}`).join("; ");
+  return err instanceof Error ? err.message : "Invalid";
+}
+
+export async function planTasksForAgent(ctx: AgentContext, args: PlanTasksArgs) {
+  const communityId = ctx.member.communityId;
+  const issues: PlanIssue[] = [];
+
+  const branches = await db.select({ id: branch.id, name: branch.name }).from(branch).where(eq(branch.communityId, communityId));
+  const tiers = await db.select({ id: tier.id, name: tier.name }).from(tier).where(eq(tier.communityId, communityId));
+  let cycleId: string | null = null;
+  let phases: { id: string; name: string }[] = [];
+  if (args.event) {
+    const rows = await db.select({ id: cycle.id, name: cycle.name }).from(cycle).where(eq(cycle.communityId, communityId));
+    try {
+      cycleId = resolveNamed("event", args.event, rows).id;
+      phases = await db.select({ id: phase.id, name: phase.name }).from(phase).where(eq(phase.cycleId, cycleId));
+    } catch (err) {
+      issues.push({ at: "event", message: describeError(err), kind: "invalid" });
+    }
+  }
+  const phaseOf = (name: string) => {
+    if (!cycleId) throw new AppError("A phase belongs to an event. Name the event for the plan.");
+    return resolveNamed("phase", name, phases).id;
+  };
+
+  const tasks: PlanTaskDraft[] = args.tasks.map((t, i) => {
+    try {
+      const parsed = createTaskInput.parse({
+        title: t.title,
+        description: t.description,
+        branchId: t.branch ? resolveNamed("branch", t.branch, branches).id : NO_BRANCH,
+        tags: t.tags,
+        effort: t.effort,
+        effortMagnitude: magnitudeFor(t.effort, t.duration, t.hours_per_week),
+        capacity: t.capacity,
+        openness: t.openness,
+        critical: t.critical,
+      });
+      const requirements = (t.requirements ?? []).map((r) => {
+        const value: Record<string, string> = {};
+        if (r.type === "tier") {
+          if (!r.tier) throw new AppError("A tier requirement needs `tier`, the tier's name");
+          value.tierId = resolveNamed("tier", r.tier, tiers).id;
+        } else if (r.type === "language") {
+          if (!r.language) throw new AppError("A language requirement needs `language`");
+          value.language = r.language;
+        } else if (r.type === "completed_task") {
+          if (!r.completed_task_id) throw new AppError("A completed_task requirement needs `completed_task_id`");
+          value.taskId = r.completed_task_id;
+        } else {
+          if (!r.flag) throw new AppError("A custom requirement needs `flag`");
+          value.flag = r.flag;
+        }
+        return createRequirementInput.parse({ type: r.type, mode: r.mode, value });
+      });
+      const milestones = (t.milestones ?? []).map((m) =>
+        createTaskMilestoneInput.parse({
+          label: m.label,
+          isDeadline: m.is_deadline,
+          date:
+            m.date.type === "absolute"
+              ? { type: "absolute", date: m.date.date }
+              : {
+                  type: "relative",
+                  date: m.date.date,
+                  parent: m.date.parent === "phase" ? "phase" : "cycle",
+                  phaseId: m.date.phase ? phaseOf(m.date.phase) : null,
+                  basis: m.date.basis,
+                  value: m.date.value,
+                },
+        }),
+      );
+      return {
+        ref: t.ref,
+        title: parsed.title,
+        description: parsed.description,
+        tags: parsed.tags,
+        effort: parsed.effort,
+        effortMagnitude: parsed.effortMagnitude,
+        capacity: parsed.capacity,
+        openness: parsed.openness,
+        critical: parsed.critical,
+        branchId: t.branch ? parsed.branchId : undefined,
+        phaseId: t.phase ? phaseOf(t.phase) : undefined,
+        parent: t.parent,
+        dependsOn: t.dependsOn ?? [],
+        requirements,
+        milestones,
+      };
+    } catch (err) {
+      issues.push({ at: `tasks[${i}] "${t.ref}"`, message: describeError(err), kind: "invalid" });
+      return {
+        ref: t.ref,
+        title: t.title,
+        effort: t.effort,
+        effortMagnitude: {},
+        parent: t.parent,
+        dependsOn: t.dependsOn ?? [],
+        requirements: [],
+        milestones: [],
+        unresolved: true,
+      };
+    }
+  });
+
+  try {
+    const outcome = await planTaskGraph(
+      ctx.member,
+      { cycleId, tasks, issues },
+      { dryRun: args.dry_run, viaTokenId: ctx.token.id, callId: ctx.callId, idempotencyKey: args.idempotency_key },
+    );
+    return {
+      dry_run: outcome.dryRun,
+      valid: outcome.valid,
+      ...(outcome.dryRun ? { would_create: outcome.created.length } : {}),
+      created: outcome.created.map((c) => ({ ...c, url: c.id ? taskUrl(c.id) : null })),
+      edges: outcome.edges.map((e) => ({ task: e.from, depends_on: e.to, task_id: e.fromId, depends_on_id: e.toId })),
+      warnings: outcome.warnings,
+      errors: outcome.errors.map((e) => `${e.at}: ${e.message}`),
+      ...(outcome.dryRun
+        ? {
+            note: outcome.valid
+              ? "Nothing was written. Call again with dry_run false (and an idempotency_key) to create these."
+              : "Nothing was written, and this plan would be refused as it stands. Fix the errors.",
+          }
+        : outcome.replayed
+          ? { replayed: true, note: "This idempotency_key was already used: this is what the first call made. Nothing new was created." }
+          : { note: "Created in the member's name and marked as made by an agent. Each task's url is its page." }),
+    };
+  } catch (err) {
+    // A member who does not curate here is pointed at the review queue, with no fallback.
+    if (err instanceof ForbiddenError && /curat/i.test(err.message) && !/propose_task/.test(err.message)) {
+      throw new ForbiddenError(`${err.message} Use propose_task to put the idea in the review queue instead.`);
+    }
+    throw err;
+  }
 }

@@ -23,7 +23,7 @@ export const DAILY_TASK_CAP = 200;
 
 export type AuthoredTask = { id: string; title: string };
 
-type CallMark = {
+export type CallMark = {
   viaTokenId: string;
   /** The tool's own mcp_call_log row (reserved before the handler ran), where a retried call's result is kept. */
   callId?: string;
@@ -49,13 +49,15 @@ export async function countTasksMadeViaToken(executor: Pick<typeof db, "select">
  * per-token lock reserveCall takes (so a parallel call serialises with it),
  * refuse if it would pass the daily cap, replay a retried call's stored result
  * instead of doing the work twice, and keep the result for the next retry in the
- * same transaction. The work gets the transaction to write in.
+ * same transaction. The work gets the transaction to write in, and returns
+ * whatever JSON the tool wants a retry to be given back (a task, or plan_tasks'
+ * whole graph).
  */
-export async function runCountedTaskWrite(
+export async function runCountedWrite<R>(
   mark: CallMark,
   adding: number,
-  work: (tx: Tx) => Promise<AuthoredTask>,
-): Promise<{ replayed: boolean; task: AuthoredTask }> {
+  work: (tx: Tx) => Promise<R>,
+): Promise<{ replayed: boolean; result: R }> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mcp-call:${mark.viaTokenId}`}))`);
 
@@ -66,7 +68,7 @@ export async function runCountedTaskWrite(
         .where(and(eq(mcpCallLog.tokenId, mark.viaTokenId), eq(mcpCallLog.idempotencyKey, mark.idempotencyKey)));
       if (prior) {
         if (prior.tool !== mark.tool) throw new AppError("That idempotency_key was already used for a different tool. Use a fresh key.");
-        return { replayed: true, task: prior.result as AuthoredTask };
+        return { replayed: true, result: prior.result as R };
       }
     }
 
@@ -81,10 +83,20 @@ export async function runCountedTaskWrite(
     const created = await work(tx);
 
     if (mark.idempotencyKey && mark.callId) {
-      await tx.update(mcpCallLog).set({ idempotencyKey: mark.idempotencyKey, result: created }).where(eq(mcpCallLog.id, mark.callId));
+      await tx.update(mcpCallLog).set({ idempotencyKey: mark.idempotencyKey, result: created as object }).where(eq(mcpCallLog.id, mark.callId));
     }
-    return { replayed: false, task: created };
+    return { replayed: false, result: created };
   });
+}
+
+/** runCountedWrite for the single-task tools: the result is the one task. */
+export async function runCountedTaskWrite(
+  mark: CallMark,
+  adding: number,
+  work: (tx: Tx) => Promise<AuthoredTask>,
+): Promise<{ replayed: boolean; task: AuthoredTask }> {
+  const { replayed, result } = await runCountedWrite(mark, adding, work);
+  return { replayed, task: result };
 }
 
 /** Create a task for a connected agent: the app's createTask (and its curation gate), inside the budget. */

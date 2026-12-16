@@ -78,6 +78,7 @@ describe("the MCP endpoint: reaching it", () => {
       "describe_community",
       "get_task",
       "list_tasks",
+      "plan_tasks",
       "propose_task",
       "remove_dependency",
       "search_tasks",
@@ -86,7 +87,7 @@ describe("the MCP endpoint: reaching it", () => {
       "whoami",
     ]);
     for (const t of list.body.result.tools) {
-      expect(t.annotations.readOnlyHint, t.name).toBe(!["add_comment", "add_dependency", "add_milestone", "add_requirement", "create_task", "propose_task", "remove_dependency", "split_subtask", "update_task"].includes(t.name));
+      expect(t.annotations.readOnlyHint, t.name).toBe(!["add_comment", "add_dependency", "add_milestone", "add_requirement", "create_task", "plan_tasks", "propose_task", "remove_dependency", "split_subtask", "update_task"].includes(t.name));
       expect(t.inputSchema.type).toBe("object");
     }
   });

@@ -417,7 +417,7 @@ describe("the write tools", () => {
 
   it("finds write tools (guards against every check below passing on nothing)", () => {
     expect(writes.map((t) => t.name).sort()).toEqual(
-      ["add_comment", "add_dependency", "add_milestone", "add_requirement", "create_task", "propose_task", "remove_dependency", "split_subtask", "update_task"],
+      ["add_comment", "add_dependency", "add_milestone", "add_requirement", "create_task", "plan_tasks", "propose_task", "remove_dependency", "split_subtask", "update_task"],
     );
   });
 

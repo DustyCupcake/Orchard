@@ -4,6 +4,7 @@ import {
   addMilestoneForAgent,
   addRequirementForAgent,
   createTaskForAgent,
+  planTasksForAgent,
   removeDependencyForAgent,
   splitSubtaskForAgent,
   updateTaskForAgent,
@@ -146,5 +147,70 @@ export const taskAuthorTools = [
       capacity: z.number().int().min(1).max(100).optional(),
     }),
     handler: async (ctx, input) => splitSubtaskForAgent(ctx, input),
+  }),
+  defineWriteTool({
+    name: "plan_tasks",
+    title: "Plan a graph of tasks",
+    description:
+      `Creates a whole task graph at once: tasks, their dependencies, requirements, milestones and subtasks, in the member's name, marked as made by an agent. It is all or nothing, and it defaults to dry_run: true, which writes nothing and returns exactly what would be created plus every error and warning. Review that, then call again with dry_run false and an idempotency_key (any unique string; a retry with the same key returns the first result instead of making the graph twice). At most 100 tasks a call, and a connection may create 200 tasks in 24 hours. Only a member who curates every branch and event the tasks land in can use it; anyone else is refused and should use propose_task. Give each task a ref of your own (unique in the call); dependsOn and parent take a ref, or the id of an existing task. A task with a parent is a subtask: it takes its parent's branch, event and phase, so leave those out. event (for the plan) and each branch and phase are names or ids as in describe_community. It will not refer to a task that carries a permission grant, and cannot create branches or attach grants.`,
+    area: "tasks",
+    verb: "write",
+    input: z.object({
+      dry_run: z.boolean().default(true).describe("Defaults to true: validate and preview, write nothing. Pass false to create."),
+      event: name("An event's name or id, for every task in the plan. Omit for tasks outside every event.").optional(),
+      idempotency_key: text(100).optional().describe("A unique string for this plan, so a retry does not make it twice."),
+      tasks: z
+        .array(
+          z.object({
+            ref: text(60).describe("Your own handle for the task, unique in this call."),
+            title: text(200),
+            description: z.string().trim().max(5000).optional(),
+            branch: name("A branch's name or id. Leave out for a subtask.").optional(),
+            phase: name("A phase's name or id, in the plan's event.").optional(),
+            parent: text(100).optional().describe("A ref in this call, or an existing task's id: makes this a subtask."),
+            effort,
+            duration: duration.optional().describe("For a one_off task. Defaults to few_hours."),
+            hours_per_week: z.number().min(0).max(80).optional().describe("Required for an ongoing or owns_a_thing task."),
+            capacity: z.number().int().min(1).max(100).optional(),
+            openness: z.enum(["open", "request", "coordination_approved"]).optional().describe("Who may take it. Defaults to request."),
+            critical: z.boolean().optional(),
+            tags: z.array(text(60)).max(10).optional(),
+            dependsOn: z.array(text(100)).max(50).optional().describe("Refs in this call, or ids of existing tasks, that must finish first."),
+            requirements: z
+              .array(
+                z.object({
+                  type: z.enum(["tier", "language", "completed_task", "custom"]),
+                  mode: z.enum(["individual_gate", "group_coverage", "soft_priority"]).optional(),
+                  tier: name("For type tier: the tier's name.").optional(),
+                  language: text(60).optional(),
+                  completed_task_id: z.string().uuid().optional(),
+                  flag: text(100).optional(),
+                }),
+              )
+              .max(20)
+              .optional(),
+            milestones: z
+              .array(
+                z.object({
+                  label: text(200),
+                  date: z.object({
+                    type: z.enum(["absolute", "relative"]),
+                    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+                    parent: z.enum(["event", "phase"]).optional().describe("For a relative date: what it is measured from."),
+                    phase: name("For a date relative to a phase: the phase's name.").optional(),
+                    basis: z.enum(["start", "end", "between"]).optional(),
+                    value: z.number().int().optional().describe("Days' offset; give with basis."),
+                  }),
+                  is_deadline: z.boolean().optional(),
+                }),
+              )
+              .max(20)
+              .optional(),
+          }),
+        )
+        .min(1)
+        .max(1000),
+    }),
+    handler: async (ctx, input) => planTasksForAgent(ctx, input),
   }),
 ];
