@@ -75,7 +75,7 @@ export const taskAuthorTools = [
     name: "add_requirement",
     title: "Add a requirement to a task",
     description:
-      "Adds a requirement that decides who can take a task, in the member's name: a tier (by name), a language, having completed another task, or a custom flag. Only a curator of the task's placement can. The task's holders are told. It cannot be removed through this connection: removing a requirement removes a safety gate, which is a person's decision.",
+      "Adds a requirement that decides who can take a task, in the member's name: a tier (by name), a language, having completed another task, or a custom flag. Only a curator of the task's placement can. Refused for a task that carries a permission grant, or that the requirement points at. The task's holders are told. It cannot be removed through this connection: removing a requirement removes a safety gate, which is a person's decision.",
     area: "tasks",
     verb: "write",
     input: z.object({
@@ -93,7 +93,7 @@ export const taskAuthorTools = [
     name: "add_dependency",
     title: "Make a task depend on another",
     description:
-      "Says a task can't be finished until another is, in the member's name. Only a curator of the dependent task's placement can. Refuses a cycle and a repeat. The task's holders are told.",
+      "Says a task can't be finished until another is, in the member's name. Only a curator of the dependent task's placement can. Refuses a cycle and a repeat, and a task that carries a permission grant at either end. The task's holders are told.",
     area: "tasks",
     verb: "write",
     input: z.object({ task_id: taskId.describe("The task that waits."), depends_on_task_id: z.string().uuid().describe("The task it waits for.") }),
@@ -103,7 +103,7 @@ export const taskAuthorTools = [
     name: "remove_dependency",
     title: "Remove a task's dependency",
     description:
-      "Removes the dependency of one task on another, in the member's name. Only a curator of the dependent task's placement can. The task's holders are told. Undoing it means calling add_dependency.",
+      "Removes the dependency of one task on another, in the member's name. Only a curator of the dependent task's placement can. Refused if either task carries a permission grant. The task's holders are told. Undoing it means calling add_dependency.",
     area: "tasks",
     verb: "write",
     destructive: true,
@@ -114,7 +114,7 @@ export const taskAuthorTools = [
     name: "add_milestone",
     title: "Add a milestone to a task",
     description:
-      `Adds a dated milestone to a task, in the member's name. Any member may; it is pending until a holder confirms it, unless the member holds the task or nobody does. date is YYYY-MM-DD. To date it relative to the event or a phase, give relative_to (event or phase), with basis and offset_days together if you want an offset. ${placementNote}`,
+      `Adds a dated milestone to a task, in the member's name. Any member may (but not on a task that carries a permission grant); it is pending until a holder confirms it, unless the member holds the task or nobody does. date is YYYY-MM-DD. To date it relative to the event or a phase, give relative_to (event or phase), with basis and offset_days together if you want an offset. ${placementNote}`,
     area: "tasks",
     verb: "write",
     input: z.object({
@@ -133,7 +133,7 @@ export const taskAuthorTools = [
     name: "split_subtask",
     title: "Split a subtask off a task",
     description:
-      "Creates a subtask of a task, in the member's name, in the parent's branch and event. For a current holder of the parent or a curator. It starts open to requests. A connection may create 200 tasks in 24 hours, subtasks included.",
+      "Creates a subtask of a task, in the member's name, in the parent's branch and event. For a current holder of the parent or a curator, and not for a parent that carries a permission grant. It starts open to requests. A connection may create 200 tasks in 24 hours, subtasks included.",
     area: "tasks",
     verb: "write",
     input: z.object({

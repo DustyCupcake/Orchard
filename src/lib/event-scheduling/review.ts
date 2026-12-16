@@ -15,9 +15,17 @@ type Member = typeof memberTable.$inferSelect;
 // Owner-only. Always recomputes conflicts fresh first — "flags
 // proposals ... on owner review" (spec), so the review list never
 // shows a stale flag left over from before a host fixed their slots.
-export async function listEventProposalsForReview(actor: Member, cycleId?: string | null) {
+//
+// `recompute: false` is for a caller that must not write: a connected agent's
+// read tools (docs/plans/mcp-interface-plan.md D6) show the flags as the last
+// owner review left them. The web page and the REST route never pass it.
+export async function listEventProposalsForReview(
+  actor: Member,
+  cycleId?: string | null,
+  options: { recompute?: boolean } = {},
+) {
   await requireEventSchedulingOwner(actor, cycleId);
-  await recomputeEventConflicts(actor, cycleId);
+  if (options.recompute !== false) await recomputeEventConflicts(actor, cycleId);
 
   const conditions = [
     eq(eventProposal.communityId, actor.communityId),
@@ -111,9 +119,12 @@ export interface EventSchedulingNeedsAction {
 // just the owner's. Still recomputes conflicts fresh first — "flags
 // proposals ... on owner review" (spec), and a Dashboard load is
 // exactly that kind of look, same posture as the real review list.
-export async function listEventSchedulingNeedsAction(actor: Member): Promise<NeedsAction<EventSchedulingNeedsAction>> {
+export async function listEventSchedulingNeedsAction(
+  actor: Member,
+  options: { recompute?: boolean } = {},
+): Promise<NeedsAction<EventSchedulingNeedsAction>> {
   if (!(await isEventSchedulingOwner(actor))) return { personal: [], shared: [] };
-  await recomputeEventConflicts(actor);
+  if (options.recompute !== false) await recomputeEventConflicts(actor);
 
   const proposals = await db
     .select()

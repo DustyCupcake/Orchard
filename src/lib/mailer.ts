@@ -342,27 +342,6 @@ export async function sendAccompanierNamedEmail(
   await sendPlainTextEmail(email, subject, text, `accompanier named for ${email}: ${input.accompanierName}`);
 }
 
-// Sent once to a member whose connected agent could already write in Tasks, when
-// agents gained task creation and editing (docs/plans/mcp-interface-plan.md §10 Q7).
-export async function sendAgentTaskAuthoringEmail(
-  email: string,
-  input: { name: string; communityName: string; labels: string[]; profileUrl: string },
-) {
-  const many = input.labels.length > 1;
-  const quoted = input.labels.map((l) => `"${l}"`).join(", ");
-  const subject = `Your agent connection${many ? "s" : ""} in ${input.communityName} can now create and change tasks`;
-  const text = [
-    `Hello ${input.name},`,
-    ``,
-    `You connected ${many ? "agents" : "an agent"} to ${input.communityName} with permission to write in Tasks (${quoted}). Until now that meant it could propose tasks and comment on them.`,
-    ``,
-    `It can now also create and change tasks, in your name, wherever you could yourself. What it does is marked as written by an agent. Nothing was paused and nothing needs confirming, but if that is more than you meant to hand over, you can revoke ${many ? "a connection" : "it"} on your profile.`,
-    ``,
-    `${input.profileUrl}`,
-  ].join("\n");
-  await sendPlainTextEmail(email, subject, text, `agent task authoring notice for ${email}: ${quoted}`);
-}
-
 // docs/plans/getting-started-plan.md slice C: an event has opened. The link is
 // the walkthrough's step for it, which asks whether you're coming and then
 // what you'd like to do.

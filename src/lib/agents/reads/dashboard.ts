@@ -46,7 +46,7 @@ export async function getNeedsActionForAgent(ctx: AgentContext) {
     };
   }
 
-  const feed = await getPersonalFeed(ctx.member);
+  const feed = await getPersonalFeed(ctx.member, { readOnly: true });
   const flagged = new Map(feed.flaggedHeldTasks.map((t) => [t.id, t.attentionLevel]));
 
   const sections: Record<string, unknown> = {};

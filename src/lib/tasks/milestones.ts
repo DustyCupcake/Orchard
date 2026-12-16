@@ -5,6 +5,7 @@ import { cycle, phase, task, taskAssignment, taskMilestone } from "@/db/schema";
 import type { member as memberTable, task as taskTable, taskAssignment as taskAssignmentTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { normalizeBoundary, recomputeBoundary, toStoredBoundary, type DayItem, type RelativeBasis, type StoredBoundary } from "../dates";
+import { refuseAgentGrantEdit } from "../permissions";
 import { getTask } from "./crud";
 
 type Member = typeof memberTable.$inferSelect;
@@ -266,7 +267,7 @@ export async function createTaskMilestone(
   actor: Member,
   taskId: string,
   rawInput: CreateTaskMilestoneInput,
-  options: { viaTokenId?: string; executor?: DbOrTx } = {},
+  options: { viaTokenId?: string; executor?: DbOrTx; taskMadeHere?: boolean } = {},
 ) {
   const executor = options.executor ?? db;
   const input = createTaskMilestoneInput.parse(rawInput);
@@ -276,6 +277,12 @@ export async function createTaskMilestone(
   const isDeadline = input.isDeadline ?? false;
 
   const created = await executor.transaction(async (tx) => {
+    // A connected agent never changes a task that carries a grant (D7), checked
+    // under the task's grant lock. A task made in this same transaction cannot
+    // carry one (`taskMadeHere`: plan_tasks, which has just created it).
+    if (options.viaTokenId !== undefined && !options.taskMadeHere) {
+      await refuseAgentGrantEdit(tx, actor.communityId, [taskId]);
+    }
     const [row] = await tx
       .insert(taskMilestone)
       .values({ taskId, label: input.label, ...columns, isDeadline, status, proposedBy: actor.id, createdBy: actor.id })

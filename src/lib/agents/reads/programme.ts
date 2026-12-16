@@ -78,7 +78,7 @@ export async function getProgrammeForAgent(ctx: AgentContext, query: { event_id?
     listMyEventProposals(actor, cycleId),
     listPublishedSchedule(actor, cycleId),
     listOpenEventProposalsForInterest(actor, cycleId),
-    isOwner ? listEventProposalsForReview(actor, cycleId) : Promise.resolve([]),
+    isOwner ? listEventProposalsForReview(actor, cycleId, { recompute: false }) : Promise.resolve([]),
   ]);
 
   const interest = await getProposalInterest(actor, [...new Map([...mine, ...review, ...others].map((p) => [p.id, p])).values()]);

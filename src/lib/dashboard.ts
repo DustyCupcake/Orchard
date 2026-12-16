@@ -48,7 +48,12 @@ type Member = typeof memberTable.$inferSelect;
 // reads this (for the sidebar's Dashboard badge count) on every
 // authenticated page — dedupes to one query set per request instead
 // of running twice on /dashboard itself.
-export const getPersonalFeed = cache(async function getPersonalFeed(actor: Member) {
+//
+// `readOnly` is for a caller that must not write (a connected agent's read tool,
+// docs/plans/mcp-interface-plan.md D6): the Programme owner's conflict flags are
+// shown as the last review left them instead of being recomputed on the way.
+// Every web caller passes only the member, so their cache() key is unchanged.
+export const getPersonalFeed = cache(async function getPersonalFeed(actor: Member, options?: { readOnly?: boolean }) {
   const heldTaskRows = await db
     .select({
       taskId: task.id,
@@ -264,7 +269,7 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
     ? await listBudgetNeedsAction(actor)
     : { personal: [], shared: [] };
   const eventSchedulingNeedsAction = isModuleEnabled(communityRow, "event_scheduling")
-    ? await listEventSchedulingNeedsAction(actor)
+    ? await listEventSchedulingNeedsAction(actor, { recompute: !options?.readOnly })
     : { personal: [], shared: [] };
   const shiftsOn = isModuleEnabled(communityRow, "shifts");
   const [shiftCoordinatorNeedsAction, myPastShiftsWithOccurrence] = shiftsOn

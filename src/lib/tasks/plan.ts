@@ -4,7 +4,7 @@ import { branch, cycle, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ForbiddenError } from "../errors";
 import { curationChecker } from "../curation";
-import { listModuleKeysGrantedByTask } from "../permissions";
+import { findGrantCarryingTaskIds } from "../permissions";
 import { findClosestNameMatch } from "../task-packs/match-name";
 import { countTasksMadeViaToken, DAILY_TASK_CAP, runCountedWrite, type CallMark } from "./agent-authoring";
 import { createTask, type CreateTaskInput } from "./crud";
@@ -286,10 +286,9 @@ async function loadExisting(actor: Member, ids: string[]): Promise<Map<string, E
     .select({ id: task.id, branchId: task.branchId, cycleId: task.cycleId, phaseId: task.phaseId })
     .from(task)
     .where(and(inArray(task.id, valid), eq(task.communityId, actor.communityId)));
-  for (const r of rows) {
-    const granted = await listModuleKeysGrantedByTask(actor.communityId, r.id);
-    out.set(r.id, { ...r, hasGrant: granted.size > 0 });
-  }
+  // One query for every referenced task's grants, not one each.
+  const carrying = await findGrantCarryingTaskIds(db, actor.communityId, rows.map((r) => r.id));
+  for (const r of rows) out.set(r.id, { ...r, hasGrant: carrying.has(r.id) });
   return out;
 }
 
@@ -410,14 +409,17 @@ export async function planTaskGraph(actor: Member, draft: PlanDraft, options: Pl
 
   if (draft.tasks.length > MAX_TASKS_PER_PLAN) throw new AppError(problems(validateTaskGraph(draft, new Map()).issues));
 
+  // Everything that needs the global connection is settled here, before the
+  // per-token lock: the lock holds one pooled connection for the length of the
+  // commit and its work may ask only that one (agent-authoring.ts, D12).
+  const { check, issues, warnings } = await analyse(actor, draft);
+  if (issues.length > 0) {
+    const message = problems(issues);
+    throw issues.some((i) => i.kind === "authority") ? new ForbiddenError(message) : new AppError(message);
+  }
+
   const mark: CallMark = { viaTokenId: options.viaTokenId, callId: options.callId, tool: PLAN_TOOL, idempotencyKey: options.idempotencyKey };
   const { replayed, result } = await runCountedWrite<Omit<PlanOutcome, "replayed">>(mark, draft.tasks.length, async (tx) => {
-    const { check, issues, warnings } = await analyse(actor, draft);
-    if (issues.length > 0) {
-      const message = problems(issues);
-      throw issues.some((i) => i.kind === "authority") ? new ForbiddenError(message) : new AppError(message);
-    }
-
     const write = { skipCurationGate: true, viaTokenId: options.viaTokenId, executor: tx } as const;
     const byRef = new Map(draft.tasks.map((t) => [t.ref, t]));
     const existingIds = new Set(externalTaskIds(draft));
@@ -454,7 +456,7 @@ export async function planTaskGraph(actor: Member, draft: PlanDraft, options: Pl
       const t = byRef.get(ref)!;
       const id = idByRef.get(ref)!;
       for (const req of t.requirements) await createRequirement(actor, id, req, write);
-      for (const m of t.milestones) await createTaskMilestone(actor, id, m, { viaTokenId: options.viaTokenId, executor: tx });
+      for (const m of t.milestones) await createTaskMilestone(actor, id, m, { viaTokenId: options.viaTokenId, executor: tx, taskMadeHere: true });
       for (const dep of t.dependsOn) await addTaskDependency(actor, id, resolveId(dep), write);
     }
 

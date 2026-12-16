@@ -3,13 +3,13 @@ import { z } from "zod";
 import { db } from "@/db";
 import { branch, cycle, phase, task, tier } from "@/db/schema";
 import { AppError, ForbiddenError } from "@/lib/errors";
-import { createTaskInput, getTask, updateTaskInput } from "@/lib/tasks/crud";
+import { createTaskInput, getTask, updateTask, updateTaskInput } from "@/lib/tasks/crud";
 import { addTaskDependency, addTaskDependencyInput, removeTaskDependency } from "@/lib/tasks/dependencies";
 import { createTaskMilestone, createTaskMilestoneInput } from "@/lib/tasks/milestones";
 import { createRequirement, createRequirementInput } from "@/lib/tasks/requirements";
 import { splitSubtaskInput } from "@/lib/tasks/subtasks";
 import { planTaskGraph, type PlanIssue, type PlanTaskDraft } from "@/lib/tasks/plan";
-import { authorCreateTask, authorSplitSubtask, authorUpdateTask } from "@/lib/tasks/agent-authoring";
+import { authorCreateTask, authorSplitSubtask } from "@/lib/tasks/agent-authoring";
 import type { AgentContext } from "../auth";
 import { resolveNamed, taskUrl } from "../reads/tasks";
 
@@ -136,7 +136,7 @@ export async function updateTaskForAgent(ctx: AgentContext, args: UpdateTaskArgs
     critical: args.critical,
   });
   if (Object.values(input).every((v) => v === undefined)) throw new AppError("Nothing to change: give at least one field to update");
-  const updated = await authorUpdateTask(ctx.member, args.task_id, input, { viaTokenId: ctx.token.id });
+  const updated = await updateTask(ctx.member, args.task_id, input, { viaTokenId: ctx.token.id });
   return { task: taskResult(updated) };
 }
 

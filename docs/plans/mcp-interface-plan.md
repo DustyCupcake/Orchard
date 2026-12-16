@@ -458,10 +458,36 @@ one call can do a great deal. So: `plan_tasks` keeps its cap of 100 tasks a call
 write against the minute limit and the daily budget, and so is a dry run (it is a `tasks:write`
 call, and the place the member's authority is reported); and (decided 2026-12-16, §10 Q5) a token may create at
 most 200 tasks in a rolling 24 hours, counted from `task.created_via_token_id` rather than a new
-counter, checked in the lib inside the plan's transaction, which takes the same per-token advisory lock
-(`mcp-call:<token id>`) `reserveCall` uses (that lock is released when `reserveCall`'s own transaction
-ends, so the plan has to take it again) and so serialises with a parallel call.
+counter, checked in the lib inside the transaction that writes (`runCountedWrite`, `src/lib/tasks/agent-authoring.ts`).
 These numbers are the author's, as the daily 100 was.
+
+*(Revised 2026-12-16, after the second security review: the lock rule.)* The cap, the idempotency lookup
+and the insert have to be serial per token, so they run under a per-token advisory lock inside one
+transaction, which holds one pooled connection for as long as the work takes. The first build took
+`reserveCall`'s own key (`mcp-call:<token id>`) and let the work ask the global `db` for more (the
+curation check, the plan's analysis), which needs a second connection; with the same token's other calls
+queued on that lock, each holding a connection, ten parallel calls could leave the holder waiting for a
+connection that never freed and the whole app's pool with it (review C1). The rules now, in order:
+
+1. **Under the lock, the work gets only the transaction.** Every read goes through `tx`. What needs the
+   global connection (the curation gate, `plan_tasks`' analysis: existing tasks, grants, near-duplicate
+   titles, curation per placement) is settled *before* the lock, and the write then runs with
+   `skipCurationGate` (the gate has just been passed: the same pattern as a proposal's activation).
+   Settled-before is a check followed by a write, as the web's `createTask` is; the lock is for the cap
+   and the key, not for authority.
+2. **The authoring lock has its own key**, `mcp-author:<token id>`, so `reserveCall` (`mcp-call:`) never
+   waits behind a long commit and a read from the same token is never held up by a `plan_tasks`.
+3. **Waiting is bounded.** `lock_timeout` is set (`SET LOCAL`, 5 s) in both transactions; a call that
+   cannot get its lock answers *busy*, which is a 429 (`rate_limited`, "nothing was changed, try again"),
+   and `reserveCall` returns `busy` as a reason of its own (no slot taken, no row written).
+4. **Few may wait.** A token may have three authoring calls in flight (one working, two waiting, counted
+   in process); the next is told *busy* at once, without taking a connection. This is what keeps one
+   token from parking the pool for the length of the timeout; the timeout is the backstop across
+   processes.
+
+`tests/mcp-authoring-hardening.test.ts` proves the first with the pool held down to one spare connection,
+and the rest with more parallel calls than the pool holds, plus another member's query, plus a lock held
+from outside.
 
 Not limited, and open: requests that are not tool calls (a bad token, `initialize`, `tools/list`)
 each cost a hash and a query (review M4).
@@ -567,8 +593,13 @@ S2; every row here that is not marked built is S4 (§9), now unblocked, and (dec
 `remove_requirement` and permission-grant fields are not exposed (D7, D8): deleting is irreversible
 and removing a requirement removes a safety gate, so both stay a person's act in the app.
 `plan_tasks` cannot attach `grantModuleKeys` — grants are tiered in the app (sensitive modules
-Admin-only) and a task graph is not the place to mint authority. For the same reason `update_task`
-and `plan_tasks` refuse to touch a task that already carries a grant (D7, decided 2026-12-16, §10 Q3).
+Admin-only) and a task graph is not the place to mint authority. For the same reason no
+authoring tool changes a task that already carries a grant (D7, §10 Q3): `update_task`, `add_requirement`,
+`add_dependency` and `remove_dependency` (either end), `add_milestone` and `split_subtask` refuse it, and
+`plan_tasks` refuses to refer to one. The refusal is one function, `refuseAgentGrantEdit`
+(`src/lib/permissions.ts`), called by each lib function when it was called on an agent's behalf
+(`viaTokenId`), inside the transaction that makes the change and under the task's grant lock, so a new tool
+that reaches those functions has it without remembering it.
 
 ### 5.2 `plan_tasks` — the headline tool (unblocked 2026-12-16: S4)
 
@@ -879,25 +910,25 @@ S3 and S4 are independent: either can go next, and neither touches the other's f
   wrappers in `src/lib/agents/writes/tasks.ts`, each the thin shape `propose_task` has: names to ids,
   the zod input the app uses, one lib call with `viaTokenId: ctx.token.id`, a result with the task's
   URL and `via_agent: true`. Which lib function each calls is the §5.1 table. `update_task` exposes the
-  content fields, `critical` and placement (branch, event, phase), and not the openness ladder, and
-  refuses a task that carries a grant (D7, §10 Q3), by `listModuleKeysGrantedByTask`. Annotations:
+  content fields, `critical` and placement (branch, event, phase), and not the openness ladder. Every
+  one of these refuses a task that carries a grant (D7, §10 Q3), in the lib, by `refuseAgentGrantEdit`. Annotations:
   none destructive except `remove_dependency` (`destructiveHint: true`, since it undoes an edge,
   though the lib logs it and tells the holders). Every tool here, `add_milestone` included, is `tasks:write` (Q1). `create_task` and `plan_tasks` take `idempotency_key`; the others do not,
   because repeating an edit is a no-op or a visible refusal (`ConflictError: This dependency already
   exists`).
 
-  *S4b as built (2026-12-16).* Tools in `src/lib/mcp/tools/tasks-author.ts`, wrappers in `src/lib/agents/writes/tasks-author.ts` (a new file, not `tasks.ts`, to keep S3's changes additive), and `src/lib/tasks/agent-authoring.ts` in the lib, because the guard keeps `db.transaction` and `@/lib/permissions` out of the tool layer. It holds the daily cap (200 tasks per token per 24 hours, counted from `task.created_via_token_id` under the `mcp-call:<token id>` advisory lock, shared with `create_task` and `split_subtask`), `create_task`'s idempotency read-through (the result is stored on the call's own `mcp_call_log` row; `executeTool` now hands the handler that row's id as `ctx.callId`), and the grant refusal for `update_task`. `split_subtask` takes no `idempotency_key` (as planned) but is counted. A non-curator calling `create_task` gets the lib's refusal plus a pointer to `propose_task`. `add_requirement` takes a tier by name, a language, a completed task's id or a custom flag; `add_milestone` takes an absolute date, or one relative to the event or a phase. The Q7 notice from S4a was removed (decided 2026-12-16, §10 Q7). No tool path currently ends in a lib confirmation, so `needs_human` for these tools is exercised only through the shared executor.
+  *S4b as built (2026-12-16).* Tools in `src/lib/mcp/tools/tasks-author.ts`, wrappers in `src/lib/agents/writes/tasks-author.ts` (a new file, not `tasks.ts`, to keep S3's changes additive), and `src/lib/tasks/agent-authoring.ts` in the lib, because the guard keeps `db.transaction` and `@/lib/permissions` out of the tool layer. It holds the daily cap (200 tasks per token per 24 hours, counted from `task.created_via_token_id` under the `mcp-author:<token id>` advisory lock, shared with `create_task` and `split_subtask`; first built on `reserveCall`'s `mcp-call:` key, changed after the second review, D12), and `create_task`'s idempotency read-through (the result is stored on the call's own `mcp_call_log` row; `executeTool` now hands the handler that row's id as `ctx.callId`). The grant refusal was built for `update_task` alone, in this file; the review moved it into the lib functions and onto every path (§10 Q3). `split_subtask` takes no `idempotency_key` (as planned) but is counted. A non-curator calling `create_task` gets the lib's refusal plus a pointer to `propose_task`. `add_requirement` takes a tier by name, a language, a completed task's id or a custom flag; `add_milestone` takes an absolute date, or one relative to the event or a phase. The Q7 notice from S4a was removed (decided 2026-12-16, §10 Q7). No tool path currently ends in a lib confirmation, so `needs_human` for these tools is exercised only through the shared executor.
 
   **S4c — `plan_tasks`.** `src/lib/tasks/plan.ts` (`planTaskGraph`): validation of §5.2 as a pure
   step (so a dry run and a commit share it), `curationChecker` pass, then one `db.transaction` over
   the tx-aware functions with `skipCurationGate: true`, and the idempotency read-through (inside
-  the plan's transaction, take the same per-token advisory lock `reserveCall` uses, look the key up,
+  the plan's transaction, take the per-token advisory lock (D12: its own key, `mcp-author:`), look the key up,
   return the stored `result` if there is one, otherwise write the result in the same transaction). Daily task cap (D12) counted from `task.created_via_token_id`.
   The tool wrapper resolves names, maps the flat requirement and milestone fields onto the zod
   inputs, and returns §5.2's result. The dry run is a `tasks:write` call and counts as a write
   against D12's budget (simple, and a dry run is where the authority is reported).
 
-  *S4c as built (2026-12-16).* `planTaskGraph` and the pure `validateTaskGraph` in `src/lib/tasks/plan.ts`; wrapper `planTasksForAgent` in `src/lib/agents/writes/tasks-author.ts`; tool in `src/lib/mcp/tools/tasks-author.ts`. `dry_run` defaults to true and returns `{dry_run, valid, would_create, created[{ref,id:null,url:null}], edges, warnings, errors}` with every error as data; a real run with any error throws `Nothing was created. ...` (Forbidden, with the `propose_task` pointer, if the cause is authority). A commit runs inside `runCountedWrite` (the generalised S4b helper: advisory lock, key replay, daily cap with `adding` = the graph's size, result stored on the call's `mcp_call_log` row), so the analysis, the curation pass (`curationChecker`, once, per distinct branch and event) and the writes all sit under the lock. A reference (dependsOn, parent, a completed_task requirement) to an existing task that carries a grant is refused. Per task: `openness` offers open, request and coordination_approved only (not community_endorsed, which needs the approval ladder S4b also keeps out); no per-task `event` (the plan's one `event` applies; a subtask takes its parent's). Warnings: a near-duplicate title in the same branch and event (against existing tasks and within the call) and a critical task with no requirements; the plan's third warning (a not-yet-open task upstream of a claimed one) is not built. The graph writes no Changes-list rows (new tasks have none; provenance is `task.created_via_token_id`).
+  *S4c as built (2026-12-16).* `planTaskGraph` and the pure `validateTaskGraph` in `src/lib/tasks/plan.ts`; wrapper `planTasksForAgent` in `src/lib/agents/writes/tasks-author.ts`; tool in `src/lib/mcp/tools/tasks-author.ts`. `dry_run` defaults to true and returns `{dry_run, valid, would_create, created[{ref,id:null,url:null}], edges, warnings, errors}` with every error as data; a real run with any error throws `Nothing was created. ...` (Forbidden, with the `propose_task` pointer, if the cause is authority). A commit runs inside `runCountedWrite` (the generalised S4b helper: advisory lock, key replay, daily cap with `adding` = the graph's size, result stored on the call's `mcp_call_log` row), the analysis and the curation pass (`curationChecker`, once, per distinct branch and event) run first, before the lock (D12, second review), and the writes alone sit under it. The grants of every existing task a plan refers to are read in one query. A reference (dependsOn, parent, a completed_task requirement) to an existing task that carries a grant is refused. Per task: `openness` offers open, request and coordination_approved only (not community_endorsed, which needs the approval ladder S4b also keeps out); no per-task `event` (the plan's one `event` applies; a subtask takes its parent's). Warnings: a near-duplicate title in the same branch and event (against existing tasks and within the call) and a critical task with no requirements; the plan's third warning (a not-yet-open task upstream of a claimed one) is not built. The graph writes no Changes-list rows (new tasks have none; provenance is `task.created_via_token_id`).
 
   **Tests (real Postgres via `scripts/test.sh`, the usual ritual).** New `tests/task-plan.test.ts`
   (lib): graph validation (duplicate refs, unresolved refs, a cycle across new and existing edges, a
@@ -960,9 +991,14 @@ curation gate is scheduled", and makes S4 the next slice that needs a build brie
   write tokens now author (§9, end).
 - **Q2. When curation is open to everyone, may an agent create tasks: yes, as recommended.** Agents
   follow the app (D9); `whoami` states it.
-- **Q3. Tasks that carry a permission grant: as recommended.** `update_task` and `plan_tasks` refuse
-  to change a task that carries one, and do not expose the ladder fields on update (D7, §5.1).
-  Creating tasks with those fields is fine.
+- **Q3. Tasks that carry a permission grant: agents may not change them at all (decided 2026-12-16,
+  widened after the second security review).** The first wording named `update_task` and `plan_tasks`
+  only; the product owner's decision is that the refusal covers *every* change, so `add_requirement`,
+  `add_dependency`, `remove_dependency` (either end), `add_milestone` and `split_subtask` refuse such a
+  task too, and `plan_tasks` refuses to refer to one (as a parent, a dependency or a completed-task
+  requirement). `add_requirement` and `add_dependency` also refuse to *point at* one. The ladder
+  fields are not exposed on update. Creating tasks with those fields is fine. One function does it
+  (`refuseAgentGrantEdit`, §5.1), and each path has a test.
 - **Q4. Mark agent edits: as recommended.** A nullable `settings_change.via_token_id`; the task's
   "Changes" list and the holder notice say "through an agent" (D4, §7, S4a).
 - **Q5. A daily cap on tasks: as recommended.** 200 tasks created per token in a rolling 24 hours, and
@@ -983,6 +1019,16 @@ curation gate is scheduled", and makes S4 the next slice that needs a build brie
 - **From the security review:** requests that are not tool calls (a bad token, `initialize`,
   `tools/list`) are not rate-limited (M4), and a connection's label is shown to the whole community
   (M6). Also `get_task` does not return comments.
+- **From the second security review (S3/S4), left as they are:** the 200-tasks-a-day cap is per token,
+  so ten tokens, or a revoked-and-reminted one, multiply it (counting by member would bound it); the
+  connection label is shown to every member on agent-made tasks and in the Changes list (M6 again, two
+  more places); the D6 guard's allowlist of non-call names is matched by name alone, so a same-named
+  writer in another module would pass; accompaniment tasks carry no grant, so the authoring tools can
+  edit them (D7 lists accompaniment as never exposed); a token with `tasks:write` and not `tasks:read`
+  still sees existing task titles in `plan_tasks`' near-duplicate warnings. Fixed from that review: C1
+  and I1 above (D12, Q3), `get_programme` and `get_needs_action` no longer recompute the Programme
+  owner's conflict flags (they show them as the last review left them), the dead
+  `sendAgentTaskAuthoringEmail` is gone, and `plan_tasks` reads its grants in one query.
 - **Follow-up, not a decision:** moving the task-pack importer, the event clone and `activateProposal`
   onto the transactional creation functions (§5.3) to end the drift between the ways of making a task.
 

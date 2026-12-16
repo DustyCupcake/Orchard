@@ -36,6 +36,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../error
 import {
   listModuleKeysGrantedByTask,
   lockPermissionGrantTask,
+  refuseAgentGrantEdit,
 } from "../permissions";
 import { requireAdmins } from "../settings/admins";
 import { describeFieldChange, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
@@ -502,6 +503,10 @@ async function updateTaskInTx(
     if (!existing) {
       throw new NotFoundError("Task not found");
     }
+    // A connected agent never changes a task that carries a grant (D7), decided
+    // here, under the task's grant lock taken above, so a grant attached while
+    // the edit is in flight cannot slip past a check made beforehand.
+    if (viaTokenId !== undefined) await refuseAgentGrantEdit(tx, actor.communityId, [taskId]);
 
     if (input.branchId && input.branchId !== existing.branchId) {
       const [branchRow] = await tx

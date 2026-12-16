@@ -64,7 +64,7 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
       outcome = err.status === 403 ? "forbidden" : err.status === 429 ? "rate_limited" : "invalid";
       result = errorResult(
         err.message,
-        err.status === 403 ? "forbidden" : err.status === 404 ? "not_found" : "rejected",
+        err.status === 403 ? "forbidden" : err.status === 404 ? "not_found" : err.status === 429 ? "rate_limited" : "rejected",
         // Names the community wrote, quoted back in the message: data, not instructions (D8).
         err instanceof QuotedNameError ? { untrusted: true, untrusted_fields: ["error"] } : {},
       );

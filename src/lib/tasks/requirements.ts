@@ -8,6 +8,7 @@ import { NotFoundError } from "../errors";
 import { memberHasTier } from "../eligibility";
 import { memberSpeaksLanguage } from "../member-languages";
 import { requireNotOnsiteLockedForCommunity } from "../onsite-mode";
+import { refuseAgentGrantEdit } from "../permissions";
 import { getTaskRef, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
 import { requireTaskInCommunity } from "./shared";
 
@@ -79,11 +80,18 @@ export async function createRequirement(
   options: { skipCurationGate?: boolean; viaTokenId?: string; executor?: DbOrTx } = {},
 ) {
   const executor = options.executor ?? db;
-  await requireNotOnsiteLockedForCommunity(actor.communityId);
+  await requireNotOnsiteLockedForCommunity(actor.communityId, executor);
   if (options.skipCurationGate) await requireTaskInCommunity(actor, taskId, executor);
   else await requireCuratorForTask(actor, taskId, executor);
 
   const [created] = await executor.transaction(async (tx) => {
+    // A connected agent never changes a task that carries a grant, or points at
+    // one (D7). Inside the transaction, under the task's grant lock. A task made
+    // a moment ago in this same transaction (skipCurationGate) cannot carry one.
+    if (options.viaTokenId !== undefined && !options.skipCurationGate) {
+      const referenced = input.type === "completed_task" && typeof input.value.taskId === "string" ? [input.value.taskId] : [];
+      await refuseAgentGrantEdit(tx, actor.communityId, [taskId, ...referenced]);
+    }
     const rows = await tx
       .insert(requirement)
       .values({

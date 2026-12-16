@@ -2,6 +2,7 @@ import { and, desc, eq, lt, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { mcpCallLog } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { isLockTimeout } from "../errors";
 
 type Member = typeof memberTable.$inferSelect;
 export type McpCallOutcome = (typeof mcpCallLog.$inferSelect)["outcome"];
@@ -90,6 +91,14 @@ export const WRITE_CALLS_PER_MINUTE = 20;
  */
 export const DAILY_WRITE_BUDGET = 100;
 
+/**
+ * The longest a call waits for its token's call-limit lock (held only while
+ * another call of the token counts and takes its slot, so normally for
+ * milliseconds). Past it the call is told the server is busy, not left holding
+ * a pooled connection (D12, security review C1).
+ */
+export const CALL_LOCK_WAIT_MS = 5000;
+
 export type CallSlot = { id: string };
 /** What executeTool keeps while a call is in flight: its slot, or that its refusal has already been recorded. */
 export type CallTracker = { id?: string; refusalLogged?: boolean };
@@ -119,8 +128,21 @@ export type CallTracker = { id?: string; refusalLogged?: boolean };
 export async function reserveCall(
   entry: { tokenId: string; memberId: string; tool: string; isWrite: boolean },
   now: Date = new Date(),
+): Promise<{ ok: true; slot: CallSlot } | { ok: false; reason: "minute" | "day" | "busy" }> {
+  try {
+    return await takeSlot(entry, now);
+  } catch (err) {
+    if (isLockTimeout(err)) return { ok: false, reason: "busy" };
+    throw err;
+  }
+}
+
+async function takeSlot(
+  entry: { tokenId: string; memberId: string; tool: string; isWrite: boolean },
+  now: Date,
 ): Promise<{ ok: true; slot: CallSlot } | { ok: false; reason: "minute" | "day" }> {
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('lock_timeout', ${`${CALL_LOCK_WAIT_MS}ms`}, true)`);
     // hashtext is stable for a given string; a collision between two tokens
     // only makes them wait for each other briefly.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mcp-call:${entry.tokenId}`}))`);

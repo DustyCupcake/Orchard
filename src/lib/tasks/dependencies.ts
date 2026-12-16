@@ -6,6 +6,7 @@ import type { member as memberTable } from "@/db/schema";
 import { requireCuratorForTask } from "../curation";
 import { AppError, ConflictError, NotFoundError } from "../errors";
 import { requireNotOnsiteLockedForCommunity } from "../onsite-mode";
+import { refuseAgentGrantEdit } from "../permissions";
 import { getTaskRef, notifyTaskHolders, recordTaskStructureChange } from "../task-change-notice";
 import { requireTaskInCommunity } from "./shared";
 
@@ -61,7 +62,7 @@ export async function addTaskDependency(
   options: { skipCurationGate?: boolean; viaTokenId?: string; executor?: DbOrTx } = {},
 ) {
   const executor = options.executor ?? db;
-  await requireNotOnsiteLockedForCommunity(actor.communityId);
+  await requireNotOnsiteLockedForCommunity(actor.communityId, executor);
   if (options.skipCurationGate) await requireTaskInCommunity(actor, taskId, executor);
   else await requireCuratorForTask(actor, taskId, executor);
   await requireTaskInCommunity(actor, dependsOnTaskId, executor);
@@ -88,6 +89,12 @@ export async function addTaskDependency(
   const logged = !options.skipCurationGate;
   const [dependsOn] = await executor.select({ title: task.title }).from(task).where(eq(task.id, dependsOnTaskId));
   const created = await executor.transaction(async (tx) => {
+    // Either end of the edge: an agent neither changes a task that carries a
+    // grant nor hangs work on one (D7). Under the grant locks, in the same
+    // transaction as the insert; a task made in this transaction cannot carry one.
+    if (options.viaTokenId !== undefined && !options.skipCurationGate) {
+      await refuseAgentGrantEdit(tx, actor.communityId, [taskId, dependsOnTaskId]);
+    }
     const [row] = await tx.insert(taskDependency).values({ taskId, dependsOnTaskId }).returning();
     if (logged) await logDependencyChange(tx, actor, taskId, "created", null, dependsOn?.title ?? null, options.viaTokenId);
     return row;
@@ -142,6 +149,7 @@ export async function removeTaskDependency(
 
   const [dependsOn] = await db.select({ title: task.title }).from(task).where(eq(task.id, dependsOnTaskId));
   const deleted = await db.transaction(async (tx) => {
+    if (options.viaTokenId !== undefined) await refuseAgentGrantEdit(tx, actor.communityId, [taskId, dependsOnTaskId]);
     const rows = await tx
       .delete(taskDependency)
       .where(and(eq(taskDependency.taskId, taskId), eq(taskDependency.dependsOnTaskId, dependsOnTaskId)))
