@@ -199,7 +199,7 @@ describe("a read tool reads", () => {
 
   it("scans the read side (guards against scanning nothing)", () => {
     expect(readFiles.map(rel)).toEqual(
-      expect.arrayContaining(["src/lib/agents/reads/tasks.ts", "src/lib/agents/reads/whoami.ts", "src/lib/mcp/tools/tasks.ts", "src/lib/mcp/tools/meta.ts"]),
+      expect.arrayContaining(["src/lib/agents/reads/tasks.ts", "src/lib/agents/reads/whoami.ts", "src/lib/mcp/tools/tasks.ts", "src/lib/mcp/tools/meta.ts", "src/lib/agents/reads/calendar.ts", "src/lib/agents/reads/dashboard.ts", "src/lib/mcp/tools/calendar.ts", "src/lib/mcp/tools/dashboard.ts"]),
     );
   });
 

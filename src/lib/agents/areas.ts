@@ -7,17 +7,23 @@ import { isModuleEnabled, type ModuleKey } from "../modules";
 // module slices (plan §9 S3) adds its own here, in the same commit that adds
 // its tools, so that an Admin is never offered a tick-box for something that
 // does nothing and a member never holds a scope with no tool behind it.
-export const AGENT_AREAS = ["tasks"] as const;
+export const AGENT_AREAS = ["tasks", "calendar", "dashboard"] as const;
 export type AgentArea = (typeof AGENT_AREAS)[number];
 
 export const AGENT_AREA_LABELS: Record<AgentArea, string> = {
   tasks: "Tasks",
+  calendar: "Calendar",
+  dashboard: "Dashboard",
 };
 
 // One plain sentence on what reading the area lets an agent see, shown on the
 // community's checklist and on the token form.
 export const AGENT_AREA_READS: Record<AgentArea, string> = {
   tasks: "Task titles, descriptions, status, who holds them, requirements, milestones and what depends on what. Everything a member can already read on the board.",
+  calendar:
+    "The member's calendar: phase starts and ends, their own task milestones, their own calendar entries, input-round and assembly deadlines, scheduling polls, and the dates other areas the community has opened add. Never birthdays.",
+  dashboard:
+    "What is waiting on the member, as their Dashboard shows it: tasks they hold, check-ins due, join requests and nominations waiting on them, calendar invites and polls awaiting an answer. Items from an area that is not opened to agents are left out.",
 };
 
 // One plain sentence on what *writing* in the area lets an agent do, or null
@@ -26,6 +32,8 @@ export const AGENT_AREA_READS: Record<AgentArea, string> = {
 export const AGENT_AREA_WRITES: Record<AgentArea, string | null> = {
   tasks:
     "Propose tasks and comment on tasks, in your name. A proposal waits for a person to review it before anything lands on the board; a comment appears at once, marked as written by an agent. It can't create, change, claim or finish tasks.",
+  calendar: null,
+  dashboard: null,
 };
 
 // Areas that belong to a module the community can switch off. An area whose
@@ -33,6 +41,8 @@ export const AGENT_AREA_WRITES: Record<AgentArea, string | null> = {
 // "limited to modules the community has enabled").
 export const AGENT_AREA_MODULE: Record<AgentArea, ModuleKey | null> = {
   tasks: null,
+  calendar: null,
+  dashboard: null,
 };
 
 // read: fetch what the member could see. write: create or change shared

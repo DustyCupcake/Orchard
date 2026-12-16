@@ -8,6 +8,20 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## connected agents, slice S3 (1 of 3): Calendar and Dashboard
+
+First two module slices of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md) (§9 S3; D3, D6, D7, D8, D13), on `feat/mcp-s3`. Both are read-only; no migration. Two areas, `calendar` and `dashboard`, are added to `AGENT_AREAS` (`src/lib/agents/areas.ts`), so they appear on the Admin's Connected agents checklist and on the profile token form with no change to either, have no write sentence (so no write tick), and belong to no module (always on).
+
+**Tools (three).** `get_calendar` (Calendar) calls `getCalendarView`, the Calendar page's own read, and returns its entries in a date window (default today to +60 days, at most 400) a page at a time; `list_my_calendar_entries` (Calendar) calls `listMyCalendarEvents` and `listMyCalendarEventInvites`, the page's "your entries", "on your calendar" and "invites waiting on you"; `get_needs_action` (Dashboard) calls `getPersonalFeed`, the Dashboard's own feed, and returns four sections picked by name (held tasks with their flag, check-ins, join requests waiting on the member, unanswered nominations). Nothing is spread from the feed, so recruitment, mediation, conflict, tier requests, emergency access, accompaniment and spatial-planning items (D7) are not in a result and cannot arrive by a field being added later; a test pins the section list.
+
+**The ticks bound the contents (D13).** Calendar and Dashboard read across areas, so each item is shown only if the area it comes from is ticked, open and in the token's scopes (`canReadSource`, `src/lib/agents/reads/reach.ts`). Milestones and the Dashboard's task sections need Tasks; shift, budget and programme dates and the Dashboard's module sections are tied to areas (`shifts`, `budget`, `programme`) that do not exist yet, so they are left out until the slice that adds the area (and its name here) lights them up with no further change. Birthdays are never returned: a date of birth is the member's own answer, but not something to send to a third-party model because a calendar was ticked.
+
+**Meta tools.** `describe_community` gains `readable_areas` (area, label, what reading it shows), built from `reachableAreas`, so an area is listed only when ticked, open and in scope, and says so accurately when the member can read Calendar or Dashboard but not Tasks (the branches, events and vocabulary stay Tasks'). `whoami`'s `reachable_areas` already follows the ticks and needed no change.
+
+**Untrusted (D8).** Every entry label, calendar entry title and description, task title, branch and person name is marked in `untrusted_fields`; an entry the member accepted from another carries that member as `authored_by`.
+
+**Tests.** `tests/mcp-calendar-dashboard.test.ts` (as a holder and as a member who holds nothing; an unticked area; a token without the scope; the Tasks tick for milestones; untrusted marking; the exact section list; the meta tools following the ticks; no write scope for either area), and the new tools added to `tests/mcp-read-tools-readonly.test.ts` (every read tool leaves a digest of every table unchanged), `tests/mcp-tool-guard.test.ts` and the tool list in `tests/mcp-endpoint.test.ts`.
+
 ## permissions overhaul: final security review fixes
 
 Fixes for the final adversarial review of slices 5, 7, 7b, 8 and `holdsGrants` (findings H1-H5, M1-M5 and the cheap lows), on `feat/permissions-overhaul`, migration `0147_permissions_review_fixes`.

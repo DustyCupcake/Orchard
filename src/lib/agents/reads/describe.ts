@@ -12,7 +12,8 @@ import {
   taskStatusEnum,
   traitAxis,
 } from "@/db/schema";
-import { canReadArea, type AgentContext } from "../auth";
+import { canReadArea, reachableAreas, type AgentContext } from "../auth";
+import { AGENT_AREA_LABELS, AGENT_AREA_READS } from "../areas";
 import { untrustedFields } from "./untrusted";
 
 // docs/plans/mcp-interface-plan.md §4: the vocabulary of the community in one
@@ -31,10 +32,19 @@ import { untrustedFields } from "./untrusted";
 export async function describeCommunity(ctx: AgentContext) {
   const actor = ctx.member;
   const community = { id: ctx.community.id, name: ctx.community.name, ...untrustedFields(null, ["name"]) };
+  // What this token can read, by area, and in the area's own words: an area
+  // appears here only when it is ticked, open and in the token's scopes.
+  const readable = [...reachableAreas(ctx).entries()]
+    .filter(([, verbs]) => verbs.has("read"))
+    .map(([area]) => ({ area, label: AGENT_AREA_LABELS[area], reads: AGENT_AREA_READS[area] }));
   if (!canReadArea(ctx, "tasks")) {
     return {
       community,
-      notice: "This token can't read any area the community has opened to agents, so nothing about its branches, events or tasks is shown. Call whoami to see what it can reach.",
+      ...(readable.length > 0 ? { readable_areas: readable } : {}),
+      notice:
+        readable.length === 0
+          ? "This token can't read any area the community has opened to agents, so nothing about its branches, events or tasks is shown. Call whoami to see what it can reach."
+          : "This token can't read the Tasks area, so the community's branches, events, tags and vocabulary are not shown. The areas it can read are listed in readable_areas.",
     };
   }
   const [branches, cycles, tagRows, axes] = await Promise.all([
@@ -58,6 +68,7 @@ export async function describeCommunity(ctx: AgentContext) {
 
   return {
     community,
+    readable_areas: readable,
     branches: branches.map((b) => ({
       id: b.id,
       name: b.name,
