@@ -37,12 +37,12 @@ describe("every read tool leaves the database as it found it", () => {
   beforeEach(resetDatabase);
 
   it("runs each registered read tool, with arguments the test supplies for it", async () => {
-    const f = await agentFixtures({ agentAccess: "read", agentAreas: ["tasks", "calendar", "dashboard"] });
+    const f = await agentFixtures({ agentAccess: "read", agentAreas: ["tasks", "calendar", "dashboard", "programme", "shifts"], modulesEnabled: ["event_scheduling", "shifts"] });
     const a = await insertTask(f.community.id, f.branch.id, f.alice.id, { title: "Alpha", tags: ["x"] });
     const b = await insertTask(f.community.id, f.branch.id, f.alice.id, { title: "Bravo" });
     await db.insert(taskDependency).values({ taskId: b.id, dependsOnTaskId: a.id });
     await db.insert(taskAssignment).values({ taskId: a.id, memberId: f.alice.id });
-    const { raw } = await connect(f.alice, { areas: ["tasks", "calendar", "dashboard"] });
+    const { raw } = await connect(f.alice, { areas: ["tasks", "calendar", "dashboard", "programme", "shifts"] });
 
     // One entry per read tool. A new read tool without an entry fails below,
     // so it cannot be added without being run here.
@@ -55,6 +55,10 @@ describe("every read tool leaves the database as it found it", () => {
       get_calendar: [{}, { from: "2027-01-01", to: "2027-03-01", limit: 5 }],
       list_my_calendar_entries: [{}],
       get_needs_action: [{}],
+      get_programme: [{}],
+      list_shifts: [{}, { event_id: "standing", limit: 5 }],
+      list_my_shifts: [{}],
+      get_shift_management: [{}],
     };
     const reads = TOOLS.filter((t) => t.verb === "read");
     expect(reads.map((t) => t.name).sort()).toEqual(Object.keys(SAMPLES).sort());

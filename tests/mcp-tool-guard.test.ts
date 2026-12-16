@@ -61,9 +61,12 @@ const READ_NAME = /^(get|list|find|search|count|is|has|can|resolve|compute|forma
  * Constants and error classes are not calls that change anything. Nor is
  * `holdsGrants`, the permissions overhaul's one authority predicate: an SQL
  * condition (a constant), which a read of the member's authority must use
- * rather than its own copy of the rule (src/lib/grant-pause.ts).
+ * rather than its own copy of the rule (src/lib/grant-pause.ts). Nor are
+ * `effectiveTimeZone` and `effectiveCapacity`: pure functions of values already
+ * read (which clock a time reads on; how many places a shift has), which the
+ * Programme and Shifts pages use and a read must use rather than copy.
  */
-const NOT_A_CALL = /^([A-Z][A-Z0-9_]+|[A-Z][A-Za-z]*Error|holdsGrants)$/;
+const NOT_A_CALL = /^([A-Z][A-Z0-9_]+|[A-Z][A-Za-z]*Error|holdsGrants|effectiveTimeZone|effectiveCapacity)$/;
 
 /** What a read tool's code may not do: call a lib function that is not a read, write a table, or reach the writes. */
 function readSideViolations(file: string, source: string): string[] {
@@ -199,7 +202,7 @@ describe("a read tool reads", () => {
 
   it("scans the read side (guards against scanning nothing)", () => {
     expect(readFiles.map(rel)).toEqual(
-      expect.arrayContaining(["src/lib/agents/reads/tasks.ts", "src/lib/agents/reads/whoami.ts", "src/lib/mcp/tools/tasks.ts", "src/lib/mcp/tools/meta.ts", "src/lib/agents/reads/calendar.ts", "src/lib/agents/reads/dashboard.ts", "src/lib/mcp/tools/calendar.ts", "src/lib/mcp/tools/dashboard.ts"]),
+      expect.arrayContaining(["src/lib/agents/reads/tasks.ts", "src/lib/agents/reads/whoami.ts", "src/lib/mcp/tools/tasks.ts", "src/lib/mcp/tools/meta.ts", "src/lib/agents/reads/calendar.ts", "src/lib/agents/reads/dashboard.ts", "src/lib/mcp/tools/calendar.ts", "src/lib/mcp/tools/dashboard.ts", "src/lib/agents/reads/programme.ts", "src/lib/agents/reads/shifts.ts", "src/lib/mcp/tools/programme.ts", "src/lib/mcp/tools/shifts.ts"]),
     );
   });
 

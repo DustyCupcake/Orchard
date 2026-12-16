@@ -576,6 +576,10 @@ export const using: DocSection = {
           text: "Your community can also open your Calendar and your Dashboard to assistants. Both are read-only: the assistant can see the dates on your calendar, the calendar entries you made or accepted, and what is waiting on you (the tasks you hold, check-ins due, join requests to answer), exactly as those pages show them to you. It cannot accept an invite, answer a request or change anything there. Birthdays are never included, and neither is anything Orchard keeps between you and a few people (recruitment, conflict reports, accompaniment). Titles other members wrote on those pages are passed on marked as theirs.",
         },
         {
+          kind: "para",
+          text: "The same goes for Programme and Shifts, once your community has opened them. An assistant can read the published programme, the sessions members have proposed and how many are interested, your own proposals, and the upcoming shifts with who is signed up and your own sign-ups. If you schedule the programme or manage shifts, it also sees what is waiting on you. It cannot sign you up for a shift, withdraw you, propose a session, say you would come, confirm anything or publish: those stay yours, in the app.",
+        },
+        {
           kind: "heading",
           text: "What it writes, and how you can tell",
         },

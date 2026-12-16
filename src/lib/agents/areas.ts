@@ -7,13 +7,15 @@ import { isModuleEnabled, type ModuleKey } from "../modules";
 // module slices (plan §9 S3) adds its own here, in the same commit that adds
 // its tools, so that an Admin is never offered a tick-box for something that
 // does nothing and a member never holds a scope with no tool behind it.
-export const AGENT_AREAS = ["tasks", "calendar", "dashboard"] as const;
+export const AGENT_AREAS = ["tasks", "calendar", "dashboard", "programme", "shifts"] as const;
 export type AgentArea = (typeof AGENT_AREAS)[number];
 
 export const AGENT_AREA_LABELS: Record<AgentArea, string> = {
   tasks: "Tasks",
   calendar: "Calendar",
   dashboard: "Dashboard",
+  programme: "Programme",
+  shifts: "Shifts",
 };
 
 // One plain sentence on what reading the area lets an agent see, shown on the
@@ -24,6 +26,10 @@ export const AGENT_AREA_READS: Record<AgentArea, string> = {
     "The member's calendar: phase starts and ends, their own task milestones, their own calendar entries, input-round and assembly deadlines, scheduling polls, and the dates other areas the community has opened add. Never birthdays.",
   dashboard:
     "What is waiting on the member, as their Dashboard shows it: tasks they hold, check-ins due, join requests and nominations waiting on them, calendar invites and polls awaiting an answer. Items from an area that is not opened to agents are left out.",
+  programme:
+    "The Programme page: the published schedule, other members' open session proposals with interest counts, the member's own proposals, and, for the scheduling owner, the proposals awaiting review. Names behind interest are shown only where the page shows them.",
+  shifts:
+    "The Shifts page: upcoming shifts with capacity and who is signed up, the member's own sign-ups, and, for a shift manager, the placements waiting on them. Sign-ups are read only.",
 };
 
 // One plain sentence on what *writing* in the area lets an agent do, or null
@@ -34,6 +40,8 @@ export const AGENT_AREA_WRITES: Record<AgentArea, string | null> = {
     "Propose tasks and comment on tasks, in your name. A proposal waits for a person to review it before anything lands on the board; a comment appears at once, marked as written by an agent. It can't create, change, claim or finish tasks.",
   calendar: null,
   dashboard: null,
+  programme: null,
+  shifts: null,
 };
 
 // Areas that belong to a module the community can switch off. An area whose
@@ -43,6 +51,8 @@ export const AGENT_AREA_MODULE: Record<AgentArea, ModuleKey | null> = {
   tasks: null,
   calendar: null,
   dashboard: null,
+  programme: "event_scheduling",
+  shifts: "shifts",
 };
 
 // read: fetch what the member could see. write: create or change shared

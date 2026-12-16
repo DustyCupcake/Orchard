@@ -8,6 +8,20 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## connected agents, slice S3 (2 of 3): Programme and Shifts
+
+Next two module slices of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md) (§9 S3; D3, D6, D7, D8, D13), on `feat/mcp-s3`. Both are read-only; no migration. Areas `programme` (module `event_scheduling`) and `shifts` (module `shifts`) are added to `AGENT_AREAS`, so they appear on the Admin's checklist and the token form, only while their module is on, with no write tick.
+
+**Why no write tool.** The plan allows the scheduling owner's confirm/publish and the shift manager's confirm-placement/open-sign-ups as writes, but a write has to record provenance (which connection did it) like `propose_task` and `add_comment` do, and those two tables have no such column: it would need a migration. Publishing a programme also locks every proposal and is not undoable. Both are left to a later slice; signing up, withdrawing, proposing a session and saying "I'd come" are the member's own `act`, which is not offered (D3).
+
+**Tools (four).** `get_programme` (Programme) calls the Programme page's own reads (`listPublishedSchedule`, `listOpenEventProposalsForInterest`, `listMyEventProposals`, `getProposalInterest`, and `listEventProposalsForReview` only when `isEventSchedulingOwner`) for the event the page would pick, or `event_id`; if the member is scoped to several active events it lists them and asks. Who may see the names behind interest, and whether the review list is the member's, are decided in those functions. `list_shifts`, `list_my_shifts` and `get_shift_management` (Shifts) call `listUpcomingShiftOccurrences` (unconfirmed placements stay hidden), `listSignupNamesForOccurrences`, `listMySignupsWithOccurrence`, `listShiftManagerScopesForMember` and `listPendingShiftProposals` (empty for a member who manages nothing).
+
+**Cross-area.** Calendar now includes confirmed programme sessions and shift dates when those areas are ticked (the `programme` and `shifts` keys `reads/reach.ts` already named). The Dashboard's `get_needs_action` gains `programme_proposals_awaiting_review`, `shift_occurrences_needing_completion_marks` and `my_past_shifts_to_complete`, each only with its own area and no longer dependent on Tasks. A Dashboard with only Programme or Shifts ticked now returns those sections.
+
+**Untrusted (D8).** Titles, hosts, descriptions, spaces, tags, event names and every person's name (proposers, interest, sign-ups) are listed in `untrusted_fields`.
+
+**Tests.** `tests/mcp-programme-shifts.test.ts` (owner and non-owner, a manager and a non-manager, unticked area, a token without the scope, a module that is off, untrusted marking, Calendar and Dashboard following the ticks); the new tools in `tests/mcp-read-tools-readonly.test.ts`, `tests/mcp-endpoint.test.ts` and `tests/mcp-tool-guard.test.ts`, whose read-side check now allows the pure `effectiveTimeZone` and `effectiveCapacity`.
+
 ## connected agents, slice S3 (1 of 3): Calendar and Dashboard
 
 First two module slices of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md) (§9 S3; D3, D6, D7, D8, D13), on `feat/mcp-s3`. Both are read-only; no migration. Two areas, `calendar` and `dashboard`, are added to `AGENT_AREAS` (`src/lib/agents/areas.ts`), so they appear on the Admin's Connected agents checklist and on the profile token form with no change to either, have no write sentence (so no write tick), and belong to no module (always on).
