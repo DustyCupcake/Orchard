@@ -580,6 +580,10 @@ export const using: DocSection = {
           text: "The same goes for Programme and Shifts, once your community has opened them. An assistant can read the published programme, the sessions members have proposed and how many are interested, your own proposals, and the upcoming shifts with who is signed up and your own sign-ups. If you schedule the programme or manage shifts, it also sees what is waiting on you. It cannot sign you up for a shift, withdraw you, propose a session, say you would come, confirm anything or publish: those stay yours, in the app.",
         },
         {
+          kind: "para",
+          text: "Kitchen and Budget can be opened too, again read-only. An assistant can read the menu with its meals, dishes and ingredients, the concerns members left on a meal, your own food suggestions and, if you are a kitchen holder, the suggestions waiting on you. For a budget it can read the plan, the proposals and how many back them, the totals, your own expenses and payments and, in a shared budget, the split as you see it. It never sees anyone's dietary needs or allergies, and it never lists other people's expenses or payments, even if you hold the budget. It cannot record, confirm, back or decide anything: those stay yours, in the app.",
+        },
+        {
           kind: "heading",
           text: "What it writes, and how you can tell",
         },

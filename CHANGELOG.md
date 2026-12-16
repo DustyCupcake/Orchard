@@ -8,6 +8,20 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## connected agents, slice S3 (3 of 3): Kitchen and Budget
+
+Last module slices of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md) (§9 S3; D3, D6, D7, D8, D13), on `feat/mcp-s3`. Read-only; no migration. Areas `kitchen` and `budget` (modules of the same names) are added to `AGENT_AREAS`, so they appear on the Admin's checklist and the token form only while their module is on, with no write tick. The product owner does not want unused code, so the holders' writes (publish a menu, review ideas, confirm or reject entries, decide proposals) are deferred, as for Programme and Shifts: they would need provenance columns, and money moves under them.
+
+**Tools (two).** `get_kitchen` calls the Kitchen page's own reads (`resolveActiveMenuPlan`, `getMenuPlanOverview`, `listMealCommentsForMeals`, `listMyFoodIdeas`, `loadAttendanceContext` for head counts, and `listOpenIdeasForReview` only for a kitchen holder on a draft), for the event the page would pick or `event_id`. It never returns the Dietary tab, the per-meal dietary panels or who is eating which meal (D7: dietary answers are named people's most sensitive information, and the aggregate mechanism is unbuilt); a test seeds a member's allergy and asserts it is absent even for the holder who reads it in the app. `get_budget` calls `listBudgetProposalViews`, `getBudgetSections`, `getBudgetMoney`, `getContributionSummary`, `listBudgetEntries`, `getOwed`, `getSharedBalances` and `getBudgetTodo`, for an event or `event_id: "community"`. It does not call `ensureEventBudget` (a read must not create the budget the page would).
+
+**Money, narrower than the page.** Every field is named; no lib row is spread. Of the ledger only entries the member put in or that are about them are listed, even for the budget's holder (who sees everyone's on the page): the holder gets counts (entries waiting, flagged, missing receipts) and the totals instead. No receipt notes, entry decision notes, flags or edit history; no per-member contribution amounts; a shared budget's split is shown only where `getSharedBalances` lets the member see it, and not at all to someone outside it. Proposal supporters are named only to the proposer and the holder, as `listBudgetProposalViews` decides.
+
+**Cross-area.** The Dashboard's `get_needs_action` gains `kitchen_menus_and_ideas_awaiting_me` and `budget_awaiting_me` (counts and the budget's name, no amounts), each under its own area. Calendar's Budget proposal deadlines, already keyed to `budget`, now appear when Budget is ticked; the Calendar has no Kitchen dates to add.
+
+**Untrusted (D8).** Menu, dish, ingredient, comment, idea, proposal, line and entry text and every person's name are listed in `untrusted_fields`.
+
+**Tests.** `tests/mcp-kitchen-budget.test.ts` (holder, non-holder, unticked area, token without the scope, module off, untrusted marking, nothing on the never-exposed list, Dashboard and Calendar following the ticks); the new tools in `tests/mcp-read-tools-readonly.test.ts` and `tests/mcp-tool-guard.test.ts`, whose read-side check now allows the pure `attendanceForMeal`, `effectiveHeadCount` and `publishedAskOf` and the read `loadAttendanceContext`.
+
 ## connected agents, slice S3 (2 of 3): Programme and Shifts
 
 Next two module slices of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md) (§9 S3; D3, D6, D7, D8, D13), on `feat/mcp-s3`. Both are read-only; no migration. Areas `programme` (module `event_scheduling`) and `shifts` (module `shifts`) are added to `AGENT_AREAS`, so they appear on the Admin's checklist and the token form, only while their module is on, with no write tick.

@@ -10,9 +10,7 @@ import { untrustedFields } from "./untrusted";
 //
 // By area (D13): each section is shown only if the area it comes from is
 // ticked, open and in the token's scopes. The task sections need Tasks as well as
-// Dashboard; Programme's and Shifts' need theirs. The sections of Budget and
-// Kitchen join here, each under its own area's check
-// (canReadSource), when those slices are built.
+// Dashboard; Programme's, Shifts', Kitchen's and Budget's need theirs.
 //
 // By allow-list (D7): the feed carries more than is exposed. Recruitment and
 // mediation items, conflict reports, tier requests, emergency-access activity,
@@ -32,12 +30,14 @@ export async function getNeedsActionForAgent(ctx: AgentContext) {
   const readsTasks = canReadSource(ctx, "tasks");
   const readsProgramme = canReadSource(ctx, "programme");
   const readsShifts = canReadSource(ctx, "shifts");
+  const readsKitchen = canReadSource(ctx, "kitchen");
+  const readsBudget = canReadSource(ctx, "budget");
   const base = {
     member: { id: ctx.member.id, name: ctx.member.name },
     ...untrustedFields(null, ["member.name"]),
   };
 
-  if (!readsTasks && !readsProgramme && !readsShifts) {
+  if (!readsTasks && !readsProgramme && !readsShifts && !readsKitchen && !readsBudget) {
     return {
       ...base,
       sections: {},
@@ -146,6 +146,36 @@ export async function getNeedsActionForAgent(ctx: AgentContext) {
         url: appUrl("/shifts"),
       })),
       ...untrustedFields(null, ["items[].title"]),
+    };
+  }
+  if (readsKitchen) {
+    const row = (kind: "personal" | "shared") => (k: (typeof feed.kitchenNeedsAction.personal)[number]) => ({
+      kind,
+      what: k.kind,
+      menu_id: k.menuPlanId,
+      title: k.title,
+      event_id: k.cycleId,
+      open_ideas: k.kind === "ideas_awaiting_review" ? k.openCount : null,
+      url: appUrl("/kitchen"),
+    });
+    sections.kitchen_menus_and_ideas_awaiting_me = {
+      items: [...feed.kitchenNeedsAction.personal.map(row("personal")), ...feed.kitchenNeedsAction.shared.map(row("shared"))].slice(0, MAX_ITEMS),
+      ...untrustedFields(null, ["items[].title"]),
+    };
+  }
+  if (readsBudget) {
+    // Counts and the budget's name only: no amounts, as on the Dashboard.
+    const row = (kind: "personal" | "shared") => (b: (typeof feed.budgetNeedsAction.personal)[number]) => ({
+      kind,
+      what: b.kind,
+      budget_title: b.title,
+      event_id: b.scopeCycleId,
+      count: b.count,
+      url: appUrl(b.scopeCycleId ? `/${b.scopeCycleId}/budget` : "/budget/fund"),
+    });
+    sections.budget_awaiting_me = {
+      items: [...feed.budgetNeedsAction.personal.map(row("personal")), ...feed.budgetNeedsAction.shared.map(row("shared"))].slice(0, MAX_ITEMS),
+      ...untrustedFields(null, ["items[].budget_title"]),
     };
   }
 
