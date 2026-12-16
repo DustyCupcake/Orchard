@@ -80,7 +80,7 @@ export default function AgentsTab({
               { value: "read", label: "Read-only" },
               { value: "read_write", label: "Read and write" },
             ]}
-            hint="Read-only means no tool can change anything, whatever a member's token says. With Read and write, a member can still only give a token the writing they chose to, and an agent's proposals and comments are marked as written by an agent."
+            hint="Read-only means no tool can change anything, whatever a member's token says. With Read and write, a member can still only give a token the writing they chose to. In Tasks that means proposing tasks, commenting, and creating and changing tasks wherever the member could in Orchard: wherever a member curates tasks, their agent can too, and while curation is open to everyone (the state communities begin in), every member's write token can. Everything an agent writes is marked as written by an agent."
           />
           <fieldset className="flex flex-col gap-3">
             <legend className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Areas agents may reach</legend>

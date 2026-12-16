@@ -4,6 +4,7 @@ import { cycle, openPermissionGrant, permissionGrant, task, taskAssignment, bran
 import { holdsGrants } from "@/lib/grant-pause";
 import { canReadArea, reachableAreas, type AgentContext } from "../auth";
 import { AGENT_AREA_LABELS } from "../areas";
+import { resolveCurationSummary } from "./curation";
 import { untrustedFields } from "./untrusted";
 
 // docs/plans/mcp-interface-plan.md §4. Not a promise: authority changes live
@@ -83,10 +84,17 @@ export async function whoami(ctx: AgentContext) {
     .select({ moduleKey: openPermissionGrant.moduleKey })
     .from(openPermissionGrant)
     .where(eq(openPermissionGrant.communityId, member.communityId));
+  const curation = await resolveCurationSummary(member);
 
   return {
     ...base,
-    ...marked(["authority.held[].via_task.title", "authority.held[].event", "authority.held[].branch"]),
+    ...marked([
+      "authority.held[].via_task.title",
+      "authority.held[].event",
+      "authority.held[].branch",
+      "curation.covers.branches",
+      "curation.covers.events",
+    ]),
     // The member's own authority, as the app derives it: the permission
     // grants on tasks they currently hold. A scope is "community" for a task
     // placed in no event, otherwise that event.
@@ -101,6 +109,12 @@ export async function whoami(ctx: AgentContext) {
       })),
       open_to_everyone: open.map((o) => o.moduleKey),
     },
+    // What the member may shape in Tasks (docs/plans/mcp-interface-plan.md §4,
+    // D9): the gate's own answer, so an agent and its member can see what
+    // task-writing tools would be allowed before using one. `open` means curation
+    // is open to everyone here, and then everything is covered; `admin_fallback`
+    // means being an Admin reaches anywhere the coverage doesn't.
+    curation,
     note: "Authority is evaluated on every call, so this can change. Nothing here lets an agent act as anyone other than this member.",
   };
 }

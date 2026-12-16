@@ -69,9 +69,28 @@ describe("the MCP endpoint: reaching it", () => {
     const list = await rpc(raw, "tools/list");
     const names = list.body.result.tools.map((t: { name: string }) => t.name).sort();
     // The list is the same for a read-only token: writes are refused per call (S2), not hidden.
-    expect(names).toEqual(["add_comment", "describe_community", "get_task", "list_tasks", "propose_task", "search_tasks", "whoami"]);
+    expect(names).toEqual([
+      "add_comment",
+      "add_dependency",
+      "add_milestone",
+      "add_requirement",
+      "create_task",
+      "describe_community",
+      "get_calendar",
+      "get_needs_action",
+      "get_task",
+      "list_my_calendar_entries",
+      "list_tasks",
+      "plan_tasks",
+      "propose_task",
+      "remove_dependency",
+      "search_tasks",
+      "split_subtask",
+      "update_task",
+      "whoami",
+    ]);
     for (const t of list.body.result.tools) {
-      expect(t.annotations.readOnlyHint, t.name).toBe(!["add_comment", "propose_task"].includes(t.name));
+      expect(t.annotations.readOnlyHint, t.name).toBe(!["add_comment", "add_dependency", "add_milestone", "add_requirement", "create_task", "plan_tasks", "propose_task", "remove_dependency", "split_subtask", "update_task"].includes(t.name));
       expect(t.inputSchema.type).toBe("object");
     }
   });

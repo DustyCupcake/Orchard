@@ -13,6 +13,7 @@ import { community } from "./community";
 import { branch } from "./branch";
 import { cycle } from "./cycle";
 import { phase } from "./phase";
+import { agentToken } from "./agent";
 import { member } from "./member";
 import { schedulingPoll } from "./scheduling-poll";
 
@@ -76,6 +77,13 @@ export const task = pgTable("task", {
   createdBy: uuid("created_by")
     .notNull()
     .references(() => member.id),
+  // The connected-agent token that created this task directly, when one did
+  // (docs/plans/mcp-interface-plan.md D4). The task page shows "Created by an
+  // agent" from it. Null for every task made in the app, and for a task made
+  // from an agent's proposal, which is marked through the proposal instead.
+  // Set only by createTask's `viaTokenId` option, which no request body can
+  // reach. SET NULL so a token's deletion (its member leaving) cannot block it.
+  createdViaTokenId: uuid("created_via_token_id").references(() => agentToken.id, { onDelete: "set null" }),
   // Set only on the two tasks a SchedulingPoll auto-creates — see
   // docs/spec.md's "Facilitation and summary are auto-created tasks,
   // not a manual step."

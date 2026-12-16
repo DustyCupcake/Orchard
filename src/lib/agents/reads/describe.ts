@@ -12,7 +12,8 @@ import {
   taskStatusEnum,
   traitAxis,
 } from "@/db/schema";
-import { canReadArea, type AgentContext } from "../auth";
+import { canReadArea, reachableAreas, type AgentContext } from "../auth";
+import { AGENT_AREA_LABELS, AGENT_AREA_READS } from "../areas";
 import { untrustedFields } from "./untrusted";
 
 // docs/plans/mcp-interface-plan.md §4: the vocabulary of the community in one
@@ -31,10 +32,19 @@ import { untrustedFields } from "./untrusted";
 export async function describeCommunity(ctx: AgentContext) {
   const actor = ctx.member;
   const community = { id: ctx.community.id, name: ctx.community.name, ...untrustedFields(null, ["name"]) };
+  // What this token can read, by area, and in the area's own words: an area
+  // appears here only when it is ticked, open and in the token's scopes.
+  const readable = [...reachableAreas(ctx).entries()]
+    .filter(([, verbs]) => verbs.has("read"))
+    .map(([area]) => ({ area, label: AGENT_AREA_LABELS[area], reads: AGENT_AREA_READS[area] }));
   if (!canReadArea(ctx, "tasks")) {
     return {
       community,
-      notice: "This token can't read any area the community has opened to agents, so nothing about its branches, events or tasks is shown. Call whoami to see what it can reach.",
+      ...(readable.length > 0 ? { readable_areas: readable } : {}),
+      notice:
+        readable.length === 0
+          ? "This token can't read any area the community has opened to agents, so nothing about its branches, events or tasks is shown. Call whoami to see what it can reach."
+          : "This token can't read the Tasks area, so the community's branches, events, tags and vocabulary are not shown. The areas it can read are listed in readable_areas.",
     };
   }
   const [branches, cycles, tagRows, axes] = await Promise.all([
@@ -58,6 +68,7 @@ export async function describeCommunity(ctx: AgentContext) {
 
   return {
     community,
+    readable_areas: readable,
     branches: branches.map((b) => ({
       id: b.id,
       name: b.name,
@@ -77,9 +88,8 @@ export async function describeCommunity(ctx: AgentContext) {
         .map((p) => ({ id: p.id, name: p.name, order: p.order, start_date: p.startDate, end_date: p.endDate })),
       ...untrustedFields(null, ["name", "phases[].name"]),
     })),
-    // The authoring vocabulary. Read-only here: nothing in this version
-    // creates a task, but a client that goes on to propose one in the app
-    // wants the same words the app uses.
+    // The authoring vocabulary: the same words the app uses, for a client that
+    // proposes a task or, with the member's authority, creates one.
     vocabulary: {
       effort: taskEffortEnum.enumValues,
       effort_magnitude: {
@@ -91,6 +101,28 @@ export async function describeCommunity(ctx: AgentContext) {
       status: taskStatusEnum.enumValues,
       requirement_types: requirementTypeEnum.enumValues,
       requirement_modes: requirementModeEnum.enumValues,
+      // What goes in a requirement, by type (docs/plans/mcp-interface-plan.md
+      // §5.2). The app's own schema takes ids; the task-writing tools take a tier
+      // by its name and map it.
+      requirement_values: {
+        tier: { tier: "the tier's name" },
+        language: { language: "a language, as members state it (for example \"Spanish\")" },
+        completed_task: { task_id: "the id of an existing task the member must have finished" },
+        custom: { flag: "a tag a member carries (for example \"forklift\")" },
+      },
+      // The two forms a milestone's date takes, as the app's own schema has them.
+      milestone_dates: {
+        absolute: { type: "absolute", date: "YYYY-MM-DD" },
+        relative: {
+          type: "relative",
+          date: "YYYY-MM-DD, the day it falls on now",
+          parent: "cycle | phase, what the date is measured from",
+          phase_id: "optional, a phase of the task's own event, when parent is phase",
+          basis: "start | end | between, optional and given together with value",
+          value: "whole number of days from the basis, optional and given together with basis",
+        },
+        is_deadline: "a milestone may be flagged as the task's deadline; at most one per task is",
+      },
     },
     tags: [...new Set(tagRows.flatMap((r) => r.tags))].sort(),
     trait_axes: axes.map((a) => ({

@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { isCuratorFor } from "../curation";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "../errors";
+import { refuseAgentGrantEdit } from "../permissions";
 import { createTask, createTaskInput } from "./crud";
 
 type Member = typeof memberTable.$inferSelect;
@@ -30,8 +31,20 @@ export const splitSubtaskInput = createTaskInput.omit({
 });
 export type SplitSubtaskInput = z.infer<typeof splitSubtaskInput>;
 
-export async function splitSubtask(actor: Member, parentTaskId: string, input: SplitSubtaskInput) {
-  const [parent] = await db
+// `options.viaTokenId` is the connected-agent token the split came through (D4):
+// the subtask carries it as `created_via_token_id`, like any task an agent makes,
+// and a parent that carries a permission grant is refused (D7). `curates` is the
+// caller's own answer to "does the actor curate the parent's placement?", for a
+// caller that holds a lock in `executor`'s transaction and so cannot let this
+// function open a second connection to work it out (agent-authoring.ts).
+export async function splitSubtask(
+  actor: Member,
+  parentTaskId: string,
+  input: SplitSubtaskInput,
+  options: { viaTokenId?: string; executor?: DbOrTx; curates?: boolean } = {},
+) {
+  const executor = options.executor ?? db;
+  const [parent] = await executor
     .select()
     .from(task)
     .where(and(eq(task.id, parentTaskId), eq(task.communityId, actor.communityId)));
@@ -40,9 +53,9 @@ export async function splitSubtask(actor: Member, parentTaskId: string, input: S
   }
 
   const placement = { branchId: parent.branchId, cycleId: parent.cycleId };
-  const curates = await isCuratorFor(actor, placement);
+  const curates = options.curates ?? (await isCuratorFor(actor, placement));
 
-  const [holds] = await db
+  const [holds] = await executor
     .select({ taskId: taskAssignment.taskId })
     .from(taskAssignment)
     .where(
@@ -57,28 +70,38 @@ export async function splitSubtask(actor: Member, parentTaskId: string, input: S
     throw new ForbiddenError("Only a current holder of this task, or a curator, can split off a subtask");
   }
 
-  return createTask(actor, {
-    branchId: parent.branchId,
-    cycleId: parent.cycleId,
-    phaseId: parent.phaseId,
-    parentTaskId: parent.id,
-    title: input.title,
-    description: input.description,
-    tags: input.tags,
-    effort: input.effort,
-    effortMagnitude: input.effortMagnitude,
-    capacity: input.capacity,
-    ...(curates
-      ? {
-          openness: input.openness,
-          endorsementThreshold: input.endorsementThreshold,
-          critical: input.critical,
-          browsePeriodEnd: input.browsePeriodEnd,
-        }
-      : { openness: "open" as const, critical: false }),
-  }, undefined, {
-    // Authorized by the holder-or-curator check above.
-    skipCurationGate: true,
+  const make = (via: DbOrTx) =>
+    createTask(actor, {
+      branchId: parent.branchId,
+      cycleId: parent.cycleId,
+      phaseId: parent.phaseId,
+      parentTaskId: parent.id,
+      title: input.title,
+      description: input.description,
+      tags: input.tags,
+      effort: input.effort,
+      effortMagnitude: input.effortMagnitude,
+      capacity: input.capacity,
+      ...(curates
+        ? {
+            openness: input.openness,
+            endorsementThreshold: input.endorsementThreshold,
+            critical: input.critical,
+            browsePeriodEnd: input.browsePeriodEnd,
+          }
+        : { openness: "open" as const, critical: false }),
+    }, undefined, {
+      // Authorized by the holder-or-curator check above.
+      skipCurationGate: true,
+      viaTokenId: options.viaTokenId,
+      executor: via,
+    });
+  if (options.viaTokenId === undefined) return make(executor);
+  // An agent splitting a task that carries a grant is refused, under the task's
+  // grant lock and in the transaction that writes the subtask.
+  return executor.transaction(async (tx) => {
+    await refuseAgentGrantEdit(tx, actor.communityId, [parentTaskId]);
+    return make(tx);
   });
 }
 

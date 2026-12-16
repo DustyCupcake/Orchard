@@ -5,6 +5,7 @@ import * as schema from "@/db/schema";
 import { TOOLS } from "@/lib/mcp/registry";
 import { AGENT_AREAS, AGENT_AREA_WRITES } from "@/lib/agents/areas";
 import { createProposalInput } from "@/lib/proposals";
+import { addTaskDependencyInput, createRequirementInput, createTaskInput, createTaskMilestoneInput, splitSubtaskInput, updateTaskInput } from "@/lib/tasks";
 import { addCommentInput } from "@/lib/tasks/notes";
 
 // docs/plans/mcp-interface-plan.md D6: enforcement is structural, in the
@@ -61,9 +62,15 @@ const READ_NAME = /^(get|list|find|search|count|is|has|can|resolve|compute|forma
  * Constants and error classes are not calls that change anything. Nor is
  * `holdsGrants`, the permissions overhaul's one authority predicate: an SQL
  * condition (a constant), which a read of the member's authority must use
- * rather than its own copy of the rule (src/lib/grant-pause.ts).
+ * rather than its own copy of the rule (src/lib/grant-pause.ts). Nor are
+ * `effectiveTimeZone` and `effectiveCapacity`: pure functions of values already
+ * read (which clock a time reads on; how many places a shift has), which the
+ * Programme and Shifts pages use and a read must use rather than copy. Nor are
+ * `attendanceForMeal` and `effectiveHeadCount` (pure), `loadAttendanceContext` (a read
+ * of who is coming, for a count) and `publishedAskOf` (pure), which the Kitchen and
+ * Budget pages use.
  */
-const NOT_A_CALL = /^([A-Z][A-Z0-9_]+|[A-Z][A-Za-z]*Error|holdsGrants)$/;
+const NOT_A_CALL = /^([A-Z][A-Z0-9_]+|[A-Z][A-Za-z]*Error|holdsGrants|effectiveTimeZone|effectiveCapacity|attendanceForMeal|effectiveHeadCount|loadAttendanceContext|publishedAskOf)$/;
 
 /** What a read tool's code may not do: call a lib function that is not a read, write a table, or reach the writes. */
 function readSideViolations(file: string, source: string): string[] {
@@ -199,7 +206,7 @@ describe("a read tool reads", () => {
 
   it("scans the read side (guards against scanning nothing)", () => {
     expect(readFiles.map(rel)).toEqual(
-      expect.arrayContaining(["src/lib/agents/reads/tasks.ts", "src/lib/agents/reads/whoami.ts", "src/lib/mcp/tools/tasks.ts", "src/lib/mcp/tools/meta.ts"]),
+      expect.arrayContaining(["src/lib/agents/reads/tasks.ts", "src/lib/agents/reads/whoami.ts", "src/lib/mcp/tools/tasks.ts", "src/lib/mcp/tools/meta.ts", "src/lib/agents/reads/calendar.ts", "src/lib/agents/reads/dashboard.ts", "src/lib/mcp/tools/calendar.ts", "src/lib/mcp/tools/dashboard.ts", "src/lib/agents/reads/programme.ts", "src/lib/agents/reads/shifts.ts", "src/lib/mcp/tools/programme.ts", "src/lib/mcp/tools/shifts.ts", "src/lib/agents/reads/kitchen.ts", "src/lib/agents/reads/budget.ts", "src/lib/mcp/tools/kitchen.ts", "src/lib/mcp/tools/budget.ts"]),
     );
   });
 
@@ -415,14 +422,16 @@ describe("the write tools", () => {
   const writes = TOOLS.filter((t) => t.verb !== "read");
 
   it("finds write tools (guards against every check below passing on nothing)", () => {
-    expect(writes.map((t) => t.name).sort()).toEqual(["add_comment", "propose_task"]);
+    expect(writes.map((t) => t.name).sort()).toEqual(
+      ["add_comment", "add_dependency", "add_milestone", "add_requirement", "create_task", "plan_tasks", "propose_task", "remove_dependency", "split_subtask", "update_task"],
+    );
   });
 
-  it("none is reserved `act`, none is a meta tool, none is annotated destructive", () => {
+  it("none is reserved `act`, none is a meta tool, only remove_dependency is annotated destructive", () => {
     for (const t of writes) {
       expect(t.verb, t.name).toBe("write");
       expect(t.area, t.name).not.toBe("meta");
-      expect(t.annotations.destructiveHint, t.name).toBe(false);
+      expect(t.annotations.destructiveHint, t.name).toBe(t.name === "remove_dependency");
       expect(t.annotations.readOnlyHint, t.name).toBe(false);
     }
   });
@@ -466,6 +475,42 @@ describe("the write tools", () => {
     }
   });
 
+  // Plan §9 S4a: the task-writing functions take `viaTokenId` and `executor` in an
+  // options argument, never in the schema a route parses, so a request body cannot
+  // say which token made a task or hand the lib a transaction.
+  it("provenance and the executor cannot be claimed from a request body for any task-writing input either", () => {
+    const base = {
+      branchId: "11111111-1111-4111-8111-111111111111",
+      title: "t",
+      effort: "one_off",
+      effortMagnitude: {},
+      type: "custom",
+      value: { flag: "f" },
+      label: "m",
+      date: { type: "absolute", date: "2027-01-01" },
+      dependsOnTaskId: "11111111-1111-4111-8111-111111111111",
+    };
+    const smuggled = { viaTokenId: "22222222-2222-4222-8222-222222222222", createdViaTokenId: "22222222-2222-4222-8222-222222222222", executor: {}, skipCurationGate: true };
+    for (const [name, schema] of Object.entries({
+      createTaskInput,
+      updateTaskInput,
+      splitSubtaskInput,
+      createRequirementInput,
+      createTaskMilestoneInput,
+      addTaskDependencyInput,
+    })) {
+      const parsed = schema.parse({ ...base, ...smuggled });
+      expect(JSON.stringify(parsed), name).not.toMatch(/via|executor|skipCurationGate/i);
+    }
+  });
+
+  it("the token form's sentence for tasks:write says what writing now does, and keeps claiming out", () => {
+    const sentence = AGENT_AREA_WRITES.tasks ?? "";
+    expect(sentence).not.toMatch(/can't create, change/i);
+    expect(sentence).toMatch(/create and change tasks/);
+    expect(sentence).toMatch(/can't delete tasks, attach permissions to them, or claim, release or finish/);
+  });
+
   it("the tool layer reaches the writes only through the wrappers that add provenance", () => {
     for (const file of files("src/lib/mcp/tools")) {
       expect(read(file), rel(file)).not.toMatch(/@\/lib\/(proposals|tasks)/);
@@ -476,5 +521,11 @@ describe("the write tools", () => {
     expect(read("src/app/(app)/tasks/[id]/page.tsx")).toContain("viaTokenLabel");
     expect(read("src/app/(app)/proposals/ProposalCard.tsx")).toContain("viaTokenLabel");
     expect(read("src/app/(app)/proposals/page.tsx")).toContain("listProposals");
+  });
+
+  it("the task page marks a task an agent created, and an edit an agent made (S4a)", () => {
+    const page = read("src/app/(app)/tasks/[id]/page.tsx");
+    expect(page).toContain("Created by an agent");
+    expect(page).toContain("viaAgentLabel");
   });
 });

@@ -1,10 +1,11 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
-import { db, type Tx } from "@/db";
+import { db, type DbOrTx, type Tx } from "@/db";
 import { cycle, phase, task, taskAssignment, taskMilestone } from "@/db/schema";
 import type { member as memberTable, task as taskTable, taskAssignment as taskAssignmentTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { normalizeBoundary, recomputeBoundary, toStoredBoundary, type DayItem, type RelativeBasis, type StoredBoundary } from "../dates";
+import { refuseAgentGrantEdit } from "../permissions";
 import { getTask } from "./crud";
 
 type Member = typeof memberTable.$inferSelect;
@@ -64,17 +65,18 @@ async function fetchParentBoundary(
   taskRow: { cycleId: string | null },
   parent: ParentType,
   effectivePhaseId: string | null,
+  executor: DbOrTx = db,
 ): Promise<{ start: string | null; end: string | null }> {
   if (parent === "phase") {
     if (!effectivePhaseId) return { start: null, end: null };
-    const [phaseRow] = await db
+    const [phaseRow] = await executor
       .select({ startDate: phase.startDate, endDate: phase.endDate })
       .from(phase)
       .where(eq(phase.id, effectivePhaseId));
     return { start: phaseRow?.startDate ?? null, end: phaseRow?.endDate ?? null };
   }
   if (!taskRow.cycleId) return { start: null, end: null };
-  const [cycleRow] = await db
+  const [cycleRow] = await executor
     .select({ startDate: cycle.startDate, endDate: cycle.endDate })
     .from(cycle)
     .where(eq(cycle.id, taskRow.cycleId));
@@ -87,16 +89,17 @@ async function resolveAndValidateParent(
   taskRow: { cycleId: string | null; phaseId: string | null },
   parent: ParentType,
   requestedPhaseId: string | null | undefined,
+  executor: DbOrTx = db,
 ): Promise<{ start: string | null; end: string | null; phaseId: string | null }> {
   if (parent === "cycle") {
-    const { start, end } = await fetchParentBoundary(taskRow, parent, null);
+    const { start, end } = await fetchParentBoundary(taskRow, parent, null, executor);
     return { start, end, phaseId: null };
   }
 
   const phaseId = requestedPhaseId ?? taskRow.phaseId ?? null;
   if (!phaseId) return { start: null, end: null, phaseId: null };
 
-  const [phaseRow] = await db.select().from(phase).where(eq(phase.id, phaseId));
+  const [phaseRow] = await executor.select().from(phase).where(eq(phase.id, phaseId));
   if (!phaseRow) throw new NotFoundError("Phase not found");
   if (taskRow.cycleId && phaseRow.cycleId !== taskRow.cycleId) {
     throw new ConflictError("A milestone's Phase must belong to the task's own event");
@@ -116,6 +119,7 @@ interface MilestoneColumns {
 async function columnsFromInput(
   taskRow: { cycleId: string | null; phaseId: string | null },
   input: MilestoneDateInput,
+  executor: DbOrTx = db,
 ): Promise<MilestoneColumns> {
   if (input.type === "absolute") {
     return {
@@ -128,7 +132,7 @@ async function columnsFromInput(
     };
   }
 
-  const { start, end } = await resolveAndValidateParent(taskRow, input.parent, input.phaseId);
+  const { start, end } = await resolveAndValidateParent(taskRow, input.parent, input.phaseId, executor);
   const boundary = toStoredBoundary(
     {
       type: "relative",
@@ -168,12 +172,13 @@ export interface MilestoneResolution {
 export async function resolveMilestone(
   taskRow: { cycleId: string | null; phaseId: string | null },
   m: MilestoneRow,
+  executor: DbOrTx = db,
 ): Promise<MilestoneResolution> {
   if (m.dateType === "absolute") return { resolvedDate: m.absoluteDate };
   if (!m.parentType || !m.relativeBasis || m.relativeValue === null) return { resolvedDate: null };
 
   const effectivePhaseId = m.parentType === "phase" ? (m.phaseId ?? taskRow.phaseId ?? null) : null;
-  const { start, end } = await fetchParentBoundary(taskRow, m.parentType, effectivePhaseId);
+  const { start, end } = await fetchParentBoundary(taskRow, m.parentType, effectivePhaseId, executor);
   return { resolvedDate: recomputeBoundary(storedBoundaryOf(m), start, end).date };
 }
 
@@ -252,14 +257,32 @@ export async function listMyTaskMilestones(actor: Member) {
   );
 }
 
-export async function createTaskMilestone(actor: Member, taskId: string, rawInput: CreateTaskMilestoneInput) {
+// `executor` is the transaction the caller is writing in, when the task may have
+// been made in it (docs/plans/mcp-interface-plan.md §5.3): the task and the
+// phase and event its date is measured from are all read through it. `viaTokenId`
+// is the connected-agent token the write came through; a milestone has no
+// provenance column and no change-log row, so it is accepted and has nothing to
+// mark (the caller still passes it, so that every write an agent makes says so).
+export async function createTaskMilestone(
+  actor: Member,
+  taskId: string,
+  rawInput: CreateTaskMilestoneInput,
+  options: { viaTokenId?: string; executor?: DbOrTx; taskMadeHere?: boolean } = {},
+) {
+  const executor = options.executor ?? db;
   const input = createTaskMilestoneInput.parse(rawInput);
-  const taskRow = await getTask(actor, taskId);
-  const columns = await columnsFromInput(taskRow, input.date);
+  const taskRow = await getTask(actor, taskId, executor);
+  const columns = await columnsFromInput(taskRow, input.date, executor);
   const status = currentlyHolds(taskRow, actor.id) || !hasAnyHolder(taskRow) ? "confirmed" : "pending";
   const isDeadline = input.isDeadline ?? false;
 
-  const created = await db.transaction(async (tx) => {
+  const created = await executor.transaction(async (tx) => {
+    // A connected agent never changes a task that carries a grant (D7), checked
+    // under the task's grant lock. A task made in this same transaction cannot
+    // carry one (`taskMadeHere`: plan_tasks, which has just created it).
+    if (options.viaTokenId !== undefined && !options.taskMadeHere) {
+      await refuseAgentGrantEdit(tx, actor.communityId, [taskId]);
+    }
     const [row] = await tx
       .insert(taskMilestone)
       .values({ taskId, label: input.label, ...columns, isDeadline, status, proposedBy: actor.id, createdBy: actor.id })
@@ -267,7 +290,7 @@ export async function createTaskMilestone(actor: Member, taskId: string, rawInpu
     if (isDeadline) await clearOtherDeadlines(tx, taskId, row.id);
     return row;
   });
-  return { ...created, ...(await resolveMilestone(taskRow, created)) };
+  return { ...created, ...(await resolveMilestone(taskRow, created, executor)) };
 }
 
 export async function updateTaskMilestone(actor: Member, milestoneId: string, rawInput: UpdateTaskMilestoneInput) {

@@ -209,7 +209,7 @@ describe("the community's settings for agents", () => {
     const f = await agentFixtures({});
     await expect(updateAgentSettings(f.alice, { agentAreas: ["nonsense" as never] })).rejects.toThrow();
     const s = await getAgentSettings(f.alice);
-    expect(s.tickable).toEqual(["tasks"]);
+    expect(s.tickable).toEqual(["tasks", "calendar", "dashboard"]);
   });
 
   it("are refused while on-site mode locks settings", async () => {

@@ -3,7 +3,7 @@ import { db, type DbOrTx, type Tx } from "@/db";
 import { community, conflictReport, member, openPermissionGrant, permissionGrant, permissionHolding, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { recordAdminSuccession, requireNoAdminInAnotherOpenEvent } from "./admin-succession";
-import { ConfirmationRequiredError, NotFoundError } from "./errors";
+import { ConfirmationRequiredError, ForbiddenError, NotFoundError } from "./errors";
 import { recordSettingChanges } from "./settings/history";
 import { getTaskRef, notifyTaskHolders } from "./task-change-notice";
 import { holdsGrants } from "./grant-pause";
@@ -659,6 +659,49 @@ export async function listModuleKeysGrantedByTask(
     .from(permissionGrant)
     .where(and(eq(permissionGrant.communityId, communityId), eq(permissionGrant.taskId, taskId)));
   return new Set(rows.map((r) => r.moduleKey));
+}
+
+/**
+ * Which of these tasks carry a permission grant, in one query (any module). For
+ * a caller with a list: planning a graph, or refusing an agent's edit.
+ */
+export async function findGrantCarryingTaskIds(
+  executor: DbOrTx,
+  communityId: string,
+  taskIds: string[],
+): Promise<Set<string>> {
+  if (taskIds.length === 0) return new Set();
+  const rows = await executor
+    .select({ taskId: permissionGrant.taskId })
+    .from(permissionGrant)
+    .where(and(eq(permissionGrant.communityId, communityId), inArray(permissionGrant.taskId, taskIds)));
+  return new Set(rows.map((r) => r.taskId));
+}
+
+/**
+ * The one refusal for connected agents (docs/plans/mcp-interface-plan.md D7, §10
+ * Q3): a task that carries a permission grant is never changed by an agent, and
+ * is not built on by one either. What a grant task asks of people, who may take
+ * it, in what order, is the community's authority structure, so any change to it
+ * stays a person's act in Orchard. Every lib function an authoring tool reaches
+ * calls this when it was called on an agent's behalf (`viaTokenId`), so a new
+ * tool cannot forget it.
+ *
+ * Call it inside the transaction that makes the change: it takes the task's
+ * grant lock first (the one attaching or removing a grant takes), so a grant
+ * attached concurrently either lands before this check, and the edit is
+ * refused, or waits for the edit's transaction. Several tasks are locked in id
+ * order so two calls over the same pair cannot deadlock.
+ */
+export async function refuseAgentGrantEdit(tx: Tx, communityId: string, taskIds: string[]): Promise<void> {
+  const ids = [...new Set(taskIds)].sort();
+  for (const id of ids) await lockPermissionGrantTask(tx, id);
+  const carrying = await findGrantCarryingTaskIds(tx, communityId, ids);
+  if (carrying.size > 0) {
+    throw new ForbiddenError(
+      "That task carries a permission grant, so it can only be changed in Orchard by a person. A connected agent can't edit it or build on it.",
+    );
+  }
 }
 
 // Whether a task carries any sensitive-tier grant (SENSITIVE_PERMISSION_MODULE_KEYS).

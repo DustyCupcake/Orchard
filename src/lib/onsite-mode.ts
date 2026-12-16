@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { community } from "@/db/schema";
 import { ConflictError } from "./errors";
 
@@ -26,8 +26,12 @@ export function requireNotOnsiteLocked(communityRow: { onsiteModeEnabled: boolea
 // affected surfaces (Zone/Placement edits) already fetch one for their
 // own holder check and should pass it to requireNotOnsiteLocked
 // directly instead, to avoid a second query.
-export async function requireNotOnsiteLockedForCommunity(communityId: string) {
-  const [row] = await db
+//
+// `executor` is the transaction a caller is writing in, when it holds a lock that
+// no other connection may be waited on while it does (the connected agents'
+// per-token authoring lock: src/lib/tasks/agent-authoring.ts).
+export async function requireNotOnsiteLockedForCommunity(communityId: string, executor: DbOrTx = db) {
+  const [row] = await executor
     .select({ onsiteModeEnabled: community.onsiteModeEnabled })
     .from(community)
     .where(eq(community.id, communityId));

@@ -1037,6 +1037,13 @@
       "when": 1797201277622,
       "tag": "0147_permissions_review_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1797440115355,
+      "tag": "0148_mcp_task_authoring",
+      "breakpoints": true
     }
   ]
 }

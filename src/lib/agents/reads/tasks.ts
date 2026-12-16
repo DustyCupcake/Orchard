@@ -248,6 +248,9 @@ export async function getTaskForAgent(actor: Member, taskId: string) {
       // True when the task began as a proposal an agent wrote (D4): its title
       // and description are the agent's words unless a reviewer changed them.
       started_as_agent_proposal: origin !== null,
+      // True when a connected agent created the task directly (D4): the task
+      // page says "Created by an agent". The agent acted for `authored_by`.
+      created_via_agent: row.createdViaTokenId !== null,
       // authored_by is the creator, and holds for the text they wrote when
       // they made the task. The waiting note is the current holder's, the
       // names are other people's: those are listed as untrusted but not

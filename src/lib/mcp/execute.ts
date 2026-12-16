@@ -41,7 +41,7 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
       outcome = "invalid";
       result = errorResult(`Invalid arguments: ${issues(parsed.error)}`, "invalid_arguments");
     } else {
-      const data = await def.handler(fresh, parsed.data);
+      const data = await def.handler({ ...fresh, callId: slot.id }, parsed.data);
       outcome = "ok";
       result = okResult(data as Record<string, unknown>);
     }
@@ -64,7 +64,7 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
       outcome = err.status === 403 ? "forbidden" : err.status === 429 ? "rate_limited" : "invalid";
       result = errorResult(
         err.message,
-        err.status === 403 ? "forbidden" : err.status === 404 ? "not_found" : "rejected",
+        err.status === 403 ? "forbidden" : err.status === 404 ? "not_found" : err.status === 429 ? "rate_limited" : "rejected",
         // Names the community wrote, quoted back in the message: data, not instructions (D8).
         err instanceof QuotedNameError ? { untrusted: true, untrusted_fields: ["error"] } : {},
       );

@@ -7,11 +7,13 @@ import { reserveCall, type CallTracker } from "./call-log";
 export type ToolPlacement = { name: string; area: AgentArea | "meta"; verb: AgentVerb };
 
 export class RateLimitedError extends AppError {
-  constructor(reason: "minute" | "day" = "minute") {
+  constructor(reason: "minute" | "day" | "busy" = "minute") {
     super(
       reason === "day"
         ? "This token has used its writes for the day. Older writes stop counting 24 hours after they were made; until then, ask the member to do it in Orchard."
-        : "Too many calls in the last minute. Wait a moment and try again.",
+        : reason === "busy"
+          ? "This connection has too many calls waiting at once. Wait a moment and try again; nothing was changed."
+          : "Too many calls in the last minute. Wait a moment and try again.",
       429,
     );
   }
@@ -57,7 +59,7 @@ export async function requireMcpScope(
     isWrite: tool.verb !== "read",
   });
   if (!taken.ok) {
-    slot.refusalLogged = true; // reserveCall wrote it, once a minute
+    if (taken.reason !== "busy") slot.refusalLogged = true; // reserveCall wrote it, once a minute (a busy refusal took no slot and wrote nothing)
     throw new RateLimitedError(taken.reason);
   }
   slot.id = taken.slot.id;

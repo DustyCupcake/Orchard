@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { db, type Tx } from "@/db";
-import { branch, member, settingsChange, task, taskAssignment } from "@/db/schema";
+import { db, type DbOrTx, type Tx } from "@/db";
+import { agentToken, branch, member, settingsChange, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { notify } from "./notifications/dispatch";
 import { recordSettingChanges } from "./settings/history";
@@ -70,6 +70,9 @@ export async function recordTaskStructureChange(
   actor: Member,
   t: TaskRef,
   changes: readonly TaskFieldChange[],
+  // The connected-agent token the edit came through, if one did (D4, §10 Q4):
+  // each row is marked, so the "Changes" list can say so.
+  viaTokenId?: string | null,
 ): Promise<void> {
   for (const c of changes) {
     await recordSettingChanges(tx, {
@@ -82,6 +85,7 @@ export async function recordTaskStructureChange(
       // that differs so the row is always written.
       current: { [c.field]: c.oldValue },
       changes: { [c.field]: c.action === "deleted" ? null : c.newValue },
+      viaTokenId,
     });
   }
 }
@@ -119,7 +123,16 @@ async function describeActor(actor: Member, taskId: string): Promise<string> {
 // One notification per action, called after the change has committed.
 // `what` finishes the sentence "<who> ..." — "changed this task's
 // requirements: added 'Food safety'".
-export async function notifyTaskHolders(actor: Member, t: TaskRef, what: string): Promise<void> {
+//
+// `viaAgent` says the member's connected agent made the change, which is not
+// the same as the member making it by hand and is worth a holder knowing
+// (docs/plans/mcp-interface-plan.md D4, §10 Q4).
+export async function notifyTaskHolders(
+  actor: Member,
+  t: TaskRef,
+  what: string,
+  options: { viaAgent?: boolean } = {},
+): Promise<void> {
   try {
     const holders = await db
       .select({ memberId: taskAssignment.memberId })
@@ -134,7 +147,7 @@ export async function notifyTaskHolders(actor: Member, t: TaskRef, what: string)
       actorId: actor.id,
       push: {
         title: `A task you hold was changed: ${t.title}`,
-        body: `${who} ${what}. If that doesn't look right, talk to them or your coordination.`,
+        body: `${who}${options.viaAgent ? ", through an agent," : ""} ${what}. If that doesn't look right, talk to them or your coordination.`,
         url: `/tasks/${t.id}`,
         tag: `task-changed:${t.id}`,
       },
@@ -144,14 +157,16 @@ export async function notifyTaskHolders(actor: Member, t: TaskRef, what: string)
   }
 }
 
-export async function getTaskRef(taskId: string): Promise<TaskRef | null> {
-  const [row] = await db.select({ id: task.id, title: task.title }).from(task).where(eq(task.id, taskId));
+export async function getTaskRef(taskId: string, executor: DbOrTx = db): Promise<TaskRef | null> {
+  const [row] = await executor.select({ id: task.id, title: task.title }).from(task).where(eq(task.id, taskId));
   return row ?? null;
 }
 
 // ────────────────────────────── the read side ──────────────────────────────
 
-export type TaskChangeEvent = { key: string; at: Date; actorName: string; lines: string[] };
+// `viaAgentLabel` is the name of the connection when the member's agent made the
+// change (set for the whole save if any of its rows came through one), else null.
+export type TaskChangeEvent = { key: string; at: Date; actorName: string; lines: string[]; viaAgentLabel: string | null };
 
 // The recent grant and structure changes to one task, newest first, one event
 // per save. Anyone who can see the task can read this: the same rows are
@@ -171,8 +186,10 @@ export async function listTaskChanges(
       newValue: settingsChange.newValue,
       changedAt: settingsChange.changedAt,
       actorId: settingsChange.actorId,
+      viaAgentLabel: agentToken.label,
     })
     .from(settingsChange)
+    .leftJoin(agentToken, eq(settingsChange.viaTokenId, agentToken.id))
     .where(
       and(
         eq(settingsChange.communityId, actor.communityId),
@@ -214,7 +231,9 @@ export async function listTaskChanges(
       at: r.changedAt,
       actorName: nameById.get(r.actorId) ?? "Someone",
       lines: [],
+      viaAgentLabel: null,
     };
+    event.viaAgentLabel ??= r.viaAgentLabel;
     event.lines.push(line);
     events.set(key, event);
   }

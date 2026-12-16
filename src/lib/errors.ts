@@ -38,3 +38,9 @@ export class ConfirmationRequiredError extends AppError {
     super(message, 428);
   }
 }
+
+/** Postgres 55P03 (lock_not_available), as postgres.js raises it or drizzle wraps it. */
+export function isLockTimeout(err: unknown): boolean {
+  const code = (e: unknown) => (typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined);
+  return code(err) === "55P03" || code((err as { cause?: unknown } | null)?.cause) === "55P03";
+}

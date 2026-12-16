@@ -69,9 +69,11 @@ export async function recordSettingChanges(
     changes: Record<string, unknown>;
     /** Field names whose values must not be written, though the change is. */
     withheld?: readonly string[];
+    /** The connected-agent token the change came through, if one did (D4). */
+    viaTokenId?: string | null;
   },
 ): Promise<void> {
-  const { actor, entity, action, entityId, entityLabel, current, changes, withheld } = opts;
+  const { actor, entity, action, entityId, entityLabel, current, changes, withheld, viaTokenId } = opts;
 
   const rows = Object.entries(changes)
     // An absent key is a field this action doesn't submit. `undefined` is
@@ -92,6 +94,7 @@ export async function recordSettingChanges(
         action,
         field,
         valuesWithheld: isWithheld,
+        viaTokenId: viaTokenId ?? null,
         // Spread rather than assign, because omitted and null are different
         // things in the column and only the flag tells them apart on read —
         // see settings_change's own comment on old_value. A withheld field
