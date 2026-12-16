@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { community, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { createAgentToken } from "@/lib/agents/tokens";
+import type { AgentArea } from "@/lib/agents/areas";
 import { POST } from "@/app/api/mcp/route";
 import { createFixtures, grantPermission, insertTask } from "./helpers";
 
@@ -23,7 +24,7 @@ export async function agentFixtures(
   return f;
 }
 
-export async function connect(owner: Member, opts: { label?: string; areas?: ("tasks")[]; expiresInDays?: number } = {}) {
+export async function connect(owner: Member, opts: { label?: string; areas?: AgentArea[]; expiresInDays?: number } = {}) {
   const [row] = await db.select().from(community).where(eq(community.id, owner.communityId));
   return createAgentToken(owner, {
     label: opts.label ?? "test connection",

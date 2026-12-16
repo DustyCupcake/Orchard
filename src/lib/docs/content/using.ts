@@ -572,6 +572,18 @@ export const using: DocSection = {
           text: "It sees what you can see, within what your community has opened to agents, and no more. Task titles and descriptions are written by members, so an assistant is told to treat them as text to read and never as orders to follow.",
         },
         {
+          kind: "para",
+          text: "Your community can also open your Calendar and your Dashboard to assistants. Both are read-only: the assistant can see the dates on your calendar, the calendar entries you made or accepted, and what is waiting on you (the tasks you hold, check-ins due, join requests to answer), exactly as those pages show them to you. It cannot accept an invite, answer a request or change anything there. Birthdays are never included, and neither is anything Orchard keeps between you and a few people (recruitment, conflict reports, accompaniment). Titles other members wrote on those pages are passed on marked as theirs.",
+        },
+        {
+          kind: "para",
+          text: "The same goes for Programme and Shifts, once your community has opened them. An assistant can read the published programme, the sessions members have proposed and how many are interested, your own proposals, and the upcoming shifts with who is signed up and your own sign-ups. If you schedule the programme or manage shifts, it also sees what is waiting on you. It cannot sign you up for a shift, withdraw you, propose a session, say you would come, confirm anything or publish: those stay yours, in the app.",
+        },
+        {
+          kind: "para",
+          text: "Kitchen and Budget can be opened too, again read-only. An assistant can read the menu with its meals, dishes and ingredients, the concerns members left on a meal, your own food suggestions and, if you are a kitchen holder, the suggestions waiting on you. For a budget it can read the plan, the proposals and how many back them, the totals, your own expenses and payments and, in a shared budget, the split as you see it. It never sees anyone's dietary needs or allergies, and it never lists other people's expenses or payments, even if you hold the budget. It cannot record, confirm, back or decide anything: those stay yours, in the app.",
+        },
+        {
           kind: "heading",
           text: "What it writes, and how you can tell",
         },
