@@ -1,6 +1,7 @@
 import type { ToolDef } from "./define";
 import { metaTools } from "./tools/meta";
 import { taskTools } from "./tools/tasks";
+import { taskAuthorTools } from "./tools/tasks-author";
 import { taskWriteTools } from "./tools/tasks-write";
 
 // Every tool the server can offer, in one list (docs/plans/mcp-interface-plan.md
@@ -8,7 +9,7 @@ import { taskWriteTools } from "./tools/tasks-write";
 // listed here does not exist, and tests/mcp-tool-guard.test.ts counts the
 // definitions in src/lib/mcp/tools against this list so one cannot be left out
 // of it, or defined some other way.
-export const TOOLS: readonly ToolDef[] = [...metaTools, ...taskTools, ...taskWriteTools];
+export const TOOLS: readonly ToolDef[] = [...metaTools, ...taskTools, ...taskWriteTools, ...taskAuthorTools];
 
 export function getTool(name: string): ToolDef | undefined {
   return TOOLS.find((t) => t.name === name);

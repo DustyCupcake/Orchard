@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { isCuratorFor } from "../curation";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "../errors";
@@ -36,9 +36,10 @@ export async function splitSubtask(
   actor: Member,
   parentTaskId: string,
   input: SplitSubtaskInput,
-  options: { viaTokenId?: string } = {},
+  options: { viaTokenId?: string; executor?: DbOrTx } = {},
 ) {
-  const [parent] = await db
+  const executor = options.executor ?? db;
+  const [parent] = await executor
     .select()
     .from(task)
     .where(and(eq(task.id, parentTaskId), eq(task.communityId, actor.communityId)));
@@ -49,7 +50,7 @@ export async function splitSubtask(
   const placement = { branchId: parent.branchId, cycleId: parent.cycleId };
   const curates = await isCuratorFor(actor, placement);
 
-  const [holds] = await db
+  const [holds] = await executor
     .select({ taskId: taskAssignment.taskId })
     .from(taskAssignment)
     .where(
@@ -87,6 +88,7 @@ export async function splitSubtask(
     // Authorized by the holder-or-curator check above.
     skipCurationGate: true,
     viaTokenId: options.viaTokenId,
+    executor,
   });
 }
 

@@ -1,6 +1,6 @@
 # MCP interface: task authoring and permission-bound module access
 
-**Status:** S1 and S2 (§9) are merged into local main (`9036e92`, 2026-12-13, migrations 0138–0139; not pushed). S3 (the modules) is being built on its own branch. **S4, `plan_tasks` and the task-write tools, is in progress: S4a, the groundwork, is built (2026-12-16, `feat/mcp-s4`, migration 0148; as built, §9). S4b (the single-edit tools) and S4c (`plan_tasks`) are next.** It was ready to build (revised 2026-12-16): the curation gate it waited on (D9) landed with the permissions overhaul, merged into local main as `976af99` on 2026-12-14 (migrations 0140–0147; plan [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md)). The product owner has said direct task creation should now be possible, and this revision rewrote §1, D1, D3, D4, D6, D7, D9, D12, D13, §5, §7, §8, §9, §10 and §11 against that code. §9 S4 is its build brief; the product owner answered the six small choices on 2026-12-16 (§10 Q1–Q6; direct authoring reuses `tasks:write`, with no new scope and no new switch), and Q7 on 2026-12-16 (existing `tasks:write` holders get one in-app notification when S4 ships, with no re-confirm).
+**Status:** S1 and S2 (§9) are merged into local main (`9036e92`, 2026-12-13, migrations 0138–0139; not pushed). S3 (the modules) is being built on its own branch. **S4, `plan_tasks` and the task-write tools, is in progress: S4a, the groundwork, is built (2026-12-16, `feat/mcp-s4`, migration 0148; as built, §9). S4b, the single-edit tools (`create_task`, `update_task`, `add_requirement`, `add_dependency`, `remove_dependency`, `add_milestone`, `split_subtask`), is built (2026-12-16, same branch; as built, §9), and S4c (`plan_tasks`) is next.** It was ready to build (revised 2026-12-16): the curation gate it waited on (D9) landed with the permissions overhaul, merged into local main as `976af99` on 2026-12-14 (migrations 0140–0147; plan [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md)). The product owner has said direct task creation should now be possible, and this revision rewrote §1, D1, D3, D4, D6, D7, D9, D12, D13, §5, §7, §8, §9, §10 and §11 against that code. §9 S4 is its build brief; the product owner answered the six small choices on 2026-12-16 (§10 Q1–Q6; direct authoring reuses `tasks:write`, with no new scope and no new switch), and Q7 on 2026-12-16 (no notification to existing `tasks:write` holders: there are no users yet, so the changelog and documentation note are the notice).
 
 **S1 and S2 as built (2026-12-13, `feat/mcp-interface`).** S1: migration 0138, personal access tokens, the Connected agents settings tab and profile section, `/api/mcp` with whoami, describe_community, list_tasks, get_task and search_tasks, read-only, and both static guard tests. S2: migration 0139 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two write tools, `propose_task` and `add_comment`, a per-area write choice on the token form, "Written by an agent" marks on the proposal queue and the comment thread, and `needs_human` results with an optional link. Security review fixes (migration-free): batches refused, the limits made atomic with a daily write budget, the meta tools cut to what the token may read, the Origin check made fail-closed, member-written fields marked per field, and a task made from an agent's proposal keeps the mark (D6, D8, D12, D13 below). Open from that review: nothing limits requests that are not tool calls (M4), and the connection's label is shown to the whole community (M6). Design 2026-11-28, revised 2026-12-12 and 2026-12-16.
 
@@ -241,7 +241,7 @@ A token carries a list of scopes of the form `<area>:<verb>` where verb is `read
   tool (`dry_run` on by default for `plan_tasks`, the per-call and daily caps in D12) and provenance
   (D4). The consequences are written in: the token form's sentence for `tasks:write` changes (S4a),
   the changelog and the in-app documentation tell members their existing write tokens now author,
-  and each holder gets one in-app notification when S4 ships, with no re-confirm and no pause (§10 Q7, decided 2026-12-16). `write` still brings `read` with it,
+  and holders get no separate notification, no re-confirm and no pause (§10 Q7, decided 2026-12-16: the changelog and documentation note are the notice). `write` still brings `read` with it,
   and is refused outright in a Read-only community. `add_milestone` is unchanged: the lib lets any
   member add one, and it stays pending until a holder confirms.
 - `act` — take *personal commitments* in the member's name: claim, release, finish, sign up, pledge,
@@ -748,9 +748,7 @@ Two tables and a few columns; most are built.
   nullable FK, `ON DELETE SET NULL`. **Built (0139).** **`task.created_via_token_id`: built in S4a (0148)**, same shape;
   a task made from an agent's proposal is still marked by reading the proposal's
   `activated_task_id`. **`settings_change.via_token_id`** (decided 2026-12-16, §10 Q4; built in S4a, same shape), so the "Changes" list on a
-  task and the notice its holders get can say an edit came through an agent. **`agent_token.authoring_notice_pending`**
-  (S4a, boolean, default false; not in the earlier list, added for Q7): the migration sets it on the live `tasks:write` tokens
-  that exist when it runs, and the one-time notice's claim clears it (§9 S4a, as built).
+  task and the notice its holders get can say an edit came through an agent.
 - **Community settings (D13):** `community.agent_access` enum (`off` | `read` | `read_write`,
   default `off`), `community.agent_areas text[]` (default empty), `community.agent_notice text`
   (null = the shipped default wording), `community.agent_notice_version int` and
@@ -758,7 +756,7 @@ Two tables and a few columns; most are built.
   `settings_change` entity enum has `agent_access`. **Built (0138).** No new
   community column for direct authoring (decided 2026-12-16, §10 Q1, D13 point 6).
 - **Migration numbering.** 0148 (`0148_mcp_task_authoring`, built) is S4's only migration: `task.created_via_token_id`,
-  `settings_change.via_token_id`, the partial unique index on `mcp_call_log`, and the Q7 flag above; nothing for a switch.
+  `settings_change.via_token_id`, and the partial unique index on `mcp_call_log`; nothing for a switch, and no notice flag (Q7).
 
 No change to `member`, `session`, or any permission table, in this plan; the overhaul's own tables
 (`branch_permission_module`, `grant_pause`, `holder_objection` and the rest) are read, if at all, only
@@ -852,8 +850,8 @@ S3 and S4 are independent: either can go next, and neither touches the other's f
     checks the sentence is updated with it. The Connected agents tab and the notice wording say what
     Read and write means for Tasks (D13 point 6); the task page shows "Created by an agent" from the
     new column; the task's "Changes" list marks agent edits (Q4) and the holder notice says "through
-    an agent". Existing token holders are told (Q7, decided 2026-12-16): one in-app notification to each
-    holder of a `tasks:write` token on the day S4 ships, built here.
+    an agent". Existing token holders are not sent a notice (Q7, decided 2026-12-16: there are no users yet, so
+    the changelog, release note and documentation are enough).
   - *Meta tools:* `whoami` gains a `curation` block for readers of the Tasks area, built from
     `resolveCurationCoverage` and `isAdmin` (both read-named, so the read-side guard is satisfied):
     `{ open, covers: "everything" | { branches, events }, admin_fallback }` (the founder's stand-in
@@ -870,11 +868,7 @@ S3 and S4 are independent: either can go next, and neither touches the other's f
   been logged; `TaskChangeEvent` gained `viaAgentLabel`. (4) The curation block is built from a new
   `resolveCurationReach` in `curation.ts` (coverage and `isAdmin` together), because the tool layer may not import
   `@/lib/settings`, where `isAdmin` lives (D7); the names come from `src/lib/agents/reads/curation.ts`, which the profile's token
-  form also uses for its read-out sentence. (5) Q7 needed somewhere to remember who is owed the notice, so migration 0148 adds
-  `agent_token.authoring_notice_pending`, set for the live `tasks:write` tokens that exist then; the notice
-  (`src/lib/agents/authoring-notice.ts`, category `agent_task_authoring`, email on and push off by default) is a scheduled job that holds
-  itself back until `create_task` or `plan_tasks` is in the registry, so it goes out with S4b and nothing has to be
-  switched on. Orchard has no in-app inbox, so "in-app" is `notify()`: the member's own channel choices apply. (6) The
+  form also uses for its read-out sentence. (5) Q7 was first built as a one-time notice (a flag on `agent_token`, a job, a notification category); the product owner dropped it before it shipped, so S4b removed it, the column included (migration 0148 was edited, not followed by another). (6) The
   default notice wording (`DEFAULT_AGENT_NOTICE`) is consent copy awaiting the product owner's words and was not touched;
   what Read and write covers for Tasks is said on the Connected agents tab, the token form, `using.ts` and a release note.
   (7) `get_task` also returns `created_via_agent`. (8) `describe_community` names requirement values by type (a
@@ -891,6 +885,8 @@ S3 and S4 are independent: either can go next, and neither touches the other's f
   though the lib logs it and tells the holders). Every tool here, `add_milestone` included, is `tasks:write` (Q1). `create_task` and `plan_tasks` take `idempotency_key`; the others do not,
   because repeating an edit is a no-op or a visible refusal (`ConflictError: This dependency already
   exists`).
+
+  *S4b as built (2026-12-16).* Tools in `src/lib/mcp/tools/tasks-author.ts`, wrappers in `src/lib/agents/writes/tasks-author.ts` (a new file, not `tasks.ts`, to keep S3's changes additive), and `src/lib/tasks/agent-authoring.ts` in the lib, because the guard keeps `db.transaction` and `@/lib/permissions` out of the tool layer. It holds the daily cap (200 tasks per token per 24 hours, counted from `task.created_via_token_id` under the `mcp-call:<token id>` advisory lock, shared with `create_task` and `split_subtask`), `create_task`'s idempotency read-through (the result is stored on the call's own `mcp_call_log` row; `executeTool` now hands the handler that row's id as `ctx.callId`), and the grant refusal for `update_task`. `split_subtask` takes no `idempotency_key` (as planned) but is counted. A non-curator calling `create_task` gets the lib's refusal plus a pointer to `propose_task`. `add_requirement` takes a tier by name, a language, a completed task's id or a custom flag; `add_milestone` takes an absolute date, or one relative to the event or a phase. The Q7 notice from S4a was removed (decided 2026-12-16, §10 Q7). No tool path currently ends in a lib confirmation, so `needs_human` for these tools is exercised only through the shared executor.
 
   **S4c — `plan_tasks`.** `src/lib/tasks/plan.ts` (`planTaskGraph`): validation of §5.2 as a pure
   step (so a dry run and a commit share it), `curationChecker` pass, then one `db.transaction` over
@@ -974,15 +970,7 @@ curation gate is scheduled", and makes S4 the next slice that needs a build brie
 
 **Answered 2026-12-16, from the Q1 decision:**
 
-**Q7. Do existing token holders hear that their write tokens now author? As recommended (decided 2026-12-16).** Every `tasks:write` token
-   issued before S4 gains task creation and editing the day S4 ships. *Recommend:* tell them, once,
-   and do not make them re-confirm. A single in-app notification to each member holding such a token
-   ("Your agent connection <label> can now create and change tasks wherever you could; edit or revoke
-   it in your profile"), plus the changelog and documentation note, and nothing that pauses the
-   token: the community ceiling and the member's own curation already bound it, and pausing every
-   write token the day S4 ships would break connections for no new protection. *Alternative:* treat it
-   like a notice change (D13 choice (c)), pausing those tokens until their holder re-acknowledges,
-   which is safest for consent and costs every existing user a manual step.
+**Q7. Do existing token holders hear that their write tokens now author? No notification (decided 2026-12-16).** Every `tasks:write` token issued before S4 gains task creation and editing. Originally recommended: one notice, no re-confirm. The product owner decided against building any notification: nobody uses agent tokens yet, so it would be code that nothing reads. The changelog, the release note and `using.ts` say plainly that write tokens widen, and nothing pauses the token (the community ceiling and the member's own curation bound it). S4a built the notice; S4b removed it.
 
 **Still open (carried):**
 

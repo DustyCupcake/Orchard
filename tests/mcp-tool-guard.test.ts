@@ -416,14 +416,16 @@ describe("the write tools", () => {
   const writes = TOOLS.filter((t) => t.verb !== "read");
 
   it("finds write tools (guards against every check below passing on nothing)", () => {
-    expect(writes.map((t) => t.name).sort()).toEqual(["add_comment", "propose_task"]);
+    expect(writes.map((t) => t.name).sort()).toEqual(
+      ["add_comment", "add_dependency", "add_milestone", "add_requirement", "create_task", "propose_task", "remove_dependency", "split_subtask", "update_task"],
+    );
   });
 
-  it("none is reserved `act`, none is a meta tool, none is annotated destructive", () => {
+  it("none is reserved `act`, none is a meta tool, only remove_dependency is annotated destructive", () => {
     for (const t of writes) {
       expect(t.verb, t.name).toBe("write");
       expect(t.area, t.name).not.toBe("meta");
-      expect(t.annotations.destructiveHint, t.name).toBe(false);
+      expect(t.annotations.destructiveHint, t.name).toBe(t.name === "remove_dependency");
       expect(t.annotations.readOnlyHint, t.name).toBe(false);
     }
   });

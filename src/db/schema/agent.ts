@@ -45,13 +45,6 @@ export const agentToken = pgTable("agent_token", {
   // token, or since (D13 point 3). A token whose version is below
   // community.agent_notice_required_version is paused until re-confirmed.
   acknowledgedNoticeVersion: integer("acknowledged_notice_version").notNull().default(0),
-  // True for a token that already held `tasks:write` when direct task authoring
-  // reached it (docs/plans/mcp-interface-plan.md D3, §10 Q7): its member is owed
-  // one notification that the connection can now create and change tasks, and
-  // the claim that clears this flag is what makes it one. Set once, by migration
-  // 0148, for the tokens that existed then; never set by anything else, so a
-  // token made later (whose form already said what it does) is never told.
-  authoringNoticePending: boolean("authoring_notice_pending").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

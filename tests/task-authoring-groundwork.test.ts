@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { generateVAPIDKeys } from "web-push";
 import { db } from "@/db";
 import {
@@ -9,7 +8,6 @@ import {
   community,
   cycle,
   mcpCallLog,
-  notificationPreference,
   openPermissionGrant,
   phase,
   requirement,
@@ -19,12 +17,9 @@ import {
   taskDependency,
   taskMilestone,
 } from "@/db/schema";
-import { authoringToolsAreRegistered, runAuthoringNoticeJob, tellAuthoringTokenHolders } from "@/lib/agents/authoring-notice";
 import { describeCurationForMember, resolveCurationSummary } from "@/lib/agents/reads/curation";
-import { createAgentToken } from "@/lib/agents/tokens";
 import { registerPushSubscription } from "@/lib/notifications";
 import { setPushTransportForTests } from "@/lib/notifications/push-send";
-import { TOOLS } from "@/lib/mcp/registry";
 import { listTaskChanges } from "@/lib/task-change-notice";
 import {
   addTaskDependency,
@@ -298,142 +293,6 @@ describe("migration 0148", () => {
     expect(await db.select().from(mcpCallLog)).toHaveLength(5);
   });
 
-  it("the data step marks the live tasks:write tokens that exist, and none other", async () => {
-    const fx = await createFixtures();
-    const writer = await token(fx.alice, "writer");
-    const reader = await token(fx.alice, "reader", []);
-    const revoked = await token(fx.bob, "revoked");
-    await db.update(agentToken).set({ revokedAt: new Date() }).where(eq(agentToken.id, revoked.id));
-    const expired = await token(fx.bob, "expired");
-    await db.update(agentToken).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(agentToken.id, expired.id));
-    expect((await db.select().from(agentToken).where(eq(agentToken.authoringNoticePending, true)))).toHaveLength(0);
-
-    // Run the migration's own UPDATE, from the file, over rows that now exist.
-    const migration = readFileSync("drizzle/0148_mcp_task_authoring.sql", "utf8");
-    const update = migration.split("--> statement-breakpoint").map((s) => s.trim()).find((s) => /UPDATE "agent_token"/.test(s));
-    expect(update).toBeDefined();
-    await db.execute(sql.raw(update!.split("\n").filter((l) => !l.startsWith("--")).join("\n")));
-
-    const pending = (await db.select().from(agentToken).where(eq(agentToken.authoringNoticePending, true))).map((t) => t.label);
-    expect(pending).toEqual(["writer"]);
-    expect(writer.id).not.toBe(reader.id);
-  });
-
-  it("a token made through the app afterwards is never marked", async () => {
-    const f = await agentFixtures({ agentAccess: "read_write", agentAreas: ["tasks"] });
-    const [communityRow] = await db.select().from(community).where(eq(community.id, f.community.id));
-    const { token: row } = await createAgentToken(f.bob, {
-      label: "new",
-      areas: ["tasks"],
-      writeAreas: ["tasks"],
-      expiresInDays: 30,
-      acknowledgedNoticeVersion: communityRow.agentNoticeVersion,
-      acknowledged: true,
-    });
-    const [stored] = await db.select().from(agentToken).where(eq(agentToken.id, row.id));
-    expect(stored.authoringNoticePending).toBe(false);
-  });
-});
-
-describe("the one notice to existing write tokens", () => {
-  const keys = generateVAPIDKeys();
-  const saved = { pub: process.env.VAPID_PUBLIC_KEY, priv: process.env.VAPID_PRIVATE_KEY, subject: process.env.VAPID_SUBJECT };
-  let sent: { title: string; body: string; url: string }[];
-
-  beforeEach(async () => {
-    await resetDatabase();
-    process.env.VAPID_PUBLIC_KEY = keys.publicKey;
-    process.env.VAPID_PRIVATE_KEY = keys.privateKey;
-    process.env.VAPID_SUBJECT = "mailto:admin@orchard.test";
-    sent = [];
-    setPushTransportForTests(async (_subscription, payload) => {
-      sent.push(JSON.parse(payload));
-    });
-  });
-  afterEach(() => {
-    setPushTransportForTests(null);
-    for (const [name, value] of [
-      ["VAPID_PUBLIC_KEY", saved.pub],
-      ["VAPID_PRIVATE_KEY", saved.priv],
-      ["VAPID_SUBJECT", saved.subject],
-    ] as const) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  });
-
-  async function addDevice(who: { id: string; communityId: string }) {
-    // Push is off by default for this category (email is the default channel), so these members opted in.
-    await db.insert(notificationPreference).values({ memberId: who.id, category: "agent_task_authoring", channel: "push", enabled: true });
-    await registerPushSubscription(
-      who as never,
-      { endpoint: `https://fcm.googleapis.com/fcm/send/${randomBytes(12).toString("hex")}`, keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString("base64url") } },
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    );
-  }
-  const owe = (id: string) => db.update(agentToken).set({ authoringNoticePending: true }).where(eq(agentToken.id, id));
-  const pendingCount = async () => (await db.select().from(agentToken).where(eq(agentToken.authoringNoticePending, true))).length;
-
-  it("tells each member once, naming their connections, and never again", async () => {
-    const fx = await createFixtures();
-    await addDevice(fx.alice);
-    await addDevice(fx.bob);
-    const a1 = await token(fx.alice, "laptop");
-    const a2 = await token(fx.alice, "phone");
-    const b1 = await token(fx.bob, "desk");
-    await token(fx.bob, "never marked");
-    for (const t of [a1, a2, b1]) await owe(t.id);
-
-    expect(await tellAuthoringTokenHolders()).toEqual({ members: 2 });
-    expect(sent).toHaveLength(2);
-    const aliceMessage = sent.find((m) => m.body.includes("laptop"));
-    expect(aliceMessage?.body).toContain('"laptop", "phone"');
-    expect(aliceMessage?.title).toContain("connections");
-    expect(aliceMessage?.url).toBe("/profile#connected-agents");
-    expect(sent.find((m) => m.body.includes("desk"))?.title).toContain("connection can");
-    expect(await pendingCount()).toBe(0);
-
-    // A second run, or a restart, says nothing.
-    expect(await tellAuthoringTokenHolders()).toEqual({ members: 0 });
-    expect(sent).toHaveLength(2);
-  });
-
-  it("does not pause or change the token, and does not tell about a connection that is gone", async () => {
-    const fx = await createFixtures();
-    await addDevice(fx.alice);
-    const live = await token(fx.alice, "live");
-    const gone = await token(fx.alice, "gone");
-    await owe(live.id);
-    await owe(gone.id);
-    await db.update(agentToken).set({ revokedAt: new Date() }).where(eq(agentToken.id, gone.id));
-    await tellAuthoringTokenHolders();
-    expect(sent).toHaveLength(1);
-    expect(sent[0].body).toContain('"live"');
-    expect(sent[0].body).not.toContain("gone");
-    const [after] = await db.select().from(agentToken).where(eq(agentToken.id, live.id));
-    expect(after.revokedAt).toBeNull();
-    expect(after.scopes).toEqual(["tasks:read", "tasks:write"]);
-    expect(await pendingCount()).toBe(0);
-  });
-
-  it("two runs at once tell the member once", async () => {
-    const fx = await createFixtures();
-    await addDevice(fx.alice);
-    await owe((await token(fx.alice, "laptop")).id);
-    await Promise.all([tellAuthoringTokenHolders(), tellAuthoringTokenHolders()]);
-    expect(sent).toHaveLength(1);
-  });
-
-  it("the scheduled job waits until a tool that creates tasks is registered", async () => {
-    const fx = await createFixtures();
-    await addDevice(fx.alice);
-    await owe((await token(fx.alice, "laptop")).id);
-    const live = TOOLS.some((t) => t.name === "create_task" || t.name === "plan_tasks");
-    expect(authoringToolsAreRegistered()).toBe(live);
-    await runAuthoringNoticeJob();
-    expect(sent).toHaveLength(live ? 1 : 0);
-    expect(await pendingCount()).toBe(live ? 0 : 1);
-  });
 });
 
 describe("whoami says what the member curates", () => {

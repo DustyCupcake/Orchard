@@ -20,6 +20,8 @@ export type AgentContext = {
   token: typeof agentToken.$inferSelect;
   member: Member;
   community: typeof community.$inferSelect;
+  /** Set by executeTool: this call's own row in the call log, where a retried write keeps its result. */
+  callId?: string;
 };
 
 export type AgentAuthCode =

@@ -41,7 +41,7 @@ export async function executeTool(def: ToolDef, ctx: AgentContext, rawArgs: unkn
       outcome = "invalid";
       result = errorResult(`Invalid arguments: ${issues(parsed.error)}`, "invalid_arguments");
     } else {
-      const data = await def.handler(fresh, parsed.data);
+      const data = await def.handler({ ...fresh, callId: slot.id }, parsed.data);
       outcome = "ok";
       result = okResult(data as Record<string, unknown>);
     }

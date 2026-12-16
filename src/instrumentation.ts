@@ -20,7 +20,6 @@ export async function register() {
   const { remindUpcomingShifts } = await import("@/lib/shifts/reminders");
   const { logCallSummaryUnreadEngagementEvents } = await import("@/lib/engagement");
   const { purgeOldMcpCalls } = await import("@/lib/agents/call-log");
-  const { runAuthoringNoticeJob } = await import("@/lib/agents/authoring-notice");
 
   // "polled every few minutes" — see CONTRIBUTING.md's "Architecture" section.
   registerJob("attention-level", "*/5 * * * *", recomputeAttentionLevels);
@@ -69,9 +68,4 @@ export async function register() {
   // Connected agents keep each member's call log for 90 days
   // (docs/plans/mcp-interface-plan.md §7), so this runs once a day.
   registerJob("mcp-call-log-retention", "17 3 * * *", () => purgeOldMcpCalls());
-  // The one notice owed to members whose agent could already write in Tasks, once
-  // direct task authoring reaches them (docs/plans/mcp-interface-plan.md §10 Q7).
-  // It holds itself back until a tool that creates tasks is registered, and is
-  // claimed in the database, so it goes once.
-  registerJob("agent-authoring-notice", "*/5 * * * *", () => runAuthoringNoticeJob());
 }
