@@ -551,7 +551,7 @@ export const using: DocSection = {
       blocks: [
         {
           kind: "para",
-          text: "If your community has turned it on, you can connect an AI assistant to Orchard and ask it about the task list in plain words: what is unclaimed on the kitchen side, what depends on the stage build, who holds what. By default it can only read. If your community allows writing, you can also let it propose a task or comment on one, in your name. It can never create a task, claim, release, finish or edit one.",
+          text: "If your community has turned it on, you can connect an AI assistant to Orchard and ask it about the task list in plain words: what is unclaimed on the kitchen side, what depends on the stage build, who holds what. By default it can only read. If your community allows writing, you can also let it propose a task, comment on one, and create and change tasks, in your name, wherever you could yourself. It can never claim, release or finish a task, delete one, or attach permissions to one.",
         },
         {
           kind: "heading",
@@ -562,7 +562,7 @@ export const using: DocSection = {
           items: [
             "Open your profile and find Connected agents. If it says your community hasn't turned agents on, an Admin can do that under Settings, Connected agents.",
             "Name the connection, choose what it may read, choose when it stops working (a month by default, a year at most), and tick that you have read your community's notice.",
-            "If your community allows writing, there is a separate box for what the connection may also do, off unless you tick it. Leave it off for an assistant that only needs to read.",
+            "If your community allows writing, there is a separate box for what the connection may also do, off unless you tick it. Leave it off for an assistant that only needs to read. For Tasks the box covers creating and changing tasks as well as proposing and commenting, and it reads out what you curate today, because that is what the assistant can then shape.",
             "Copy the token. It is shown once. Put it, with the address shown beside it, into your assistant's MCP settings. Treat it like a password.",
           ],
         },
@@ -577,7 +577,7 @@ export const using: DocSection = {
         },
         {
           kind: "para",
-          text: "A proposal is only a proposal: it goes in the review queue, where a person reads it and decides whether it becomes a task. A comment appears at once, like one you typed. Both carry a mark, Written by an agent, with the name of the connection, so nobody mistakes an assistant's draft for something you wrote yourself. They are still posted in your name, and you answer for them, so read what an assistant plans to post before you let it.",
+          text: "A proposal is only a proposal: it goes in the review queue, where a person reads it and decides whether it becomes a task. A comment appears at once, like one you typed. Both carry a mark, Written by an agent, with the name of the connection, so nobody mistakes an assistant's draft for something you wrote yourself. They are still posted in your name, and you answer for them, so read what an assistant plans to post before you let it. A task an assistant creates directly carries a mark too, Created by an agent, and when it changes a task's structure (where it sits, what it needs, what it depends on) the task's Changes list says the change went through an agent, and so does the message its holders get. Writing a task onto the board takes the same authority it takes you: in a community that lets everyone shape tasks that is every member, and where only some do, it is whoever curates that branch or event. If you gave a connection write access before assistants could do this, it can now, and you will be told once. Nothing was paused; revoke the connection from your profile if that is more than you meant to hand over.",
         },
         {
           kind: "heading",

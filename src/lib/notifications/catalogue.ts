@@ -120,6 +120,17 @@ const DEFINED = defineCategories([
     noEmail: true,
   },
   {
+    key: "agent_task_authoring",
+    group: "messages",
+    label: "An agent connection of yours can now create and change tasks",
+    description:
+      "Sent once, to a member whose connected agent could already write in Tasks, when agents learned to create and change tasks: it can now do so wherever you could in Orchard. Nothing was paused; you can edit or revoke the connection on your profile.",
+    // Email only by default: push is kept thin (only what is asked of you rings a
+    // phone), and this is a one-time notice, not a request.
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+  {
     key: "input_round_open",
     group: "rounds",
     label: "A round of questions opens",

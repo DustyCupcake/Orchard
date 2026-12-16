@@ -5,6 +5,7 @@ import * as schema from "@/db/schema";
 import { TOOLS } from "@/lib/mcp/registry";
 import { AGENT_AREAS, AGENT_AREA_WRITES } from "@/lib/agents/areas";
 import { createProposalInput } from "@/lib/proposals";
+import { addTaskDependencyInput, createRequirementInput, createTaskInput, createTaskMilestoneInput, splitSubtaskInput, updateTaskInput } from "@/lib/tasks";
 import { addCommentInput } from "@/lib/tasks/notes";
 
 // docs/plans/mcp-interface-plan.md D6: enforcement is structural, in the
@@ -466,6 +467,42 @@ describe("the write tools", () => {
     }
   });
 
+  // Plan §9 S4a: the task-writing functions take `viaTokenId` and `executor` in an
+  // options argument, never in the schema a route parses, so a request body cannot
+  // say which token made a task or hand the lib a transaction.
+  it("provenance and the executor cannot be claimed from a request body for any task-writing input either", () => {
+    const base = {
+      branchId: "11111111-1111-4111-8111-111111111111",
+      title: "t",
+      effort: "one_off",
+      effortMagnitude: {},
+      type: "custom",
+      value: { flag: "f" },
+      label: "m",
+      date: { type: "absolute", date: "2027-01-01" },
+      dependsOnTaskId: "11111111-1111-4111-8111-111111111111",
+    };
+    const smuggled = { viaTokenId: "22222222-2222-4222-8222-222222222222", createdViaTokenId: "22222222-2222-4222-8222-222222222222", executor: {}, skipCurationGate: true };
+    for (const [name, schema] of Object.entries({
+      createTaskInput,
+      updateTaskInput,
+      splitSubtaskInput,
+      createRequirementInput,
+      createTaskMilestoneInput,
+      addTaskDependencyInput,
+    })) {
+      const parsed = schema.parse({ ...base, ...smuggled });
+      expect(JSON.stringify(parsed), name).not.toMatch(/via|executor|skipCurationGate/i);
+    }
+  });
+
+  it("the token form's sentence for tasks:write says what writing now does, and keeps claiming out", () => {
+    const sentence = AGENT_AREA_WRITES.tasks ?? "";
+    expect(sentence).not.toMatch(/can't create, change/i);
+    expect(sentence).toMatch(/create and change tasks/);
+    expect(sentence).toMatch(/can't delete tasks, attach permissions to them, or claim, release or finish/);
+  });
+
   it("the tool layer reaches the writes only through the wrappers that add provenance", () => {
     for (const file of files("src/lib/mcp/tools")) {
       expect(read(file), rel(file)).not.toMatch(/@\/lib\/(proposals|tasks)/);
@@ -476,5 +513,11 @@ describe("the write tools", () => {
     expect(read("src/app/(app)/tasks/[id]/page.tsx")).toContain("viaTokenLabel");
     expect(read("src/app/(app)/proposals/ProposalCard.tsx")).toContain("viaTokenLabel");
     expect(read("src/app/(app)/proposals/page.tsx")).toContain("listProposals");
+  });
+
+  it("the task page marks a task an agent created, and an edit an agent made (S4a)", () => {
+    const page = read("src/app/(app)/tasks/[id]/page.tsx");
+    expect(page).toContain("Created by an agent");
+    expect(page).toContain("viaAgentLabel");
   });
 });

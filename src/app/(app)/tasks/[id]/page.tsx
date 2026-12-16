@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
-import { branch, member } from "@/db/schema";
+import { agentToken, branch, member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { getTaskProposalOrigin } from "@/lib/proposals";
 import {
@@ -232,6 +232,10 @@ export default async function TaskDetailPage({
   ]);
   // A task made from an agent's proposal keeps the mark the proposal had (D4).
   const proposalOrigin = await getTaskProposalOrigin(viewing, id);
+  // A task an agent created directly carries the mark on its own row (D4).
+  const createdViaAgent = taskRow.createdViaTokenId
+    ? ((await db.select({ label: agentToken.label }).from(agentToken).where(eq(agentToken.id, taskRow.createdViaTokenId)))[0] ?? null)
+    : null;
   // A milestone's day is written in terms of the task's event and phase
   // (src/lib/dates/day-labeler.ts), or the phase the milestone points at. The
   // page already shows the task's event in its chip, so the label leaves the
@@ -637,6 +641,13 @@ export default async function TaskDetailPage({
             <EffortChip summary={effortSummary(taskRow.effort, taskRow.effortMagnitude)} />
             <CapacityChip held={seatedCount} capacity={taskRow.capacity} critical={taskRow.critical} />
             {communityRow.cyclesEnabled && <CycleChip name={taskCycle ? taskCycle.name : "not event-scoped"} />}
+            {createdViaAgent && (
+              <span
+                title={`An agent created this task on ${memberNameById.get(taskRow.createdBy) ?? "a member"}'s connection "${createdViaAgent.label}", in their name. Its words are the agent's until a person has changed them.`}
+              >
+                <Tag tone="warning">Created by an agent</Tag>
+              </span>
+            )}
             {proposalOrigin && (
               <span title="This task was made from a proposal an agent wrote. Its title and description are the agent's words unless the reviewer changed them.">
                 <Tag tone="warning">Began as an agent&rsquo;s proposal</Tag>
@@ -735,7 +746,14 @@ export default async function TaskDetailPage({
           <ul className="mt-2 flex flex-col gap-1 text-[length:var(--text-body)] text-[var(--text)]">
             {taskChanges.map((c) => (
               <li key={c.key}>
-                <span className="font-medium">{c.actorName}</span> {c.lines.join("; ")}{" "}
+                <span className="font-medium">{c.actorName}</span>
+                {c.viaAgentLabel !== null && (
+                  <>
+                    {" "}
+                    <Tag tone="warning">through an agent</Tag> (connection &ldquo;{c.viaAgentLabel}&rdquo;)
+                  </>
+                )}{" "}
+                {c.lines.join("; ")}{" "}
                 <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">· {clock.date(c.at)}</span>
               </li>
             ))}

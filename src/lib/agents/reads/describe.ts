@@ -77,9 +77,8 @@ export async function describeCommunity(ctx: AgentContext) {
         .map((p) => ({ id: p.id, name: p.name, order: p.order, start_date: p.startDate, end_date: p.endDate })),
       ...untrustedFields(null, ["name", "phases[].name"]),
     })),
-    // The authoring vocabulary. Read-only here: nothing in this version
-    // creates a task, but a client that goes on to propose one in the app
-    // wants the same words the app uses.
+    // The authoring vocabulary: the same words the app uses, for a client that
+    // proposes a task or, with the member's authority, creates one.
     vocabulary: {
       effort: taskEffortEnum.enumValues,
       effort_magnitude: {
@@ -91,6 +90,28 @@ export async function describeCommunity(ctx: AgentContext) {
       status: taskStatusEnum.enumValues,
       requirement_types: requirementTypeEnum.enumValues,
       requirement_modes: requirementModeEnum.enumValues,
+      // What goes in a requirement, by type (docs/plans/mcp-interface-plan.md
+      // §5.2). The app's own schema takes ids; the task-writing tools take a tier
+      // by its name and map it.
+      requirement_values: {
+        tier: { tier: "the tier's name" },
+        language: { language: "a language, as members state it (for example \"Spanish\")" },
+        completed_task: { task_id: "the id of an existing task the member must have finished" },
+        custom: { flag: "a tag a member carries (for example \"forklift\")" },
+      },
+      // The two forms a milestone's date takes, as the app's own schema has them.
+      milestone_dates: {
+        absolute: { type: "absolute", date: "YYYY-MM-DD" },
+        relative: {
+          type: "relative",
+          date: "YYYY-MM-DD, the day it falls on now",
+          parent: "cycle | phase, what the date is measured from",
+          phase_id: "optional, a phase of the task's own event, when parent is phase",
+          basis: "start | end | between, optional and given together with value",
+          value: "whole number of days from the basis, optional and given together with basis",
+        },
+        is_deadline: "a milestone may be flagged as the task's deadline; at most one per task is",
+      },
     },
     tags: [...new Set(tagRows.flatMap((r) => r.tags))].sort(),
     trait_axes: axes.map((a) => ({

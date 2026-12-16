@@ -66,17 +66,24 @@ export async function listRequirements(actor: Member, taskId: string) {
 // the callers that created the task themselves a moment ago and already
 // passed (or are exempt from) the curation check for it — see
 // TaskWriteOptions in crud.ts.
+//
+// `executor` is the transaction the caller is writing in, when the task may have
+// been made in it (docs/plans/mcp-interface-plan.md §5.3): every read about the
+// task goes through it, and the write nests in it as a savepoint. `viaTokenId`
+// is the connected-agent token the write came through (D4): it marks the log
+// row and the holders' notice.
 export async function createRequirement(
   actor: Member,
   taskId: string,
   input: CreateRequirementInput,
-  options: { skipCurationGate?: boolean } = {},
+  options: { skipCurationGate?: boolean; viaTokenId?: string; executor?: DbOrTx } = {},
 ) {
+  const executor = options.executor ?? db;
   await requireNotOnsiteLockedForCommunity(actor.communityId);
-  if (options.skipCurationGate) await requireTaskInCommunity(actor, taskId);
-  else await requireCuratorForTask(actor, taskId);
+  if (options.skipCurationGate) await requireTaskInCommunity(actor, taskId, executor);
+  else await requireCuratorForTask(actor, taskId, executor);
 
-  const [created] = await db.transaction(async (tx) => {
+  const [created] = await executor.transaction(async (tx) => {
     const rows = await tx
       .insert(requirement)
       .values({
@@ -89,11 +96,13 @@ export async function createRequirement(
     // A task made a moment ago has no holders to tell and no history worth
     // keeping yet (skipCurationGate); an edit to an existing one is logged.
     if (!options.skipCurationGate) {
-      await logRequirementChange(tx, actor, taskId, "created", null, rows[0]);
+      await logRequirementChange(tx, actor, taskId, "created", null, rows[0], options.viaTokenId);
     }
     return rows;
   });
-  if (!options.skipCurationGate) await tellHoldersAboutRequirement(actor, taskId, "created", null, created);
+  if (!options.skipCurationGate) {
+    await tellHoldersAboutRequirement(actor, taskId, "created", null, created, options.viaTokenId);
+  }
   return created;
 }
 
@@ -124,8 +133,9 @@ async function logRequirementChange(
   action: TaskFieldChange["action"],
   before: Requirement | null,
   after: Requirement | null,
+  viaTokenId?: string,
 ) {
-  const ref = await getTaskRef(taskId);
+  const ref = await getTaskRef(taskId, tx);
   if (!ref) return;
   const change: TaskFieldChange = {
     field: "requirement",
@@ -133,7 +143,7 @@ async function logRequirementChange(
     oldValue: before ? await requirementPhrase(tx, before) : null,
     newValue: after ? await requirementPhrase(tx, after) : null,
   };
-  await recordTaskStructureChange(tx, actor, ref, [change]);
+  await recordTaskStructureChange(tx, actor, ref, [change], viaTokenId);
 }
 
 async function tellHoldersAboutRequirement(
@@ -142,12 +152,15 @@ async function tellHoldersAboutRequirement(
   action: TaskFieldChange["action"],
   before: Requirement | null,
   after: Requirement | null,
+  viaTokenId?: string,
 ) {
   const ref = await getTaskRef(taskId);
   if (!ref) return;
   const verb = action === "created" ? "added" : action === "deleted" ? "removed" : "changed";
   const subject = await requirementPhrase(db, (after ?? before)!);
-  await notifyTaskHolders(actor, ref, `changed this task's requirements: ${verb} '${subject}'`);
+  await notifyTaskHolders(actor, ref, `changed this task's requirements: ${verb} '${subject}'`, {
+    viaAgent: viaTokenId !== undefined,
+  });
 }
 
 export async function updateRequirement(

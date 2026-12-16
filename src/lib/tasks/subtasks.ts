@@ -30,7 +30,14 @@ export const splitSubtaskInput = createTaskInput.omit({
 });
 export type SplitSubtaskInput = z.infer<typeof splitSubtaskInput>;
 
-export async function splitSubtask(actor: Member, parentTaskId: string, input: SplitSubtaskInput) {
+// `options.viaTokenId` is the connected-agent token the split came through (D4):
+// the subtask carries it as `created_via_token_id`, like any task an agent makes.
+export async function splitSubtask(
+  actor: Member,
+  parentTaskId: string,
+  input: SplitSubtaskInput,
+  options: { viaTokenId?: string } = {},
+) {
   const [parent] = await db
     .select()
     .from(task)
@@ -79,6 +86,7 @@ export async function splitSubtask(actor: Member, parentTaskId: string, input: S
   }, undefined, {
     // Authorized by the holder-or-curator check above.
     skipCurationGate: true,
+    viaTokenId: options.viaTokenId,
   });
 }
 

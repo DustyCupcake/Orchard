@@ -3,6 +3,7 @@ import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag, type Tone } from "
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
 import { AGENT_AREA_LABELS, AGENT_AREA_READS, AGENT_AREA_WRITES, areasOpenToAgents, parseScope } from "@/lib/agents/areas";
 import { listOwnMcpCalls } from "@/lib/agents/call-log";
+import { describeCurationForMember, resolveCurationSummary } from "@/lib/agents/reads/curation";
 import { agentSettingsOf } from "@/lib/agents/settings";
 import { listOwnAgentTokens, type AgentTokenStatus } from "@/lib/agents/tokens";
 import { getCommunity } from "@/lib/settings";
@@ -34,13 +35,17 @@ export default async function AgentSection({ member }: { member: Member }) {
   const settings = agentSettingsOf(communityRow);
   const open = areasOpenToAgents(communityRow);
   const waiting = tokens.filter((t) => t.status === "paused_notice");
+  // The member's current curation, read out beside the Tasks write tick: what
+  // writing there lets an agent do depends on what they could do themselves.
+  const curationSentence =
+    settings.access === "read_write" && open.includes("tasks") ? describeCurationForMember(await resolveCurationSummary(member)) : null;
 
   return (
     <section className="mt-8" id="connected-agents">
       <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Connected agents</h2>
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Connect an AI assistant, such as Claude Code, to read your community&rsquo;s tasks for you, and, if you and your community allow it, to
-        propose tasks and comment on them. It acts as you and can see what you can see, within what your community has opened to agents.
+        propose tasks, comment on them, and create and change tasks where you could yourself. It acts as you and can see what you can see, within what your community has opened to agents.
       </p>
 
       {waiting.length > 0 && (
@@ -83,7 +88,10 @@ export default async function AgentSection({ member }: { member: Member }) {
                 label: AGENT_AREA_LABELS[a],
                 reads: AGENT_AREA_READS[a],
                 // Offered only where the community lets agents write at all and the area has something to write.
-                writes: settings.access === "read_write" ? AGENT_AREA_WRITES[a] : null,
+                writes:
+                  settings.access === "read_write"
+                    ? [AGENT_AREA_WRITES[a], a === "tasks" ? curationSentence : null].filter(Boolean).join(" ") || null
+                    : null,
               }))}
               canWrite={settings.access === "read_write"}
               notice={settings.notice}

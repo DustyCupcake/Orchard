@@ -1,4 +1,5 @@
-import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { community } from "./community";
 import { member } from "./member";
 
@@ -44,6 +45,13 @@ export const agentToken = pgTable("agent_token", {
   // token, or since (D13 point 3). A token whose version is below
   // community.agent_notice_required_version is paused until re-confirmed.
   acknowledgedNoticeVersion: integer("acknowledged_notice_version").notNull().default(0),
+  // True for a token that already held `tasks:write` when direct task authoring
+  // reached it (docs/plans/mcp-interface-plan.md D3, §10 Q7): its member is owed
+  // one notification that the connection can now create and change tasks, and
+  // the claim that clears this flag is what makes it one. Set once, by migration
+  // 0148, for the tokens that existed then; never set by anything else, so a
+  // token made later (whose form already said what it does) is never told.
+  authoringNoticePending: boolean("authoring_notice_pending").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -75,10 +83,18 @@ export const mcpCallLog = pgTable(
     // Bounded: the argument names and short scalar values, never member-written
     // text beyond a length cap (src/lib/agents/call-log.ts).
     summary: jsonb("summary"),
-    // For the write tools that follow (a retry returns the first result).
+    // For the write tools that can be retried (create_task, plan_tasks): the
+    // first call stores its result here under the client's key and a repeat
+    // returns it. Unique per token while set (migration 0148), so two parallel
+    // retries cannot both record it.
     idempotencyKey: text("idempotency_key"),
     result: jsonb("result"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("mcp_call_log_token_created_idx").on(t.tokenId, t.createdAt)],
+  (t) => [
+    index("mcp_call_log_token_created_idx").on(t.tokenId, t.createdAt),
+    uniqueIndex("mcp_call_log_token_idempotency_uidx")
+      .on(t.tokenId, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
+  ],
 );

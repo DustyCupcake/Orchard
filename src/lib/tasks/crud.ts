@@ -1,7 +1,7 @@
 import { requireNoAdminInAnotherOpenEvent } from "../admin-succession";
 import { and, arrayContains, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
-import { db, type Tx } from "@/db";
+import { db, type DbOrTx, type Tx } from "@/db";
 import {
   branch,
   browseInterest,
@@ -96,9 +96,10 @@ function requireEndorsementFields(openness: string, browsePeriodEnd: Date | null
 async function validateCycleBelongsToCommunity(
   actor: Member,
   cycleId: string | null | undefined,
+  executor: DbOrTx = db,
 ): Promise<{ id: string } | null> {
   if (!cycleId) return null;
-  const [cycleRow] = await db
+  const [cycleRow] = await executor
     .select({ id: cycle.id })
     .from(cycle)
     .where(and(eq(cycle.id, cycleId), eq(cycle.communityId, actor.communityId)));
@@ -113,9 +114,10 @@ async function validatePhaseBelongsToCycle(
   actor: Member,
   cycleId: string | null,
   phaseId: string | null | undefined,
+  executor: DbOrTx = db,
 ): Promise<void> {
   if (!phaseId) return;
-  const [phaseRow] = await db
+  const [phaseRow] = await executor
     .select({ cycleId: phase.cycleId })
     .from(phase)
     .where(eq(phase.id, phaseId));
@@ -134,8 +136,19 @@ async function validatePhaseBelongsToCycle(
 // a poll organizer's two auto-created tasks, the system-made accompaniment
 // task, a proposal activation that was just checked with requireCuratorFor.
 // Never pass it from a route or a form handler.
+//
+// `viaTokenId` and `executor` are for the MCP layer and the functions that
+// compose these writes (docs/plans/mcp-interface-plan.md §5.3, D4); like
+// `skipCurationGate` they are never a field of a zod input, so no request body
+// can set them. `viaTokenId` is the connected-agent token the write came
+// through: createTask stamps it on the task. `executor` is the transaction to
+// write in (and to read in: a task made earlier in the same uncommitted
+// transaction is invisible to any other connection); the default is the global
+// connection, so every existing caller is unchanged.
 export interface TaskWriteOptions {
   skipCurationGate?: boolean;
+  viaTokenId?: string;
+  executor?: DbOrTx;
 }
 
 // createdByMemberId defaults to the actor — the one exception is
@@ -152,7 +165,8 @@ export async function createTask(
   createdByMemberId?: string,
   options: TaskWriteOptions = {},
 ) {
-  const [branchRow] = await db
+  const executor = options.executor ?? db;
+  const [branchRow] = await executor
     .select()
     .from(branch)
     .where(and(eq(branch.id, input.branchId), eq(branch.communityId, actor.communityId)));
@@ -160,8 +174,8 @@ export async function createTask(
     throw new NotFoundError("Branch not found in your community");
   }
 
-  await validateCycleBelongsToCommunity(actor, input.cycleId);
-  await validatePhaseBelongsToCycle(actor, input.cycleId ?? null, input.phaseId);
+  await validateCycleBelongsToCommunity(actor, input.cycleId, executor);
+  await validatePhaseBelongsToCycle(actor, input.cycleId ?? null, input.phaseId, executor);
 
   if (!options.skipCurationGate) {
     await requireCuratorFor(actor, { branchId: input.branchId, cycleId: input.cycleId ?? null });
@@ -179,7 +193,7 @@ export async function createTask(
   const capacity =
     input.capacity !== undefined ? input.capacity : openness === "community_endorsed" ? null : 1;
 
-  const [created] = await db
+  const [created] = await executor
     .insert(task)
     .values({
       communityId: actor.communityId,
@@ -198,6 +212,7 @@ export async function createTask(
       critical: input.critical ?? false,
       browsePeriodEnd,
       createdBy: createdByMemberId ?? actor.id,
+      createdViaTokenId: options.viaTokenId ?? null,
     })
     .returning();
 
@@ -379,8 +394,8 @@ export async function listTasksWithAssignments(
   return withRequirements;
 }
 
-export async function getTask(actor: Member, taskId: string) {
-  const [row] = await db
+export async function getTask(actor: Member, taskId: string, executor: DbOrTx = db) {
+  const [row] = await executor
     .select()
     .from(task)
     .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)));
@@ -388,7 +403,7 @@ export async function getTask(actor: Member, taskId: string) {
     throw new NotFoundError("Task not found");
   }
 
-  const assignments = await db
+  const assignments = await executor
     .select()
     .from(taskAssignment)
     .where(eq(taskAssignment.taskId, taskId));
@@ -447,14 +462,25 @@ function changesContent(existing: typeof task.$inferSelect, input: UpdateTaskInp
 // concurrent move or claim cannot change the placement or holders between the
 // curation check and the write (security review L2). Lock order is advisory
 // then row, the same as addPermissionGrant.
-export async function updateTask(actor: Member, taskId: string, input: UpdateTaskInput) {
+//
+// `options.viaTokenId` is the connected-agent token the edit came through, if it
+// did (D4): the structural rows it writes carry it, and the holders' notice says
+// the change was made through an agent.
+export async function updateTask(
+  actor: Member,
+  taskId: string,
+  input: UpdateTaskInput,
+  options: { viaTokenId?: string } = {},
+) {
   const pending: { changes: TaskFieldChange[] } = { changes: [] };
-  const updated = await updateTaskInTx(actor, taskId, input, pending);
+  const updated = await updateTaskInTx(actor, taskId, input, pending, options.viaTokenId);
   // One notice for the whole edit, after it has committed (permissions
   // overhaul §2.5): holders can push back, and never hear it once per field.
   if (pending.changes.length > 0) {
     const labels = pending.changes.map((c) => describeFieldChange(c));
-    await notifyTaskHolders(actor, { id: updated.id, title: updated.title }, `changed this task: ${labels.join("; ")}`);
+    await notifyTaskHolders(actor, { id: updated.id, title: updated.title }, `changed this task: ${labels.join("; ")}`, {
+      viaAgent: options.viaTokenId !== undefined,
+    });
   }
   return updated;
 }
@@ -464,6 +490,7 @@ async function updateTaskInTx(
   taskId: string,
   input: UpdateTaskInput,
   pending: { changes: TaskFieldChange[] },
+  viaTokenId?: string,
 ) {
   return db.transaction(async (tx) => {
     await lockPermissionGrantTask(tx, taskId);
@@ -632,7 +659,7 @@ async function updateTaskInTx(
 
     if (structuralChange) {
       const changes = await describeStructuralChanges(tx, existing, updated);
-      await recordTaskStructureChange(tx, actor, { id: updated.id, title: updated.title }, changes);
+      await recordTaskStructureChange(tx, actor, { id: updated.id, title: updated.title }, changes, viaTokenId);
       pending.changes = changes;
     }
 

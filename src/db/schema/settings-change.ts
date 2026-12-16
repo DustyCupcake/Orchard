@@ -1,4 +1,5 @@
 import { boolean, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { agentToken } from "./agent";
 import { community } from "./community";
 import { member } from "./member";
 
@@ -113,5 +114,10 @@ export const settingsChange = pgTable("settings_change", {
   valuesWithheld: boolean("values_withheld").notNull().default(false),
   oldValue: jsonb("old_value"),
   newValue: jsonb("new_value"),
+  // The connected-agent token the change came through, when one did
+  // (docs/plans/mcp-interface-plan.md D4, §10 Q4): the actor is still the
+  // member, and this is what lets the task's "Changes" list say "through an
+  // agent". Null for every change made in the app.
+  viaTokenId: uuid("via_token_id").references(() => agentToken.id, { onDelete: "set null" }),
   changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
 });

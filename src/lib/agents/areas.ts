@@ -25,7 +25,7 @@ export const AGENT_AREA_READS: Record<AgentArea, string> = {
 // where this is set, so a token never holds a `write` scope nothing can use.
 export const AGENT_AREA_WRITES: Record<AgentArea, string | null> = {
   tasks:
-    "Propose tasks and comment on tasks, in your name. A proposal waits for a person to review it before anything lands on the board; a comment appears at once, marked as written by an agent. It can't create, change, claim or finish tasks.",
+    "Propose tasks, comment on tasks, and create and change tasks wherever you could in Orchard, all in your name and marked as written by an agent. A proposal waits for a person to review it; a comment, a new task or a change to one appears at once. It can't delete tasks, attach permissions to them, or claim, release or finish them.",
 };
 
 // Areas that belong to a module the community can switch off. An area whose

@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { member, openPermissionGrant, permissionGrant, task, taskAssignment } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { isModuleOpenToEveryone, type PermissionModuleKey } from "./permissions";
@@ -160,6 +160,19 @@ export async function isCuratorFor(
   return isAdmin(actor);
 }
 
+// What this actor's curation reaches, as the gate itself sees it: the coverage
+// (open to everyone, the founder's stand-in, community-wide, these branches and
+// events) and whether Admin is their fallback (`isCuratorFor`'s last step). For a
+// read-only answer to "what would I be allowed to do here?" — whoami's curation
+// block, the token form's sentence — built from the same two functions the gate
+// calls, so it cannot be a second opinion that drifts from it.
+export async function resolveCurationReach(
+  actor: Member,
+): Promise<{ coverage: CurationCoverage; adminFallback: boolean }> {
+  const coverage = await resolveCurationCoverage(actor);
+  return { coverage, adminFallback: await isAdmin(actor) };
+}
+
 // "Does this actor curate *anywhere*?" — for a control whose placement is
 // chosen afterwards (the proposal activation form), where the server still
 // gates the placement actually picked. Open, community-wide, any branch or
@@ -217,8 +230,11 @@ export async function curationChecker(
 // The task's own placement is what its requirements, dependencies and
 // structure are curated at. NotFound first, so a task in another community
 // reads as missing rather than forbidden.
-export async function requireCuratorForTask(actor: Member, taskId: string): Promise<void> {
-  const [row] = await db
+//
+// `executor` is the transaction the caller is writing in, when the task may have
+// been made in it and not yet committed.
+export async function requireCuratorForTask(actor: Member, taskId: string, executor: DbOrTx = db): Promise<void> {
+  const [row] = await executor
     .select({ branchId: task.branchId, cycleId: task.cycleId })
     .from(task)
     .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)));
