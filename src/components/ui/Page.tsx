@@ -6,8 +6,9 @@ import type { ReactNode } from "react";
 // number. Fourteen different max-widths (480 to 1180px) is what that freedom
 // produced; see docs/ui-guidelines.md §3 for which screen type takes which.
 //
-// It must stay a <main>: AppShell's View-as guard finds the page's forms
-// through document.querySelector("main").
+// A <div>, not a <main>: AppShell already renders the one <main> (the
+// skip-link target, and where its View-as guard looks for forms). Pages used
+// to render a second <main> nested inside it, which HTML does not allow.
 
 export type PageWidth = "form" | "content" | "wide";
 
@@ -28,9 +29,9 @@ export default function Page({
   children: ReactNode;
 }) {
   return (
-    <main className={`mx-auto w-full ${PAGE_WIDTH_CLASS[width]} px-6 py-10 md:px-12 md:py-14`}>
+    <div className={`mx-auto w-full ${PAGE_WIDTH_CLASS[width]} px-6 py-10 md:px-12 md:py-14`}>
       {header}
       {children}
-    </main>
+    </div>
   );
 }

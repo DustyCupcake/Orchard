@@ -8,6 +8,8 @@ import { Banner, BUTTON_PRIMARY, Tag } from "@/components/ui/kit";
 import FieldPreview, { toPreviewShape } from "@/components/FieldPreview";
 import { submitQuestionResponseAction } from "./actions";
 import { requestTime } from "@/lib/request-time";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -39,8 +41,8 @@ export default async function InputRoundsPage({
   const reminderDue = nextCutoffAt ? nextCutoffAt.getTime() - requestTime() < MS_PER_DAY : false;
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Input round</h1>
+    <Page width="content">
+      <PageHeader title="Input round" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Small, task-specific questions batch on a fixed cadence rather than pinging you one at a
         time — pose one from any task&rsquo;s detail page any time; answer everything currently
@@ -104,6 +106,6 @@ export default async function InputRoundsPage({
           </div>
         ))}
       </div>
-    </main>
+    </Page>
   );
 }

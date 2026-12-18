@@ -32,6 +32,8 @@ import {
 } from "./actions";
 import SelectField from "@/components/ui/SelectField";
 import { getViewerClock } from "@/lib/view-clock";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -138,8 +140,8 @@ export default async function ApplicationsPage({
       : [];
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "3rem", maxWidth: 760 }}>
-      <h1>Applications</h1>
+    <Page width="content">
+      <PageHeader title="Applications" />
 
       {!moduleOn && (
         <p style={{ color: "#666" }}>
@@ -498,7 +500,7 @@ export default async function ApplicationsPage({
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { emergencyAccessLog, member } from "@/db/schema";
@@ -10,6 +10,8 @@ import { getMostRecentActivation, listEmergencyAnswers } from "@/lib/emergency-a
 import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { activateEmergencyAccessAction, addEmergencyAccessExplanationAction } from "./actions";
 import { requestTime } from "@/lib/request-time";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 type EmergencyAccessLogRow = typeof emergencyAccessLog.$inferSelect;
 
@@ -45,16 +47,7 @@ export default async function MemberPage({
     .where(eq(member.id, id));
 
   if (!target || target.communityId !== viewing.communityId) {
-    return (
-      <main className="mx-auto max-w-[480px] px-6 py-10 md:px-12 md:py-14">
-        <Link href="/members" className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-          ← Back to members
-        </Link>
-        <div className="mt-4">
-          <Banner tone="danger">Member not found.</Banner>
-        </div>
-      </main>
-    );
+    notFound();
   }
 
   const visibleMethods = await getVisibleContactMethods(viewing, target.id);
@@ -84,11 +77,8 @@ export default async function MemberPage({
   }
 
   return (
-    <main className="mx-auto max-w-[480px] px-6 py-10 md:px-12 md:py-14">
-      <Link href="/members" className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-        ← Back to members
-      </Link>
-      <h1 className="mt-2 text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">{target.name}</h1>
+    <Page width="content">
+      <PageHeader title={target.name} back={{ href: "/members", label: "Members" }} />
       {error && (
         <div className="mt-4">
           <Banner tone="danger">{error}</Banner>
@@ -200,6 +190,6 @@ export default async function MemberPage({
           </button>
         </form>
       </section>
-    </main>
+    </Page>
   );
 }

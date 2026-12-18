@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slice A built 2026-12-18** on `feat/ui-frame` (see "A as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A and B built 2026-12-18** on `feat/ui-frame` (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -157,13 +157,46 @@ onto `Page`, with the way back in `PageHeader`'s `back` slot instead of a ghost 
 back button the product owner reported. `BudgetScreen.tsx`'s own Cancel-in-actions is left for slice D.
 
 **Not done in A, deliberately:**
-- **Touch targets** (§12's 40px on coarse pointers). It means making every `BUTTON_*` an `inline-flex` with a
-  min-height, which changes how every button and button-styled link lays out; it goes with slice B, where every page
-  gets a before/after screenshot anyway.
+- **Touch targets** (§12's 40px on coarse pointers) — done in B.
 - **Pages that throw `NotFoundError` instead of calling `notFound()`.** `/tasks/[id]` with an unknown id lets the
   `AppError` escape `getTask`, so it lands on the new error page ("This page didn't load") rather than the not-found
-  page. That was already the behaviour (it used to be Next's bare default error page); slice B should map
-  `NotFoundError` to `notFound()` in each detail page as it migrates.
+  page. That was already the behaviour (it used to be Next's bare default error page) — fixed in B.
 
 **Found while verifying:** `BUTTON_DESTRUCTIVE` set white text on `--danger`, which in the dark theme is a pale red
 (#f08a80): 2.4:1. It now uses `--danger-fg` (white in light, the page background in dark, about 8:1).
+
+## B as built (2026-12-18)
+
+Every `(app)` page (62 files, plus `BudgetScreen.tsx` and `DocPageShell.tsx`) renders `<Page width=…>` and a
+`PageHeader`; no page writes its own `<main>` or `max-w-[…]` frame any more. Done by four Sonnet workers on disjoint
+page groups against one brief, then reviewed and checked centrally.
+
+- **Widths.** `wide`: board, calendar, tasks/[id], members/data, spatial-planning, recruitment/availability,
+  budget import. `form`: propose, tasks/[id]/edit, members/import, assemblies/new, scheduling-polls/new,
+  documentation/new, documentation/[id], documentation/orchard (+ its pages), profile/notifications, feedback,
+  task-pack import, budget edit. Everything else `content`. `/profile` went from 480px to 880 (it is split into
+  sub-screens in slice C).
+- **Back links** in the header slot on every child page (members/[id], members/import, members/data, assemblies/*,
+  scheduling-polls/*, tasks/[id] → Board, tasks/[id]/edit → the task, propose → Board, contribution/[id],
+  documentation/*, kitchen/recipes/*, recruitment/availability, recruitment/mediation, community-check,
+  profile/notifications, budget/contributions, event settings → Manage events, task-pack import). The old hand-rolled
+  `←` links and every "Back" button in header actions are gone, except `BudgetScreen`'s compose-mode Cancel buttons
+  (slice D).
+- **One `<main>`.** AppShell already renders the page's `<main>`; every page rendered a second one inside it. `Page`
+  is a `<div>`, and so are the `(app)` loading/error/not-found pages.
+- **Not found.** Detail pages map `NotFoundError` to `notFound()`: tasks/[id], tasks/[id]/edit, contribution/[id],
+  scheduling-polls/[id], assemblies/[id], documentation/[id]; members/[id] now calls `notFound()` instead of an inline
+  "Member not found." banner.
+- **Messages under the header.** Error/success banners that rendered above the title (event settings, tasks/[id],
+  tasks/[id]/edit, recipe detail, documentation/[id]) now sit below it, so the back link is always the first thing.
+- **Touch targets.** `BUTTON_*` get `pointer-coarse:py-2.5` (≈42px) and `BUTTON_ICON` 44px on touch screens —
+  padding, not min-height, so button-styled inline links lay out as before. The `⋯` `ActionMenu` trigger (28px)
+  goes to 44px too.
+- **Calendar** month grid scrolls in its own box on narrow screens.
+
+Verified in the browser against a throwaway database: 44 routes loaded for real (one `<main>` each, the intended
+width, the intended back link; unknown task/member/poll ids render "Not found"); screenshots of the task page and
+`/profile` on desktop and `/board` at 375px (buttons 42.5px, no horizontal overflow); no server errors.
+
+**Still open from B's scope:** pages whose header has more than one filled primary (profile, tasks/[id], event
+settings, kitchen, messages) are unchanged — they become right as their forms move to their own screens (C, D, F).

@@ -26,6 +26,8 @@ import { requestTime } from "@/lib/request-time";
 import { getObjectionForConflictReport } from "@/lib/tasks";
 import { pauseHolderGrantsAction, resumeHolderGrantsAction } from "@/app/(app)/tasks/[id]/actions";
 import Link from "next/link";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -85,8 +87,8 @@ export default async function ConflictReportsPage({
   );
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Conflict management</h1>
+    <Page width="content">
+      <PageHeader title="Conflict management" />
 
       {!moduleOn && (
         <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -273,6 +275,6 @@ export default async function ConflictReportsPage({
           </section>
         </>
       )}
-    </main>
+    </Page>
   );
 }

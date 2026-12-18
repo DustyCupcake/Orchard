@@ -5,7 +5,7 @@
 // add their own loading.tsx next to them.
 export default function Loading() {
   return (
-    <main className="mx-auto w-full max-w-[880px] px-6 py-10 md:px-12 md:py-14" aria-busy="true">
+    <div className="mx-auto w-full max-w-[880px] px-6 py-10 md:px-12 md:py-14" aria-busy="true">
       <span className="sr-only" role="status">
         Loading…
       </span>
@@ -18,6 +18,6 @@ export default function Loading() {
           ))}
         </div>
       </div>
-    </main>
+    </div>
   );
 }

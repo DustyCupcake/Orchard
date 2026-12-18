@@ -1,3 +1,5 @@
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
@@ -70,8 +72,8 @@ export default async function QuestionsPage({
   );
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Your questions</h1>
+    <Page width="content">
+      <PageHeader title="Your questions" />
       <p className="mb-6 mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Things your community has asked about you. Answer what you can — &ldquo;I don&rsquo;t know
         yet&rdquo; is a real answer and is never held against you. Anything already answered lives on
@@ -139,6 +141,6 @@ export default async function QuestionsPage({
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

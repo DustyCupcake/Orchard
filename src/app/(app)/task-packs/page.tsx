@@ -6,6 +6,7 @@ import { listTaskPacks } from "@/lib/task-packs";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, CARD } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
 import { archiveTaskPackAction, importTaskPackFromFileAction, unarchiveTaskPackAction } from "./actions";
+import Page from "@/components/ui/Page";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function TaskPacksPage({
   const archived = packs.filter((p) => p.archivedAt);
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Task Packs"
         description={
@@ -101,6 +102,6 @@ export default async function TaskPacksPage({
           </ul>
         </section>
       )}
-    </main>
+    </Page>
   );
 }

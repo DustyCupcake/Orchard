@@ -1,3 +1,5 @@
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
@@ -81,9 +83,8 @@ export default async function SpatialPlanningPage({
 
   if (moduleOn && resolution.kind === "ambiguous") {
     return (
-      <main className="mx-auto max-w-[1100px] px-6 py-10 md:px-12 md:py-14">
-        <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Spatial planning</h1>
-        <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">Scoped to multiple active events — pick one to see its layout:</p>
+      <Page width="wide">
+        <PageHeader title="Spatial planning" description="Scoped to multiple active events — pick one to see its layout:" />
         <div className="mt-4 flex flex-wrap gap-2">
           {resolution.candidates.map((c) => (
             <form key={c.id} action={switchToLinkedScopeAction}>
@@ -95,7 +96,7 @@ export default async function SpatialPlanningPage({
             </form>
           ))}
         </div>
-      </main>
+      </Page>
     );
   }
   const currentCycle = resolution.kind === "resolved" ? resolution.cycle : null;
@@ -151,8 +152,8 @@ export default async function SpatialPlanningPage({
     : [[], []];
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Spatial planning</h1>
+    <Page width="wide">
+      <PageHeader title="Spatial planning" />
 
       {!moduleOn && (
         <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -340,6 +341,6 @@ export default async function SpatialPlanningPage({
           )}
         </section>
       )}
-    </main>
+    </Page>
   );
 }

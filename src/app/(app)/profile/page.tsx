@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import { getViewerClock } from "@/lib/view-clock";
 import { eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -160,8 +162,8 @@ export default async function ProfilePage({
   const deliveryAddressIsLogin = !primaryRow || primaryRow.value !== deliveryAddress;
 
   return (
-    <main className="mx-auto max-w-[480px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Your profile</h1>
+    <Page width="content">
+      <PageHeader title="Your profile" />
       {error && (
         <div className="mt-4">
           <Banner tone="danger">{error}</Banner>
@@ -667,6 +669,6 @@ export default async function ProfilePage({
           to the member themselves: a View-as session reads the viewed member's
           profile, and must not list their tokens. */}
       {real.id === viewing.id && <AgentSection member={viewing} />}
-    </main>
+    </Page>
   );
 }

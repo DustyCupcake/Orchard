@@ -12,6 +12,8 @@ import EffortFields from "@/components/EffortFields";
 import AxisScaleField from "@/components/AxisScaleField";
 import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { submitProposal } from "./actions";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -48,8 +50,8 @@ export default async function ProposePage({
   const traitAxes = traitAxesRaw.filter((a) => a.key !== COMMITMENT_PREFERENCE_AXIS_KEY);
 
   return (
-    <main className="mx-auto max-w-[520px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Propose a task</h1>
+    <Page width="form">
+      <PageHeader title="Propose a task" back={{ href: "/board", label: "Board" }} />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Just a title and a rough description is enough — no need to know its branch, tags, or
         criticality. Whoever does branch coordination will fill that in when they review it.
@@ -161,6 +163,6 @@ export default async function ProposePage({
           Submit proposal
         </button>
       </form>
-    </main>
+    </Page>
   );
 }

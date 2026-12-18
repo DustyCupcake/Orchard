@@ -448,7 +448,7 @@ Living checklist — update it in the same commit whenever a page/piece moves fr
 The styling pass put every page on the tokens; it did not make the pages agree about *structure* — fourteen page widths, four places for a back link, forms inside `<details>`, a body swapped for a form under `?compose=`. Those rules (screen types, the page frame, where an action lives, form screens, states, feedback, confirmation) are in [`docs/ui-guidelines.md`](../ui-guidelines.md), and the work to apply them is [`docs/plans/ui-consistency-plan.md`](../plans/ui-consistency-plan.md). This file stays the authority on the visual foundations.
 
 **Frame primitives (slice A, 2026-12-18)** — in `src/components/ui/`:
-- `Page` — the page's `<main>`, with `width="form" | "content" | "wide"` (720 / 880 / 1180px) and the shell padding. Replaces the hand-typed `<main className="mx-auto max-w-[…] px-6 py-10 md:px-12 md:py-14">`. It must stay a `<main>`: AppShell's View-as guard finds forms through it.
+- `Page` — the page's content column (a `<div>`: AppShell renders the one `<main>`), with `width="form" | "content" | "wide"` (720 / 880 / 1180px) and the shell padding. Replaces the hand-typed `<main className="mx-auto max-w-[…] px-6 py-10 md:px-12 md:py-14">`.
 - `PageHeader` — gained `back={{ href, label }}` (top left, above the title) and `breadcrumbs` (for three-deep pages). The way back never goes in `actions`.
 - `Section` — h2 + optional description + optional section action, 32px apart.
 - `Form.tsx` — `Field` (label, hint, error under the control; wires `id`/`aria-describedby`/`aria-invalid` onto its one child, no hooks so it works in Server Components), `Fieldset`, `FormActions` (submit + Cancel link).
@@ -457,4 +457,5 @@ The styling pass put every page on the tokens; it did not make the pages agree a
 - `ConfirmDialog` — native `alertdialog`, Cancel focused, confirm submits a Server Action form; replaces `window.confirm`.
 - `RadioField` in `kit.tsx`.
 - App-level `loading.tsx`, `error.tsx`, `not-found.tsx` under `(app)`, and a root `not-found.tsx` for unmatched URLs.
+- Slice B moved every `(app)` page onto `Page` + `PageHeader` (widths and back links listed in the plan's "B as built"), and gave `BUTTON_*` touch-screen padding (`pointer-coarse:py-2.5`).
 - A `:focus-visible` ring in accent 1 for every interactive element (base layer, so `INPUT`'s own focus border still wins), and `--danger-fg` for text on a filled danger button — the dark theme's pale red with white text was 2.4:1.

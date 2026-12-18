@@ -11,6 +11,7 @@ import {
   type MediationItem,
   type MediationMember,
 } from "@/lib/recruitment/mediation";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import {
@@ -71,19 +72,20 @@ export default async function RecruitmentMediationPage({
   const communityRow = await getCommunityRow(actor.communityId);
   if (!isModuleEnabled(communityRow, "recruitment")) {
     return (
-      <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
-        <PageHeader title="Recruitment mediation" />
+      <Page width="content">
+        <PageHeader back={{ href: "/recruitment", label: "Recruitment" }} title="Recruitment mediation" />
         <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
           Recruitment is switched off for this community, so there is nothing to mediate.
         </p>
-      </main>
+      </Page>
     );
   }
 
   if (!(await isMediationMember(actor))) {
     return (
-      <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
+      <Page width="content">
         <PageHeader
+          back={{ href: "/recruitment", label: "Recruitment" }}
           title="Recruitment mediation"
           description="Concerns about who joins are handled by this community's mediation body."
         />
@@ -105,7 +107,7 @@ export default async function RecruitmentMediationPage({
             Back to recruitment
           </Link>
         </div>
-      </main>
+      </Page>
     );
   }
 
@@ -134,15 +136,11 @@ export default async function RecruitmentMediationPage({
     .join(" ");
 
   return (
-    <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
+        back={{ href: "/recruitment", label: "Recruitment" }}
         title="Recruitment mediation"
         description="Someone raised a concern about someone's arrival. It stands until it's talked through — a clock never ends it, and nobody is admitted or refused by a timer."
-        actions={
-          <Link href="/recruitment" className={BUTTON_SECONDARY}>
-            Back to recruitment
-          </Link>
-        }
       />
 
       {params.error && (
@@ -282,7 +280,7 @@ export default async function RecruitmentMediationPage({
           </div>
         </section>
       )}
-    </main>
+    </Page>
   );
 }
 

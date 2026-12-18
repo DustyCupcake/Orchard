@@ -15,7 +15,7 @@ export default function AppError({ error, retry }: { error: unknown; retry: () =
   const digest = error instanceof Error && "digest" in error ? String((error as { digest?: unknown }).digest ?? "") : "";
 
   return (
-    <main className="mx-auto w-full max-w-[720px] px-6 py-10 md:px-12 md:py-14">
+    <div className="mx-auto w-full max-w-[720px] px-6 py-10 md:px-12 md:py-14">
       <h1 className="text-[length:var(--text-display)] font-semibold text-[var(--text)]">This page didn&apos;t load</h1>
       <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Something went wrong on our side. Trying again often works; if it keeps happening, tell whoever looks after
@@ -34,6 +34,6 @@ export default function AppError({ error, retry }: { error: unknown; retry: () =
           Go to the dashboard
         </Link>
       </div>
-    </main>
+    </div>
   );
 }

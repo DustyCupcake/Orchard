@@ -1,3 +1,4 @@
+import Page from "@/components/ui/Page";
 import { and, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
@@ -78,11 +79,8 @@ export default async function SchedulePage({
 
   if (moduleOn && resolution.kind === "ambiguous") {
     return (
-      <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
-        <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Programme</h1>
-        <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-          Scoped to multiple active events — pick one to see its programme:
-        </p>
+      <Page width="content">
+        <PageHeader title="Programme" description="Scoped to multiple active events — pick one to see its programme:" />
         <div className="mt-4 flex flex-wrap gap-2">
           {resolution.candidates.map((c) => (
             <form key={c.id} action={switchToLinkedScopeAction}>
@@ -94,7 +92,7 @@ export default async function SchedulePage({
             </form>
           ))}
         </div>
-      </main>
+      </Page>
     );
   }
   const cycleId = resolution.kind === "resolved" ? resolution.cycle.id : null;
@@ -174,7 +172,7 @@ export default async function SchedulePage({
   const showOwnerOverlay = isOwner && gridRange !== null;
 
   return (
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Programme"
         actions={
@@ -465,6 +463,6 @@ export default async function SchedulePage({
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

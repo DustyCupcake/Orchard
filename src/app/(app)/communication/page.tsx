@@ -10,6 +10,7 @@ import { getPersonalFeed } from "@/lib/dashboard";
 import { Banner } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
 import { respondToNominationAction } from "./actions";
+import Page from "@/components/ui/Page";
 
 export const dynamic = "force-dynamic";
 
@@ -110,7 +111,7 @@ export default async function CommunicationPage({
     pollsNeedingMe.length > 0;
 
   return (
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Inbox"
         description="Everything that's waiting on you — questions to answer, messages sent your way, and feedback to give or review."
@@ -255,6 +256,6 @@ export default async function CommunicationPage({
           ))}
         </Section>
       )}
-    </main>
+    </Page>
   );
 }

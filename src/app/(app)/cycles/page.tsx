@@ -1,3 +1,4 @@
+import Page from "@/components/ui/Page";
 import { and, desc, eq, ilike, isNotNull } from "drizzle-orm";
 import { getViewerClock } from "@/lib/view-clock";
 import { redirect } from "next/navigation";
@@ -45,7 +46,7 @@ export default async function CyclesSearchPage({
     : [];
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Find a closed event"
         description="A closed event stays fully reachable, read-only — it just never appears in the nav switcher's default view."
@@ -76,6 +77,6 @@ export default async function CyclesSearchPage({
           ))}
         </ul>
       )}
-    </main>
+    </Page>
   );
 }

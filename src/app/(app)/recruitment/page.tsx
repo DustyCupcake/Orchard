@@ -28,6 +28,7 @@ import SelectField from "@/components/ui/SelectField";
 import { ForbiddenError } from "@/lib/errors";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
 import { Banner, BUTTON_SECONDARY, CARD, INPUT, Tag } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { getViewerClock } from "@/lib/view-clock";
 
@@ -114,13 +115,13 @@ export default async function RecruitmentHubPage({
 
   if (!moduleOn) {
     return (
-      <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
+      <Page width="content">
         <PageHeader title="Recruitment" />
         <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
           Recruitment isn&rsquo;t turned on for this Community yet — a current Admins holder can
           enable it under Modules on the Settings screen.
         </p>
-      </main>
+      </Page>
     );
   }
 
@@ -214,7 +215,7 @@ export default async function RecruitmentHubPage({
   const evaluationUnreachable = unreachableLanes.length > 0;
 
   return (
-    <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Recruitment"
         description="How people get into this Community — the doors that are open, and who is looking after the applications that come through them."
@@ -797,6 +798,6 @@ export default async function RecruitmentHubPage({
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

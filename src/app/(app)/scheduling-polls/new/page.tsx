@@ -8,6 +8,8 @@ import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { proposePollAction } from "./actions";
 import SelectField from "@/components/ui/SelectField";
 import { requestTime } from "@/lib/request-time";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -35,8 +37,8 @@ export default async function NewSchedulingPollPage({
   const nextWeek = new Date(requestTime() + 7 * 86400000).toISOString().slice(0, 10);
 
   return (
-    <main className="mx-auto max-w-[560px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Open a scheduling poll</h1>
+    <Page width="form">
+      <PageHeader title="Open a scheduling poll" back={{ href: "/scheduling-polls", label: "Scheduling polls" }} />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Members submit their own availability blind — you&rsquo;ll only see the aggregate overlap,
         never who submitted what, until you confirm a slot.
@@ -132,6 +134,6 @@ export default async function NewSchedulingPollPage({
           Open poll
         </button>
       </form>
-    </main>
+    </Page>
   );
 }

@@ -13,6 +13,7 @@ import {
   suggestedMultiplierForMeal,
   type RecipeListItem,
 } from "@/lib/kitchen";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import Modal from "@/components/ui/Modal";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LABEL, Tag } from "@/components/ui/kit";
@@ -127,15 +128,9 @@ export default async function RecipeDetailPage({
   );
 
   return (
-    <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
-      <Link href="/kitchen/recipes" className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-        ← Back to Recipe box
-      </Link>
-
-      {paramsIn.error && <Banner tone="danger">{paramsIn.error}</Banner>}
-      {flashKey && !paramsIn.error && <Banner tone="success">{FLASH[flashKey]}</Banner>}
-
+    <Page width="content">
       <PageHeader
+        back={{ href: "/kitchen/recipes", label: "Recipe box" }}
         title={
           <span className="flex flex-wrap items-center gap-3">
             {recipe.title} <StatusTag status={recipe.status} />
@@ -174,6 +169,9 @@ export default async function RecipeDetailPage({
           </>
         }
       />
+
+      {paramsIn.error && <Banner tone="danger">{paramsIn.error}</Banner>}
+      {flashKey && !paramsIn.error && <Banner tone="success">{FLASH[flashKey]}</Banner>}
 
       {recipe.status === "declined" && recipe.declineReason && (
         <Banner tone="warning">Declined for this reason: {recipe.declineReason}</Banner>
@@ -305,6 +303,6 @@ export default async function RecipeDetailPage({
           </button>
         </form>
       </section>
-    </main>
+    </Page>
   );
 }

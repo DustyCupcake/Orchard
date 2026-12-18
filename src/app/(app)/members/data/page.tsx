@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
 import { getConsentGaps, getMemberData } from "@/lib/member-data";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -62,8 +64,8 @@ export default async function MemberDataPage({
   ];
 
   return (
-    <main className="mx-auto max-w-[1000px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Member data</h1>
+    <Page width="wide">
+      <PageHeader title="Member data" back={{ href: "/members", label: "Members" }} />
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Everything your Community asks about its members, in one table. Pick the columns, filter to a
         value, or read the counts. You only ever see a question you&rsquo;re entitled to — anyone
@@ -249,6 +251,6 @@ export default async function MemberDataPage({
           </table>
         </div>
       )}
-    </main>
+    </Page>
   );
 }

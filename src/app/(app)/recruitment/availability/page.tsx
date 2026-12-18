@@ -6,6 +6,7 @@ import { getCommunity } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
 import { getStandingAvailability, isRecruitmentTaskHolder, STANDING_WINDOW_DAYS } from "@/lib/recruitment";
 import AvailabilityGrid from "@/app/(app)/scheduling-polls/AvailabilityGrid";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { requestTime } from "@/lib/request-time";
 
@@ -35,8 +36,8 @@ export default async function StandingAvailabilityPage() {
   const stillCounts = (row?.availableSlots as string[] | undefined)?.filter((s) => new Date(s).getTime() >= nowMs) ?? [];
 
   return (
-    <main className="mx-auto max-w-[900px] px-6 py-10 md:px-12 md:py-14">
-      <PageHeader title="Your interview availability" />
+    <Page width="wide">
+      <PageHeader back={{ href: "/recruitment", label: "Recruitment" }} title="Your interview availability" />
       {!holder ? (
         <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
           This is for people who hold the recruitment task — they offer the times they&rsquo;re free to talk with
@@ -65,6 +66,6 @@ export default async function StandingAvailabilityPage() {
           </div>
         </>
       )}
-    </main>
+    </Page>
   );
 }

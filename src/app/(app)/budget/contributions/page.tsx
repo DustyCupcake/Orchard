@@ -5,7 +5,8 @@ import { getViewingContext } from "@/lib/view-as";
 import { getCommunity } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
 import { listMyContributions, listMyOwed } from "@/lib/budget";
-import { BUTTON_GHOST, CARD, Tag } from "@/components/ui/kit";
+import { CARD, Tag } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { formatAmount } from "../../[cycleScope]/budget/format";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "../../[cycleScope]/budget/paths";
@@ -33,15 +34,11 @@ export default async function MyMoneyPage() {
   const total = groups.reduce((sum, g) => sum + g.paid, 0);
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
+        back={{ href: "/budget", label: "Budget" }}
         title="My money"
         description="What you're owed for things you paid for, and everything you've paid in, across events and the community's budget. Only you and each budget's holder can see these."
-        actions={
-          <Link href="/budget" className={BUTTON_GHOST}>
-            Budgets
-          </Link>
-        }
       />
 
       {!moduleOn && (
@@ -154,6 +151,6 @@ export default async function MyMoneyPage() {
           </div>
         </>
       )}
-    </main>
+    </Page>
   );
 }

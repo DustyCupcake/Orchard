@@ -7,6 +7,8 @@ import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL } from "@/compon
 import { SettingsSection } from "../../settings/ui";
 import { confirmBulkMemberImportAction, reviewBulkMemberImportAction } from "./actions";
 import { decodeBulkMemberState } from "./state";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -53,8 +55,8 @@ export default async function BulkImportPage({
   const state = bulkStage === "review" && bulkState ? decodeBulkMemberState(bulkState) : null;
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Import members</h1>
+    <Page width="form">
+      <PageHeader title="Import members" back={{ href: "/members", label: "Members" }} />
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
         <Link href="/members" className="text-[var(--accent-1)] hover:underline">
           ← Members
@@ -167,6 +169,6 @@ export default async function BulkImportPage({
           )}
         </SettingsSection>
       </div>
-    </main>
+    </Page>
   );
 }

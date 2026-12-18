@@ -26,6 +26,8 @@ import { listConsentPurposes } from "@/lib/consent";
 import { getFoundersAssemblyPromptState } from "@/lib/assemblies";
 import { computeFoundingSetup } from "@/lib/founding-setup";
 import Link from "next/link";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import { Banner } from "@/components/ui/kit";
 import { ReadOnlyNote } from "./ui";
 import { TABS, type TabKey } from "./tabs";
@@ -318,8 +320,8 @@ export default async function SettingsPage({
   const tierNameById = new Map(tiers.map((t) => [t.id, t.name]));
 
   return (
-    <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Community settings</h1>
+    <Page width="content">
+      <PageHeader title="Community settings" />
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
         {authorized
           ? "Everything here is the community's own configuration, and every change is written to the change log. Founding settings are the kind of thing a community might want to decide together — there is an Assembly for that."
@@ -440,6 +442,6 @@ export default async function SettingsPage({
           <HistoryTab rows={historyData.rows} counts={historyData.counts} activeEntity={historyData.activeEntity} />
         )}
       </fieldset>
-    </main>
+    </Page>
   );
 }

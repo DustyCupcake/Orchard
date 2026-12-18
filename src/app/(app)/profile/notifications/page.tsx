@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
@@ -51,13 +52,8 @@ export default async function NotificationsPage({
   const prefs = await loadMemberPreferences(viewing.id);
 
   return (
-    <main className="mx-auto max-w-[480px] px-6 py-10 md:px-12 md:py-14">
-      <Link href="/profile" className="text-[length:var(--text-meta)] text-[var(--accent-1)]">
-        &larr; Back to your profile
-      </Link>
-      <h1 className="mt-2 text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">
-        Notifications
-      </h1>
+    <Page width="form">
+      <PageHeader back={{ href: "/profile", label: "Profile" }} title="Notifications" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         A notification is a nudge toward something already waiting for you on your Dashboard. It never holds anything
         that you couldn&rsquo;t find there.
@@ -211,6 +207,6 @@ export default async function NotificationsPage({
           </fieldset>
         </form>
       </section>
-    </main>
+    </Page>
   );
 }

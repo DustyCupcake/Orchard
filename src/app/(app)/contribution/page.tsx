@@ -6,6 +6,8 @@ import { getContributionCommunityAverage, getOwnContribution, listVisibleContrib
 import ContributionCategories from "@/components/ContributionCategories";
 import { BUTTON_SECONDARY } from "@/components/ui/kit";
 import { setContributionVisibleAction } from "./actions";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +29,8 @@ export default async function ContributionPage() {
   const others = visibleContributors.filter((m) => m.id !== viewing.id);
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Your contribution</h1>
+    <Page width="content">
+      <PageHeader title="Your contribution" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         What you&rsquo;ve done, what you&rsquo;re carrying now, and what&rsquo;s coming — nothing
         entered by hand, all read off your task assignments.
@@ -76,6 +78,6 @@ export default async function ContributionPage() {
           </ul>
         </section>
       )}
-    </main>
+    </Page>
   );
 }

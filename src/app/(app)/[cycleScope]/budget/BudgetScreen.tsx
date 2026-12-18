@@ -30,6 +30,7 @@ import {
 import type { BudgetLineItem } from "@/lib/budget";
 import { resolveSingleCycleScope } from "@/lib/cycles";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import SelectField from "@/components/ui/SelectField";
@@ -215,7 +216,7 @@ export default async function BudgetScreen({
 
   if (moduleOn && resolution.kind === "ambiguous") {
     return (
-      <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
+      <Page width="content">
         <PageHeader title="Budget" description="Several events are running at once — pick the one whose budget you want to see." />
         <div className="flex flex-wrap gap-2">
           {resolution.candidates.map((c) => (
@@ -227,7 +228,7 @@ export default async function BudgetScreen({
             Community budget
           </Link>
         </div>
-      </main>
+      </Page>
     );
   }
   const resolvedCycleId = resolution.kind === "resolved" ? resolution.cycle.id : null;
@@ -453,7 +454,7 @@ export default async function BudgetScreen({
   );
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title={composing === "entry" ? entryLabel : composing ? (isCommunityBudget ? "Propose spending" : "Propose a project") : isCommunityBudget ? "Community budget" : "Budget"}
         description={headerDescription}
@@ -887,6 +888,6 @@ export default async function BudgetScreen({
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

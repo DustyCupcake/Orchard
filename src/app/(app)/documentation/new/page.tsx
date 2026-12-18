@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
 import { listBranches } from "@/lib/settings";
@@ -21,8 +23,8 @@ export default async function NewWikiPagePage({
   const branches = await listBranches(viewing);
 
   return (
-    <main className="mx-auto max-w-[520px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">New page</h1>
+    <Page width="form">
+      <PageHeader back={{ href: "/documentation", label: "Library" }} title="New page" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Leave the content blank to post it as an open question instead — it&rsquo;ll sit flagged
         as unanswered until someone fills one in.
@@ -61,6 +63,6 @@ export default async function NewWikiPagePage({
           Create page
         </button>
       </form>
-    </main>
+    </Page>
   );
 }

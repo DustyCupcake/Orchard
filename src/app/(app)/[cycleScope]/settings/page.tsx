@@ -1,3 +1,4 @@
+import Page from "@/components/ui/Page";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -144,7 +145,12 @@ export default async function EventSettingsPage({
   }
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
+      <PageHeader
+        title={cycleName}
+        description={overviewParts.join(" · ")}
+        back={{ href: "/manage-events", label: "Manage events" }}
+      />
       {error && (
         <div className="mt-4">
           <Banner tone="danger">{error}</Banner>
@@ -157,10 +163,6 @@ export default async function EventSettingsPage({
             <Banner tone="success">{message}</Banner>
           </div>
         ))}
-      <PageHeader
-        title={cycleName}
-        description={overviewParts.join(" · ")}
-      />
 
       {canConfigure && waitlisted.length > 0 && (
         <section className="mt-6">
@@ -427,7 +429,7 @@ export default async function EventSettingsPage({
           </form>
         </section>
       )}
-    </main>
+    </Page>
   );
 }
 

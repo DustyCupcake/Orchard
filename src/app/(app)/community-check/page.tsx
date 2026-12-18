@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
 import { isModuleEnabled } from "@/lib/modules";
 import { getCommunityRow, listOpenChecksForMember } from "@/lib/recruitment";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import { raiseConcernAction, withdrawConcernAction } from "./actions";
@@ -37,25 +37,21 @@ export default async function CommunityCheckPage({
   const communityRow = await getCommunityRow(actor.communityId);
   if (!isModuleEnabled(communityRow, "recruitment")) {
     return (
-      <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
-        <PageHeader title="Community check" />
+      <Page width="content">
+        <PageHeader back={{ href: "/recruitment", label: "Recruitment" }} title="Community check" />
         <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">Recruitment is switched off for this community.</p>
-      </main>
+      </Page>
     );
   }
 
   const open = await listOpenChecksForMember(actor);
 
   return (
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
+        back={{ href: "/recruitment", label: "Recruitment" }}
         title="Community check"
         description="People whose arrival the community has a say in. If you know something the community should weigh, say it here — it goes privately to the mediation body, not to the person, their inviter or the people who evaluate them."
-        actions={
-          <Link href="/recruitment" className="text-[length:var(--text-body)] text-[var(--accent-1)] hover:underline">
-            Back to recruitment
-          </Link>
-        }
       />
 
       {error && (
@@ -124,6 +120,6 @@ export default async function CommunityCheckPage({
           ))}
         </div>
       )}
-    </main>
+    </Page>
   );
 }

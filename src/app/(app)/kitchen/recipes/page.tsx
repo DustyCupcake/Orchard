@@ -12,6 +12,7 @@ import {
   type RecipeFilter,
   type RecipeListItem,
 } from "@/lib/kitchen";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import Modal from "@/components/ui/Modal";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag } from "@/components/ui/kit";
@@ -112,11 +113,9 @@ export default async function RecipeBoxPage({
   const suggestions = moduleOn && !composing ? await suggestionsFor(viewing, accepted, meals) : {};
 
   return (
-    <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
-      <Link href="/kitchen" className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-        ← Back to Kitchen
-      </Link>
+    <Page width="content">
       <PageHeader
+        back={{ href: "/kitchen", label: "Kitchen" }}
         title="Recipe box"
         description="Recipes the community has shared. Yum them, talk about them, or add one to a draft menu."
         actions={
@@ -244,6 +243,6 @@ export default async function RecipeBoxPage({
           )}
         </>
       ) : null}
-    </main>
+    </Page>
   );
 }
