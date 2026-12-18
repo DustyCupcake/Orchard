@@ -16,6 +16,7 @@ import {
   parseOverrides,
   resolveVisibility,
   serializeOverrides,
+  summarizeVisible,
   toggleLayer,
   type LayerEvent,
   type LayerOverrides,
@@ -309,5 +310,19 @@ describe("the URL form", () => {
     expect([...parseOverrides({ on: ["e:A", "e:B,e:C"] }).on]).toEqual(["e:A", "e:B", "e:C"]);
     expect(parseOverrides({}).on.size).toBe(0);
     expect(parseOverrides({ off: " , ," }).off.size).toBe(0);
+  });
+});
+
+describe("the collapsed summary", () => {
+  it("names the community layer's state and the events with something showing", () => {
+    const { tree, visible } = visibleOf(["A"]);
+    expect(summarizeVisible(tree, visible)).toEqual({ community: "on", events: ["Summer 2026"] });
+  });
+
+  it("follows what is switched on and off", () => {
+    const { tree, visible } = visibleOf(["A"], ov([eventLayerKey("B")], [communityLayerKey("polls")]));
+    expect(summarizeVisible(tree, visible)).toEqual({ community: "mixed", events: ["Summer 2026", "Winter 2026"] });
+    const none = visibleOf(["A"], ov([], [LAYER_GROUPS.community, eventLayerKey("A")]));
+    expect(summarizeVisible(none.tree, none.visible)).toEqual({ community: "off", events: [] });
   });
 });

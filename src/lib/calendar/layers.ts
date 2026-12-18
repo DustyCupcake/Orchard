@@ -212,6 +212,22 @@ export function layerState(tree: LayerTree, visible: Map<LayerKey, boolean>, key
   return shown === 0 ? "off" : shown === leaves.length ? "on" : "mixed";
 }
 
+/**
+ * What is showing, in a few words' worth of data: whether the community layer is
+ * fully, partly or not on, and the events with something visible, in tree order.
+ * The panel's collapsed line is drawn from this.
+ */
+export function summarizeVisible(
+  tree: LayerTree,
+  visible: Map<LayerKey, boolean>,
+): { community: LayerState; events: string[] } {
+  const events = tree.order
+    .map((key) => tree.nodes[key])
+    .filter((node) => node.level === "event" && node.children.some((child) => visible.get(child)))
+    .map((node) => node.label);
+  return { community: layerState(tree, visible, LAYER_GROUPS.community), events };
+}
+
 /** What clicking a checkbox in this state means: anything but fully on turns it fully on. */
 export function nextToggleValue(state: LayerState): boolean {
   return state !== "on";

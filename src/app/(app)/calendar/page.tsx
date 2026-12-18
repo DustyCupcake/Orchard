@@ -12,6 +12,7 @@ import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LA
 import DateModeField, { type DateFieldBase } from "@/components/DateModeField";
 import PageHeader from "@/components/ui/PageHeader";
 import TimeZoneNudge from "./TimeZoneNudge";
+import CalendarLayers from "./CalendarLayers";
 import Tabs from "@/components/ui/Tabs";
 import {
   getCalendarEvent,
@@ -22,7 +23,19 @@ import {
 import { listBranches } from "@/lib/settings";
 import { getDayLabeler } from "@/lib/day-labeler";
 import { listCycles } from "@/lib/cycles";
-import { buildMonthGrid, getCalendarView, monthParam, parseOverrides, parseMonthParam, shiftMonth, MONTH_LABEL, type CalendarEntry } from "@/lib/calendar";
+import {
+  buildMonthGrid,
+  eventLayerKey,
+  getCalendarView,
+  monthParam,
+  parseMonthParam,
+  parseOverrides,
+  serializeOverrides,
+  shiftMonth,
+  summarizeVisible,
+  MONTH_LABEL,
+  type CalendarEntry,
+} from "@/lib/calendar";
 import {
   acceptInviteAction,
   createCalendarEventAction,
@@ -134,9 +147,6 @@ export default async function CalendarPage({
   const { error, created, updated, deleted, invited, responded, month, tab: tabRaw, compose, on, off } = await searchParams;
   const activeTab: CalTabKey = CAL_TAB_KEYS.includes(tabRaw ?? "") ? (tabRaw as CalTabKey) : "month";
   const composeOpen = compose === "1";
-  const tabHref = (key: CalTabKey) => `/calendar?tab=${key}${month ? `&month=${month}` : ""}`;
-  const newEventHref = `/calendar?compose=1&tab=your-events${month ? `&month=${month}` : ""}`;
-  const cancelComposeHref = tabHref("your-events");
 
   const [view, myEvents, myInvites, branches, cycles, communityMembers] = await Promise.all([
     getCalendarView(viewing, { overrides: parseOverrides({ on, off }) }),
@@ -146,6 +156,30 @@ export default async function CalendarPage({
     listCycles(viewing),
     db.select().from(member).where(eq(member.communityId, viewing.communityId)),
   ]);
+
+  // Every link on this page keeps the layer choices (and the month), so moving
+  // between tabs or months doesn't quietly reset what the member chose to see.
+  const layerQuery = serializeOverrides(view.layers.overrides);
+  const calendarHref = (params: { tab?: string; month?: string; compose?: string }) => {
+    const parts = [
+      params.compose && `compose=${params.compose}`,
+      params.tab && `tab=${params.tab}`,
+      (params.month ?? month) && `month=${params.month ?? month}`,
+      layerQuery.on && `on=${layerQuery.on}`,
+      layerQuery.off && `off=${layerQuery.off}`,
+    ].filter(Boolean);
+    return parts.length > 0 ? `/calendar?${parts.join("&")}` : "/calendar";
+  };
+  const tabHref = (key: CalTabKey) => calendarHref({ tab: key });
+  const newEventHref = calendarHref({ compose: "1", tab: "your-events" });
+  const cancelComposeHref = tabHref("your-events");
+
+  // With more than one event showing, an entry says which event it is from.
+  const eventNameOf = (e: CalendarEntry) =>
+    "eventId" in e.layer ? view.layers.tree.nodes[eventLayerKey(e.layer.eventId)]?.label ?? null : null;
+  const showEventNames = summarizeVisible(view.layers.tree, view.layers.visible).events.length > 1;
+  const entryTitle = (e: CalendarEntry) =>
+    [e.label, e.note, showEventNames ? eventNameOf(e) : null].filter(Boolean).join(" — ");
 
   // The grid and month default take a Date and read its UTC fields, so
   // "today" in the viewer's zone is passed in as that day's UTC midnight
@@ -218,11 +252,19 @@ export default async function CalendarPage({
       {invited && <div className="mt-4"><Banner tone="success">Invites sent.</Banner></div>}
       {responded && <div className="mt-4"><Banner tone="success">Your response is saved.</Banner></div>}
 
+      {activeTab !== "your-events" && (
+        <CalendarLayers
+          nodes={view.layers.tree.nodes}
+          order={view.layers.tree.order}
+          overrides={{ on: [...view.layers.overrides.on], off: [...view.layers.overrides.off] }}
+        />
+      )}
+
       {activeTab === "month" && (
       <section className="mt-4">
         <div className="flex items-center justify-between">
           <Link
-            href={`/calendar?month=${monthParam(prev.year, prev.month)}`}
+            href={calendarHref({ month: monthParam(prev.year, prev.month) })}
             className="flex items-center gap-1 text-[length:var(--text-body)] text-[var(--text-muted)] hover:text-[var(--text)]"
           >
             <CaretLeftIcon size={14} /> {MONTH_LABEL[(prev.month - 1 + 12) % 12]}
@@ -231,7 +273,7 @@ export default async function CalendarPage({
             {MONTH_LABEL[monthNum - 1]} {year}
           </h2>
           <Link
-            href={`/calendar?month=${monthParam(next.year, next.month)}`}
+            href={calendarHref({ month: monthParam(next.year, next.month) })}
             className="flex items-center gap-1 text-[length:var(--text-body)] text-[var(--text-muted)] hover:text-[var(--text)]"
           >
             {MONTH_LABEL[(next.month - 1 + 12) % 12]} <CaretRightIcon size={14} />
@@ -269,7 +311,7 @@ export default async function CalendarPage({
                             key={i}
                             href={e.href}
                             className={`truncate rounded-[var(--radius-sm)] px-1 py-0.5 text-[length:var(--text-nano)] leading-tight ${TONE_CLASSES[KIND_TONE[e.kind]]}`}
-                            title={e.note ? `${e.label} — ${e.note}` : e.label}
+                            title={entryTitle(e)}
                           >
                             {e.label}
                           </a>
@@ -307,6 +349,9 @@ export default async function CalendarPage({
                 {e.label}
               </a>
               {e.note && <span className="shrink-0 text-[length:var(--text-meta)] text-[var(--text-muted)]">{e.note}</span>}
+              {showEventNames && eventNameOf(e) && (
+                <span className="ml-auto shrink-0"><Tag tone="neutral">{eventNameOf(e)}</Tag></span>
+              )}
             </li>
           ))}
         </ul>

@@ -90,12 +90,15 @@ groups.
    whose layers are visible (phases per visible event, not for `getCurrentCycle()`), stamps each entry, drops
    entries whose leaf is hidden, and returns the tree and the effective visibility so the page renders the panel
    from the same resolution it filtered with. `getCurrentCycle` leaves the calendar.
-4. **`CalendarLayers`** (client component): the checkbox tree in a panel beside the grid (collapsed above it on a
-   phone), `<details>` for each expandable group, writes the override list to the URL on change. Month grid and
-   upcoming list both honour it; the "Your events" tab is management and is unaffected.
+4. **`CalendarLayers`** (client component): the checkbox tree in a disclosure above the grid and the list, closed
+   by default with a one-line summary of what is showing ("Community · Summer 2026"), each group and event opened
+   out with its own chevron, writing the override list to the URL on change (`replace`, so toggling doesn't fill
+   the history). Built as a disclosure rather than a side panel so one layout serves a phone and a desktop. Month
+   grid and upcoming list both honour it; the "Your events" tab is management and is unaffected. Every link on
+   the page (tabs, months, "New calendar entry") carries the choices along.
 5. **Day labels:** `inView` becomes the selected single event (none on "All active events"), so entries from other
    events name theirs, as `day-labeler.ts` already does. When more than one event layer is visible, each entry
-   carries a small event-name chip.
+   names its event: a chip in the upcoming list, the tooltip on a month cell (too narrow for a chip).
 6. **Docs:** remove the roadmap entry, check the `overview.md` calendar paragraph still describes it, `CHANGELOG.md`
    entry, archive this plan in the last commit.
 
