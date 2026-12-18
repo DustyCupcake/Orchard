@@ -26,6 +26,7 @@ const ENTITY_LABEL: Record<string, string> = {
   permission_grant: "Access & permissions",
   open_permission_grant: "Modules",
   bulk_member_import: "Member import",
+  existing_member_invite: "Member invitations",
   agent_access: "Connected agents",
   task_structure: "Task structure",
 };
@@ -43,6 +44,7 @@ const ENTITY_ORDER = [
   "permission_grant",
   "open_permission_grant",
   "bulk_member_import",
+  "existing_member_invite",
   "agent_access",
   "task_structure",
 ];
