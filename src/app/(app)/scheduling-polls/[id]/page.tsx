@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { getViewerClock } from "@/lib/view-clock";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { branch, member } from "@/db/schema";
@@ -25,6 +25,9 @@ import {
   recordAttendanceAction,
   saveSummaryAction,
 } from "./actions";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
+import { NotFoundError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +50,13 @@ export default async function SchedulingPollDetailPage({
   const clock = await getViewerClock();
   const { id } = await params;
   const { error } = await searchParams;
-  const poll = await getPoll(viewing, id);
+  let poll: Awaited<ReturnType<typeof getPoll>>;
+  try {
+    poll = await getPoll(viewing, id);
+  } catch (e) {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  }
   const isOrganizer = poll.organizedBy === viewing.id;
   const isConfirmed = Boolean(poll.confirmedSlotStart);
 
@@ -71,8 +80,8 @@ export default async function SchedulingPollDetailPage({
   const qualifyingSlots = aggregate.slots.filter((s) => s.qualifies);
 
   return (
-    <main className="mx-auto max-w-[700px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">{poll.title}</h1>
+    <Page width="content">
+      <PageHeader title={poll.title} back={{ href: "/scheduling-polls", label: "Scheduling polls" }} />
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
         {branchRow?.name} · organized by {memberNameById.get(poll.organizedBy) ?? "—"} ·{" "}
         {poll.resolutionMode === "must_overlap"
@@ -240,6 +249,6 @@ export default async function SchedulingPollDetailPage({
           )}
         </section>
       )}
-    </main>
+    </Page>
   );
 }

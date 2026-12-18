@@ -1,4 +1,5 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { NotFoundError } from "@/lib/errors";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewerClock } from "@/lib/view-clock";
 import { eq } from "drizzle-orm";
@@ -27,6 +28,8 @@ import {
   removeAgendaItemAction,
   submitAssemblyResponsesAction,
 } from "./actions";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +65,13 @@ export default async function AssemblyDetailPage({
 
   const { id } = await params;
   const { error } = await searchParams;
-  const a = await getAssembly(viewing, id);
+  let a: Awaited<ReturnType<typeof getAssembly>>;
+  try {
+    a = await getAssembly(viewing, id);
+  } catch (e) {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  }
   const now = new Date();
 
   const [communityMembers] = await Promise.all([
@@ -237,8 +246,8 @@ export default async function AssemblyDetailPage({
   };
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">{a.title}</h1>
+    <Page width="content">
+      <PageHeader title={a.title} back={{ href: "/assemblies", label: "Assemblies" }} />
       {a.description && <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">{a.description}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Tag tone={PHASE_TONE[a.phase]}>{PHASE_LABEL[a.phase] ?? a.phase}</Tag>
@@ -425,6 +434,6 @@ export default async function AssemblyDetailPage({
       )}
 
       {a.phase === "agenda" && <AgendaItemForm action={addAgendaItemAction} assemblyId={a.id} />}
-    </main>
+    </Page>
   );
 }

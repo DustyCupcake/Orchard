@@ -11,6 +11,7 @@ import { Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
 import { EventParticipationCards } from "@/components/EventParticipation";
 import CommunityAssembliesSection from "./CommunityAssembliesSection";
 import { declareEventStatusAction } from "./actions";
+import Page from "@/components/ui/Page";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,7 @@ export default async function CommunityPage({
   const recruitmentOn = isModuleEnabled(communityRow, "recruitment");
 
   return (
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Community"
         description="The people and the shared rhythms of this community — who's here, who's coming, and the circle that holds it together."
@@ -120,6 +121,6 @@ export default async function CommunityPage({
           </ul>
         </div>
       )}
-    </main>
+    </Page>
   );
 }

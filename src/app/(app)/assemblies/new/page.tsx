@@ -15,6 +15,8 @@ import {
 } from "@/lib/assemblies";
 import { proposeAssemblyAction } from "./actions";
 import { requestTime } from "@/lib/request-time";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +34,8 @@ export default async function NewAssemblyPage({
   const fromTemplate = template === FOUNDING_SETTINGS_TEMPLATE_KEY;
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Propose an Assembly</h1>
+    <Page width="form">
+      <PageHeader title="Propose an Assembly" back={{ href: "/assemblies", label: "Assemblies" }} />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         A way to gather the whole community&rsquo;s view on something — anything from a genuinely
         urgent one-off to a slower, deliberate structural question. Once proposed, it moves through
@@ -153,6 +155,6 @@ export default async function NewAssemblyPage({
           </div>
         </form>
       )}
-    </main>
+    </Page>
   );
 }

@@ -7,6 +7,8 @@ import { listEscalatedTasks } from "@/lib/tasks";
 import { listCoordinationScopeIds } from "@/lib/coordination";
 import { listBackstopScopesForMember } from "@/lib/backstop";
 import { Tag, Banner } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -56,8 +58,8 @@ export default async function CycleScopeEscalationPage({
 
   if (!authorized) {
     return (
-      <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-        <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Escalation</h1>
+      <Page width="content">
+        <PageHeader title="Escalation" />
         <div className="mt-4">
           <Banner tone="danger">
             Only a current coordination holder, or the backstop of a scope, can see this — you&rsquo;re
@@ -65,15 +67,15 @@ export default async function CycleScopeEscalationPage({
             keeps the community-wide view.
           </Banner>
         </div>
-      </main>
+      </Page>
     );
   }
 
   const tasks = await listEscalatedTasks(viewing, scopeCycleIds);
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Escalation</h1>
+    <Page width="content">
+      <PageHeader title="Escalation" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Tasks that have escalated — no owner, past the point staleness/deadline tolerates.
         Cross-branch placement is encouraged: taking one of these is always a visible, deliberate
@@ -102,6 +104,6 @@ export default async function CycleScopeEscalationPage({
           ))}
         </ul>
       )}
-    </main>
+    </Page>
   );
 }

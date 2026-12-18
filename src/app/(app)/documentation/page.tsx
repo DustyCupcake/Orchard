@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
@@ -59,8 +61,8 @@ export default async function DocumentationPage() {
   }));
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Library</h1>
+    <Page width="content">
+      <PageHeader title="Library" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         How Orchard works, your community&rsquo;s own reference and policy, and an index of
         everything the tasks themselves have written down.
@@ -169,6 +171,6 @@ export default async function DocumentationPage() {
           </div>
         ))}
       </section>
-    </main>
+    </Page>
   );
 }

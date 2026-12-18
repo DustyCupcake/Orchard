@@ -105,6 +105,10 @@
   --danger: #a8322a;
   --danger-soft: #fdf1f0;
   --danger-border: #f2cdca;
+  /* Text on a filled danger button. White on the light theme's dark red;
+   * the dark theme's danger is a pale red, where white text is 2.4:1, so it
+   * takes the page background instead (about 8:1). */
+  --danger-fg: #ffffff;
   --warning: #8a5a00;
   --warning-soft: #fdf8ec;
   --warning-border: #f0dcae;
@@ -162,6 +166,7 @@
     --danger: #f08a80;
     --danger-soft: color-mix(in oklch, #a8322a 20%, var(--surface));
     --danger-border: color-mix(in oklch, #a8322a 40%, var(--surface));
+    --danger-fg: #14130f;
     --warning: #e0a63f;
     --warning-soft: color-mix(in oklch, #8a5a00 20%, var(--surface));
     --warning-border: color-mix(in oklch, #8a5a00 40%, var(--surface));
@@ -209,6 +214,7 @@
   --danger: #f08a80;
   --danger-soft: color-mix(in oklch, #a8322a 20%, var(--surface));
   --danger-border: color-mix(in oklch, #a8322a 40%, var(--surface));
+  --danger-fg: #14130f;
   --warning: #e0a63f;
   --warning-soft: color-mix(in oklch, #8a5a00 20%, var(--surface));
   --warning-border: color-mix(in oklch, #8a5a00 40%, var(--surface));
@@ -321,6 +327,18 @@
   h4 {
     font-size: var(--text-body);
     line-height: 1.4;
+  }
+
+  /*
+   * One visible keyboard-focus ring for everything interactive
+   * (docs/ui-guidelines.md §12). Only on :focus-visible, so a mouse click
+   * draws nothing. In the base layer on purpose: text inputs keep their own
+   * accent border through INPUT's `focus:outline-none`, which as a utility
+   * outranks this.
+   */
+  :where(a, button, summary, select, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-1);
+    outline-offset: 2px;
   }
 
   /* Monospace for the figures that are identifiers rather than prose —

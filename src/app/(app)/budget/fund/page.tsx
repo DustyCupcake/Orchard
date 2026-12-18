@@ -1,4 +1,5 @@
-import BudgetScreen, { type BudgetSearchParams } from "../../[cycleScope]/budget/BudgetScreen";
+import BudgetScreen from "../../[cycleScope]/budget/BudgetScreen";
+import type { BudgetSearchParams } from "../../[cycleScope]/budget/chrome";
 import { COMMUNITY_BUDGET_SCOPE } from "../../[cycleScope]/budget/paths";
 
 export const dynamic = "force-dynamic";

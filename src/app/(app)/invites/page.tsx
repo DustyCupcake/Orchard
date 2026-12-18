@@ -30,6 +30,7 @@ import {
   revokeCommunityInviteAction,
 } from "./actions";
 import { getViewerClock } from "@/lib/view-clock";
+import Page from "@/components/ui/Page";
 
 export const dynamic = "force-dynamic";
 
@@ -131,7 +132,7 @@ export default async function InvitesPage({
   const laneNames = new Map((moduleOn ? await listLanes(viewing.communityId, { includeArchived: true }) : []).map((l) => [l.id, l.name]));
 
   return (
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader title="Invites" />
 
       {!moduleOn && (
@@ -315,6 +316,6 @@ export default async function InvitesPage({
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { branch, member } from "@/db/schema";
@@ -46,6 +46,8 @@ import {
   updateTaskConfirmationAction,
   updateTaskPermissionGrantsAction,
 } from "../actions";
+import Page from "@/components/ui/Page";
+import { NotFoundError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +81,13 @@ export default async function TaskEditPage({
   const { id } = await params;
   const { error } = await searchParams;
 
-  const taskRow = await getTask(viewing, id);
+  let taskRow: Awaited<ReturnType<typeof getTask>>;
+  try {
+    taskRow = await getTask(viewing, id);
+  } catch (e) {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  }
   const [
     branchRow,
     branches,
@@ -177,14 +185,9 @@ export default async function TaskEditPage({
   const viewerHolds = taskRow.assignments.some((a) => a.memberId === viewing.id && !a.isShadow);
 
   return (
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
-      <Link href={taskPath} className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-        ← Back to task
-      </Link>
-
-      {error && <div className="mt-4"><Banner tone="danger">{error}</Banner></div>}
-
+    <Page width="form">
       <PageHeader
+        back={{ href: taskPath, label: taskRow.title }}
         title="Edit task"
         description={
           <>
@@ -197,6 +200,7 @@ export default async function TaskEditPage({
           </>
         }
       />
+      {error && <div className="mt-4"><Banner tone="danger">{error}</Banner></div>}
 
       {/* Details — the core fields. updateTaskAction redirects back to
           the read page on success. */}
@@ -656,6 +660,6 @@ export default async function TaskEditPage({
           </details>
         </section>
       )}
-    </main>
+    </Page>
   );
 }

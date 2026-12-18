@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getViewerClock } from "@/lib/view-clock";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { agentToken, branch, member } from "@/db/schema";
@@ -109,6 +109,8 @@ import { ObjectionsPanel } from "./ObjectionsPanel";
 import { RaiseConcern } from "./RaiseConcern";
 import ClaimGate from "@/components/tasks/ClaimGate";
 import { requestTime } from "@/lib/request-time";
+import Page from "@/components/ui/Page";
+import { NotFoundError } from "@/lib/errors";
 
 const SIGNAL_LABELS: Record<string, string> = {
   stalled: "looks stalled",
@@ -180,7 +182,13 @@ export default async function TaskDetailPage({
   // above); old bookmarks still land on the right page.
   const { error, scope: scopeParam, nominate: nominateParam } = await searchParams;
 
-  const taskRow = await getTask(viewing, id);
+  let taskRow: Awaited<ReturnType<typeof getTask>>;
+  try {
+    taskRow = await getTask(viewing, id);
+  } catch (e) {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  }
   const isCommunityEndorsed = taskRow.openness === "community_endorsed";
   // A one-off round opened by concerns about a holder (objections.ts): it shows the
   // candidacy section on any task, whatever its openness.
@@ -586,46 +594,9 @@ export default async function TaskDetailPage({
   }
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10 md:px-12 md:py-14">
-      <Link href="/board" className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-        ← Back to board
-      </Link>
-
-      {error && <div className="mt-4"><Banner tone="danger">{error}</Banner></div>}
-
-      {crossCycle.linkedScope && (
-        <div className="mt-4">
-          <Banner tone="warning">
-            <p>
-              This link was shared while scoped to <strong>{scopeLabel(crossCycle.linkedScope.scope)}</strong> —
-              your own current view is <strong>{scopeLabel(crossCycle.activeScope)}</strong>.
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <form action={switchToLinkedScopeAction}>
-                <input type="hidden" name="scope" value={crossCycle.linkedScope.segment} />
-                <input type="hidden" name="returnTo" value={taskPath} />
-                <button type="submit" className={BUTTON_PRIMARY}>
-                  Switch my view to match
-                </button>
-              </form>
-              <Link href={taskPath} className={BUTTON_SECONDARY}>
-                Stay on my view
-              </Link>
-            </div>
-          </Banner>
-        </div>
-      )}
-
-      {crossCycle.mismatchedObjectCycle && (
-        <div className="mt-4">
-          <Banner tone="warning">
-            This task belongs to <strong>{crossCycle.mismatchedObjectCycle.name}</strong>, outside your current
-            view (<strong>{scopeLabel(crossCycle.activeScope)}</strong>).
-          </Banner>
-        </div>
-      )}
-
+    <Page width="wide">
       <PageHeader
+        back={{ href: "/board", label: "Board" }}
         title={
           <span className="inline-flex flex-wrap items-center gap-2">
             {taskRow.title}
@@ -677,6 +648,39 @@ export default async function TaskDetailPage({
           </>
         }
       />
+      {error && <div className="mt-4"><Banner tone="danger">{error}</Banner></div>}
+
+      {crossCycle.linkedScope && (
+        <div className="mt-4">
+          <Banner tone="warning">
+            <p>
+              This link was shared while scoped to <strong>{scopeLabel(crossCycle.linkedScope.scope)}</strong> —
+              your own current view is <strong>{scopeLabel(crossCycle.activeScope)}</strong>.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <form action={switchToLinkedScopeAction}>
+                <input type="hidden" name="scope" value={crossCycle.linkedScope.segment} />
+                <input type="hidden" name="returnTo" value={taskPath} />
+                <button type="submit" className={BUTTON_PRIMARY}>
+                  Switch my view to match
+                </button>
+              </form>
+              <Link href={taskPath} className={BUTTON_SECONDARY}>
+                Stay on my view
+              </Link>
+            </div>
+          </Banner>
+        </div>
+      )}
+
+      {crossCycle.mismatchedObjectCycle && (
+        <div className="mt-4">
+          <Banner tone="warning">
+            This task belongs to <strong>{crossCycle.mismatchedObjectCycle.name}</strong>, outside your current
+            view (<strong>{scopeLabel(crossCycle.activeScope)}</strong>).
+          </Banner>
+        </div>
+      )}
       {parentTask && (
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
           Part of{" "}
@@ -1915,7 +1919,7 @@ export default async function TaskDetailPage({
         </aside>
       </div>{/* end grid */}
 
-    </main>
+    </Page>
   );
 }
 

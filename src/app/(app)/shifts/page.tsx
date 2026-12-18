@@ -1,3 +1,4 @@
+import Page from "@/components/ui/Page";
 import { and, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -326,7 +327,7 @@ export default async function ShiftsPage({
       : null;
 
   return (
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title={composing ? "Add a shift series" : "Shifts"}
         description={
@@ -656,7 +657,7 @@ export default async function ShiftsPage({
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }
 

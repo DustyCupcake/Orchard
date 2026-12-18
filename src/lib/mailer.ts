@@ -201,7 +201,7 @@ export async function sendObjectionNoticeEmail(
 // points their delivery at it, and therefore everything
 // `contact_method.verified_at` is asserting. One action, one URL, and no
 // login needed to read it: the token carries the member id, so this points
-// at /profile?verify=… rather than a route of its own, and the profile
+// at /profile/contact?verify=… rather than a route of its own, and that screen
 // consumes the token on arrival.
 export async function sendEmailVerificationEmail(email: string, url: string) {
   const subject = "Confirm this email address";

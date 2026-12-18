@@ -43,6 +43,7 @@ import {
 import PageHeader from "@/components/ui/PageHeader";
 import Tabs from "@/components/ui/Tabs";
 import { needsNamedCoordinator } from "./coordination-tag";
+import Page from "@/components/ui/Page";
 
 type BoardTask = Awaited<ReturnType<typeof listTasksWithAssignments>>[number];
 
@@ -380,7 +381,7 @@ export default async function BoardPage({
       phases={communityRow.cyclesEnabled ? allPhases : []}
       returnTo={boardReturnHref}
     >
-      <main className="mx-auto max-w-[1180px] px-6 py-10 md:px-12 md:py-14">
+      <Page width="wide">
       <PageHeader
         title="Board"
         actions={
@@ -631,7 +632,7 @@ export default async function BoardPage({
           ))}
         </div>
       )}
-      </main>
+      </Page>
     </TaskSelectionProvider>
   );
 }

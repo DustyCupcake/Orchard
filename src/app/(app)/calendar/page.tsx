@@ -1,3 +1,4 @@
+import Page from "@/components/ui/Page";
 import { eq } from "drizzle-orm";
 import { getViewerClock } from "@/lib/view-clock";
 import Link from "next/link";
@@ -181,7 +182,7 @@ export default async function CalendarPage({
   );
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-10 md:px-12 md:py-14">
+    <Page width="wide">
       {real.id === viewing.id ? <TimeZoneNudge currentZone={view.timeZone} /> : null}
       <PageHeader
         title="Calendar"
@@ -232,6 +233,7 @@ export default async function CalendarPage({
           </Link>
         </div>
 
+        <div className="overflow-x-auto">
         <table className="mt-3 w-full table-fixed border-collapse text-[length:var(--text-meta)]">
           <thead>
             <tr>
@@ -278,6 +280,7 @@ export default async function CalendarPage({
             ))}
           </tbody>
         </table>
+        </div>
       </section>
       )}
 
@@ -531,7 +534,7 @@ export default async function CalendarPage({
       )}
       </>
       )}
-    </main>
+    </Page>
   );
 }
 

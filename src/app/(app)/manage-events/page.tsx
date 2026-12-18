@@ -1,3 +1,4 @@
+import Page from "@/components/ui/Page";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getViewingContext } from "@/lib/view-as";
@@ -56,7 +57,7 @@ export default async function ManageEventsPage({
   const cycles = allCycles;
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Manage events"
         description="The community's events. Types below define what they can be, and a new one can be started below that."
@@ -185,7 +186,7 @@ export default async function ManageEventsPage({
           />
         )}
       </div>
-    </main>
+    </Page>
   );
 }
 

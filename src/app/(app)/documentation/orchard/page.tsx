@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
@@ -50,17 +52,8 @@ export default async function OrchardDocsPage() {
   })).filter((section) => section.pages.length > 0);
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-      <Link
-        href="/documentation"
-        className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline"
-      >
-        ← Library
-      </Link>
-
-      <h1 className="mt-2 text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">
-        Orchard documentation
-      </h1>
+    <Page width="form">
+      <PageHeader back={{ href: "/documentation", label: "Library" }} title="Orchard documentation" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         How the tool works, how to use it, and why it behaves the way it does — including
         the reasoning behind the controls that don&rsquo;t explain themselves.
@@ -107,7 +100,7 @@ export default async function OrchardDocsPage() {
           Community pages
         </Link>
       </div>
-    </main>
+    </Page>
   );
 }
 

@@ -12,6 +12,8 @@ import {
 } from "@/lib/messages";
 import { Banner, BUTTON_PRIMARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
 import { sendMessageAction } from "./actions";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -68,8 +70,8 @@ export default async function MessagesPage({
   const cycleNameById = new Map(allCycles.map((c) => [c.id, c.name] as const));
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Messages</h1>
+    <Page width="content">
+      <PageHeader title="Messages" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Every send is logged below — an announcement&rsquo;s log is visible to everyone; a targeted
         message&rsquo;s log is visible only to you and whoever it went to. Delivery follows each
@@ -228,6 +230,6 @@ export default async function MessagesPage({
           ))}
         </div>
       </section>
-    </main>
+    </Page>
   );
 }

@@ -3,6 +3,7 @@ import type { AllocationOutlook, BudgetEntryView, BudgetMoney, CommunityLoans, C
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { Field, FormActions } from "@/components/ui/Form";
 import {
   recordLoanAction,
   confirmEntryAction,
@@ -29,7 +30,7 @@ function signed(n: number) {
 export function MoneyCard({ money, isCommunityBudget }: { money: BudgetMoney; isCommunityBudget: boolean }) {
   return (
     <div className={`mt-4 ${CARD}`}>
-      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Money</h3>
+      <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Totals</h2>
       {isCommunityBudget ? (
         <dl className="mt-2 grid grid-cols-3 gap-3 text-[length:var(--text-body)]">
           <div>
@@ -86,130 +87,87 @@ export function MoneyCard({ money, isCommunityBudget }: { money: BudgetMoney; is
   );
 }
 
-// "Add an expense" for a member, "Record an entry" for the budget's holder. A
-// member's is always an expense they paid for, about themselves, and waits for
-// the holder; the holder's is confirmed at once and can be income or, in the
-// community's own budget and once, an opening balance.
+export type EntryKind = "expense" | "contribution" | "income" | "opening_balance";
+
+const HINT = "text-[length:var(--text-meta)] text-[var(--text-muted)]";
+const RADIO = "flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]";
+
+// One kind of ledger entry per form screen (docs/plans/ui-consistency-plan.md
+// slice D): /expenses/new is Expense.dc.html's six questions, and
+// /entries/new?kind= records a contribution, income or the opening balance.
+// Each screen decides which kinds the viewer may record; this only renders.
+// A member's entry is always about themselves and waits for the holder unless
+// it is in a section they manage; the holder's is confirmed at once.
 export function EntryForm({
+  kind,
   cycleScope,
   budgetCycleId,
   isHolder,
   isCommunityBudget,
-  canEnterOpeningBalance,
   approvedProposals,
   lines = [],
   managedSectionIds = [],
   members,
   today,
-  backHref,
+  defaultLineId = "",
+  cancelHref,
 }: {
+  kind: EntryKind;
   cycleScope: string;
   budgetCycleId: string | null;
   isHolder: boolean;
   isCommunityBudget: boolean;
-  canEnterOpeningBalance: boolean;
   approvedProposals: { id: string; title: string }[];
-  /** The budget's lines, for an expense (a cost line) or income (an income line) to go against. */
+  /** The lines an expense (cost lines) or income (income lines) can go against, already narrowed by the screen. */
   lines?: { id: string; label: string; direction: "cost" | "income"; sectionId: string; sectionName: string; done: boolean }[];
   /** Sections the person manages through their task: an expense there counts at once (B11). */
   managedSectionIds?: string[];
   members: { id: string; name: string }[];
   today: string;
-  backHref: string;
+  defaultLineId?: string;
+  cancelHref: string;
 }) {
-  // What can be recorded depends on who is recording and where: the owner can
-  // record anything; a member an expense on an event's budget, or a contribution
-  // to either budget.
-  const kindOptions = [
-    ...(isHolder || !isCommunityBudget
-      ? [{ value: "expense", label: isHolder ? "An expense — money spent" : "An expense — something I paid for" }]
-      : []),
-    ...(isHolder ? [{ value: "income", label: "Income — money received" }] : []),
-    { value: "contribution", label: isHolder ? "A contribution — a member paid money in" : "A contribution — money I paid in" },
-    ...(isHolder && isCommunityBudget && canEnterOpeningBalance
-      ? [{ value: "opening_balance", label: "The opening balance — what there was to start with" }]
-      : []),
-  ];
-
-  // A member on the community's budget can only record a contribution, so
-  // nothing about expenses (a proposal to tie one to) applies to their form.
-  const onlyContribution = kindOptions.length === 1 && kindOptions[0].value === "contribution";
+  const expense = kind === "expense";
+  const forLines = lines.filter((l) => (expense ? l.direction === "cost" : kind === "income" && l.direction === "income"));
+  const account = isCommunityBudget ? "the community's account" : "the event's account";
+  const submit = expense ? "Add expense" : kind === "contribution" ? (isHolder ? "Record contribution" : "Record payment") : kind === "income" ? "Record income" : "Record opening balance";
 
   return (
-    <form action={recordEntryAction} className="mt-4 flex max-w-[640px] flex-col gap-3">
+    <form action={recordEntryAction} className="flex flex-col gap-5">
       <input type="hidden" name="budgetCycleId" value={budgetCycleId ?? ""} />
       <input type="hidden" name="cycleScope" value={cycleScope} />
-      {kindOptions.length > 1 ? (
-        <label className="flex flex-col gap-1">
-          <span className={LABEL}>What kind of entry is it?</span>
-          <SelectField name="kind" defaultValue={kindOptions[0].value} className={INPUT}>
-            {kindOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </SelectField>
-        </label>
-      ) : (
-        <input type="hidden" name="kind" value={kindOptions[0].value} />
-      )}
-      {!isHolder && (
-        <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
-          {isCommunityBudget
-            ? "Money you've given to the community's budget. The budget's owner confirms it before it counts."
-            : managedSectionIds.length > 0
-              ? "Something bought for the event, or money you've paid in. An expense against a line in a section you manage counts at once; anything else waits for the budget's owner to confirm it."
-              : "Something you paid for out of your own pocket, or money you've paid in. The budget's owner confirms it before it counts, and pays you back."}
-        </p>
-      )}
-      <label className="flex flex-col gap-1">
-        <span className={LABEL}>Amount</span>
-        <input type="text" inputMode="decimal" name="amount" required placeholder="0.00" className={`${INPUT} w-40`} />
-        <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-          With cents if there are any (74.95 or 74,95), positive — the kind of entry says which way the money went.
-        </span>
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className={LABEL}>What was it for? (optional for a contribution)</span>
-        {/* Not `required`: a contribution may leave it blank (it becomes "Contribution"); the server asks for it for everything else. */}
-        <input type="text" name="description" className={INPUT} />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className={LABEL}>Date</span>
-        <input type="date" name="occurredOn" required defaultValue={today} className={`${INPUT} w-fit`} />
-      </label>
-      {!onlyContribution && (
-        <fieldset className="flex flex-col gap-1">
-          <legend className={LABEL}>The receipt (expenses)</legend>
-          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-            <input type="radio" name="receipt" value="have" defaultChecked /> I have it
-          </label>
-          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-            <input type="radio" name="receipt" value="missing" /> It&rsquo;s missing
-          </label>
-        </fieldset>
-      )}
-      <label className="flex flex-col gap-1">
-        <span className={LABEL}>Reference (optional)</span>
-        <input type="text" name="receiptNote" placeholder="a shop, an invoice number, where the receipt is" className={INPUT} />
-        <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-          There&rsquo;s no upload yet. Keep the receipt itself somewhere you can find it.
-        </span>
-      </label>
-      {lines.length > 0 && !onlyContribution && (
-        <label className="flex flex-col gap-1">
-          <span className={LABEL}>Which line is it for? (expenses and income)</span>
-          <SelectField name="lineId" defaultValue="" className={INPUT}>
-            <option value="">Not on any line</option>
-            {[...new Set(lines.map((l) => l.sectionId))].map((sectionId) => {
-              const inSection = lines.filter((l) => l.sectionId === sectionId);
-              const yours = managedSectionIds.includes(sectionId);
+      <input type="hidden" name="kind" value={kind} />
+
+      <Field id="entry-description" label={expense ? "What was it?" : kind === "contribution" ? "What was it for?" : "What is it?"} optional={kind === "contribution"}>
+        {/* Not `required` for a contribution (it becomes "Contribution"); the server asks for it for everything else. */}
+        <input type="text" name="description" required={kind !== "contribution"} className={INPUT} />
+      </Field>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field id="entry-amount" label="Amount" hint="With cents if there are any: 74.95 or 74,95.">
+          <input type="text" inputMode="decimal" name="amount" required placeholder="0.00" className={INPUT} />
+        </Field>
+        <Field id="entry-date" label="Date">
+          <input type="date" name="occurredOn" required defaultValue={today} className={INPUT} />
+        </Field>
+      </div>
+
+      {forLines.length > 0 && (
+        <Field
+          id="entry-line"
+          label={expense ? "Which budget line is it for?" : "Which income line is it?"}
+          optional
+          hint={expense && managedSectionIds.length > 0 ? "An expense on a line in a section you manage counts at once; anything else waits for the budget's holder." : undefined}
+        >
+          <SelectField name="lineId" defaultValue={forLines.some((l) => l.id === defaultLineId) ? defaultLineId : ""} className={INPUT}>
+            <option value="">{expense ? "Not in the plan" : "Not on any line"}</option>
+            {[...new Set(forLines.map((l) => l.sectionId))].map((sectionId) => {
+              const inSection = forLines.filter((l) => l.sectionId === sectionId);
               return (
-                <optgroup key={sectionId} label={`${inSection[0].sectionName}${yours ? " (yours)" : ""}`}>
+                <optgroup key={sectionId} label={`${inSection[0].sectionName}${managedSectionIds.includes(sectionId) ? " (yours)" : ""}`}>
                   {inSection.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.label}
-                      {l.direction === "income" ? " (income)" : ""}
                       {l.done ? " (done)" : ""}
                     </option>
                   ))}
@@ -217,78 +175,110 @@ export function EntryForm({
               );
             })}
           </SelectField>
-          <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-            An expense goes against a cost line, income against an income line. Pick a line or a proposal below, not both.
-          </span>
-        </label>
+        </Field>
       )}
-      {lines.length > 0 && !onlyContribution && (
-        <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+
+      {expense && forLines.length > 0 && (
+        <label className={RADIO}>
           <input type="checkbox" name="lineDone" className="mt-1" />
           <span>
-            This line is done: nothing more will be spent on it
-            <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              It then counts at exactly what was spent, and its contingency drops out. If the expense waits to be confirmed, the line is marked done when it is.
+            This was the last purchase for this line
+            <span className={`block ${HINT}`}>
+              The line then counts at exactly what was spent, and its contingency drops out. If the expense waits to be confirmed, the line is marked done when it is.
             </span>
           </span>
         </label>
       )}
-      {approvedProposals.length > 0 && !onlyContribution && (
-        <label className="flex flex-col gap-1">
-          <span className={LABEL}>Is it part of an approved proposal? (expenses only)</span>
+
+      {expense && approvedProposals.length > 0 && (
+        <Field id="entry-proposal" label="Is it part of an approved project?" optional hint="Pick a line or a project, not both.">
           <SelectField name="proposalId" defaultValue="" className={INPUT}>
-            <option value="">Not tied to a proposal</option>
+            <option value="">Not tied to a project</option>
             {approvedProposals.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>
             ))}
           </SelectField>
-        </label>
+        </Field>
       )}
-      {isHolder ? (
-        <label className="flex flex-col gap-1">
-          <span className={LABEL}>Who paid it? (an expense paid out of pocket, or a contribution)</span>
-          <SelectField name="paidBy" defaultValue="pot" className={INPUT}>
-            <option value="pot">{isCommunityBudget ? "The community's account" : "The event's account"}</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </SelectField>
-        </label>
-      ) : (
-        managedSectionIds.length > 0 &&
-        !onlyContribution && (
-          <fieldset className="flex flex-col gap-1">
-            <legend className={LABEL}>Who paid it? (expenses)</legend>
-            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="radio" name="paidBy" value="me" defaultChecked /> I did, out of my own pocket
+
+      {isHolder && (expense || kind === "contribution") && (
+        <>
+          <Field id="entry-paid-by" label={expense ? "Who paid it?" : "Who paid it in?"}>
+            <SelectField name="paidBy" defaultValue={expense ? "pot" : ""} className={INPUT}>
+              {expense ? <option value="pot">{account[0].toUpperCase() + account.slice(1)}</option> : <option value="">Choose a member</option>}
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </SelectField>
+          </Field>
+          {expense && !isCommunityBudget && (
+            <label className={RADIO}>
+              <input type="checkbox" name="asContribution" className="mt-1" />
+              <span>
+                Count it towards their contribution instead of paying them back
+                <span className={`block ${HINT}`}>For an expense someone paid out of their own pocket.</span>
+              </span>
             </label>
-            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="radio" name="paidBy" value="pot" /> The event&rsquo;s account (in a section I manage)
+          )}
+        </>
+      )}
+
+      {!isHolder && expense && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className={`mb-1 ${LABEL}`}>Who paid?</legend>
+          <label className={RADIO}>
+            <input type="radio" name="paidHow" value="me" defaultChecked className="mt-1" />
+            <span>
+              I did — pay me back
+              <span className={`block ${HINT}`}>The holder confirms it and pays you back.</span>
+            </span>
+          </label>
+          {managedSectionIds.length > 0 && (
+            <label className={RADIO}>
+              <input type="radio" name="paidHow" value="pot" className="mt-1" />
+              <span>
+                {account[0].toUpperCase() + account.slice(1)}
+                <span className={`block ${HINT}`}>Only in a section you manage.</span>
+              </span>
             </label>
-          </fieldset>
-        )
+          )}
+          {!isCommunityBudget && (
+            <label className={RADIO}>
+              <input type="radio" name="paidHow" value="contribution" className="mt-1" />
+              <span>
+                I did — take it off my contribution
+                <span className={`block ${HINT}`}>Nobody pays you back; it counts as money you put in.</span>
+              </span>
+            </label>
+          )}
+        </fieldset>
       )}
-      {!isCommunityBudget && !onlyContribution && (
-        <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-          <input type="checkbox" name="asContribution" className="mt-1" />
-          <span>
-            {isHolder ? "Count it towards their contribution instead of paying them back" : "Count it towards my contribution instead of paying me back"}
-            <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">For an expense someone paid out of their own pocket.</span>
-          </span>
-        </label>
+
+      {expense && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className={`mb-1 ${LABEL}`}>The receipt</legend>
+          <label className={RADIO}>
+            <input type="radio" name="receipt" value="have" defaultChecked className="mt-1" /> I have it
+          </label>
+          <label className={RADIO}>
+            <input type="radio" name="receipt" value="missing" className="mt-1" /> It&rsquo;s missing
+          </label>
+        </fieldset>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+
+      <Field id="entry-reference" label="Reference" optional hint="A shop, an invoice number, where the receipt is. There's no upload yet.">
+        <input type="text" name="receiptNote" className={INPUT} />
+      </Field>
+
+      <FormActions cancelHref={cancelHref}>
         <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Saving…">
-          {isHolder ? "Record entry" : onlyContribution ? "Submit contribution" : "Submit"}
+          {submit}
         </SubmitButton>
-        <Link href={backHref} className={BUTTON_SECONDARY}>
-          Cancel
-        </Link>
-      </div>
+      </FormActions>
     </form>
   );
 }
@@ -366,7 +356,7 @@ export function EntryList({
                 <form action={confirmEntryAction}>
                   <input type="hidden" name="entryId" value={entry.id} />
                   <input type="hidden" name="cycleScope" value={cycleScope} />
-                  <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Confirming…">
+                  <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Confirming…">
                     Confirm
                   </SubmitButton>
                 </form>
@@ -501,7 +491,7 @@ export function OwedCard({
   if (owed.length === 0) return null;
   return (
     <div className={`mt-4 ${CARD}`} id="owed">
-      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">{asHolder ? "Who is owed" : "What you're owed"}</h3>
+      <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">{asHolder ? "Who is owed" : "What you're owed"}</h2>
       {asHolder && stillOwed.length === 0 && (
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">Everyone who paid for something has been paid back.</p>
       )}
@@ -581,7 +571,7 @@ export function ContributionsCard({
   const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
   return (
     <div className={`mt-4 ${CARD}`}>
-      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Contributions</h3>
+      <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Contributions</h2>
 
       {!isCommunityBudget && (
         <div className="mt-1">
@@ -673,7 +663,7 @@ export function FundingCard({
   if (!isHolder && !outlook.open && !outlook.latest) return null;
   return (
     <div className={`mt-4 ${CARD}`}>
-      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Funding from the community&rsquo;s budget</h3>
+      <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Funding from the community&rsquo;s budget</h2>
 
       {isHolder && (
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -738,7 +728,7 @@ export function FundingCard({
                 <span className={LABEL}>Why (optional)</span>
                 <input type="text" name="note" maxLength={500} className={`${INPUT} block w-full`} />
               </label>
-              <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Asking…">
+              <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Asking…">
                 Ask the community&rsquo;s budget
               </SubmitButton>
             </form>
@@ -764,7 +754,7 @@ export function SettlementCard({
 }) {
   return (
     <div className={`mt-6 ${CARD}`}>
-      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Settling this budget</h3>
+      <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Settling this budget</h2>
 
       {state.settled && (
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--success)]">
@@ -851,7 +841,7 @@ export function LoansCard({
     l.lenderMemberId ? `m:${l.lenderMemberId}` : `n:${l.lenderName ?? ""}`;
   return (
     <div className={`mt-4 ${CARD}`}>
-      <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">Loans</h3>
+      <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Loans</h2>
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">
         {borrowedHere > 0 ? <>This event has borrowed {formatAmount(borrowedHere)} for its projects. </> : null}
         {loans.outstanding > 0 ? (

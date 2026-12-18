@@ -43,6 +43,7 @@ import { resolveDefaultScopeSegment, resolveSingleCycleScope } from "@/lib/cycle
 import { switchToLinkedScopeAction } from "@/app/(app)/cycles/scope-actions";
 import ActionMenu from "@/components/ui/ActionMenu";
 import Modal from "@/components/ui/Modal";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import Tabs from "@/components/ui/Tabs";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -117,7 +118,7 @@ export default async function KitchenPage({
 
   if (moduleOn && resolution.kind === "ambiguous") {
     return (
-      <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
+      <Page width="content">
         <PageHeader title="Kitchen" description="Scoped to multiple active events — pick one to see its menu:" />
         <div className="flex flex-wrap gap-2">
           {resolution.candidates.map((c) => (
@@ -130,7 +131,7 @@ export default async function KitchenPage({
             </form>
           ))}
         </div>
-      </main>
+      </Page>
     );
   }
   const cycleId = resolution.kind === "resolved" ? resolution.cycle.id : null;
@@ -303,7 +304,7 @@ export default async function KitchenPage({
   );
 
   return (
-    <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Kitchen"
         description="Menus, recipes scaled to the people eating, and anything you'd like to see cooked."
@@ -412,7 +413,7 @@ export default async function KitchenPage({
           </div>
         </>
       )}
-    </main>
+    </Page>
   );
 }
 

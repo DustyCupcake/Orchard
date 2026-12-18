@@ -23,6 +23,7 @@ import {
 import { SUGGESTION_REASON_LABEL, joinReasons, type SuggestedPerson } from "@/lib/tasks/suggestions";
 import { Tag, type Tone, Banner } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
+import Page from "@/components/ui/Page";
 
 export const dynamic = "force-dynamic";
 
@@ -102,8 +103,8 @@ export default async function CycleScopeCoordinationPage({
 
   if (!authorized) {
     return (
-      <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-        <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Coordination</h1>
+      <Page width="content">
+        <PageHeader title="Coordination" />
         <div className="mt-4">
           <Banner tone="danger">
             Only a current coordination holder can see this — event-independent coordination covers the
@@ -111,7 +112,7 @@ export default async function CycleScopeCoordinationPage({
             coordinator of this scope.
           </Banner>
         </div>
-      </main>
+      </Page>
     );
   }
 
@@ -141,7 +142,7 @@ export default async function CycleScopeCoordinationPage({
   const flagged = flaggedTasks(tasks);
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Coordination"
         description="Everything below is the tasks your coordination covers, in the event you're viewing."
@@ -372,7 +373,7 @@ export default async function CycleScopeCoordinationPage({
           </>
         )}
       </section>
-    </main>
+    </Page>
   );
 }
 

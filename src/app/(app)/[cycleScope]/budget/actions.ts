@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import { eventInstantFromLocal } from "@/lib/cycles";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { requireMember as requireRealMember } from "@/lib/api";
 import { assertNotViewingAs } from "@/lib/view-as";
 import {
@@ -91,20 +92,71 @@ function parseProposalLineItemsJson(raw: string): unknown {
 // default scope. budgetPath also knows the community's own budget lives at
 // /budget/fund and not at /fund/budget.
 //
-// `compose` names the form a refused submission came from ("proposal"), so the
-// error lands back on that open form rather than on the page behind it. `edit`
-// keeps a refused budget edit on the edit screen — throwing the person back to
-// the overview would lose everything they just typed.
-function redirectWithError(cycleScope: string, err: unknown, compose?: string, edit = false): never {
-  const page = edit ? `${budgetPath(cycleScope)}/edit` : budgetPath(cycleScope);
-  const back = `${page}?${compose ? `compose=${compose}&` : ""}error=`;
-  if (err instanceof ZodError) {
-    redirect(back + encodeURIComponent(err.issues[0]?.message ?? "Invalid input"));
+// A refused submission lands back on the screen its form was on (the
+// overview, Money, Projects, or a form screen such as /expenses/new), so the
+// error shows where it was made and a form screen keeps its prefill
+// (?section=, ?kind=, ?from=). The screen is read from the Referer, which the
+// browser sends for this same-origin POST; anything that isn't one of this
+// budget's own pages falls back to the overview. `edit` is the budget's
+// title-and-deadline screen, named explicitly by its form.
+const KEPT_PARAMS = ["section", "line", "kind", "from"];
+async function returnPath(cycleScope: string, edit: boolean): Promise<string> {
+  const base = budgetPath(cycleScope);
+  if (edit) return `${base}/edit`;
+  const referer = (await headers()).get("referer");
+  if (referer) {
+    try {
+      const url = new URL(referer);
+      if (url.pathname === base || url.pathname.startsWith(`${base}/`)) {
+        const kept = new URLSearchParams();
+        for (const key of KEPT_PARAMS) {
+          const value = url.searchParams.get(key);
+          if (value) kept.set(key, value);
+        }
+        const query = kept.toString();
+        return `${url.pathname}${query ? `?${query}&` : "?"}`;
+      }
+    } catch {
+      // Not a URL: fall through to the overview.
+    }
   }
-  if (err instanceof AppError) {
-    redirect(back + encodeURIComponent(err.message));
-  }
-  throw err;
+  return `${base}?`;
+}
+
+async function redirectWithError(cycleScope: string, err: unknown, edit = false): Promise<never> {
+  if (!(err instanceof ZodError) && !(err instanceof AppError)) throw err;
+  const message = err instanceof ZodError ? (err.issues[0]?.message ?? "Invalid input") : err.message;
+  redirect(`${await returnPath(cycleScope, edit)}error=${encodeURIComponent(message)}`);
+}
+
+// Where a successful action lands: the screen its notice is about, so a
+// confirmed entry shows on Money and a decided proposal on Projects. Notices
+// not listed (the ask, the mode, shared payments) belong on the overview.
+const NOTICE_SCREEN: Record<string, "money" | "projects"> = {
+  submitted: "projects",
+  updated: "projects",
+  withdrawn: "projects",
+  approved: "projects",
+  declined: "projects",
+  proposalClosed: "projects",
+  loanShareSet: "projects",
+  recorded: "money",
+  entryConfirmed: "money",
+  entryRejected: "money",
+  entryReversed: "money",
+  paidBack: "money",
+  flagged: "money",
+  unflagged: "money",
+  entryEdited: "money",
+  loanRecorded: "money",
+  loanRepaid: "money",
+  settled: "money",
+  settling: "money",
+  requested: "money",
+};
+function landing(cycleScope: string, query: string): string {
+  const screen = NOTICE_SCREEN[query.split(/[=&#]/)[0]];
+  return `${budgetPath(cycleScope)}${screen ? `/${screen}` : ""}${query ? `?${query}` : ""}`;
 }
 
 // Every write in this file goes through requireMember() below rather than the
@@ -140,12 +192,12 @@ export async function updateBudgetCycleAction(formData: FormData) {
     });
     await updateBudgetCycle(actor, budgetCycleId, input);
   } catch (err) {
-    redirectWithError(cycleScope, err, undefined, formData.get("returnTo") === "edit");
+    await redirectWithError(cycleScope, err, formData.get("returnTo") === "edit");
   }
 
-  revalidatePath(budgetPath(cycleScope));
+  revalidatePath(budgetPath(cycleScope), "layout");
   revalidatePath(`${budgetPath(cycleScope)}/edit`);
-  redirect(`${budgetPath(cycleScope)}?cycleUpdated=1`);
+  redirect(landing(cycleScope, `cycleUpdated=1`));
 }
 
 // The holder publishes the average asked (docs/plans/budget-overhaul-plan.md
@@ -157,10 +209,10 @@ export async function publishBudgetAskAction(formData: FormData) {
   try {
     await publishBudgetAsk(actor, budgetCycleId, { amount: parseAskField(formData.get("amount") ?? "") ?? null });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?askPublished=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `askPublished=1`));
 }
 
 // Who the plan is spread over (B8). Empty goes back to counting who's coming.
@@ -176,10 +228,10 @@ export async function setBudgetPeopleAction(formData: FormData) {
     }
     await updateBudgetCycle(actor, budgetCycleId, { peopleOverride: people });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?cycleUpdated=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `cycleUpdated=1`));
 }
 
 // Open to any member — "any member submits an itemized proposal". An empty
@@ -198,11 +250,11 @@ export async function submitBudgetProposalAction(formData: FormData) {
     });
     await submitBudgetProposal(actor, budgetCycleId, input);
   } catch (err) {
-    redirectWithError(cycleScope, err, "proposal");
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?submitted=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `submitted=1`));
 }
 
 // Submitter-only, enforced inside updateBudgetProposal.
@@ -220,11 +272,11 @@ export async function updateBudgetProposalAction(formData: FormData) {
     });
     await updateBudgetProposal(actor, proposalId, input);
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?updated=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `updated=1`));
 }
 
 // Submitter-only, enforced inside withdrawBudgetProposal.
@@ -236,11 +288,11 @@ export async function withdrawBudgetProposalAction(formData: FormData) {
   try {
     await withdrawBudgetProposal(actor, proposalId);
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?withdrawn=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `withdrawn=1`));
 }
 
 // Back a proposal, or take that back. `supporting` says which; one per member,
@@ -253,11 +305,11 @@ export async function supportBudgetProposalAction(formData: FormData) {
   try {
     await setBudgetProposalSupport(actor, proposalId, formData.get("supporting") === "true");
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  redirect(budgetPath(cycleScope));
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(`${budgetPath(cycleScope)}/projects`);
 }
 
 // The budget's owner only, and only up to what the backers cover — both
@@ -275,11 +327,11 @@ export async function approveBudgetProposalAction(formData: FormData) {
       note: String(formData.get("note") ?? "").trim() || null,
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?approved=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `approved=1`));
 }
 
 // The budget's owner only, and a decline needs a note — enforced inside
@@ -292,11 +344,11 @@ export async function declineBudgetProposalAction(formData: FormData) {
   try {
     await declineBudgetProposal(actor, proposalId, { note: String(formData.get("note") ?? "") });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?declined=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `declined=1`));
 }
 
 // Settling an event's budget closes its books: a surplus returns to the community's
@@ -313,12 +365,12 @@ export async function settleEventBudgetAction(formData: FormData) {
     const result = await settleEventBudget(actor, budgetCycleId);
     if (result.deficitProposal) outcome = "settling=1";
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
-  redirect(`${budgetPath(cycleScope)}?${outcome}`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE), "layout");
+  redirect(landing(cycleScope, `${outcome}`));
 }
 
 // The event's owner asks the community's budget for an amount, the shortfall
@@ -336,12 +388,12 @@ export async function requestEventAllocationAction(formData: FormData) {
       note: String(formData.get("note") ?? "").trim() || null,
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
-  redirect(`${budgetPath(cycleScope)}?requested=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE), "layout");
+  redirect(landing(cycleScope, `requested=1`));
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +411,7 @@ export async function recordEntryAction(formData: FormData) {
 
   try {
     const amountRaw = String(formData.get("amount") ?? "").trim();
+    const paidHow = String(formData.get("paidHow") ?? "");
     const input = recordEntryInput.parse({
       kind: String(formData.get("kind") ?? "expense"),
       amount: parseMoneyOrThrow(amountRaw),
@@ -367,18 +420,21 @@ export async function recordEntryAction(formData: FormData) {
       receiptNote: String(formData.get("receiptNote") ?? "").trim() || null,
       proposalId: String(formData.get("proposalId") ?? "").trim() || null,
       lineId: String(formData.get("lineId") ?? "").trim() || null,
-      ...paidByFields(actor.id, String(formData.get("paidBy") ?? formData.get("memberId") ?? "").trim()),
+      // A member's expense form asks "who paid?" as one question (Expense.dc.html):
+      // me and pay me back, the event's account, or me and take it off my
+      // contribution. The holder's form names a member and ticks a box instead.
+      ...paidByFields(actor.id, paidHow ? (paidHow === "pot" ? "pot" : "me") : String(formData.get("paidBy") ?? formData.get("memberId") ?? "").trim()),
       receipt: receiptField(formData),
       lineDone: formData.get("lineDone") === "on",
-      asContribution: formData.get("asContribution") === "on",
+      asContribution: paidHow === "contribution" || formData.get("asContribution") === "on",
     });
     await recordEntry(actor, budgetCycleId, input);
   } catch (err) {
-    redirectWithError(cycleScope, err, "entry");
+    await redirectWithError(cycleScope, err);
   }
 
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?recorded=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `recorded=1`));
 }
 
 // The budget's holder only, enforced inside each of these.
@@ -388,10 +444,10 @@ export async function confirmEntryAction(formData: FormData) {
   try {
     await confirmEntry(actor, String(formData.get("entryId")));
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?entryConfirmed=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `entryConfirmed=1`));
 }
 
 export async function rejectEntryAction(formData: FormData) {
@@ -400,10 +456,10 @@ export async function rejectEntryAction(formData: FormData) {
   try {
     await rejectEntry(actor, String(formData.get("entryId")), { note: String(formData.get("note") ?? "").trim() || null });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?entryRejected=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `entryRejected=1`));
 }
 
 export async function reverseEntryAction(formData: FormData) {
@@ -412,10 +468,10 @@ export async function reverseEntryAction(formData: FormData) {
   try {
     await reverseEntry(actor, String(formData.get("entryId")), { note: String(formData.get("note") ?? "") });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?entryReversed=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `entryReversed=1`));
 }
 
 // Who paid an expense, as the form says it: "me", "pot" (the event's own
@@ -445,10 +501,10 @@ export async function payBackAction(formData: FormData) {
       note: String(formData.get("note") ?? "").trim() || null,
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?paidBack=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `paidBack=1`));
 }
 
 // Flag a counted entry to look at again, or (with no note and `clear`) unflag it.
@@ -459,10 +515,10 @@ export async function flagEntryAction(formData: FormData) {
   try {
     await flagEntry(actor, entryId, formData.get("clear") ? null : { note: String(formData.get("note") ?? "") });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?${formData.get("clear") ? "unflagged" : "flagged"}=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `${formData.get("clear") ? "unflagged" : "flagged"}=1`));
 }
 
 // Whoever entered a waiting entry changes it.
@@ -480,10 +536,10 @@ export async function editEntryAction(formData: FormData) {
       ...(formData.has("lineId") ? { lineId: String(formData.get("lineId") ?? "").trim() || null } : {}),
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?entryEdited=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `entryEdited=1`));
 }
 
 export async function closeBudgetProposalAction(formData: FormData) {
@@ -492,10 +548,10 @@ export async function closeBudgetProposalAction(formData: FormData) {
   try {
     await closeBudgetProposal(actor, String(formData.get("proposalId")));
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?proposalClosed=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `proposalClosed=1`));
 }
 
 // The holder sets how much of a project a loan covers (B7), as a percentage.
@@ -507,10 +563,10 @@ export async function setLoanShareAction(formData: FormData) {
     if (!Number.isFinite(percent)) throw new AppError("Give the loan share as a percentage, like 50");
     await setProjectLoanShare(actor, String(formData.get("proposalId")), { loanBp: Math.round(percent * 100) });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?tab=proposals&loanShareSet=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `loanShareSet=1`));
 }
 
 // A lender, as the loan forms give it: a member's id, or a name typed for
@@ -541,10 +597,10 @@ export async function recordLoanAction(formData: FormData) {
       ...lenderFields(formData),
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?tab=money&${repayment ? "loanRepaid" : "loanRecorded"}=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `${repayment ? "loanRepaid" : "loanRecorded"}=1`));
 }
 
 // Shared mode (docs/plans/budget-overhaul-plan.md §6) ------------------------
@@ -558,10 +614,10 @@ export async function setBudgetModeAction(formData: FormData) {
       mode: formData.get("mode") === "shared" ? "shared" : "pooled",
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?modeSet=1`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `modeSet=1`));
 }
 
 // The holder puts someone in or out of the split.
@@ -574,10 +630,10 @@ export async function setSharerAction(formData: FormData) {
       sharing: formData.get("sharing") === "1",
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?sharersSet=1#sharing`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `sharersSet=1#sharing`));
 }
 
 // "I didn't have this", or taking it back; the holder can say it for someone.
@@ -593,10 +649,10 @@ export async function setOptOutAction(formData: FormData) {
       out: formData.get("out") === "1",
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  redirect(`${budgetPath(cycleScope)}?optOutSet=1#sharing`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  redirect(landing(cycleScope, `optOutSet=1#sharing`));
 }
 
 // A payment made to settle up.
@@ -612,11 +668,11 @@ export async function recordPaymentAction(formData: FormData) {
       note: String(formData.get("note") ?? "").trim() || null,
     });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
-  redirect(`${budgetPath(cycleScope)}?paymentRecorded=1#sharing`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE), "layout");
+  redirect(landing(cycleScope, `paymentRecorded=1#sharing`));
 }
 
 // Whoever was paid confirms the payment arrived, or says it didn't.
@@ -629,9 +685,9 @@ export async function decidePaymentAction(formData: FormData) {
     if (confirm) await confirmPayment(actor, entryId);
     else await rejectPayment(actor, entryId, { note: String(formData.get("note") ?? "").trim() || null });
   } catch (err) {
-    redirectWithError(cycleScope, err);
+    await redirectWithError(cycleScope, err);
   }
-  revalidatePath(budgetPath(cycleScope));
-  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE));
-  redirect(`${budgetPath(cycleScope)}?${confirm ? "paymentConfirmed" : "paymentRejected"}=1#sharing`);
+  revalidatePath(budgetPath(cycleScope), "layout");
+  revalidatePath(budgetPath(COMMUNITY_BUDGET_SCOPE), "layout");
+  redirect(landing(cycleScope, `${confirm ? "paymentConfirmed" : "paymentRejected"}=1#sharing`));
 }

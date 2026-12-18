@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getViewingContext } from "@/lib/view-as";
 import { loginUrl } from "@/lib/login-destination";
@@ -6,7 +5,7 @@ import { getCommunity } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
 import { getBudgetCycleForCycle } from "@/lib/budget";
 import { resolveSingleCycleScope } from "@/lib/cycles";
-import { BUTTON_GHOST } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { budgetPath } from "../paths";
 import ImportForm from "./ImportForm";
@@ -30,17 +29,13 @@ export default async function BudgetImportPage({ params }: { params: Promise<{ c
   if (!budget) notFound();
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="wide">
       <PageHeader
         title="Import into the budget"
         description="Paste rows from a spreadsheet, or upload a CSV. Nothing is written until you've seen what each row becomes."
-        actions={
-          <Link href={backHref} className={BUTTON_GHOST}>
-            Back to {budget.title}
-          </Link>
-        }
+        back={{ href: backHref, label: budget.title }}
       />
       <ImportForm budgetCycleId={budget.id} cycleScope={cycleScope} />
-    </main>
+    </Page>
   );
 }

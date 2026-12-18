@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
@@ -13,6 +12,8 @@ import { ClonePreviewGrid, ClonePreviewList } from "@/components/ClonePreview";
 import ReassignmentBulkSelect from "./ReassignmentBulkSelect";
 import { decodeImportState } from "./state";
 import { finalizePackImportAction, reviewPackImportAction } from "./actions";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import SelectField from "@/components/ui/SelectField";
 
 export const dynamic = "force-dynamic";
@@ -56,12 +57,10 @@ export default async function ImportTaskPackPage({
   } catch (err) {
     if (err instanceof NotFoundError) {
       return (
-        <main style={{ fontFamily: "system-ui, sans-serif", padding: "3rem" }}>
-          <p>
-            <Link href="/task-packs">← Back to Task Packs</Link>
-          </p>
+        <Page width="form">
+          <PageHeader title="Task Pack" back={{ href: "/task-packs", label: "Task Packs" }} />
           <p style={{ color: "crimson" }}>Task Pack not found.</p>
-        </main>
+        </Page>
       );
     }
     throw err;
@@ -76,11 +75,8 @@ export default async function ImportTaskPackPage({
     const declinedItemIds = declinedItems.map((i) => i.id);
 
     return (
-      <main style={{ fontFamily: "system-ui, sans-serif", padding: "3rem", maxWidth: 640 }}>
-        <p>
-          <Link href="/task-packs">← Back to Task Packs</Link>
-        </p>
-        <h1>Reassign declined branches — {pack.name}</h1>
+      <Page width="form">
+        <PageHeader title={<>Reassign declined branches — {pack.name}</>} back={{ href: "/task-packs", label: "Task Packs" }} />
         {error && <p style={{ color: "crimson" }}>{error}</p>}
         <p style={{ color: "#666", fontSize: "0.85rem" }}>
           You declined creating a branch for {decodedState.declinedHints.map((h) => `"${h}"`).join(", ")}.
@@ -130,7 +126,7 @@ export default async function ImportTaskPackPage({
             Confirm import
           </button>
         </form>
-      </main>
+      </Page>
     );
   }
 
@@ -146,11 +142,8 @@ export default async function ImportTaskPackPage({
   const distinctHints = branchSuggestions.map((s) => s.hint);
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "3rem", maxWidth: 640 }}>
-      <p>
-        <Link href="/task-packs">← Back to Task Packs</Link>
-      </p>
-      <h1>Import &ldquo;{pack.name}&rdquo;</h1>
+    <Page width="form">
+      <PageHeader title={<>Import &ldquo;{pack.name}&rdquo;</>} back={{ href: "/task-packs", label: "Task Packs" }} />
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       {pack.description && <p style={{ color: "#666" }}>{pack.description}</p>}
 
@@ -254,6 +247,6 @@ export default async function ImportTaskPackPage({
           Continue
         </button>
       </form>
-    </main>
+    </Page>
   );
 }

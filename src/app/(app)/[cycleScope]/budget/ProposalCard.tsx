@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { BudgetLineItem, BudgetProposalView } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import Modal from "@/components/ui/Modal";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
@@ -82,7 +83,8 @@ export default function ProposalCard({
         {proposal.status === "closed" && <Tag tone="neutral">Closed</Tag>}
         {proposal.status === "withdrawn" && <Tag tone="neutral">Withdrawn</Tag>}
       </div>
-      <p className="mt-1 text-[length:var(--text-body)] font-medium text-[var(--text)]">
+      {/* h3: the projects screen's sections are h2s, so a proposal in a list is one level down. */}
+      <h3 className="mt-1 text-[length:var(--text-heading)] font-medium text-[var(--text)]">
         {proposal.title}
         {isEventKind && proposal.eventCycleId && (
           <>
@@ -92,7 +94,7 @@ export default function ProposalCard({
             </Link>
           </>
         )}
-      </p>
+      </h3>
       {proposal.description && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">{proposal.description}</p>}
       <ul className="mt-1.5 flex flex-col gap-0.5 text-[length:var(--text-body)] text-[var(--text-muted)]">
         {items.map((it, i) => (
@@ -127,33 +129,34 @@ export default function ProposalCard({
         </p>
       )}
       {canSetLoan && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">
-            {proposal.loanBp > 0 ? "Change the loan share" : "Fund part of it with a loan"}
-          </summary>
-          <form action={setLoanShareAction} className="mt-2 flex flex-wrap items-end gap-2">
-            <input type="hidden" name="proposalId" value={proposal.id} />
-            <input type="hidden" name="cycleScope" value={cycleScope} />
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Share borrowed, in %</span>
-              <input
-                type="number"
-                name="loanPercent"
-                min={0}
-                max={100}
-                step="0.01"
-                defaultValue={proposal.loanBp / 100}
-                className={`${INPUT} w-28`}
-              />
-            </label>
-            <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
-              Save
-            </SubmitButton>
-          </form>
-          <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-            For a big project, so its cost is spread over two years: only the rest counts towards the ask, and the next event pays the loan back.
-          </p>
-        </details>
+        <div className="mt-2">
+          <Modal
+            trigger={proposal.loanBp > 0 ? "Change the loan share" : "Fund part of it with a loan"}
+            triggerClassName={BUTTON_GHOST}
+            title={proposal.loanBp > 0 ? "Change the loan share" : "Fund part of it with a loan"}
+            description="For a big project, so its cost is spread over two years: only the rest counts towards the ask, and the next event pays the loan back."
+          >
+            <form action={setLoanShareAction} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="proposalId" value={proposal.id} />
+              <input type="hidden" name="cycleScope" value={cycleScope} />
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>Share borrowed, in %</span>
+                <input
+                  type="number"
+                  name="loanPercent"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  defaultValue={proposal.loanBp / 100}
+                  className={`${INPUT} w-28`}
+                />
+              </label>
+              <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
+                Save
+              </SubmitButton>
+            </form>
+          </Modal>
+        </div>
       )}
       {proposal.status === "approved" && isHolder && !isEventKind && (
         <form action={closeBudgetProposalAction} className="mt-2">

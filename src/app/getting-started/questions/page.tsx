@@ -57,7 +57,7 @@ export default async function QuestionsStepPage({
         <p>
           Answer what you can. &ldquo;I don&rsquo;t know yet&rdquo; is a real answer and is never held against you. Everything
           you answer lives on your{" "}
-          <Link href="/profile" className="text-[var(--accent-1)] hover:underline">
+          <Link href="/profile/traits" className="text-[var(--accent-1)] hover:underline">
             profile
           </Link>
           .

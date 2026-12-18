@@ -28,12 +28,14 @@ import { AppError } from "@/lib/errors";
 import { isValidTimeZone } from "@/lib/dates";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
 
-function redirectWithError(err: unknown): never {
+// `path` is the profile screen the failing form lives on, so the error shows
+// where it was made (docs/ui-guidelines.md §5). Each action names its own.
+function redirectWithError(err: unknown, path: string): never {
   if (err instanceof ZodError) {
-    redirect(`/profile?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
+    redirect(`${path}?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
   }
   if (err instanceof AppError) {
-    redirect(`/profile?error=${encodeURIComponent(err.message)}`);
+    redirect(`${path}?error=${encodeURIComponent(err.message)}`);
   }
   throw err;
 }
@@ -59,7 +61,7 @@ export async function updateProfile(formData: FormData) {
   const hasDateDisplayMode = formData.has("dateDisplayMode");
   const dateDisplayModeRaw = String(formData.get("dateDisplayMode") ?? "inherit");
   if (!["inherit", "exact", "period"].includes(dateDisplayModeRaw)) {
-    redirectWithError(new AppError("Invalid date display preference"));
+    redirectWithError(new AppError("Invalid date display preference"), "/profile/edit");
   }
   const dateDisplayMode = dateDisplayModeRaw === "inherit" ? null : dateDisplayModeRaw === "period" ? "period" : "exact";
 
@@ -69,7 +71,7 @@ export async function updateProfile(formData: FormData) {
   const hasTimeZone = formData.has("timeZone");
   const timeZoneRaw = String(formData.get("timeZone") ?? "").trim();
   if (timeZoneRaw && !isValidTimeZone(timeZoneRaw)) {
-    redirectWithError(new AppError("Not a time zone — try something like Europe/London"));
+    redirectWithError(new AppError("Not a time zone — try something like Europe/London"), "/profile/edit");
   }
 
   if (!name) {
@@ -86,7 +88,9 @@ export async function updateProfile(formData: FormData) {
     .update(member)
     .set({ name, tags, profileConfirmedAt: current.profileConfirmedAt ?? new Date(), ...(hasDateDisplayMode && { dateDisplayMode }), ...(hasTimeZone && { timeZone: timeZoneRaw || null }) })
     .where(eq(member.id, current.id));
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
+  // An edit screen returns to where it was opened from (docs/ui-guidelines.md §5).
+  redirect("/profile?notice=saved");
 }
 
 // The calendar's "your browser is in a different zone" prompt. Takes the
@@ -100,7 +104,7 @@ export async function setMyTimeZoneAction(formData: FormData) {
   }
   await db.update(member).set({ timeZone }).where(eq(member.id, current.id));
   revalidatePath("/calendar");
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   redirect("/calendar");
 }
 
@@ -160,9 +164,9 @@ export async function submitProfileAnswerAction(formData: FormData) {
         : undefined,
     });
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/traits");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function addMemberLanguageAction(formData: FormData) {
@@ -175,9 +179,9 @@ export async function addMemberLanguageAction(formData: FormData) {
     });
     await addMemberLanguage(current, input);
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/traits");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function deleteMemberLanguageAction(formData: FormData) {
@@ -187,9 +191,9 @@ export async function deleteMemberLanguageAction(formData: FormData) {
   try {
     await deleteMemberLanguage(current, id);
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/traits");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function updateMemberAxisAction(formData: FormData) {
@@ -200,9 +204,9 @@ export async function updateMemberAxisAction(formData: FormData) {
   try {
     await upsertMemberAxisValue(current, axisId, value);
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/traits");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   revalidatePath("/dashboard");
 }
 
@@ -217,9 +221,9 @@ export async function createContactMethodAction(formData: FormData) {
     });
     await createContactMethod(current, input);
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/contact");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function updateContactMethodAction(formData: FormData) {
@@ -234,9 +238,9 @@ export async function updateContactMethodAction(formData: FormData) {
     });
     await updateContactMethod(current, id, input);
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/contact");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function deleteContactMethodAction(formData: FormData) {
@@ -246,9 +250,9 @@ export async function deleteContactMethodAction(formData: FormData) {
   try {
     await deleteContactMethod(current, id);
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/contact");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 /**
@@ -265,9 +269,9 @@ export async function setPrimaryContactMethodAction(formData: FormData) {
   try {
     await setPrimaryContactMethod(current, String(formData.get("id") ?? ""));
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/contact");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 /** Mail a fresh confirmation link to one of the member's own addresses. */
@@ -280,20 +284,20 @@ export async function requestContactMethodVerificationAction(formData: FormData)
       await resolveAppUrlFromHeaders(),
     );
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/contact");
   }
   // `sent` rather than a banner naming the address: the whole point is that
   // the member is about to check an inbox, and a confirmation that says
   // which address it went to would be one more place the address is
   // printed.
-  redirect("/profile?sent=confirm");
+  redirect("/profile/contact?sent=confirm");
 }
 
 /**
  * Consume the one-time token from a confirmation link.
  *
  * A POST rather than a mutation during render, deliberately. The link
- * arrives as `/profile?verify=…`, and a page that verified the address
+ * arrives as `/profile/contact?verify=…`, and a page that verified the address
  * simply by being visited would let any mail client or link prefetcher
  * spend the token — so the page renders a confirm button and this is what
  * it posts to. The same reasoning as the `<details>`-for-edit pattern
@@ -303,9 +307,9 @@ export async function confirmContactMethodVerificationAction(formData: FormData)
   const current = await requireMember();
   const result = await consumeContactMethodVerification(current, String(formData.get("token") ?? ""));
   if (!result.ok) {
-    redirect(`/profile?error=${encodeURIComponent(result.reason)}`);
+    redirect(`/profile/contact?error=${encodeURIComponent(result.reason)}`);
   }
-  redirect("/profile?verified=1");
+  redirect("/profile/contact?verified=1");
 }
 
 // The general consent list — every purpose in the community, including
@@ -319,9 +323,9 @@ export async function grantConsentAction(formData: FormData) {
   try {
     await grantConsent(current, purposeId, "explicit_action");
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/privacy");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function withdrawConsentAction(formData: FormData) {
@@ -331,9 +335,9 @@ export async function withdrawConsentAction(formData: FormData) {
   try {
     await withdrawConsent(current, purposeId);
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/privacy");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 /**
@@ -361,9 +365,9 @@ export async function extendAnswerConsentAction(formData: FormData) {
       String(formData.get("ruleId") ?? ""),
     );
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/privacy");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 /**
@@ -384,9 +388,9 @@ export async function agreeToEmergencyRevealAction(formData: FormData) {
     assertNotViewingAs();
     await agreeToEmergencyReveal(current, String(formData.get("answerId") ?? ""));
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile/privacy");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 // Tiers: asked for, confirmed by someone else, and left at will. See
@@ -396,9 +400,9 @@ export async function requestTierAction(formData: FormData) {
   try {
     await requestTier(current, String(formData.get("tierId") ?? ""));
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function withdrawTierRequestAction(formData: FormData) {
@@ -406,9 +410,9 @@ export async function withdrawTierRequestAction(formData: FormData) {
   try {
     await withdrawTierRequest(current, String(formData.get("requestId") ?? ""));
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function leaveTierAction(formData: FormData) {
@@ -416,7 +420,7 @@ export async function leaveTierAction(formData: FormData) {
   try {
     await leaveTier(current, String(formData.get("tierId") ?? ""));
   } catch (err) {
-    redirectWithError(err);
+    redirectWithError(err, "/profile");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }

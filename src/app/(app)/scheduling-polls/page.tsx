@@ -8,6 +8,8 @@ import { branch } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { listPolls } from "@/lib/scheduling-polls";
 import { Tag, BUTTON_PRIMARY } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +30,8 @@ export default async function SchedulingPollsPage() {
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Scheduling polls</h1>
+    <Page width="content">
+      <PageHeader title="Scheduling polls" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Blind availability — you only ever see the aggregate, never who submitted what, until a
         slot is confirmed.
@@ -59,6 +61,6 @@ export default async function SchedulingPollsPage() {
           </div>
         ))}
       </div>
-    </main>
+    </Page>
   );
 }

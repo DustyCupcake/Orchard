@@ -1,3 +1,5 @@
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 import Link from "next/link";
 import { getViewerClock } from "@/lib/view-clock";
 import { getDayLabeler } from "@/lib/day-labeler";
@@ -379,8 +381,8 @@ export default async function DashboardPage({
   const now = requestTime();
 
   return (
-    <main className="mx-auto max-w-[820px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Dashboard</h1>
+    <Page width="content">
+      <PageHeader title="Dashboard" />
 
       {error && (
         <div className="mt-4">
@@ -787,6 +789,6 @@ export default async function DashboardPage({
           </SnapshotSection>
         )}
       </section>
-    </main>
+    </Page>
   );
 }

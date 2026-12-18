@@ -11,6 +11,8 @@ import {
 } from "@/lib/assemblies";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag, type Tone } from "@/components/ui/kit";
 import { relativeTime } from "@/components/assemblies/time";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -117,8 +119,8 @@ export default async function AssembliesPage() {
   const restOpen = open.filter((a) => !needsMyAnswerIds.has(a.id));
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Assemblies</h1>
+    <Page width="content">
+      <PageHeader title="Assemblies" />
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Community-wide decisions — anything from a genuinely urgent one-off to a slower, deliberate
         structural question. Any member can propose one; results are always advisory, never applied
@@ -186,6 +188,6 @@ export default async function AssembliesPage() {
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

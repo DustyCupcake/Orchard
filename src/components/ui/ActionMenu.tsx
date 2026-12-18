@@ -117,7 +117,7 @@ export default function ActionMenu({ children, label = "More actions" }: { child
         aria-expanded={open}
         aria-label={label}
         title={label}
-        className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--neutral-100)] hover:text-[var(--text)]"
+        className="inline-flex h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--neutral-100)] hover:text-[var(--text)]"
       >
         <DotsThreeIcon size={16} weight="bold" />
       </button>

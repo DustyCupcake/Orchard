@@ -1,4 +1,7 @@
-import Link from "next/link";
+import { notFound } from "next/navigation";
+import Page from "@/components/ui/Page";
+import PageHeader from "@/components/ui/PageHeader";
+import { NotFoundError } from "@/lib/errors";
 import { getViewerClock } from "@/lib/view-clock";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -29,7 +32,14 @@ export default async function WikiPageDetail({
   const { id } = await params;
   const { error } = await searchParams;
 
-  const { page, revisions, alsoAskedAs } = await getWikiPage(viewing, id);
+  let wiki;
+  try {
+    wiki = await getWikiPage(viewing, id);
+  } catch (e) {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  }
+  const { page, revisions, alsoAskedAs } = wiki;
   const [branchRow, otherPages, members] = await Promise.all([
     page.branchId ? db.select().from(branch).where(eq(branch.id, page.branchId)).then((r) => r[0]) : null,
     listWikiPages(viewing),
@@ -40,22 +50,23 @@ export default async function WikiPageDetail({
   const duplicateCandidates = otherPages.filter((p) => p.id !== page.id);
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
-      <Link href="/documentation" className="text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-        ← Back to Documentation
-      </Link>
+    <Page width="form">
+      <PageHeader
+        back={{ href: "/documentation", label: "Library" }}
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            {page.title}
+            {page.questionPending && <Tag tone="warning">unanswered</Tag>}
+          </span>
+        }
+        description={branchRow?.name ?? "General"}
+      />
 
       {error && (
-        <div className="mt-4">
+        <div className="mb-4">
           <Banner tone="danger">{error}</Banner>
         </div>
       )}
-
-      <h1 className="mt-2 flex items-center gap-2 text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">
-        {page.title}
-        {page.questionPending && <Tag tone="warning">unanswered</Tag>}
-      </h1>
-      <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">{branchRow?.name ?? "General"}</p>
 
       {alsoAskedAs.length > 0 && (
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -134,6 +145,6 @@ export default async function WikiPageDetail({
           </form>
         </details>
       )}
-    </main>
+    </Page>
   );
 }

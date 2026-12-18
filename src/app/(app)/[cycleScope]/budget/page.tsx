@@ -1,4 +1,5 @@
-import BudgetScreen, { type BudgetSearchParams } from "./BudgetScreen";
+import BudgetScreen from "./BudgetScreen";
+import type { BudgetSearchParams } from "./chrome";
 
 export const dynamic = "force-dynamic";
 

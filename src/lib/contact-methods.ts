@@ -219,9 +219,9 @@ export async function requestContactMethodVerification(actor: Member, id: string
   // discover, for the same reason nominateForTask takes one: resolving a
   // host means reaching for `headers()`, which is request-scoped — fine
   // inside a Server Action and a crash anywhere else. The link also stays
-  // on /profile instead of becoming a route of its own, because the token
+  // on the profile (/profile/contact) instead of a route of its own, because the token
   // already carries the member id and the page can render the confirm step.
-  await sendEmailVerificationEmail(row.value, `${appUrl}/profile?verify=${token}`);
+  await sendEmailVerificationEmail(row.value, `${appUrl}/profile/contact?verify=${token}`);
   return row;
 }
 

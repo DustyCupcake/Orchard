@@ -1,3 +1,4 @@
+import Page from "@/components/ui/Page";
 import Link from "next/link";
 import { getViewerClock } from "@/lib/view-clock";
 import { redirect } from "next/navigation";
@@ -76,9 +77,9 @@ export default async function ParticipationPage({
   if (!scope) redirect("/active/participation");
 
   return (
-    <main className="mx-auto max-w-[640px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       {scope.kind === "aggregate" && (
-        <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Events</h1>
+        <PageHeader title="Events" />
       )}
 
       {error && (
@@ -103,7 +104,7 @@ export default async function ParticipationPage({
           isAdminNow={isAdminNow}
         />
       )}
-    </main>
+    </Page>
   );
 }
 

@@ -52,10 +52,11 @@ export async function importAction(
     return { error: message(err) };
   }
   const back = budgetPath(cycleScope);
-  revalidatePath(back);
+  revalidatePath(back, "layout");
   const query =
     done.kind === "lines"
       ? `importedLines=${done.imported}&importSections=${done.sectionsAdded}`
-      : `tab=money&imported=${done.imported}&importWaiting=${done.waiting}`;
-  redirect(`${back}?${query}`);
+      : `imported=${done.imported}&importWaiting=${done.waiting}`;
+  // Imported ledger rows show on Money; imported lines on the overview's sections.
+  redirect(`${back}${done.kind === "lines" ? "" : "/money"}?${query}`);
 }

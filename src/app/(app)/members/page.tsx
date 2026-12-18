@@ -14,6 +14,7 @@ import ActionMenu from "@/components/ui/ActionMenu";
 import PageHeader from "@/components/ui/PageHeader";
 import CommunityIndicators from "@/components/CommunityIndicators";
 import { activateViewAsAction } from "./actions";
+import Page from "@/components/ui/Page";
 
 export const dynamic = "force-dynamic";
 
@@ -117,7 +118,7 @@ export default async function MembersPage({
     // 760 rather than the directory's old 640: the indicator cards below
     // are the widest thing on the page now, and a proportion bar squeezed
     // into 640 reads as a different component than the one on /calendar.
-    <main className="mx-auto max-w-[760px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title="Members"
         description={scopeNote}
@@ -181,6 +182,6 @@ export default async function MembersPage({
         indicators={indicatorResult.indicators}
         scopeFallback={indicatorResult.scopeFallback}
       />
-    </main>
+    </Page>
   );
 }
