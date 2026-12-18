@@ -7,7 +7,8 @@ import { isModuleEnabled } from "@/lib/modules";
 import { effectiveTimeZone } from "@/lib/dates";
 import { ensureEventBudget, isBudgetOwner } from "@/lib/budget";
 import { resolveSingleCycleScope } from "@/lib/cycles";
-import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL } from "@/components/ui/kit";
+import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { updateBudgetCycleAction } from "../actions";
@@ -51,15 +52,11 @@ export default async function BudgetEditPage({
   const eventClock = effectiveTimeZone(resolution.cycle, communityRow);
 
   return (
-    <main className="mx-auto max-w-[720px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="form">
       <PageHeader
         title="Edit budget"
         description={`${currentCycle.title} — its title and proposal deadline. What the event costs is set out in its sections, and the ask is published from the overview.`}
-        actions={
-          <Link href={backHref} className={BUTTON_GHOST}>
-            Back to budget
-          </Link>
-        }
+        back={{ href: backHref, label: "Budget" }}
       />
 
       {error && (
@@ -110,6 +107,6 @@ export default async function BudgetEditPage({
         Some things stay as they are: money already entered in the ledger is never edited or deleted (a correction adds a
         reversing entry), and a member&rsquo;s proposal can only be changed by its submitter while it is open.
       </p>
-    </main>
+    </Page>
   );
 }

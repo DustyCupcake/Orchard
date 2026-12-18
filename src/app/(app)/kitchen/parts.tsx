@@ -100,14 +100,9 @@ export function ingredientText(ing: { amount: string | number | null; unit: stri
   return measure ? `${measure} ${ing.name}` : `${ing.name} — to taste`;
 }
 
-export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-[var(--radius-md)] border border-dashed border-[var(--border)] px-6 py-10 text-center">
-      <p className="max-w-[460px] text-[length:var(--text-body)] text-[var(--text-muted)]">{children}</p>
-      {action}
-    </div>
-  );
-}
+// Promoted to the shared kit; kept as a re-export so the Kitchen's own
+// imports did not all have to move.
+export { default as EmptyState } from "@/components/ui/EmptyState";
 
 /**
  * A suggestion that isn't a recipe: a dish request ("something with beans")

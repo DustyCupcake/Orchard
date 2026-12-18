@@ -1,0 +1,55 @@
+import type { ReactNode } from "react";
+import { Banner } from "./kit";
+
+// What a page shows after a Server Action redirects back to it
+// (docs/ui-guidelines.md §8). The contract is two query params:
+//
+//   ?error=<message>  — the action failed; the message is already human copy
+//                       (every redirectWithError passes AppError/Zod text).
+//   ?notice=<key>     — the action succeeded; the key maps to copy in
+//                       NOTICE_COPY, so success wording lives in one table
+//                       instead of a string per page.
+//
+// It is a live region: role="alert" for an error, role="status" for a
+// notice, so a screen reader announces the outcome of what was just done.
+
+export const NOTICE_COPY: Record<string, string> = {
+  saved: "Saved.",
+  created: "Created.",
+  updated: "Changes saved.",
+  deleted: "Deleted.",
+  sent: "Sent.",
+  done: "Done.",
+};
+
+export function noticeText(key: string | undefined): string | null {
+  if (!key) return null;
+  return NOTICE_COPY[key] ?? null;
+}
+
+export default function FlashBanner({
+  error,
+  notice,
+  children,
+}: {
+  error?: string | null;
+  /** A NOTICE_COPY key. Unknown keys show nothing rather than echoing the URL. */
+  notice?: string | null;
+  /** Overrides the copy for `notice`, for a success worth naming ("Invite sent to Sam."). */
+  children?: ReactNode;
+}) {
+  if (error) {
+    return (
+      <div role="alert">
+        <Banner tone="danger">{error}</Banner>
+      </div>
+    );
+  }
+  const text = children ?? noticeText(notice ?? undefined);
+  if (!notice || !text) return null;
+  return (
+    <div role="status">
+      <Banner tone="success">{text}</Banner>
+    </div>
+  );
+}

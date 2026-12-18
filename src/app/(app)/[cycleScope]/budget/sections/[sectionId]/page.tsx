@@ -9,6 +9,7 @@ import type { LineView } from "@/lib/budget";
 import { resolveSingleCycleScope } from "@/lib/cycles";
 import { NotFoundError } from "@/lib/errors";
 import { Banner, BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -106,15 +107,11 @@ export default async function BudgetSectionPage({
   );
 
   return (
-    <main className="mx-auto max-w-[860px] px-6 py-10 md:px-12 md:py-14">
+    <Page width="content">
       <PageHeader
         title={view.section.name}
         description={`${view.section.description ? `${view.section.description}. ` : ""}${managedBy}.`}
-        actions={
-          <Link href={backHref} className={BUTTON_GHOST}>
-            Back to {budget.title}
-          </Link>
-        }
+        back={{ href: backHref, label: budget.title }}
       />
 
       {query.error && (
@@ -303,7 +300,7 @@ export default async function BudgetSectionPage({
           )}
         </div>
       )}
-    </main>
+    </Page>
   );
 }
 

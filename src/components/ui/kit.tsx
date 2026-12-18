@@ -59,7 +59,7 @@ export const BUTTON_SECONDARY =
 export const BUTTON_GHOST =
   "rounded-[var(--radius-md)] bg-transparent px-2.5 py-1.5 text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:bg-[var(--accent-1-softer)] disabled:opacity-45 disabled:cursor-not-allowed";
 export const BUTTON_DESTRUCTIVE =
-  "rounded-[var(--radius-md)] bg-[var(--danger)] px-3.5 py-1.5 text-[length:var(--text-body)] font-medium text-white hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed";
+  "rounded-[var(--radius-md)] bg-[var(--danger)] px-3.5 py-1.5 text-[length:var(--text-body)] font-medium text-[var(--danger-fg)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed";
 // 36x36, icon only — see design_handoff_conventions/README.md's Buttons
 // entry. Works on both <button> and <summary> (a zero-JS disclosure
 // toggle); callers using <summary> should also add
@@ -111,6 +111,47 @@ export function CheckField({
       />{" "}
       {label}
     </label>
+  );
+}
+
+// A set of exclusive options with room for a line of explanation each —
+// where SegmentedControl's 2–4 short words aren't enough. A real fieldset
+// and legend, so the group has a name; native radios, so it posts with the
+// form and needs no client JS.
+export function RadioField({
+  legend,
+  name,
+  options,
+  defaultValue,
+  disabled,
+}: {
+  legend: ReactNode;
+  name: string;
+  options: { value: string; label: ReactNode; hint?: ReactNode }[];
+  defaultValue?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2" disabled={disabled}>
+      <legend className="mb-1 text-[length:var(--text-body)] font-medium text-[var(--text)]">{legend}</legend>
+      {options.map((o) => (
+        <label key={o.value} className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+          <input
+            type="radio"
+            name={name}
+            value={o.value}
+            defaultChecked={defaultValue === o.value}
+            className="mt-1 accent-[var(--accent-1)]"
+          />
+          <span>
+            {o.label}
+            {o.hint && (
+              <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">{o.hint}</span>
+            )}
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
