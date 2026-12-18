@@ -61,6 +61,16 @@ async function record(memberId: string, communityId: string, patch: Partial<type
 }
 
 /**
+ * Whether this community has the provider make an account for a person when they become a
+ * member. The one definition of it: `provisionSignIn` below acts on it, and the page that
+ * warns somebody a setup email is coming (docs/plans/existing-member-invites-plan.md D6)
+ * reads it, so the warning can't promise an email the provisioning won't send.
+ */
+export function createsAccountsOnAdmit(communityRow: typeof community.$inferSelect): boolean {
+  return isOidcConfigured(communityRow) && communityRow.ssoCreateOnAdmit;
+}
+
+/**
  * Give a member a sign-in account at the provider and the role to use it, if the
  * community has asked for that. Safe to call whenever, and as often as you like.
  */
@@ -68,7 +78,7 @@ export async function provisionSignIn(memberId: string): Promise<ProvisionResult
   const [row] = await db.select({ member, community }).from(member).innerJoin(community, eq(member.communityId, community.id)).where(eq(member.id, memberId));
   if (!row) throw new NotFoundError("Member not found");
   const { community: communityRow, member: memberRow } = row;
-  if (!isOidcConfigured(communityRow) || !communityRow.ssoCreateOnAdmit) return { setup: null, invited: false };
+  if (!createsAccountsOnAdmit(communityRow)) return { setup: null, invited: false };
 
   const config = zitadelConfigFor(communityRow);
   if (!config) {

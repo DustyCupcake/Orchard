@@ -1,8 +1,10 @@
 # Inviting existing members: a personal link that creates the account when it is clicked
 
-**Status:** **slice A built (2026-12-18)**: the table and migration `0149`, the library
-(`src/lib/member-invites.ts`), the mailer additions and 48 tests against a real Postgres. Slices B
-(the person's page), C (the admin screen) and D (retiring the import) are not started. Written
+**Status:** **slices A and B built (2026-12-18)**. A: the table and migration `0149`, the library
+(`src/lib/member-invites.ts`) and the mailer additions. B: the person's page at
+`/member-invite/[token]`, its action, and the one shared definition of "the provider will email them".
+52 tests against a real Postgres, and slice B checked by hand in a browser against a scratch database
+and a stand-in provider. Slices C (the admin screen) and D (retiring the import) are not started. Written
 2026-12-18 after reading `src/lib/recruitment/invites.ts`,
 `src/app/invite/[token]/`, `src/app/(app)/invites/`, `src/lib/settings/bulk-members.ts` and
 `src/app/(app)/members/import/`, `src/lib/mailer.ts`, `src/lib/messages.ts` and
@@ -362,3 +364,35 @@ Where the code differs from, or adds to, the text above:
   address that became a member in between) and the provider (SSO on and off, a provider outage, an
   account that already exists there, and the first sign-in resolving to the same member), plus the
   mailer's "logged" versus "sent".
+
+## 12. As built: slice B (2026-12-18)
+
+- **The route stayed `/member-invite/[token]`** (open question 1 is still open). It lives outside `(app)`,
+  public like `/invite/[token]`, and sets `noindex, nofollow`, since the link is a credential.
+- **The page holds no rules.** `getMemberInvitePageView(token)` in the library decides between three
+  views: *invalid* (an unknown link names nothing), *refused* (used, revoked or expired, with a Log in
+  button where that helps, and never the address) and *ready* (community, address, prefilled name, and
+  whether to warn about the provider). A link whose address has become a member since the invitation
+  went out is refused up front with "log in instead", rather than after the person has typed their name.
+- **`createsAccountsOnAdmit(community)`** is new in `src/lib/sign-in/provision.ts` and is now the one place
+  that says whether the provider makes accounts: `provisionSignIn` acts on it and the page's warning
+  reads it, so the page cannot promise an email the provisioning won't send (D6). Tested at the three
+  states that matter: configured and asked for, configured but not asked for, asked for but not configured.
+- **The form:** address shown read-only and not submitted (the server reads it from the invitation), a
+  required name field prefilled from the administrator's, the second-email notice when it applies, one
+  button. The name is required in the form and falls back in the library, as D8 says.
+- **The action** (`redeemMemberInviteAction`) reads only the token and the name from the form, redeems,
+  starts the session and redirects to the first-login destination. An error goes back to the page as
+  `?error=`, which the page shows as a banner if the link is still usable and replaces with the refusal
+  if it isn't.
+- **Checked by hand** on a scratch database (never the test one) and a stand-in provider, with the dev
+  server on its own port: the ready page with and without the notice; all five refusals; a submission
+  made a member with `joined_via_admission_id` null, a verified contact method, a spent invitation and a
+  live session, and landed in the getting-started walkthrough; **before the click the provider had been
+  asked for nothing, and after it a user had been created and invited, the role granted and the provider
+  identity linked, with the sign-in setup row `done`**; and a submission for an address that became a
+  member after the page loaded came back as the refusal.
+- **Not checked:** a real Zitadel tenant, real outbound mail, and a narrow (phone) viewport. The page uses
+  the same classes as `/invite/[token]` and has one column, but it was only looked at wide.
+- **`next dev` rewrote `AGENTS.md`** with an "upgrade reminders" block while the page was being checked.
+  That is the tool's own doing and unrelated to this work, so it was reverted rather than committed.

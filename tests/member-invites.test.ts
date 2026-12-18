@@ -19,6 +19,7 @@ import {
   DEFAULT_MEMBER_INVITE_BODY,
   DEFAULT_MEMBER_INVITE_SUBJECT,
   MAX_MEMBER_INVITES_PER_SEND,
+  getMemberInvitePageView,
   getMemberInviteByToken,
   listMemberInvites,
   memberInviteStatus,
@@ -669,6 +670,73 @@ describe("redeeming", () => {
       expect(row.redeemedByMemberId).toBeNull();
       expect(await db.select().from(member).where(eq(member.name, "Dana"))).toHaveLength(0);
     }
+  });
+});
+
+describe("what the person's page shows", () => {
+  async function invited(raw = "Dana <dana@example.com>") {
+    const fixtures = await createFixtures();
+    await sendMemberInvites(fixtures.alice, { ...SEND, raw });
+    return { ...fixtures, token: lastTokenFor("dana@example.com") };
+  }
+
+  it("shows a usable link's community, address and prefilled name, and nothing is made by looking", async () => {
+    const { token } = await invited();
+    expect(await getMemberInvitePageView(token)).toEqual({
+      kind: "ready",
+      communityName: "Test Community",
+      email: "dana@example.com",
+      name: "Dana",
+      providerEmailExpected: false,
+    });
+    expect(await db.select().from(memberIdentity).where(eq(memberIdentity.loginEmail, "dana@example.com"))).toHaveLength(0);
+    expect((await db.select().from(existingMemberInvite))[0].redeemedAt).toBeNull();
+  });
+
+  it("says nothing about an unknown link, and no address about a refused one", async () => {
+    expect(await getMemberInvitePageView("nonsense")).toEqual({ kind: "invalid" });
+
+    const { token, alice } = await invited();
+    await redeemMemberInvite(token, {});
+    const used = await getMemberInvitePageView(token);
+    expect(used).toMatchObject({ kind: "refused", canLogIn: true, message: expect.stringMatching(/already been used/) });
+    expect(JSON.stringify(used)).not.toContain("dana@example.com");
+
+    await sendMemberInvites(alice, { ...SEND, raw: "late@example.com, gone@example.com" });
+    const late = lastTokenFor("late@example.com");
+    const gone = lastTokenFor("gone@example.com");
+    await db.update(existingMemberInvite).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(existingMemberInvite.email, "late@example.com"));
+    const goneRow = (await db.select().from(existingMemberInvite)).find((r) => r.email === "gone@example.com")!;
+    await revokeMemberInvite(alice, goneRow.id);
+
+    expect(await getMemberInvitePageView(late)).toMatchObject({ kind: "refused", canLogIn: false, message: expect.stringMatching(/expired/) });
+    expect(await getMemberInvitePageView(gone)).toMatchObject({ kind: "refused", canLogIn: false, message: expect.stringMatching(/revoked/) });
+  });
+
+  it("says so up front when the address has become a member by another route since", async () => {
+    const { token, community: c } = await invited();
+    await memberWithEmail(c.id, "Already", "dana@example.com", "oidc");
+    expect(await getMemberInvitePageView(token)).toMatchObject({
+      kind: "refused",
+      canLogIn: true,
+      message: expect.stringMatching(/already belongs to a member/),
+    });
+  });
+
+  it("warns about the provider's email only when provisioning will actually send one", async () => {
+    const { token, community: c } = await invited();
+    const sso = { oidcIssuerUrl: "https://idp.example.test", oidcClientId: "client", oidcRequiredRole: "orchard" };
+
+    // Configured, but the community hasn't asked for accounts to be made: no email is coming.
+    await db.update(community).set({ ...sso, ssoCreateOnAdmit: false }).where(eq(community.id, c.id));
+    expect(await getMemberInvitePageView(token)).toMatchObject({ kind: "ready", providerEmailExpected: false });
+
+    await db.update(community).set({ ssoCreateOnAdmit: true }).where(eq(community.id, c.id));
+    expect(await getMemberInvitePageView(token)).toMatchObject({ kind: "ready", providerEmailExpected: true });
+
+    // Asked for accounts but not configured at all: still nothing to promise.
+    await db.update(community).set({ oidcIssuerUrl: null }).where(eq(community.id, c.id));
+    expect(await getMemberInvitePageView(token)).toMatchObject({ kind: "ready", providerEmailExpected: false });
   });
 });
 

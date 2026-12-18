@@ -9,6 +9,7 @@ import { sendMemberInviteEmail } from "./mailer";
 import { findExistingMemberByLoginEmail, preferredMemberName } from "./member";
 import { publicAppUrl } from "./public-url";
 import { requireAdmins } from "./settings/admins";
+import { createsAccountsOnAdmit } from "./sign-in/provision";
 import { recordSettingChanges } from "./settings/history";
 import { generateToken, hashToken } from "./token";
 
@@ -521,6 +522,46 @@ const REFUSAL: Record<Exclude<MemberInviteStatus, "pending">, string> = {
 function isUniqueViolation(err: unknown): boolean {
   const code = (err as { code?: string; cause?: { code?: string } } | null)?.code ?? (err as { cause?: { code?: string } } | null)?.cause?.code;
   return code === "23505";
+}
+
+/**
+ * What the person's page shows for a link, decided in one place so the page itself holds no
+ * rules. Public, and says as little as the case allows: an unknown link names nothing, a
+ * refused one names no address, and only a usable one shows the address (which the link is
+ * bound to) and the community.
+ */
+export type MemberInvitePageView =
+  | { kind: "invalid" }
+  | { kind: "refused"; message: string; canLogIn: boolean }
+  | {
+      kind: "ready";
+      communityName: string;
+      email: string;
+      /** What the administrator called them, to prefill the name field. */
+      name: string | null;
+      /** The provider will email them to set up their sign-in once they have an account here (D6). */
+      providerEmailExpected: boolean;
+    };
+
+export async function getMemberInvitePageView(rawToken: string): Promise<MemberInvitePageView> {
+  const row = await getMemberInviteByToken(rawToken);
+  if (!row) return { kind: "invalid" };
+  const status = memberInviteStatus(row);
+  if (status !== "pending") return { kind: "refused", message: REFUSAL[status], canLogIn: status === "redeemed" };
+  // Better said now than after they have typed their name: the address has become
+  // somebody here by another route since the invitation went out.
+  if (await findExistingMemberByLoginEmail(row.email)) {
+    return { kind: "refused", message: ALREADY_A_MEMBER, canLogIn: true };
+  }
+  const [communityRow] = await db.select().from(community).where(eq(community.id, row.communityId));
+  if (!communityRow) return { kind: "invalid" };
+  return {
+    kind: "ready",
+    communityName: communityRow.name,
+    email: row.email,
+    name: row.name,
+    providerEmailExpected: createsAccountsOnAdmit(communityRow),
+  };
 }
 
 export type RedeemMemberInviteResult = {
