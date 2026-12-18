@@ -513,7 +513,7 @@ describe("getCalendarView", () => {
   });
 });
 
-// docs/plans/calendar-layers-plan.md — what the calendar shows is chosen by
+// docs/plans/archive/calendar-layers-plan.md — what the calendar shows is chosen by
 // layers: the view scope sets the defaults, the member's own choices sit on top.
 describe("getCalendarView layers", () => {
   beforeEach(async () => {

@@ -1,8 +1,16 @@
 # Calendar layers: what the calendar shows, chosen on the calendar
 
-**Status:** planned 2026-12-13, not started. Closes the roadmap item "Calendar's layers never got a real
-selectable/toggleable UI" ([`../roadmap.md`](../roadmap.md)). `docs/overview.md` already tells members each layer
-can be shown or hidden; the code never built it.
+**Status: implemented and shipped.** Slices A–D are built, tested and committed on `main` (2026-12-18): the pure
+layer model (`src/lib/calendar/layers.ts`), entries stamped with a layer and `getCalendarView` filtering by layers,
+the `CalendarLayers` panel with URL state, and the docs. Coverage lives in `tests/calendar-layers.test.ts` and the
+layer cases in `tests/calendar.test.ts`; [`../../../CHANGELOG.md`](../../../CHANGELOG.md) has the record. Two small
+differences from the text below: the panel is a disclosure above the content rather than a side panel, and a month
+cell names an entry's event in its tooltip rather than a chip. Archived 2026-12-18. Sections below describe the
+plan as it stood.
+
+Planned 2026-12-13. Closed the roadmap item "Calendar's layers never got a real selectable/toggleable UI"
+([`../../roadmap.md`](../../roadmap.md)); `docs/overview.md` had already told members each layer could be shown or
+hidden, and the code had never built it.
 
 ## 1. Why
 

@@ -513,6 +513,10 @@ export const howItWorks: DocSection = {
           text: "Everything with a date in one place: phase boundaries, task milestones, branch calls, programme slots, deadlines, and any birthdays people have chosen to share. Events you create are yours alone until you share them, and sharing is a real invitation that each person accepts or declines for themselves — nobody else decides on your behalf.",
         },
         {
+          kind: "para",
+          text: "The calendar starts from the event you have selected, along with the community's own dates (assemblies, input rounds, polls, birthdays). Open Layers above it to choose differently: add other events, including finished ones, to plan ahead or look back; narrow an event to one of its branches; or switch off parts of the community's dates. What you choose stays in the address, so you can share the view, and it never changes what the rest of the app shows.",
+        },
+        {
           kind: "heading",
           text: "Budget",
         },

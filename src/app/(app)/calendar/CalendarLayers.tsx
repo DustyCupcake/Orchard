@@ -18,7 +18,7 @@ import {
 } from "@/lib/calendar/layers";
 import { BUTTON_GHOST, CARD } from "@/components/ui/kit";
 
-// The calendar's own layer choices (docs/plans/calendar-layers-plan.md §4). The
+// The calendar's own layer choices (docs/plans/archive/calendar-layers-plan.md §4). The
 // view scope only sets which layers start on; what is ticked here is written to
 // the URL as `on` / `off` overrides, so the choice can be shared and survives
 // reloads, and the server filters with exactly the same rules (the tree and

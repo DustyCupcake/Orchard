@@ -22,7 +22,7 @@ import {
   type LayerOverrides,
 } from "@/lib/calendar/layers";
 
-// Pure — the rules from docs/plans/calendar-layers-plan.md §3.
+// Pure — the rules from docs/plans/archive/calendar-layers-plan.md §3.
 const kitchen = { id: "br-kitchen", name: "Kitchen" };
 const build = { id: "br-build", name: "Build" };
 

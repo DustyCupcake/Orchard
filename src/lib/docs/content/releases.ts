@@ -29,6 +29,29 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-18",
+    title: "The calendar has layers you can switch on and off",
+    summary:
+      "The calendar now starts from the event you have selected, and lets you look beyond it: other events, finished ones, a single branch, or just some of the community's dates.",
+    points: [
+      "Open Layers above the calendar. The community's own dates (assemblies, input rounds, polls, birthdays) are on in every view, and you can switch off any part of them.",
+      "Add other events to plan ahead, or open the finished ones to look back. Each event can be narrowed to one of its branches.",
+      "What you choose stays in the address, so you can share the view, and it only changes the calendar, never what the rest of the app shows. Entries name their event when more than one is showing.",
+    ],
+    source: "calendar layers: the calendar chooses what it shows",
+  },
+  {
+    date: "2026-12-18",
+    title: "Proposals follow the event you have selected",
+    summary:
+      "The proposals list no longer fills up with accepted tasks from events that have finished.",
+    points: [
+      "Proposals show for the event you have selected, along with community-level ones, which show whichever event you pick.",
+      "When you propose or accept a task, finished events are no longer offered, and the event you have selected is filled in for you.",
+    ],
+    source: "proposals follow the view scope",
+  },
+  {
     date: "2026-12-16",
     title: "A connected agent with write access can now create and change tasks",
     summary:

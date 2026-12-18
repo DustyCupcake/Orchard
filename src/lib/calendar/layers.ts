@@ -1,4 +1,4 @@
-// The calendar's layer model — docs/plans/calendar-layers-plan.md §3.
+// The calendar's layer model — docs/plans/archive/calendar-layers-plan.md §3.
 //
 // The calendar is the one screen that deliberately does NOT follow the view
 // scope strictly: the scope only decides which layers start switched on, and
