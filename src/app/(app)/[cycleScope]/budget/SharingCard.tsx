@@ -1,12 +1,14 @@
 import type { SharedBalances } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import Modal from "@/components/ui/Modal";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { moneyInputValue } from "@/lib/money";
 import { decidePaymentAction, recordPaymentAction, setBudgetModeAction, setOptOutAction, setSharerAction } from "./actions";
 import { formatAmount } from "./format";
 
-const HEADING = "text-[length:var(--text-heading)] font-medium text-[var(--text)]";
+const HEADING = "text-[length:var(--text-title)] font-semibold text-[var(--text)]";
+const SUBHEADING = "text-[length:var(--text-heading)] font-semibold text-[var(--text)]";
 const BODY = "text-[length:var(--text-body)] text-[var(--text)]";
 const META = "text-[length:var(--text-meta)] text-[var(--text-muted)]";
 
@@ -25,7 +27,7 @@ export function ModeCard({
 }) {
   return (
     <div className={`mt-5 ${CARD}`}>
-      <h3 className={HEADING}>How is this event paid for?</h3>
+      <h2 className={HEADING}>How is this event paid for?</h2>
       <p className={`mt-1 ${BODY}`}>
         {mode === "pooled"
           ? "Pooled: people contribute towards an average you ask for, and the event's account pays."
@@ -90,7 +92,7 @@ export default function SharingCard({
   if (!shared.canSee) {
     return (
       <div id="sharing" className={`mt-5 ${CARD}`}>
-        <h3 className={HEADING}>Shared costs</h3>
+        <h2 className={HEADING}>Shared costs</h2>
         <p className={`mt-1 ${BODY}`}>
           {formatAmount(shared.total)} spent so far, split among the people coming. Only they see who owes whom.
         </p>
@@ -106,11 +108,14 @@ export default function SharingCard({
   const unplanned = shared.items.filter((i) => i.lineId === null && i.amount > 0);
   const perHead = shared.sharers.length > 0 ? Math.ceil(shared.total / shared.sharers.length) : null;
   const notSharing = members.filter((m) => !shared.sharers.some((s) => s.memberId === m.id));
+  const canOptOut = canEdit && sharing && (shared.lines.length > 0 || unplanned.length > 0);
+  const canManageSharers = canEdit && shared.isHolder;
+  const canRecord = sharing || shared.isHolder || Boolean(shared.mine);
 
   return (
     <div id="sharing" className={`mt-5 ${CARD}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className={HEADING}>Shared costs</h3>
+        <h2 className={HEADING}>Shared costs</h2>
         <Tag>Shared</Tag>
         {shared.settled && <Tag tone="success">Books closed</Tag>}
       </div>
@@ -211,169 +216,189 @@ export default function SharingCard({
         </p>
       </div>
 
-      <details className="mt-3">
-        <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Everyone&rsquo;s balance</summary>
-        <table className="mt-2 w-full text-left text-[length:var(--text-body)]">
-          <thead className={META}>
-            <tr>
-              <th className="py-1 font-normal">Who</th>
-              <th className="py-1 font-normal">Paid</th>
-              <th className="py-1 font-normal">Share</th>
-              <th className="py-1 font-normal">Settling up</th>
-              <th className="py-1 font-normal">Balance</th>
-            </tr>
-          </thead>
-          <tbody className="text-[var(--text)]">
-            {shared.parties.map((p) => (
-              <tr key={p.key} className="border-t border-[var(--border)]">
-                <td className="py-1">
-                  {p.name}
-                  {p.kind === "member" && !p.sharing && <span className={META}> (not sharing)</span>}
-                </td>
-                <td className="py-1">{formatAmount(p.paid)}</td>
-                <td className="py-1">{formatAmount(p.share)}</td>
-                <td className="py-1">{settledText(p) || "—"}</td>
-                <td className="py-1 font-semibold">
-                  {p.balance === 0 ? "square" : p.balance > 0 ? `owed ${money(p.balance)}` : `owes ${money(p.balance)}`}
-                </td>
+      {/* Read-only, so it is simply shown: there is nothing to open it for. */}
+      <div className="mt-4">
+        <h3 className={SUBHEADING}>Everyone&rsquo;s balance</h3>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[32rem] text-left text-[length:var(--text-body)]">
+            <thead className={META}>
+              <tr>
+                <th scope="col" className="py-1 font-normal">
+                  Who
+                </th>
+                <th scope="col" className="py-1 font-normal">
+                  Paid
+                </th>
+                <th scope="col" className="py-1 font-normal">
+                  Share
+                </th>
+                <th scope="col" className="py-1 font-normal">
+                  Settling up
+                </th>
+                <th scope="col" className="py-1 font-normal">
+                  Balance
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+            </thead>
+            <tbody className="text-[var(--text)]">
+              {shared.parties.map((p) => (
+                <tr key={p.key} className="border-t border-[var(--border)]">
+                  <td className="py-1">
+                    {p.name}
+                    {p.kind === "member" && !p.sharing && <span className={META}> (not sharing)</span>}
+                  </td>
+                  <td className="py-1">{formatAmount(p.paid)}</td>
+                  <td className="py-1">{formatAmount(p.share)}</td>
+                  <td className="py-1">{settledText(p) || "—"}</td>
+                  <td className="py-1 font-semibold">
+                    {p.balance === 0 ? "square" : p.balance > 0 ? `owed ${money(p.balance)}` : `owes ${money(p.balance)}`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-      {canEdit && sharing && (shared.lines.length > 0 || unplanned.length > 0) && (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">What I didn&rsquo;t have</summary>
-          <p className={`mt-1 ${META}`}>Leave yourself out of a line or an expense, and it&rsquo;s split among the others.</p>
-          <ul className="mt-2 space-y-1">
-            {[
-              ...shared.lines.map((l) => ({ target: `line:${l.lineId}`, label: l.label, out: optedOutOf(l.optedOut) })),
-              ...unplanned.map((i) => ({ target: `entry:${i.entryId}`, label: `${i.label} (${formatAmount(i.amount)}, ${i.occurredOn})`, out: optedOutOf(i.optedOut) })),
-            ].map((t) => (
-              <li key={t.target} className="flex flex-wrap items-center gap-2">
-                <span className={BODY}>
-                  {t.label}
-                  {t.out && <span className={META}> — you&rsquo;re out</span>}
-                </span>
-                <form action={setOptOutAction}>
+      {(canOptOut || canManageSharers || canRecord) && (
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
+        {canOptOut && (
+          <Modal
+            trigger="What I didn’t have"
+            triggerClassName={BUTTON_SECONDARY}
+            title="What I didn’t have"
+            description="Leave yourself out of a line or an expense, and it’s split among the others."
+          >
+            <ul className="space-y-1">
+              {[
+                ...shared.lines.map((l) => ({ target: `line:${l.lineId}`, label: l.label, out: optedOutOf(l.optedOut) })),
+                ...unplanned.map((i) => ({ target: `entry:${i.entryId}`, label: `${i.label} (${formatAmount(i.amount)}, ${i.occurredOn})`, out: optedOutOf(i.optedOut) })),
+              ].map((t) => (
+                <li key={t.target} className="flex flex-wrap items-center gap-2">
+                  <span className={BODY}>
+                    {t.label}
+                    {t.out && <span className={META}> — you&rsquo;re out</span>}
+                  </span>
+                  <form action={setOptOutAction}>
+                    {hidden}
+                    <input type="hidden" name="target" value={t.target} />
+                    <input type="hidden" name="out" value={t.out ? "0" : "1"} />
+                    <SubmitButton className={BUTTON_GHOST} pendingLabel="Saving…">
+                      {t.out ? "Count me in" : "I didn't have this"}
+                    </SubmitButton>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </Modal>
+        )}
+
+        {canManageSharers && (
+          <Modal
+            trigger="Who shares"
+            triggerClassName={BUTTON_SECONDARY}
+            title="Who shares, and opt-outs"
+            description={`Everyone marked coming shares, unless you take them out here. Sharing: ${shared.sharers.map((s) => s.name).join(", ") || "nobody yet"}.`}
+          >
+            <div className="flex flex-wrap gap-2">
+              {shared.sharers.map((s) => (
+                <form key={s.memberId} action={setSharerAction}>
                   {hidden}
-                  <input type="hidden" name="target" value={t.target} />
-                  <input type="hidden" name="out" value={t.out ? "0" : "1"} />
+                  <input type="hidden" name="memberId" value={s.memberId} />
+                  <input type="hidden" name="sharing" value="0" />
                   <SubmitButton className={BUTTON_GHOST} pendingLabel="Saving…">
-                    {t.out ? "Count me in" : "I didn't have this"}
+                    Take {s.name} out
                   </SubmitButton>
                 </form>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {canEdit && shared.isHolder && (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Who shares, and opt-outs</summary>
-          <p className={`mt-1 ${META}`}>
-            Everyone marked coming shares, unless you take them out here. Sharing: {shared.sharers.map((s) => s.name).join(", ") || "nobody yet"}.
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {shared.sharers.map((s) => (
-              <form key={s.memberId} action={setSharerAction}>
+              ))}
+            </div>
+            {notSharing.length > 0 && (
+              <form action={setSharerAction} className="flex flex-wrap items-end gap-2">
                 {hidden}
-                <input type="hidden" name="memberId" value={s.memberId} />
-                <input type="hidden" name="sharing" value="0" />
-                <SubmitButton className={BUTTON_GHOST} pendingLabel="Saving…">
-                  Take {s.name} out
+                <input type="hidden" name="sharing" value="1" />
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>Add someone</span>
+                  <SelectField name="memberId" defaultValue={notSharing[0].id} className={INPUT}>
+                    {notSharing.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                </label>
+                <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
+                  Add
                 </SubmitButton>
               </form>
-            ))}
-          </div>
-          {notSharing.length > 0 && (
-            <form action={setSharerAction} className="mt-2 flex flex-wrap items-end gap-2">
-              {hidden}
-              <input type="hidden" name="sharing" value="1" />
-              <label className="flex flex-col gap-1">
-                <span className={LABEL}>Add someone</span>
-                <SelectField name="memberId" defaultValue={notSharing[0].id} className={INPUT}>
-                  {notSharing.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </label>
-              <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
-                Add
-              </SubmitButton>
-            </form>
-          )}
-          {(shared.lines.length > 0 || unplanned.length > 0) && shared.sharers.length > 0 && (
-            <form action={setOptOutAction} className="mt-3 flex flex-wrap items-end gap-2">
-              {hidden}
-              <input type="hidden" name="out" value="1" />
-              <label className="flex flex-col gap-1">
-                <span className={LABEL}>Leave out</span>
-                <SelectField name="memberId" defaultValue={shared.sharers[0].memberId} className={INPUT}>
-                  {shared.sharers.map((s) => (
-                    <option key={s.memberId} value={s.memberId}>
-                      {s.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className={LABEL}>of</span>
-                <SelectField name="target" defaultValue="" className={INPUT}>
-                  {shared.lines.map((l) => (
-                    <option key={l.lineId} value={`line:${l.lineId}`}>
-                      {l.label}
-                    </option>
-                  ))}
-                  {unplanned.map((i) => (
-                    <option key={i.entryId} value={`entry:${i.entryId}`}>
-                      {i.label} ({formatAmount(i.amount)})
-                    </option>
-                  ))}
-                </SelectField>
-              </label>
-              <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
-                Leave them out
-              </SubmitButton>
-            </form>
-          )}
-        </details>
-      )}
+            )}
+            {(shared.lines.length > 0 || unplanned.length > 0) && shared.sharers.length > 0 && (
+              <form action={setOptOutAction} className="flex flex-wrap items-end gap-2">
+                {hidden}
+                <input type="hidden" name="out" value="1" />
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>Leave out</span>
+                  <SelectField name="memberId" defaultValue={shared.sharers[0].memberId} className={INPUT}>
+                    {shared.sharers.map((s) => (
+                      <option key={s.memberId} value={s.memberId}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>of</span>
+                  <SelectField name="target" defaultValue="" className={INPUT}>
+                    {shared.lines.map((l) => (
+                      <option key={l.lineId} value={`line:${l.lineId}`}>
+                        {l.label}
+                      </option>
+                    ))}
+                    {unplanned.map((i) => (
+                      <option key={i.entryId} value={`entry:${i.entryId}`}>
+                        {i.label} ({formatAmount(i.amount)})
+                      </option>
+                    ))}
+                  </SelectField>
+                </label>
+                <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
+                  Leave them out
+                </SubmitButton>
+              </form>
+            )}
+          </Modal>
+        )}
 
-      {(sharing || shared.isHolder || shared.mine) && (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Record another payment</summary>
-          <form action={recordPaymentAction} className="mt-2 flex flex-wrap items-end gap-2">
-            {hidden}
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>From</span>
-              <SelectField name="from" defaultValue={me} className={INPUT}>
-                {partyOptions(shared, me)}
-              </SelectField>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>To</span>
-              <SelectField name="to" defaultValue={shared.parties.find((p) => p.balance > 0 && p.key !== me)?.key ?? ""} className={INPUT}>
-                {partyOptions(shared, me)}
-              </SelectField>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Amount</span>
-              <input type="text" inputMode="decimal" name="amount" required className={`${INPUT} w-28`} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Date</span>
-              <input type="date" name="occurredOn" required defaultValue={today} className={`${INPUT} w-40`} />
-            </label>
-            <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
-              Record
-            </SubmitButton>
-          </form>
-        </details>
+        {canRecord && (
+          <Modal trigger="Record another payment" triggerClassName={BUTTON_SECONDARY} title="Record another payment">
+            <form action={recordPaymentAction} className="flex flex-wrap items-end gap-2">
+              {hidden}
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>From</span>
+                <SelectField name="from" defaultValue={me} className={INPUT}>
+                  {partyOptions(shared, me)}
+                </SelectField>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>To</span>
+                <SelectField name="to" defaultValue={shared.parties.find((p) => p.balance > 0 && p.key !== me)?.key ?? ""} className={INPUT}>
+                  {partyOptions(shared, me)}
+                </SelectField>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>Amount</span>
+                <input type="text" inputMode="decimal" name="amount" required className={`${INPUT} w-28`} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>Date</span>
+                <input type="date" name="occurredOn" required defaultValue={today} className={`${INPUT} w-40`} />
+              </label>
+              <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
+                Record
+              </SubmitButton>
+            </form>
+          </Modal>
+        )}
+      </div>
       )}
     </div>
   );

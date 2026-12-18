@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slices A, B and C built 2026-12-18** on `feat/ui-frame` (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame` (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -234,3 +234,46 @@ the contact screen's confirm step; deleting a contact method through the dialog 
 
 **Not changed (functionality, not frame):** each answer and each work-style axis still saves on its own, as before;
 contact rows still edit inline. Both are candidates for the Modal pattern in slice F.
+
+## D as built (2026-12-18)
+
+The budget's Overview / Projects / Money tabs and its two `?compose=` modes are screens now. Each screen loads
+through one `load.ts` (`loadBudget(cycleScope)`, the former top half of `BudgetScreen.tsx`); `chrome.tsx` holds the
+shared notice, the not-on / which-event / no-budget screens and the header `⋯` menu. Every route also exists under
+`/budget/fund/…` for the community's own budget.
+
+| Route (under `/[cycleScope]/budget`) | Width | Was |
+|---|---|---|
+| `` (overview) | wide | Overview tab: title is the budget's name, one primary (Add an expense; Record a contribution where a member can't add expenses), `⋯` for Propose, Record a contribution/income/opening balance, Edit title and deadline, Import, My money, Community/Event budgets. Needs you, the ask beside a new **Your money** card, sections, then Projects and Money summary cards linking out, kitchen card |
+| `/money` | wide | Money tab (totals, contributions, owed, loans, funding, ledger, CSV links, settling) |
+| `/projects` | content | Projects/Proposals tab |
+| `/projects/new` | form | `?compose=proposal` (keeps `?from=kitchen`) |
+| `/expenses/new` | form | `?compose=entry`, now only an expense: Expense.dc.html's questions, "Who paid?" as one radio group for members (me–pay me back / the account, in a managed section / me–take it off my contribution), `?section=` narrows to one section's lines, `?line=` preselects |
+| `/entries/new?kind=` | form | the other kinds the old entry form's "What kind of entry?" select offered: contribution, income, opening balance; a kind the viewer may not record is not found |
+| `/sections/new` | form | the overview's "Add a section" `<details>` |
+| `/sections/[id]` | wide | read view per Section.dc.html: back top-left, "Add an expense here" primary, Add a line, `⋯` Section settings; stat tiles; row `⋯` (Change, Move) and Remove via ConfirmDialog |
+| `/sections/[id]/lines/new`, `/lines/[lineId]/edit`, `/sections/[id]/edit` | form | the inline Add-a-line, Change-line (`?edit=`) and Section-settings cards |
+
+- **Old URLs:** `?tab=money|proposals` and `?compose=entry|proposal` on the overview redirect to the screen they
+  meant, keeping their other parameters.
+- **Redirects:** a successful action lands on the screen its notice is about (`NOTICE_SCREEN` in actions.ts: entry
+  and loan notices → Money, proposal notices → Projects, the rest → overview). A refused one returns to the screen
+  its form was on (read from the Referer, kept to this budget's own paths, with its `section/line/kind/from`
+  prefill); section/line actions name their screen explicitly. The only action change is that `recordEntryAction`
+  also reads the member form's single `paidHow` radio and maps it onto the existing `paidBy`/`asContribution`.
+- **Prototype visuals:** the ask is a 48px display figure with three tier tiles (base tinted, projects plain,
+  everything dashed) and a collected bar with tier ticks; "Lines known" mini bars; card titles are h2 throughout;
+  Needs you is a neutral card with count tags; shared-mode balances show by default and its three forms are Modals;
+  a proposal's loan share is a Modal.
+- **One primary per screen:** Publish the ask, Confirm (ledger rows) and Ask the community's budget are secondary.
+- Dropped: "Budget authority is configured separately…" boilerplate; the tabs.
+
+Verified in the browser against a throwaway database: 21 routes (event and community) for one `<main>`, width,
+back link and a single filled button; legacy `?tab=`/`?compose=` redirects; a member adding an expense from a
+section page (a bad amount returns to the same narrowed form with the error; a valid one, counted towards their
+contribution, lands on Money with "Entry saved." and shows in the holder's Needs you); overview, Money and the
+section page at 375px with no horizontal overflow (the section table scrolls in its own box).
+
+**Left open:** ProposalCard's Edit is still a `<details>` (title, description, branch, line items: wants its own
+`/projects/[id]/edit` screen) and the holder's approve/decline are inline forms — slice F. The shared-mode
+"Record another payment" Modal has four fields, one over §4's guide. Ledger filters (Holder.dc.html) are not built.

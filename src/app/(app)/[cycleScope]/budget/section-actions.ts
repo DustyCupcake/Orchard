@@ -24,8 +24,10 @@ import { budgetPath } from "./paths";
 
 // Sections and lines (docs/plans/budget-overhaul-plan.md B1-B5). Every rule is
 // in src/lib/budget/sections.ts; these only read the form and say where to go
-// back to. A refused submission lands on the page it came from, with the
-// reason.
+// back to. A refused submission lands on the screen it came from, with the
+// reason; each form has its own screen (section page, add a line, change a
+// line, section settings), so the path is built from the ids in the form
+// rather than guessed from the Referer.
 
 async function requireMember() {
   const actor = await requireRealMember();
@@ -87,7 +89,7 @@ function positiveWhole(raw: string, what: string): number | null {
 export async function createSectionAction(formData: FormData) {
   const actor = await requireMember();
   const cycleScope = String(formData.get("cycleScope") ?? "active");
-  const page = budgetPath(cycleScope);
+  const page = `${budgetPath(cycleScope)}/sections/new`;
   let id = "";
   try {
     const row = await createBudgetSection(actor, String(formData.get("budgetCycleId")), {
@@ -98,7 +100,7 @@ export async function createSectionAction(formData: FormData) {
     });
     id = row.id;
   } catch (err) {
-    failed(page, err, "#sections");
+    failed(page, err);
   }
   done(cycleScope, sectionPath(cycleScope, id), "sectionCreated");
 }
@@ -132,7 +134,7 @@ export async function updateSectionAction(formData: FormData) {
       contingencyBp: parsePercent(text(formData, "contingency")),
     });
   } catch (err) {
-    failed(page, err);
+    failed(`${page}/edit`, err);
   }
   done(cycleScope, page, "sectionUpdated");
 }
@@ -143,7 +145,7 @@ export async function deleteSectionAction(formData: FormData) {
   try {
     await deleteBudgetSection(actor, String(formData.get("sectionId")));
   } catch (err) {
-    failed(page, err);
+    failed(`${page}/edit`, err);
   }
   done(cycleScope, budgetPath(cycleScope), "sectionDeleted");
 }
@@ -194,7 +196,7 @@ export async function createLineAction(formData: FormData) {
   try {
     await createBudgetLine(actor, String(formData.get("sectionId")), lineFromForm(formData));
   } catch (err) {
-    failed(page, err, "#add-line");
+    failed(`${page}/lines/new`, err);
   }
   done(cycleScope, page, "lineAdded");
 }
@@ -206,7 +208,7 @@ export async function updateLineAction(formData: FormData) {
   try {
     await updateBudgetLine(actor, lineId, lineFromForm(formData));
   } catch (err) {
-    redirect(`${page}?edit=${lineId}&error=${encodeURIComponent(err instanceof AppError ? err.message : err instanceof ZodError ? (err.issues[0]?.message ?? "Invalid input") : "Something went wrong")}`);
+    failed(`${page}/lines/${lineId}/edit`, err);
   }
   done(cycleScope, page, "lineUpdated");
 }

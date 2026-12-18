@@ -459,4 +459,5 @@ The styling pass put every page on the tokens; it did not make the pages agree a
 - App-level `loading.tsx`, `error.tsx`, `not-found.tsx` under `(app)`, and a root `not-found.tsx` for unmatched URLs.
 - Slice B moved every `(app)` page onto `Page` + `PageHeader` (widths and back links listed in the plan's "B as built"), and gave `BUTTON_*` touch-screen padding (`pointer-coarse:py-2.5`).
 - Slice C split `/profile` into a hub and its own screens (`/profile/edit`, `contact`, `traits`, `privacy`, `agents`).
+- Slice D turned the budget's tabs and `?compose=` modes into screens (overview, `/money`, `/projects`, `/projects/new`, `/expenses/new`, `/entries/new`, section and line form screens) and brought the cards to the prototypes.
 - A `:focus-visible` ring in accent 1 for every interactive element (base layer, so `INPUT`'s own focus border still wins), and `--danger-fg` for text on a filled danger button — the dark theme's pale red with white text was 2.4:1.
