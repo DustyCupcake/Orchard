@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slices A and B built 2026-12-18** on `feat/ui-frame` (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A, B and C built 2026-12-18** on `feat/ui-frame` (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -200,3 +200,37 @@ width, the intended back link; unknown task/member/poll ids render "Not found");
 
 **Still open from B's scope:** pages whose header has more than one filled primary (profile, tasks/[id], event
 settings, kitchen, messages) are unchanged — they become right as their forms move to their own screens (C, D, F).
+
+## C as built (2026-12-18)
+
+`/profile` was one 480px page with 17 forms and 7 filled Save buttons. It is now a hub and five screens:
+
+| Route | Type | Width | Holds |
+|---|---|---|---|
+| `/profile` | Hub | content | A summary card per part with a link to its screen; the outstanding-questions pointer; tiers (ask/withdraw/leave stay here, each is one button); event-type progress |
+| `/profile/edit` | Form | form | "Your details": name, tags, time zone, date display, one **Save changes** that returns to the hub with `?notice=saved`; theme below the form (it applies on pick) |
+| `/profile/contact` | Settings | content | Contact methods (edit per row, Delete through `ConfirmDialog`), add form with labelled fields, the delivery address in the header description, the `?verify=` confirm step |
+| `/profile/traits` | Settings | content | "About you": languages, how you like to work, answers already given |
+| `/profile/privacy` | Settings | content | Pending audience extensions and the consent purposes |
+| `/profile/agents` | Settings | content | Connected agents (was a section at the bottom); own-member only — `notFound()` in View-as. Revoke goes through `ConfirmDialog`; "Connect an agent" is a section, not a `<details>` |
+
+The four sub-screens agreed in §3 are edit/contact/traits/privacy; agents became the fifth because it already had
+its own folder and actions, and notifications already was one.
+
+- **Errors land where they were made.** Every profile action names its screen in `redirectWithError(err, path)`;
+  agent actions go to `/profile/agents`. Revalidation is `revalidatePath("/profile", "layout")` everywhere that
+  touched `/profile` (settings, questions, getting-started too) so every sub-screen refreshes.
+- **Old links keep working.** Confirmation emails now link `/profile/contact?verify=…`; `/profile?verify=…` (mails
+  already sent) redirects there. "Lives on your profile" links on /questions and getting-started, and the
+  calendar's birthday entry, point at `/profile/traits`.
+- **Frame fixes found on the way.** `Page` wraps its body in its own `<div>` so a body's first `Section`/`Fieldset`
+  is `:first-child` (the header was a sibling, so `first:mt-0` never applied); `FlashBanner` carries its own
+  `mb-6`, so pages don't wrap it.
+
+Verified in the browser against a throwaway database: all seven screens (one `<main>`, intended width, `← Profile`
+on each sub-screen, no screen with more than one filled button of its own); an invalid time zone shows its error
+on `/profile/edit`; a valid save returns to the hub with "Saved." and the new values; `/profile?verify=` lands on
+the contact screen's confirm step; deleting a contact method through the dialog at 375px, no horizontal overflow.
+
+**Not changed (functionality, not frame):** each answer and each work-style axis still saves on its own, as before;
+contact rows still edit inline. Both are candidates for the Modal pattern in slice F.

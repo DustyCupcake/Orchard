@@ -225,7 +225,7 @@ export async function getCalendarView(actor: Member) {
         date: nextYearlyOccurrence(answer.value, today),
         kind: "birthday",
         label: `${question.label} (yours)`,
-        href: "/profile",
+        href: "/profile/traits",
       });
     }
   }

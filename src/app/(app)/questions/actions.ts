@@ -82,6 +82,6 @@ export async function submitQuestionAnswerAction(formData: FormData) {
   revalidatePath("/questions");
   revalidatePath("/dashboard");
   revalidatePath("/community");
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   revalidatePath("/", "layout");
 }

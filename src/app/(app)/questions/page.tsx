@@ -77,7 +77,7 @@ export default async function QuestionsPage({
       <p className="mb-6 mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Things your community has asked about you. Answer what you can — &ldquo;I don&rsquo;t know
         yet&rdquo; is a real answer and is never held against you. Anything already answered lives on
-        your <Link href="/profile" className="text-[var(--accent-1)] hover:underline">profile</Link>.
+        your <Link href="/profile/traits" className="text-[var(--accent-1)] hover:underline">profile</Link>.
       </p>
 
       {error && (

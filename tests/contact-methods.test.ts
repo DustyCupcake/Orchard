@@ -298,7 +298,7 @@ describe("contact methods", () => {
       await requestContactMethodVerification(alice, created.id, "https://orchard.test");
       expect(sendEmailVerificationEmail).toHaveBeenCalledWith(
         "alice@example.com",
-        expect.stringContaining("/profile?verify="),
+        expect.stringContaining("/profile/contact?verify="),
       );
 
       const token = String((sendEmailVerificationEmail as ReturnType<typeof vi.fn>).mock.calls[0][1]).split("verify=")[1];

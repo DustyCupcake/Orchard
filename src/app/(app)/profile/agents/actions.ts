@@ -43,7 +43,7 @@ export async function createAgentTokenAction(_previous: CreateAgentTokenResult, 
       acknowledgedNoticeVersion: Number(formData.get("noticeVersion") ?? 0),
       acknowledged: formData.get("acknowledged") === "on",
     } as Parameters<typeof createAgentToken>[1]);
-    revalidatePath("/profile");
+    revalidatePath("/profile", "layout");
     return {
       ok: true,
       token: raw,
@@ -58,8 +58,8 @@ export async function createAgentTokenAction(_previous: CreateAgentTokenResult, 
 }
 
 function backWithError(err: unknown): never {
-  if (err instanceof ZodError) redirect(`/profile?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
-  if (err instanceof AppError) redirect(`/profile?error=${encodeURIComponent(err.message)}`);
+  if (err instanceof ZodError) redirect(`/profile/agents?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
+  if (err instanceof AppError) redirect(`/profile/agents?error=${encodeURIComponent(err.message)}`);
   throw err;
 }
 
@@ -70,7 +70,7 @@ export async function revokeAgentTokenAction(formData: FormData) {
   } catch (err) {
     backWithError(err);
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }
 
 export async function acknowledgeAgentNoticeAction(formData: FormData) {
@@ -81,5 +81,5 @@ export async function acknowledgeAgentNoticeAction(formData: FormData) {
   } catch (err) {
     backWithError(err);
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
 }

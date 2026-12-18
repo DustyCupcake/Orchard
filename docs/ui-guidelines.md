@@ -34,11 +34,11 @@ Every `(app)` route is one of five types. The type decides the width, the header
 
 | Type | Purpose | URL shape | Width | Example |
 |---|---|---|---|---|
-| **Hub** | Entry to a domain: summary + links out | `/community`, `/budget` | `content` | `/community`, `/dashboard` |
+| **Hub** | Entry to a domain: summary + links out | `/community`, `/budget` | `content` | `/community`, `/dashboard`, `/profile` |
 | **Index** | A list/board/grid of one kind of thing | `/members`, `/board` | `content` or `wide` | `/members`, `/board`, `/calendar` |
 | **Detail** | One thing, its state, its state-changing actions | `/x/[id]` | `content` | `/tasks/[id]` |
 | **Form** | Create, edit, configure, import | `/x/new`, `/x/[id]/edit`, `/x/import` | `form` (or `wide` with preview) | `/tasks/[id]/edit`, `/scheduling-polls/new` |
-| **Settings** | Many grouped options for one owner | `/settings?tab=` | `content` | `/settings`, `/profile` |
+| **Settings** | Many grouped options for one owner | `/settings?tab=` | `content` | `/settings`, `/profile/contact` |
 
 Route rules:
 - Create is `/<thing>/new`, edit is `/<thing>/[id]/edit`. Query-string modes that swap a page's body for a form

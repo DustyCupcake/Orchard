@@ -1464,7 +1464,7 @@ export async function updateAgentAccessAction(formData: FormData) {
   } catch (err) {
     redirectWithError(err, "agents");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   revalidatePath("/settings");
 }
 
@@ -1481,7 +1481,7 @@ export async function updateAgentNoticeAction(formData: FormData) {
   } catch (err) {
     redirectWithError(err, "agents");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   revalidatePath("/settings");
 }
 
@@ -1492,6 +1492,6 @@ export async function revokeAgentTokenAsAdminAction(formData: FormData) {
   } catch (err) {
     redirectWithError(err, "agents");
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   revalidatePath("/settings");
 }

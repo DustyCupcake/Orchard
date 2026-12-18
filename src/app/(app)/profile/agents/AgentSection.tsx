@@ -8,6 +8,7 @@ import { agentSettingsOf } from "@/lib/agents/settings";
 import { listOwnAgentTokens, type AgentTokenStatus } from "@/lib/agents/tokens";
 import { getCommunity } from "@/lib/settings";
 import { getViewerClock } from "@/lib/view-clock";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import CreateTokenForm from "./CreateTokenForm";
 import { acknowledgeAgentNoticeAction, revokeAgentTokenAction } from "./actions";
 
@@ -41,9 +42,8 @@ export default async function AgentSection({ member }: { member: Member }) {
     settings.access === "read_write" && open.includes("tasks") ? describeCurationForMember(await resolveCurationSummary(member)) : null;
 
   return (
-    <section className="mt-8" id="connected-agents">
-      <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Connected agents</h2>
-      <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+    <div>
+      <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
         Connect an AI assistant, such as Claude Code, to read your community&rsquo;s tasks for you, and, if you and your community allow it, to
         propose tasks, comment on them, and create and change tasks where you could yourself. It acts as you and can see what you can see, within what your community has opened to agents.
       </p>
@@ -79,8 +79,10 @@ export default async function AgentSection({ member }: { member: Member }) {
           agents.
         </p>
       ) : (
-        <details className={`${CARD} mt-3`}>
-          <summary className="cursor-pointer text-[length:var(--text-body)] font-medium">Connect an agent</summary>
+        <section className={`${CARD} mt-6`} aria-labelledby="connect-agent">
+          <h2 id="connect-agent" className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">
+            Connect an agent
+          </h2>
           <div className="mt-3">
             <CreateTokenForm
               areas={open.map((a) => ({
@@ -99,11 +101,11 @@ export default async function AgentSection({ member }: { member: Member }) {
               mcpUrl={`${appUrl.replace(/\/+$/, "")}/api/mcp`}
             />
           </div>
-        </details>
+        </section>
       )}
 
       {tokens.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-2">
+        <ul className="mt-6 flex flex-col gap-2">
           {tokens.map((t) => (
             <li key={t.id} className={CARD}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -111,12 +113,18 @@ export default async function AgentSection({ member }: { member: Member }) {
                 <Tag tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Tag>
                 <code className="text-[length:var(--text-meta)] text-[var(--text-muted)]">{t.prefix}…</code>
                 {t.status !== "revoked" && (
-                  <form action={revokeAgentTokenAction} className="ml-auto">
-                    <input type="hidden" name="tokenId" value={t.id} />
-                    <button type="submit" className={BUTTON_SECONDARY}>
-                      Revoke
-                    </button>
-                  </form>
+                  <span className="ml-auto">
+                    <ConfirmDialog
+                      trigger="Revoke"
+                      triggerClassName={BUTTON_SECONDARY}
+                      title={`Revoke ${t.label}?`}
+                      confirmLabel="Revoke connection"
+                      action={revokeAgentTokenAction}
+                      fields={{ tokenId: t.id }}
+                    >
+                      The agent using it stops working at once. To connect it again you make a new connection.
+                    </ConfirmDialog>
+                  </span>
                 )}
               </div>
               <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
@@ -161,6 +169,6 @@ export default async function AgentSection({ member }: { member: Member }) {
           </ul>
         </details>
       )}
-    </section>
+    </div>
   );
 }

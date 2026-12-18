@@ -40,7 +40,7 @@ export default function FlashBanner({
 }) {
   if (error) {
     return (
-      <div role="alert">
+      <div role="alert" className="mb-6">
         <Banner tone="danger">{error}</Banner>
       </div>
     );
@@ -48,7 +48,7 @@ export default function FlashBanner({
   const text = children ?? noticeText(notice ?? undefined);
   if (!notice || !text) return null;
   return (
-    <div role="status">
+    <div role="status" className="mb-6">
       <Banner tone="success">{text}</Banner>
     </div>
   );

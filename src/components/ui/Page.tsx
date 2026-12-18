@@ -31,7 +31,9 @@ export default function Page({
   return (
     <div className={`mx-auto w-full ${PAGE_WIDTH_CLASS[width]} px-6 py-10 md:px-12 md:py-14`}>
       {header}
-      {children}
+      {/* Its own box, so the body's first Section/Fieldset is `:first-child`
+          and sits at the header's spacing instead of adding its own. */}
+      <div>{children}</div>
     </div>
   );
 }

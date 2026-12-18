@@ -208,7 +208,7 @@ export async function applyPrefilledAnswersAction(formData: FormData) {
     if (message) redirect(withParam("/getting-started/about", "error", message));
     throw err;
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   redirect("/getting-started/about?saved=questions");
 }
 
@@ -227,6 +227,6 @@ export async function saveWorkStyleAction(formData: FormData) {
     if (message) redirect(withParam(back, "error", message));
     throw err;
   }
-  revalidatePath("/profile");
+  revalidatePath("/profile", "layout");
   redirect(withParam(back, "saved", "workstyle"));
 }
