@@ -224,7 +224,7 @@ export function milestoneDayItem(
 
 export async function listMyTaskMilestones(actor: Member) {
   const heldTasks = await db
-    .select({ taskId: task.id, title: task.title, cycleId: task.cycleId, phaseId: task.phaseId })
+    .select({ taskId: task.id, title: task.title, cycleId: task.cycleId, phaseId: task.phaseId, branchId: task.branchId })
     .from(taskAssignment)
     .innerJoin(task, eq(taskAssignment.taskId, task.id))
     .where(
@@ -251,6 +251,7 @@ export async function listMyTaskMilestones(actor: Member) {
         taskTitle: t.title,
         taskCycleId: t.cycleId,
         taskPhaseId: t.phaseId,
+        taskBranchId: t.branchId,
         ...(await resolveMilestone(t, m)),
       };
     }),

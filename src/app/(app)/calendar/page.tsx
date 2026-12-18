@@ -22,7 +22,7 @@ import {
 import { listBranches } from "@/lib/settings";
 import { getDayLabeler } from "@/lib/day-labeler";
 import { listCycles } from "@/lib/cycles";
-import { buildMonthGrid, getCalendarView, monthParam, parseMonthParam, shiftMonth, MONTH_LABEL, type CalendarEntry } from "@/lib/calendar";
+import { buildMonthGrid, getCalendarView, monthParam, parseOverrides, parseMonthParam, shiftMonth, MONTH_LABEL, type CalendarEntry } from "@/lib/calendar";
 import {
   acceptInviteAction,
   createCalendarEventAction,
@@ -119,6 +119,9 @@ export default async function CalendarPage({
     month?: string;
     tab?: string;
     compose?: string;
+    // Layer choices on top of the view scope's defaults (src/lib/calendar/layers.ts).
+    on?: string | string[];
+    off?: string | string[];
   }>;
 }) {
   const { real, viewing } = await getViewingContext();
@@ -128,7 +131,7 @@ export default async function CalendarPage({
 
   const clock = await getViewerClock();
 
-  const { error, created, updated, deleted, invited, responded, month, tab: tabRaw, compose } = await searchParams;
+  const { error, created, updated, deleted, invited, responded, month, tab: tabRaw, compose, on, off } = await searchParams;
   const activeTab: CalTabKey = CAL_TAB_KEYS.includes(tabRaw ?? "") ? (tabRaw as CalTabKey) : "month";
   const composeOpen = compose === "1";
   const tabHref = (key: CalTabKey) => `/calendar?tab=${key}${month ? `&month=${month}` : ""}`;
@@ -136,7 +139,7 @@ export default async function CalendarPage({
   const cancelComposeHref = tabHref("your-events");
 
   const [view, myEvents, myInvites, branches, cycles, communityMembers] = await Promise.all([
-    getCalendarView(viewing),
+    getCalendarView(viewing, { overrides: parseOverrides({ on, off }) }),
     listMyCalendarEvents(viewing),
     listMyCalendarEventInvites(viewing),
     listBranches(viewing),
@@ -168,7 +171,9 @@ export default async function CalendarPage({
   // event, so entries of that event leave its name out; other events' entries
   // name theirs.
   const labeler = await getDayLabeler();
-  const inView = { cycleId: view.currentCycle?.id };
+  // A day is written in terms of its event; entries of the one event in view leave
+  // its name out, and with several (or none) in view each names its own.
+  const inView = { cycleId: view.inView.length === 1 ? view.inView[0].id : undefined };
   const calendarEntryDateLabel = (entry: CalendarEntry) => labeler.label(entry.date, entry.scope, inView);
   const eventDateLabel = (event: { date: string | null; cycleId: string | null }) =>
     labeler.label(event.date, { cycleId: event.cycleId }, inView);
@@ -188,7 +193,7 @@ export default async function CalendarPage({
         title="Calendar"
         description={
           <>
-            {view.currentCycle ? `Current event: ${view.currentCycle.name}. ` : ""}
+            {view.inView.length > 0 ? `In view: ${view.inView.map((c) => c.name).join(", ")}. ` : ""}
             Phase boundaries, your task milestones, your calendar entries, and every other module
             deadline in one place — a read layer only, nothing here changes what any of those pages do.
           </>

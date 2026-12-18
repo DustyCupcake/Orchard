@@ -325,8 +325,10 @@ describe("Dashboard sections for Kitchen and Budget", () => {
     const { f, event } = await world();
     const b = (await getBudgetCycleForScope(f.alice, event.id))!;
     const deadline = new Date(Date.now() + 5 * 86_400_000);
-    const { budgetCycle } = await import("@/db/schema");
+    const { budgetCycle, member } = await import("@/db/schema");
     await db.update(budgetCycle).set({ proposalDeadline: deadline }).where(eq(budgetCycle.id, b.id));
+    // The calendar starts from the member's own view scope, so the event has to be in it.
+    await db.update(member).set({ lastViewedCycleId: event.id }).where(eq(member.id, f.bob.id));
     const withBudget = await connect(f.bob, { areas: ["calendar", "budget"] });
     const without = await connect(f.bob, { areas: ["calendar"] });
     const on = JSON.stringify((await callTool(withBudget.raw, "get_calendar")).data);

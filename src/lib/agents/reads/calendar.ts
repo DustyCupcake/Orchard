@@ -95,7 +95,7 @@ export async function getCalendarForAgent(ctx: AgentContext, query: CalendarQuer
     today: view.today,
     time_zone: view.timeZone,
     window: { from, to },
-    current_event: view.currentCycle ? { id: view.currentCycle.id, name: view.currentCycle.name } : null,
+    current_event: view.inView.length === 1 ? view.inView[0] : null,
     entries: page.map((e) => ({
       date: e.date,
       kind: e.kind,
