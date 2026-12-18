@@ -64,10 +64,10 @@ export default async function MembersPage({
   // status, and only show at all when nothing's currently being viewed
   // as — starting a second View-as session mid-session isn't a case
   // this phase supports (see src/lib/view-as.ts).
-  const [canActivateViewAs, canImport] = await Promise.all([
+  const [canActivateViewAs, canInviteExisting] = await Promise.all([
     !viewAs ? isSupportHolder(real) : Promise.resolve(false),
-    // Not to a viewing session: the import writes member rows, and a
-    // session rendering as someone else has no business doing that even
+    // Not to a viewing session: inviting sends mail in the viewer's name, and
+    // a session rendering as someone else has no business doing that even
     // with Admin. The action re-checks via assertNotViewingAs regardless.
     !viewAs ? isAdmin(viewing) : Promise.resolve(false),
   ]);
@@ -130,13 +130,13 @@ export default async function MembersPage({
             <Link href="/members/data" className={BUTTON_PRIMARY}>
               Member data
             </Link>
-            {/* Import is a one-off, Admin-only, and writes member rows —
-                so it goes in the overflow rather than beside the primary
-                action it would compete with, and it is only offered when
-                the viewer can actually run it. See ./import/page.tsx. */}
-            {canImport && (
+            {/* Inviting existing members is Admin-only and sends mail, so it
+                goes in the overflow rather than beside the primary action it
+                would compete with, and is only offered when the viewer can
+                actually run it. See ./invite/page.tsx. */}
+            {canInviteExisting && (
               <ActionMenu label="More actions">
-                <Link href="/members/import">Import members</Link>
+                <Link href="/members/invite">Invite existing members</Link>
               </ActionMenu>
             )}
           </>

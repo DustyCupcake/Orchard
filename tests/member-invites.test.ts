@@ -24,6 +24,7 @@ import {
   listMemberInvites,
   memberInviteStatus,
   parseInviteRecipients,
+  previewMemberInvites,
   redeemMemberInvite,
   renderMemberInviteMessage,
   resendMemberInvite,
@@ -33,6 +34,7 @@ import {
 } from "@/lib/member-invites";
 import { admitArrival, closeArrival, createAdmissionArrival } from "@/lib/recruitment/admission";
 import { publicAppUrl } from "@/lib/public-url";
+import { describeChange } from "@/lib/settings/history";
 import { resolveOidcSignIn } from "@/lib/sign-in/resolve";
 import { listSignInTodos } from "@/lib/sign-in/provision";
 import { computeGettingStarted, findStep } from "@/lib/getting-started";
@@ -455,7 +457,9 @@ describe("sending", () => {
       ["invitationsSent", 2],
       ["notDelivered", 1],
     ]);
-    expect(rows.every((r) => r.entityId === null && r.entityLabel === "Existing member invitations")).toBe(true);
+    expect(rows.every((r) => r.entityId === null && r.entityLabel === null)).toBe(true);
+    // And the history screen says it as a tally, not as a setting that changed.
+    expect(rows.map((r) => describeChange(r)).sort()).toEqual(["1 invitation could not be delivered", "2 invitations sent"]);
     const text = JSON.stringify(rows);
     expect(text).not.toContain("@");
     expect(text).not.toContain("Secretname");
@@ -554,6 +558,9 @@ describe("resending, revoking and listing", () => {
     ]);
     expect(Object.keys(list[0])).not.toContain("tokenHash");
     expect(list[2].redeemedByMemberId).not.toBeNull();
+    // Who sent each one, and who the joined one became, so the screen needn't look them up.
+    expect(list.map((r) => r.createdByName)).toEqual(["Alice", "Alice", "Alice"]);
+    expect(list.map((r) => r.joinedName)).toEqual([null, null, "one"]);
   });
 
   it("is for administrators only", async () => {
@@ -564,6 +571,63 @@ describe("resending, revoking and listing", () => {
     await expect(listMemberInvites(bob)).rejects.toThrow(ForbiddenError);
     await expect(resendMemberInvite(bob, row.id)).rejects.toThrow(ForbiddenError);
     await expect(revokeMemberInvite(bob, row.id)).rejects.toThrow(ForbiddenError);
+  });
+});
+
+describe("the review step", () => {
+  it("says how each address will be treated, and shows the first message as its person will read it", async () => {
+    const { alice, community: c } = await createFixtures();
+    await memberWithEmail(c.id, "Existing", "existing@example.com");
+    await sendMemberInvites(alice, { ...SEND, raw: "again@example.com" });
+    mailer.mockClear();
+
+    const preview = await previewMemberInvites(alice, {
+      ...SEND,
+      raw: "existing@example.com\nDana Rivers <dana@example.com>\nagain@example.com\nnot-an-address",
+    });
+
+    expect(preview.recipients.map((r) => [r.email, r.status])).toEqual([
+      ["existing@example.com", "member"],
+      ["dana@example.com", "new"],
+      ["again@example.com", "resend"],
+    ]);
+    expect(preview.malformed).toEqual(["not-an-address"]);
+    expect(preview.toSend).toBe(2);
+    // The member is skipped, so the example is the first person who will really get one.
+    expect(preview.example?.to).toBe("dana@example.com");
+    expect(preview.example?.subject).toBe("Alice is inviting you to Test Community");
+    expect(preview.example?.body).toContain("Hello Dana Rivers,");
+    expect(preview.example?.body).toContain(`${publicAppUrl()}/member-invite/`);
+    expect(preview.example?.body).not.toContain("{");
+  });
+
+  it("writes and sends nothing", async () => {
+    const { alice } = await createFixtures();
+    await previewMemberInvites(alice, { ...SEND, raw: "dana@example.com, erin@example.com" });
+    expect(mailer).not.toHaveBeenCalled();
+    expect(await db.select().from(existingMemberInvite)).toHaveLength(0);
+    expect(await db.select().from(settingsChange).where(eq(settingsChange.entity, "existing_member_invite"))).toHaveLength(0);
+  });
+
+  it("has no example, and nothing to send, when nobody on the list can be invited", async () => {
+    const { alice, community: c } = await createFixtures();
+    await memberWithEmail(c.id, "Existing", "existing@example.com");
+    const preview = await previewMemberInvites(alice, { ...SEND, raw: "existing@example.com" });
+    expect(preview.example).toBeNull();
+    expect(preview.toSend).toBe(0);
+  });
+
+  it("stops a message without {link} here, as sending would, and checks the same fields", async () => {
+    const { alice } = await createFixtures();
+    await expect(previewMemberInvites(alice, { ...SEND, body: "Come and join us", raw: "dana@example.com" })).rejects.toThrow(/\{link\}/);
+    await expect(previewMemberInvites(alice, { ...SEND, subject: "  ", raw: "dana@example.com" })).rejects.toThrow(/subject/);
+    await expect(previewMemberInvites(alice, { ...SEND, expiresInDays: 12, raw: "dana@example.com" })).rejects.toThrow(/7, 30 or 90/);
+  });
+
+  it("is for administrators only", async () => {
+    const { alice, bob, branch } = await createFixtures();
+    await closeAdminsTo(alice, branch.id);
+    await expect(previewMemberInvites(bob, { ...SEND, raw: "dana@example.com" })).rejects.toThrow(ForbiddenError);
   });
 });
 

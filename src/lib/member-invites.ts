@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/db";
 import { admission, community, existingMemberInvite, member, memberIdentity } from "@/db/schema";
@@ -396,7 +397,6 @@ export async function sendMemberInvites(actor: Member, rawInput: SendMemberInvit
         actor,
         entity: "existing_member_invite",
         action: "sent",
-        entityLabel: "Existing member invitations",
         current: {},
         changes: {
           invitationsSent: sentCount > 0 ? sentCount : undefined,
@@ -407,6 +407,44 @@ export async function sendMemberInvites(actor: Member, rawInput: SendMemberInvit
   }
 
   return { outcomes, malformed: review.malformed, repeated: review.repeated };
+}
+
+export type MemberInvitePreview = MemberInviteReview & {
+  /** The message as the first person who would get one will read it; null when nobody would. */
+  example: { to: string; subject: string; body: string } | null;
+  /** How many invitations a send would mail: the new ones plus the re-sent ones. */
+  toSend: number;
+};
+
+/**
+ * The review step (D10): how each address would be treated, and the message
+ * as the first recipient will read it. Checks the message the same way a send
+ * does, so a body without `{link}` is stopped here rather than after the
+ * administrator has looked at the list. Writes nothing.
+ */
+export async function previewMemberInvites(actor: Member, rawInput: SendMemberInvitesInput): Promise<MemberInvitePreview> {
+  await requireAdmins(actor);
+  const input = sendMemberInvitesInput.parse(rawInput);
+  requireLink(input.body);
+  const review = await reviewMemberInvites(actor, input.raw);
+  const sendable = review.recipients.filter((r) => r.status === "new" || r.status === "resend");
+  const first = sendable[0];
+  let example: MemberInvitePreview["example"] = null;
+  if (first) {
+    const values = {
+      name: first.name,
+      sender: actor.name,
+      community: await communityNameFor(actor.communityId),
+      // Not a real token: nothing has been made yet, and a real-looking one would be a lie.
+      link: memberInviteUrl("their-own-link"),
+    };
+    example = {
+      to: first.email,
+      subject: renderMemberInviteMessage(input.subject, values),
+      body: renderMemberInviteMessage(input.body, values),
+    };
+  }
+  return { ...review, example, toSend: sendable.length };
 }
 
 async function getInviteFor(actor: Member, inviteId: string): Promise<InviteRow> {
@@ -475,15 +513,21 @@ export async function revokeMemberInvite(actor: Member, inviteId: string) {
   return updated;
 }
 
-/** Every invitation for the community, newest first, with its status. Never includes the token. */
+/**
+ * Every invitation for the community, newest first, with its status and the names
+ * of who sent it and (once they have joined) who it became. Never includes the token.
+ */
 export async function listMemberInvites(actor: Member) {
   await requireAdmins(actor);
+  const sender = alias(member, "sender");
+  const joined = alias(member, "joined");
   const rows = await db
     .select({
       id: existingMemberInvite.id,
       email: existingMemberInvite.email,
       name: existingMemberInvite.name,
       createdBy: existingMemberInvite.createdBy,
+      createdByName: sender.name,
       expiresAt: existingMemberInvite.expiresAt,
       lastSentAt: existingMemberInvite.lastSentAt,
       sendAttempts: existingMemberInvite.sendAttempts,
@@ -491,9 +535,12 @@ export async function listMemberInvites(actor: Member) {
       revokedAt: existingMemberInvite.revokedAt,
       redeemedAt: existingMemberInvite.redeemedAt,
       redeemedByMemberId: existingMemberInvite.redeemedByMemberId,
+      joinedName: joined.name,
       createdAt: existingMemberInvite.createdAt,
     })
     .from(existingMemberInvite)
+    .leftJoin(sender, eq(sender.id, existingMemberInvite.createdBy))
+    .leftJoin(joined, eq(joined.id, existingMemberInvite.redeemedByMemberId))
     .where(eq(existingMemberInvite.communityId, actor.communityId))
     .orderBy(desc(existingMemberInvite.createdAt));
   const now = new Date();

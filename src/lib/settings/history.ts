@@ -316,6 +316,8 @@ const FIELD_LABEL: Record<string, string> = {
   amount: "amount",
   memberIdentity: "member identity",
   memberName: "name",
+  invitationsSent: "invitations sent",
+  notDelivered: "invitations not delivered",
   isActive: "active",
 };
 
@@ -333,6 +335,11 @@ export function fieldLabel(field: string): string {
  */
 // Fields whose values are amounts in cents (src/lib/money.ts).
 const MONEY_FIELDS = new Set(["fundSupportPerBacker"]);
+
+const SENT_COUNT_WORDS: Record<string, [string, string]> = {
+  invitationsSent: ["invitation sent", "invitations sent"],
+  notDelivered: ["invitation could not be delivered", "invitations could not be delivered"],
+};
 
 export function describeChange(
   row: Pick<SettingsChangeRow, "action" | "field" | "valuesWithheld" | "oldValue" | "newValue">,
@@ -353,6 +360,11 @@ export function describeChange(
     return s.length > 48 ? `${s.slice(0, 45)}…` : s;
   };
 
+  // A send is a tally, not a setting: "3 invitations sent", never "from nothing to 3".
+  if (row.action === "sent" && typeof row.newValue === "number" && SENT_COUNT_WORDS[row.field]) {
+    const [one, many] = SENT_COUNT_WORDS[row.field];
+    return `${row.newValue} ${row.newValue === 1 ? one : many}`;
+  }
   if (row.action === "created") return `${subject} set to ${show(row.newValue)}`;
   if (row.action === "deleted") return `${subject} removed`;
   if (show(row.oldValue) === show(row.newValue)) return `${subject} saved`;

@@ -1,10 +1,11 @@
 # Inviting existing members: a personal link that creates the account when it is clicked
 
-**Status:** **slices A and B built (2026-12-18)**. A: the table and migration `0149`, the library
-(`src/lib/member-invites.ts`) and the mailer additions. B: the person's page at
-`/member-invite/[token]`, its action, and the one shared definition of "the provider will email them".
-52 tests against a real Postgres, and slice B checked by hand in a browser against a scratch database
-and a stand-in provider. Slices C (the admin screen) and D (retiring the import) are not started. Written
+**Status:** **slices A, B and C built (2026-12-18/19)**. A: the table and migration `0149`, the library
+(`src/lib/member-invites.ts`) and the mailer additions. B: the person's page at `/member-invite/[token]`.
+C: the admin's screen at `/members/invite`, the shared message fields (with `/messages` moved onto them),
+the history wording and the menu entry. 57 tests against a real Postgres; B and C also checked by hand in a
+browser against a scratch database, a stand-in provider and a local SMTP sink. Slice D (retiring the
+import) is not started. Written
 2026-12-18 after reading `src/lib/recruitment/invites.ts`,
 `src/app/invite/[token]/`, `src/app/(app)/invites/`, `src/lib/settings/bulk-members.ts` and
 `src/app/(app)/members/import/`, `src/lib/mailer.ts`, `src/lib/messages.ts` and
@@ -396,3 +397,47 @@ Where the code differs from, or adds to, the text above:
   the same classes as `/invite/[token]` and has one column, but it was only looked at wide.
 - **`next dev` rewrote `AGENTS.md`** with an "upgrade reminders" block while the page was being checked.
   That is the tool's own doing and unrelated to this work, so it was reverted rather than committed.
+
+## 13. As built: slice C (2026-12-19)
+
+- **`/members/invite`** is one page: the flow (who, what to say, review, send, result) above and the list of
+  invitations below. Admin-only with a redirect back to `/members`, like the import's page; every action
+  re-checks via `requireAdmins` and `assertNotViewingAs`. The menu entry on `/members` now reads "Invite
+  existing members" and goes there. The import page still exists, but nothing links to it; slice D deletes it.
+- **The flow** (`InviteFlow.tsx`, a client component) holds the draft in React state, not in the URL (D10).
+  The compose form stays mounted while the review shows, so "Back to edit" gives back exactly what was typed,
+  including the chosen file. The review form is submitted by hand (`onSubmit` + `startTransition`) rather than
+  as a form action, because React resets an uncontrolled form once its action returns, which would have wiped
+  the draft on every error. The send form is an ordinary action form with the review's values as hidden fields,
+  and `sendMemberInvites` re-reads the list itself, so a stale review is never trusted.
+- **`previewMemberInvites`** (new, in the library) is the review step: the same message checks as a send (so a
+  body without `{link}` is refused here, not after the list has been read), each address's status, the count a
+  send would mail, and the message rendered for the first person who would really get one. The link in the
+  preview is a visibly fake `…/member-invite/their-own-link`, since nothing has been made yet.
+- **A pasted list and an uploaded file are read as one list** (the import took the file and ignored the paste).
+  The file is read on the server in the review action and travels on as text.
+- **Shared fields** are `src/components/MessageFields.tsx`: `MessageFields` (subject and body as labelled
+  `Field`s, with an optional list of merge fields under the body) and `MessagePreview`. `/messages` now uses
+  `MessageFields` for all five of its forms. That gives them labels (they had placeholders only); each form has
+  its own id prefix. Their send path, log and permissions are untouched.
+- **The list** shows waiting ones first, then expired, joined, revoked (newest first within each), with counts in
+  the section's description. A row shows who it is, status, last sent and when the link stops working, who sent
+  it, and the last send error; a joined row links to the member. Waiting and expired rows have **Resend** (just
+  "Send" until it has gone once) and **Revoke** behind a confirm dialog. `listMemberInvites` now returns the
+  sender's and the joined member's names. Resend uses the standard message and 30 days;
+  the page says so, and says to invite the address again to word it differently.
+- **Mail not configured** shows a warning banner; the form still works and the results say "Mail isn't set up",
+  with Resend picking them up once mail works.
+- **History:** the entry is now a tally with no entity label, so the screen reads "Alice sent member
+  invitations · Member invitations — 2 invitations sent" and "… 4 invitations could not be delivered"
+  (`describeChange` handles the `sent` action's counts, singular and plural). Also fixed a pre-existing missing
+  `key` on the history filter chips, which was logging a React warning.
+- **A stale banner:** a Resend or Revoke leaves `?notice=` in the address; once the flow has an outcome of its
+  own the flow drops it with `router.replace`, so an old banner doesn't contradict the new result.
+- **Checked by hand** on a scratch database with the dev server on its own port: the menu entry; the form with
+  and without the mail warning; review with new / already-invited / member / unreadable addresses; Back
+  keeping the draft; the missing-`{link}` error keeping the draft; sending through a local SMTP sink (the
+  message arrived with the right From, To and subject); the per-address result; Resend and Revoke with their
+  notices; the history wording; and `/messages` rendering and sending an announcement through the shared fields.
+- **Not checked:** a phone-width layout, a very long list (500) in the review step, and a real mail provider.
+  The page was also only seen in the dark theme.
