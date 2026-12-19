@@ -38,6 +38,7 @@ export default async function SetupWhoHoldsPage({ searchParams }: { searchParams
         ["recruitment", "recruitment"],
         ["spatial_planning", "spatial_planning"],
         ["event_scheduling", "event_scheduling_owner"],
+        ["public_site", "public_site"],
       ] as const
     ).some(([mod, perm]) => perm === k && isModuleEnabled(community, mod)),
   );

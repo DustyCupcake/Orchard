@@ -18,6 +18,7 @@ const MODULE_CONSEQUENCE: Record<string, string> = {
   recruitment: "Invites, applications, the pipeline and mediation. Turn this off and the Recruitment tab below stops mattering.",
   spatial_planning: "Plots, zones, placements and the collaboration surface.",
   kitchen: "Menus, dishes and the food-ideas inbox.",
+  public_site: "The community's own website, drafted by members under Settings → Voice. Nothing is public until it is published and switched on; turning this off keeps the drafts.",
 };
 
 export default function ModulesTab({

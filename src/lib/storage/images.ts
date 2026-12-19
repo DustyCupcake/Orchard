@@ -11,8 +11,7 @@ import { AppError } from "../errors";
 // renditions a page's `srcset` wants are made once here rather than on every
 // request.
 
-export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
-export const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
+export { IMAGE_ACCEPT, IMAGE_MAX_BYTES } from "./image-limits";
 
 /** The longest side of the `full` variant. */
 export const FULL_MAX_EDGE = 2400;

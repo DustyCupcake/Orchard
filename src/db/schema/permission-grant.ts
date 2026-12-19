@@ -59,6 +59,9 @@ export const permissionGrantModuleEnum = pgEnum("permission_grant_module", [
   // from "shaping" without a code change; see src/lib/curation.ts.
   "task_curation",
   "community_task_curation",
+  // docs/plans/public-site-plan.md §6: publishes the public website, restores
+  // its earlier versions and removes a photo from it for consent.
+  "public_site",
 ]);
 
 // A plain new table, not a Community column — no circular-import

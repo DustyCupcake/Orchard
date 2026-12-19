@@ -28,6 +28,7 @@ export const PERMISSION_MODULE_KEYS = [
   "kitchen",
   "task_curation",
   "community_task_curation",
+  "public_site",
 ] as const;
 export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
 
@@ -97,6 +98,7 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModuleKey, string> = {
   kitchen: "Kitchen",
   task_curation: "Task curation",
   community_task_curation: "Community task curation",
+  public_site: "Public site",
 };
 
 // What each capability *is* — deliberately no scope rule restated per
@@ -142,6 +144,8 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
     "Shapes tasks in a branch: creates tasks and activates proposals, changes a task's branch, event, criticality, openness, requirements and dependencies, and deletes tasks. Covers the branch across every event, or one event when the task sits in it. Coordination tasks carry it by default.",
   community_task_curation:
     "The same as Task curation, except the branch never narrows it. Placed in an event, it curates that event; left outside one, it curates the whole community at once — the option for a small event that doesn't need a curator per branch.",
+  public_site:
+    "Publishes the public website, restores earlier versions and removes a photo for consent. Any member can edit the draft without it.",
 };
 
 // The §2.2 tier table made concrete — how each module's authority
@@ -222,6 +226,8 @@ export const PERMISSION_MODULE_SCOPE_TIER: Record<PermissionModuleKey, Permissio
   // cycle_variant for the same reason community_coordination is.
   task_curation: "cycle",
   community_task_curation: "cycle_variant",
+  // One website per community, so it is community-shaped like conflict_team.
+  public_site: "community",
 };
 
 // How the settings panel groups the modules (the "Community-wide" and

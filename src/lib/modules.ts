@@ -18,6 +18,10 @@ export const MODULE_DEFINITIONS = [
   { key: "recruitment", label: "Recruitment" },
   { key: "spatial_planning", label: "Spatial planning" },
   { key: "kitchen", label: "Kitchen" },
+  // docs/plans/public-site-plan.md: the community's own website at `/`. Off
+  // by default; while it is on, members draft it and a `public_site` holder
+  // publishes it.
+  { key: "public_site", label: "Public site" },
 ] as const;
 export type ModuleKey = (typeof MODULE_DEFINITIONS)[number]["key"];
 

@@ -70,6 +70,7 @@ const MODULE_OWNER_PERMISSION: Record<string, PermissionModuleKey> = {
   recruitment: "recruitment",
   spatial_planning: "spatial_planning",
   event_scheduling: "event_scheduling_owner",
+  public_site: "public_site",
 };
 
 const MODULE_OWNER_TITLE: Record<string, string> = {
@@ -79,6 +80,7 @@ const MODULE_OWNER_TITLE: Record<string, string> = {
   recruitment: "Recruitment",
   spatial_planning: "Spatial planning",
   event_scheduling: "Programme owner",
+  public_site: "Public site",
 };
 
 export type SetupPresetKey = string; // "admin" | "community_coordination" | `branch:${id}` | `module:${moduleKey}`

@@ -52,6 +52,26 @@ const SPECS = [
     ],
     required: [{ key: "link", why: "or nobody gets their personal link" }],
   },
+  // The public site (docs/plans/public-site-plan.md §4). Its text is read by
+  // anyone on the internet, so it offers only public placeholders.
+  {
+    key: "site.line",
+    label: "this line",
+    profile: "site_line",
+    placeholders: [{ key: "community", meaning: "the community's name" }],
+  },
+  {
+    key: "site.section",
+    label: "the text",
+    profile: "site_section",
+    placeholders: [{ key: "community", meaning: "the community's name" }],
+  },
+  {
+    key: "site.page",
+    label: "the page",
+    profile: "site_page",
+    placeholders: [{ key: "community", meaning: "the community's name" }],
+  },
 ] as const satisfies readonly FieldSpec[];
 
 export type FieldKey = (typeof SPECS)[number]["key"];

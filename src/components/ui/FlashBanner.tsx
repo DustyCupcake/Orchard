@@ -22,6 +22,9 @@ export const NOTICE_COPY: Record<string, string> = {
   done: "Done.",
   invite_resent: "Invitation sent, with a new link.",
   invite_revoked: "Invitation revoked.",
+  site_published: "Published. The site shows it once it is live.",
+  site_restored: "Copied into the draft. Publish it to make it what the site shows.",
+  site_photo_removed: "The photo is removed from the draft, every version and the server.",
 };
 
 export function noticeText(key: string | undefined): string | null {
