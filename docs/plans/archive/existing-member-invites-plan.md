@@ -1,11 +1,11 @@
 # Inviting existing members: a personal link that creates the account when it is clicked
 
-**Status:** **slices A, B and C built (2026-12-18/19)**. A: the table and migration `0149`, the library
-(`src/lib/member-invites.ts`) and the mailer additions. B: the person's page at `/member-invite/[token]`.
-C: the admin's screen at `/members/invite`, the shared message fields (with `/messages` moved onto them),
-the history wording and the menu entry. 57 tests against a real Postgres; B and C also checked by hand in a
-browser against a scratch database, a stand-in provider and a local SMTP sink. Slice D (retiring the
-import) is not started. Written
+**Status: implemented and shipped.** Slices A–D are built, tested and committed (2026-12-18/19): the table and
+migration `0149`, the library (`src/lib/member-invites.ts`) and the mailer additions; the person's page at
+`/member-invite/[token]`; the admin's screen at `/members/invite` with the shared `MessageFields`; and the retirement
+of the roster import. 57 tests in `tests/member-invites.test.ts`; slices B and C were also checked by hand in a browser.
+The sections below are the plan as written, and §11–§14 record where the build differed from it. Not verified
+anywhere: a real Zitadel tenant, a real mail provider. Written
 2026-12-18 after reading `src/lib/recruitment/invites.ts`,
 `src/app/invite/[token]/`, `src/app/(app)/invites/`, `src/lib/settings/bulk-members.ts` and
 `src/app/(app)/members/import/`, `src/lib/mailer.ts`, `src/lib/messages.ts` and
@@ -441,3 +441,18 @@ Where the code differs from, or adds to, the text above:
   notices; the history wording; and `/messages` rendering and sending an announcement through the shared fields.
 - **Not checked:** a phone-width layout, a very long list (500) in the review step, and a real mail provider.
   The page was also only seen in the dark theme.
+
+## 14. As built: slice D (2026-12-19)
+
+- **Removed** as §6 says: `src/app/(app)/members/import/`, `src/lib/settings/bulk-members.ts` and its re-export in
+  `src/lib/settings/index.ts`, `tests/bulk-members.test.ts`, and the import test in `tests/settings-change.test.ts`.
+  The two tests there that use `bulk_member_import` only as a convenient history entity to exercise the
+  withheld-values mechanism were kept, since that mechanism (`withheld` on `recordSettingChanges`) is still there.
+- **Kept**, as §6 says: the `bulk_member_import` value and its "Member import" label, and `admission.origin = "import"`
+  (a comment in `src/db/schema/admission.ts` now says nothing writes it).
+- **Wording updated:** `README.md`, `docs/spec.md` (the first-login and verified-contact passages, and a new
+  "Inviting existing members" entry under Recruitment), a note in `docs/plans/admission-flow.md`, and the comments in
+  `src/app/api/auth/verify/route.ts`, `src/lib/first-login.ts`, `src/db/schema/member.ts`,
+  `src/db/schema/admission.ts` and `src/app/(app)/settings/page.tsx`. Historical CHANGELOG entries and the live plans
+  that mention the import in passing (`ui-consistency-plan.md`, `getting-started-plan.md`) were left as written.
+- **Archived** in this commit, with the CHANGELOG entry, per `docs/plans/README.md`.

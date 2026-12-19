@@ -17,7 +17,7 @@ function redirectWithError(token: string, err: unknown): never {
 }
 
 // Public, and deliberately so: the link is the credential, and it was mailed to
-// the address it is bound to (docs/plans/existing-member-invites-plan.md D2).
+// the address it is bound to (docs/plans/archive/existing-member-invites-plan.md D2).
 // Like every Server Action it is reachable by a direct POST, so nothing here
 // trusts the form: the token is looked up and checked inside
 // redeemMemberInvite, the address is read from the invitation and never from

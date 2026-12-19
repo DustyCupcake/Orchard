@@ -17,7 +17,7 @@ import { generateToken, hashToken } from "./token";
 type Member = typeof memberTable.$inferSelect;
 type InviteRow = typeof existingMemberInvite.$inferSelect;
 
-// docs/plans/existing-member-invites-plan.md. An administrator's personal,
+// docs/plans/archive/existing-member-invites-plan.md. An administrator's personal,
 // mailed invitation for somebody the community already knows. The invitation
 // is a promise and the account is made by the person who accepts it: nothing
 // exists for them — no member, no identity, no account at the sign-in

@@ -40,7 +40,7 @@ import { listSignInTodos } from "@/lib/sign-in/provision";
 import { computeGettingStarted, findStep } from "@/lib/getting-started";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 
-// docs/plans/existing-member-invites-plan.md slice A: the library behind an
+// docs/plans/archive/existing-member-invites-plan.md slice A: the library behind an
 // administrator's personal, mailed invitation for an existing member. Nothing
 // is made for the person until they use their link, so the tests are split the
 // same way the feature is: reading a list, reviewing it, sending, and redeeming.

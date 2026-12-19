@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // The link is a credential, so nothing about this page belongs in a search index.
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
-// docs/plans/existing-member-invites-plan.md, slice B. Public, no login: the link
+// docs/plans/archive/existing-member-invites-plan.md, slice B. Public, no login: the link
 // was mailed to the address it is bound to, so holding it is holding that inbox.
 // The page asks for a name and nothing else (D8) — contact visibility and
 // languages are what the walkthrough they land in next already asks — and it

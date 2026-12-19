@@ -9,7 +9,7 @@ import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, Tag } from "@/componen
 import type { InviteOutcome, ReviewedRecipient } from "@/lib/member-invites";
 import { reviewInvitesAction, sendInvitesAction, type ReviewResult, type SendResult } from "./actions";
 
-// docs/plans/existing-member-invites-plan.md D10: who, what to say, review, send.
+// docs/plans/archive/existing-member-invites-plan.md D10: who, what to say, review, send.
 // One component because the three steps share a draft, and none of it belongs in
 // the URL: a message body and a few hundred addresses don't fit there. The compose
 // form stays mounted (only hidden) while the review is showing, so "Back" gives

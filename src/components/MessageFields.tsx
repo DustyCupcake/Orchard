@@ -7,7 +7,7 @@ import { CARD, INPUT } from "@/components/ui/kit";
 // invite screen needed the same pair plus a list of the merge fields it fills
 // in, so they live here once and both screens use them. It only draws the
 // fields. Each screen keeps its own send path, because who a message goes to and
-// where it is logged differ (docs/plans/existing-member-invites-plan.md §1).
+// where it is logged differ (docs/plans/archive/existing-member-invites-plan.md §1).
 //
 // No hooks, so it works in a Server Component and inside a client form alike.
 // `idPrefix` is what keeps the ids unique when a page holds several forms.

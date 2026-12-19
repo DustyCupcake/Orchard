@@ -286,7 +286,7 @@ export async function sendSupportRequestEmail(
 }
 
 // An administrator's invitation to somebody the community already knows
-// (docs/plans/existing-member-invites-plan.md). The subject and text arrive
+// (docs/plans/archive/existing-member-invites-plan.md). The subject and text arrive
 // fully merged — the person's own link is already in the text — so this adds
 // nothing of its own. Returns whether it was delivered or only logged, because
 // the administrator's screen has to say so rather than report success for mail

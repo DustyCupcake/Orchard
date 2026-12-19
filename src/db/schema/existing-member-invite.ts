@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { community } from "./community";
 import { member } from "./member";
 
-// docs/plans/existing-member-invites-plan.md — an administrator's personal,
+// docs/plans/archive/existing-member-invites-plan.md — an administrator's personal,
 // mailed invitation for somebody the community already knows. Nothing exists
 // for the person until they use it: the member, the login identity and the
 // sign-in provider's account are all made at redemption, never at send.

@@ -35,9 +35,10 @@ export const settingsChangeEntityEnum = pgEnum("settings_change_entity", [
   "permission_grant",
   "open_permission_grant",
   "bulk_member_import",
-  // An administrator invited existing members by email (docs/plans/
-  // existing-member-invites-plan.md D14). One row per send, carrying only a count:
-  // the log is member-readable and an invited person is not yet a member.
+  // An administrator invited existing members by email
+  // (docs/plans/archive/existing-member-invites-plan.md D14). One row per send,
+  // carrying only a count: the log is member-readable and an invited person is
+  // not yet a member.
   "existing_member_invite",
   "member_sign_in",
   // Connected agents: the community's ceiling, areas and notice

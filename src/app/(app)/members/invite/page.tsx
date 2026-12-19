@@ -26,7 +26,7 @@ import { resendInviteAction, revokeInviteAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-// docs/plans/existing-member-invites-plan.md §5. Where an administrator invites
+// docs/plans/archive/existing-member-invites-plan.md §5. Where an administrator invites
 // people the community already knows: each gets an email with their own link, and
 // their account is made when they use it, never before. It replaces the roster
 // import, which made every account at once and told nobody.

@@ -15,7 +15,7 @@ import {
   type MemberInvitePreview,
 } from "@/lib/member-invites";
 
-// docs/plans/existing-member-invites-plan.md, slice C. The two steps of sending
+// docs/plans/archive/existing-member-invites-plan.md, slice C. The two steps of sending
 // (review, then send) hand their answer back to the form that asked rather than
 // redirecting (D10): what travels between them is a pasted list and a message,
 // which doesn't survive a URL. Resend and Revoke act on one row and redirect
