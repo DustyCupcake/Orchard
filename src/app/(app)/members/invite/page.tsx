@@ -5,6 +5,8 @@ import { getViewingContext } from "@/lib/view-as";
 import { getViewerClock } from "@/lib/view-clock";
 import { isAdmin } from "@/lib/settings/admins";
 import { isMailConfigured } from "@/lib/mailer";
+import { getOrCreateCommunity } from "@/lib/community";
+import { publicAppUrl } from "@/lib/public-url";
 import {
   DEFAULT_MEMBER_INVITE_BODY,
   DEFAULT_MEMBER_INVITE_EXPIRY_DAYS,
@@ -12,6 +14,7 @@ import {
   MAX_MEMBER_INVITES_PER_SEND,
   MEMBER_INVITE_EXPIRY_DAYS,
   listMemberInvites,
+  memberInviteUrl,
   type MemberInviteStatus,
 } from "@/lib/member-invites";
 import { Banner, BUTTON_SECONDARY, Tag, type Tone } from "@/components/ui/kit";
@@ -51,7 +54,8 @@ export default async function InviteExistingMembersPage({
 
   const { error, notice } = await searchParams;
   const clock = await getViewerClock();
-  const invites = await listMemberInvites(viewing);
+  const [invites, community] = await Promise.all([listMemberInvites(viewing), getOrCreateCommunity()]);
+  const communityName = community.name;
 
   const count = (s: MemberInviteStatus) => invites.filter((i) => i.status === s).length;
   const rank: Record<MemberInviteStatus, number> = { pending: 0, expired: 1, redeemed: 2, revoked: 3 };
@@ -80,12 +84,8 @@ export default async function InviteExistingMembersPage({
         <InviteFlow
           subjectDefault={DEFAULT_MEMBER_INVITE_SUBJECT}
           bodyDefault={DEFAULT_MEMBER_INVITE_BODY}
-          mergeFields={[
-            { token: "{name}", meaning: "their name, or “there” if you didn’t give one" },
-            { token: "{sender}", meaning: "your name" },
-            { token: "{community}", meaning: "the community’s name" },
-            { token: "{link}", meaning: "their personal link — required" },
-          ]}
+          sampleValues={{ writer: viewing.name, community: communityName, link: memberInviteUrl("their-own-link") }}
+          baseUrl={publicAppUrl()}
           expiryChoices={MEMBER_INVITE_EXPIRY_DAYS.map((days) => ({ days, label: `${days} days` }))}
           expiryDefault={DEFAULT_MEMBER_INVITE_EXPIRY_DAYS}
           maxPerSend={MAX_MEMBER_INVITES_PER_SEND}

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { admission, community, existingMemberInvite, member, memberIdentity } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { checkContent, renderContentText } from "./content";
 import { AppError, ConflictError, NotFoundError } from "./errors";
 import { seedPrimaryContactMethod } from "./contact-methods";
 import { sendMemberInviteEmail } from "./mailer";
@@ -32,11 +33,13 @@ export const MAX_MEMBER_INVITES_PER_SEND = 500;
 // email and the route can't drift apart; the plan lists the name as open.
 export const MEMBER_INVITE_PATH = "/member-invite";
 
-export const DEFAULT_MEMBER_INVITE_SUBJECT = "{sender} is inviting you to {community}";
+// Written in the content format (docs/plans/community-voice-plan.md §3.1), as the
+// fields `member_invite.subject` and `member_invite.body` declare it.
+export const DEFAULT_MEMBER_INVITE_SUBJECT = "{writer} is inviting you to {community}";
 export const DEFAULT_MEMBER_INVITE_BODY = [
   "Hello {name},",
   "",
-  "{sender} is inviting you to create your account on {community}'s platform. You're already part of the community, and this link takes you straight to making your account:",
+  "{writer} is inviting you to create your account on {community}'s platform. You're already part of the community, and this link takes you straight to making your account:",
   "",
   "{link}",
   "",
@@ -138,22 +141,39 @@ export function parseInviteRecipients(raw: string): {
 // The message
 // ---------------------------------------------------------------------------
 
-export type InviteMessageValues = { name: string | null; sender: string; community: string; link: string };
+export type InviteMessageValues = { name: string | null; writer: string; community: string; link: string };
 
 /**
- * Merge a person's values into the administrator's text: `{name}`, `{sender}`,
- * `{community}` and `{link}`. One pass, so a value is never itself scanned for
- * more fields; any other braces are left as written. With no name given,
- * `{name}` reads "there".
+ * Refuse a subject or message the content format won't take: an unknown
+ * placeholder, an unsafe link, or a message without `{link}`. Throws a
+ * ContentError (an AppError) naming the line.
  */
-export function renderMemberInviteMessage(template: string, values: InviteMessageValues): string {
-  const merged: Record<string, string> = {
+export function checkMemberInviteMessage(message: { subject: string; body: string }) {
+  checkContent("member_invite.subject", message.subject);
+  checkContent("member_invite.body", message.body);
+}
+
+/**
+ * One person's invitation: the subject and the text, with their values filled
+ * in. The text is parsed before the values go in, so a name can't become a
+ * placeholder, a link or markup. With no name given, `{name}` reads "there".
+ */
+export function renderMemberInviteMessage(
+  message: { subject: string; body: string },
+  values: InviteMessageValues,
+): { subject: string; text: string } {
+  const merged = {
     name: values.name?.trim() || "there",
-    sender: values.sender,
+    writer: values.writer,
     community: values.community,
     link: values.link,
   };
-  return template.replace(/\{(name|sender|community|link)\}/g, (_whole, key: string) => merged[key]);
+  // An email is read away from the site, so a link to a page here needs the full address.
+  const baseUrl = publicAppUrl();
+  return {
+    subject: renderContentText("member_invite.subject", message.subject, merged, { baseUrl }),
+    text: renderContentText("member_invite.body", message.body, merged, { baseUrl }),
+  };
 }
 
 export function memberInviteUrl(token: string): string {
@@ -283,12 +303,6 @@ export type InviteOutcome = InviteRecipient &
     | { outcome: "in_process"; note: string }
   );
 
-function requireLink(body: string) {
-  if (!body.includes("{link}")) {
-    throw new AppError("The message needs {link} in it, or nobody gets their personal link");
-  }
-}
-
 const expiryFrom = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
 async function communityNameFor(communityId: string): Promise<string> {
@@ -303,16 +317,13 @@ async function deliver(
   row: Pick<InviteRow, "id" | "email" | "name">,
   token: string,
   message: { subject: string; body: string },
-  sender: string,
+  writer: string,
   communityName: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const values = { name: row.name, sender, community: communityName, link: memberInviteUrl(token) };
+  const values = { name: row.name, writer, community: communityName, link: memberInviteUrl(token) };
   let error: string | null = null;
   try {
-    const result = await sendMemberInviteEmail(row.email, {
-      subject: renderMemberInviteMessage(message.subject, values),
-      text: renderMemberInviteMessage(message.body, values),
-    });
+    const result = await sendMemberInviteEmail(row.email, renderMemberInviteMessage(message, values));
     if (result === "logged") error = NOT_CONFIGURED;
   } catch (err) {
     error = (err instanceof Error ? err.message : "The mail could not be sent").slice(0, 500);
@@ -338,7 +349,7 @@ async function deliver(
 export async function sendMemberInvites(actor: Member, rawInput: SendMemberInvitesInput) {
   await requireAdmins(actor);
   const input = sendMemberInvitesInput.parse(rawInput);
-  requireLink(input.body);
+  checkMemberInviteMessage(input);
 
   const review = await reviewMemberInvites(actor, input.raw);
   if (review.recipients.length === 0) {
@@ -425,7 +436,7 @@ export type MemberInvitePreview = MemberInviteReview & {
 export async function previewMemberInvites(actor: Member, rawInput: SendMemberInvitesInput): Promise<MemberInvitePreview> {
   await requireAdmins(actor);
   const input = sendMemberInvitesInput.parse(rawInput);
-  requireLink(input.body);
+  checkMemberInviteMessage(input);
   const review = await reviewMemberInvites(actor, input.raw);
   const sendable = review.recipients.filter((r) => r.status === "new" || r.status === "resend");
   const first = sendable[0];
@@ -433,16 +444,13 @@ export async function previewMemberInvites(actor: Member, rawInput: SendMemberIn
   if (first) {
     const values = {
       name: first.name,
-      sender: actor.name,
+      writer: actor.name,
       community: await communityNameFor(actor.communityId),
       // Not a real token: nothing has been made yet, and a real-looking one would be a lie.
       link: memberInviteUrl("their-own-link"),
     };
-    example = {
-      to: first.email,
-      subject: renderMemberInviteMessage(input.subject, values),
-      body: renderMemberInviteMessage(input.body, values),
-    };
+    const rendered = renderMemberInviteMessage(input, values);
+    example = { to: first.email, subject: rendered.subject, body: rendered.text };
   }
   return { ...review, example, toSend: sendable.length };
 }
@@ -475,7 +483,7 @@ export async function resendMemberInvite(
     subject: opts.subject?.trim() || DEFAULT_MEMBER_INVITE_SUBJECT,
     body: opts.body?.trim() || DEFAULT_MEMBER_INVITE_BODY,
   };
-  requireLink(message.body);
+  checkMemberInviteMessage(message);
   const days = opts.expiresInDays ?? DEFAULT_MEMBER_INVITE_EXPIRY_DAYS;
   if (!(MEMBER_INVITE_EXPIRY_DAYS as readonly number[]).includes(days)) throw new AppError("Choose 7, 30 or 90 days");
 

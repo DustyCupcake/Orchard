@@ -1,105 +1,158 @@
 # How the community speaks: one way to write, one look, one set of words
 
-For emails and for public pages.
+For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** proposed, not built. Started 2026-10-15 as an email plan, after asking how the content of an
-email is dealt with while building step 6 of [`accompaniment-plan.md`](accompaniment-plan.md), and widened
-on 2026-10-25 when it became clear that the public pages the accompaniment plan proposed need the same
-things emails do: a way to write, a look, and the community's own words. The accompaniment plan's steps 6 to 8
-(the information link, public pages, the front page) are folded in here and no longer built from there. The
-one defect found that was ours alone, the accompanier email ignoring a member's "email me" setting, was fixed
-straight away and is not part of this plan.
+**Status:** every open question answered 2026-12-19. **F1 built 2026-12-19** on `feat/voice-f1` (no migration): see "F1 as built" at the end. Next step F2 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+[`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
+after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
+authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
+pages and the front page now belong to [`public-site-plan.md`](public-site-plan.md) (§6), and the information link
+stays here. The one defect found that was ours alone in October, the accompanier email ignoring a member's "email
+me" setting, was fixed straight away and is not part of this plan.
+
+**Superseded parts, named so nobody builds them from here:**
+
+- **§5 of the October text (public pages from the Library, `/p/<slug>`, the front page, the `public_pages` grant)** is
+  replaced by [`public-site-plan.md`](public-site-plan.md) (S1–S9, 2026-12-12): a fixed template edited under
+  Settings, extra pages under a prefix, and a `public_site` permission carried by a task. What this plan still owns
+  there is listed in §6.
+- **§4.3 of the October text (which emails respect the "email me" setting)** is replaced by the notification
+  catalogue built in [`push-notifications-plan.md`](push-notifications-plan.md) (D4–D7): every member notification
+  is a category with its own push and email switches, a master email switch, and `emailRequired` / `noEmail` flags.
+  Its Q3 is answered by that catalogue (§4.3).
 
 Marked **(decided)** where the product owner said it in conversation, with the date when it matters;
-**(proposed)** is my reading and needs a yes or a correction. Section 10 collects what is left.
+**(proposed)** is my reading and needs a yes or a correction. §11 collects what is left.
 
 > A community should be able to speak to its own people in its own words, and look like itself when it does.
 > Whatever a message *must* carry, the platform makes sure it carries.
 
-(The first half is the product owner's: letting the community write the whole email, with placeholders for values
-and buttons, "seems more consistent for this tool"; a community should be able to "define a format for HTML mails
-for consistent style"; and the community "present itself with a public page". The second half is the constraint
-that makes the first half safe, and is mine.)
+> "Unify all the interfaces and make sure it is clear that the messages are coming from the community each time."
+> (product owner, 2026-12-19)
+
+(The first half of the first quote is the product owner's: letting the community write the whole email, with
+placeholders for values and buttons, "seems more consistent for this tool"; a community should be able to "define a
+format for HTML mails for consistent style". The second half is the constraint that makes the first half safe, and
+is mine. The second quote is what prompted the December revision: the existing-member invitation had just added
+another place to write an email, with its own placeholders, and every new one of those makes the messages less
+alike.)
 
 ---
 
+## 0. What changed since October (re-checked 2026-12-19)
+
+- **Twelve emails became eighteen send functions** in `src/lib/mailer.ts`: the nomination reminder, the task
+  confirmation, the objection notices, the event-opened notice, the existing-member invitation and the feedback
+  report are new. Each is still an array of strings written by hand.
+- **Notifications have a dispatcher.** `notify()` in `src/lib/notifications/dispatch.ts` decides, per member and per
+  category, whether a push and an email go; the email's *wording* still lives in `mailer.ts`, and a push's title and
+  body are written by each caller. Every catalogue category that emails is now sent through it.
+- **There are two screens where a person writes an email**, sharing one component (`src/components/MessageFields.tsx`):
+  `/messages` (five forms) and `/members/invite`. They use different things: the invite has merge fields written
+  `{name}`, `{sender}`, `{community}`, `{link}`; `/messages` has none. Neither has formatting or links beyond a bare URL.
+- **The public site has its own plan** with its own text subset (public-site S7), which is the §3.1 syntax under
+  another name. Two parsers would be a mistake; §3.1 now says there is one.
+- **Permissions are carried by tasks** (permissions overhaul, merged 2026-12-14). "Grant" in the October text means a
+  permission key in `PERMISSION_MODULE_KEYS` that a task carries.
+- **Groups are planned as the audience primitive** ([`groups-and-credentials-plan.md`](groups-and-credentials-plan.md)):
+  the `branch` message scope becomes a group scope. The composer in §5 is written so the audience picker can change
+  under it.
+- **Dates in emails follow the recipient's locale** ([`date-locale-plan.md`](date-locale-plan.md)); applicants get the
+  default until they are members. The registry's date variables (§3.3) format through that, not through their own code.
+- **Still true from October:** plain text only; a failed send is a `console.error`; `SMTP_FROM` defaults to
+  `Orchard <no-reply@example.com>`; the login link says "Orchard" and never names the community; no test looks at
+  wording; the root `/` still writes a `health_check` row on every visit (the public-site plan removes it).
+
 ## 1. What there is now
 
-### Emails
+### 1.1 What the platform writes
 
-Twelve, all in `src/lib/mailer.ts`, each an array of strings written by hand. The only thing they share is the
-send function: the Brevo API if a key is set, else SMTP, else a line in the console.
+All in `src/lib/mailer.ts`. "Category" is the notification catalogue key (`src/lib/notifications/catalogue.ts`) the
+send goes through; a dash means it is sent directly, whatever the member's switches say.
 
-| Email | To | Kind of thing it is | Carries |
+| Email | To | Category | Carries |
 |---|---|---|---|
-| Login link | anyone | transaction | a login credential, 15 minutes, once |
-| Confirm this address | a member | transaction | a credential, a day, once |
-| Task nomination | a member | asks for a reply | three single-use action links |
-| Targeted message / announcement | members | a notification (respects the setting) | whatever the sender wrote |
-| Backstop hard flag | a member | a notification (respects the setting) | a task link |
-| Asked to vouch for someone | a member | a request | a support link |
-| We have your application | a person not yet a member | transaction | their private page link, which lasts |
-| You're in | the same, now a member | transaction | login route, page link |
-| Someone will accompany you | a member | a notification (respects the setting) | a dashboard link |
-| Choose times for your conversation | a person not yet a member | transaction | their private page link |
-| Your conversation is booked | the same | transaction | the time, the page link |
-| We'd like to know a little more | the same | transaction | the page link |
+| Login link | anyone | — | a login credential, 15 minutes, once |
+| Confirm this address | a member | — | a credential, a day, once |
+| Task nomination | a member | `task_nomination` (email required) | three single-use answer links |
+| Nomination reminder | a member | `nomination_reminder` | a dashboard link |
+| Still doing this task? | a holder | `task_confirmation` | a task link |
+| Objection notices (four messages) | holders, handlers | `objection_to_you`, `objection_round_opened`, `objection_to_handle` | a link; **the push title and body reused as the email** |
+| Critical task hard-flagged | a backstop | `backstop_hard_flag` | a task link |
+| Asked to vouch for someone | a member | `support_request` (email required) | a support link |
+| Someone will accompany you | a new member | `accompanier_named` | a dashboard link |
+| An event is open | members | `new_event` | the walkthrough link, and its own "turn these off" line |
+| We have your application | a person not yet a member | — | their private page link, which lasts |
+| You're in | the same, now a member | — | login route, page link |
+| Choose times for your conversation | not yet a member | — | their private page link |
+| Your conversation is booked | the same | — | the time, the page link |
+| We'd like to know a little more | the same | — | the page link |
+| Feedback report | the operator (`FEEDBACK_EMAIL`) | — | a member's report, their address as reply-to |
 
-- **Plain text only.** Links are bare URLs. The spec promised one-click buttons; what exists is `Accept: <url>`.
-- **A failed send is a `console.error`.** Every caller catches it and carries on; announcements use
-  `Promise.allSettled`, which discards the failures. Nothing records that an email was meant to go, and nothing
-  retries. For someone who isn't a member yet, the email is the only way their private link reaches them.
-- **One sender for everyone.** `SMTP_FROM` defaults to `Orchard <no-reply@example.com>`: the product, not the
-  community, and an address nobody can reply to. No email says who to contact.
-- **Nothing is the community's to change** except the free text of an announcement and the rejection template.
-- **No test looks at wording.** The tests that touch the mailer mock it to see that a send happened.
-- *Inconsistencies.* The admission emails open "Hello {name},"; the nomination, backstop, verification and login
-  emails don't greet at all; none signs off. For an invitee with no application the name is derived from their
-  address, so the greeting reads "Hello dana,". The login link says "Orchard" and never names the community; the
-  admission emails name the community and are sent by "Orchard". The emails call it a "conversation", the
-  settings and hub call it an "interview", and the product owner's own camp called it an "intro call".
-  The "email me" setting reads one way on the welcome screen and another on the profile, and is honoured for
-  announcements, the backstop alert and the accompanier email, but not for the nomination or the vouching request.
+The feedback report goes to whoever runs the deployment, not to the community's people, and is **out of scope**
+(§11, not in this plan).
 
-### Pages a non-member can read
+### 1.2 What a person writes
 
-Almost none. The only public routes are the funnel's own (`/apply`, `/inquiry`, `/invite`, `/support`, `/pair`,
-`/admission`). The root `/` is a hardcoded landing screen: the community's name and logo, sign-in and apply buttons,
-and a database diagnostic that **writes a `health_check` row on every visit**. Orchard serves one community per
-deployment (`getOrCreateCommunity()`), so there is no question of which community an address belongs to.
+| Where | Who writes | To | Placeholders | Sent as |
+|---|---|---|---|---|
+| `/messages`: branch, task holders, arrival window, event roster | coordinators, holders, event initiators | members | none | "From {sender name}:" then the body, from `SMTP_FROM` |
+| `/messages`: community announcement | holders of `announcements` | every member | none | the same |
+| `/members/invite` | administrators | people the community already knows | `{name}`, `{sender}`, `{community}`, `{link}` | the merged text as written, from `SMTP_FROM` |
+| Settings → Recruitment: the rejection template | recruitment holders | nobody: it is **shown** to whoever records a decline, to copy | none | **nothing is sent.** A declined applicant hears from someone's own mailbox, or not at all |
+| Push titles and bodies | each caller, in code | members | — | the app's notification, named after the community by the manifest; the lock-screen fallback reads "Open **Orchard** to see what." |
 
-The Library (`/documentation`) is members-only, and **prints a page's text exactly as typed**, in one paragraph
-style (`whitespace-pre-wrap`): no headings, no links, no formatting. The cross-linking the spec describes is not
-rendered.
+### 1.3 What is inconsistent
 
-### The look
+- **Who it is from.** Every email's sender is `SMTP_FROM`, "Orchard" unless an operator set it. The login link's
+  subject is "Your Orchard login link"; the address confirmation says "the address Orchard emails them at"; the
+  admission emails name the community in their text and are sent by "Orchard". An announcement says "From Dana:" in
+  its body and arrives from "Orchard". Nothing tells a recipient, consistently, *this is your community writing*.
+- **Greetings and sign-offs.** Admission emails and the accompanier email open "Hello {name},"; the nomination,
+  reminder, confirmation, backstop, verification, login, event and objection emails don't greet; none signs off. An
+  invitee with no name is greeted "Hello there,"; an applicant with no name, "Hello dana," from their address.
+- **Words.** The emails say "conversation", the settings and hub say "interview".
+- **Why you got it, and how to stop.** Only the event-opened email says how to turn it off. None says why the
+  recipient got it.
+- **Placeholders.** One screen has four single-brace fields; the other has none; the October plan proposed
+  double braces for everything.
+- **Declines.** The only moment in the funnel with no email at all, and the only one whose wording the community
+  already writes.
 
-The community already has a logo and two accent colours (`logoUrl`, `accentPrimary`, `accentSecondary`, set by
-admins under General). They drive the web theme through CSS variables. Nothing outside the web uses them.
+### 1.4 The look
+
+The community has a logo, two accent colours, a name and an app icon (`logoUrl`, `accentPrimary`, `accentSecondary`,
+the icon upload), set by admins under General. They drive the web theme through CSS variables and the installed app's
+manifest. Nothing in an email uses them.
 
 ## 2. Principles
 
 1. **The community writes to its own people**, in its own words, from its own name, looking like itself. (decided)
-2. **The platform guarantees what a message must carry.** A message that is the only way somebody reaches their
+2. **Every message is visibly from the community.** The sender name is the community's; a message a member wrote says
+   who wrote it *for* the community, never that it came from them privately; no message calls itself "Orchard".
+   (decided 2026-12-19; how it reads: §5.4)
+3. **One way to write, wherever it is written.** The same syntax, editor, placeholders and preview on every screen
+   where a person writes to others, writes the community's emails, or writes the public site. What the community keeps
+   (the site, its emails) is drafted, published and versioned the same way. (decided 2026-12-19)
+4. **The platform guarantees what a message must carry.** A message that is the only way somebody reaches their
    private page contains the link, whatever a community writes. (proposed)
-3. **A default always exists, and the code owns it.** A community changes a message by overriding the default, never
+5. **A default always exists, and the code owns it.** A community changes a message by overriding the default, never
    by writing it from nothing, so a new kind of email works on the day it ships. (proposed)
-4. **Defaults are data, not strings in code.** The same structure holds our wording and a community's, so letting a
+6. **Defaults are data, not strings in code.** The same structure holds our wording and a community's, so letting a
    community rewrite an email is an editor on top of what exists, not a second system. (proposed)
-5. **Content and look are separate.** What a message says is blocks; how it looks is a theme the community sets once.
+7. **Content and look are separate.** What a message says is blocks; how it looks is a theme the community sets once.
    (decided)
-6. **Nothing private on a public surface, ever**, and nothing the community can write can make it so: what a public
-   page may mention is an allow-list. (proposed)
-7. **A delivery record is a queue, not a mailbox**: it never holds what a message said, because what some of them say
+8. **Nothing private on a public surface, ever**, and nothing the community can write can make it so. (proposed)
+9. **A delivery record is a queue, not a mailbox**: it never holds what a message said, because what some of them say
    are credentials. (proposed)
-8. **No tracking.** No open or click tracking, no pixel. (proposed)
+10. **No tracking.** No open or click tracking, no pixel. (proposed)
 
 ---
 
 ## 3. The foundation
 
-Four things, written once and used by both, because everything after this section is hard to change cheaply if they
-are got wrong.
+Written once and used by emails, the composer and the public site, because everything after this section is hard to
+change cheaply if it is got wrong.
 
 ### 3.1 One way of writing (decided 2026-10-25: one syntax, and a parser we own)
 
@@ -108,28 +161,55 @@ A small authoring syntax, parsed into **blocks**. The constructs, and nothing el
 | You type | You get |
 |---|---|
 | a paragraph, separated by a blank line | a paragraph |
-| `## Heading`, `### Subheading` | a heading (the page's own title is the only top-level heading) |
+| `## Heading`, `### Subheading` | a heading (the message's subject or the page's title is the only top-level heading) |
 | `**bold**`, `_italic_` | emphasis |
-| `[label](https://…)`, `[label](/path)`, `[label](mailto:…)`, `[label]({{variable}})` | a link |
-| a link on a line of its own whose label starts `button:`, as `[button: See your page]({{page_link}})` | a button |
-| lines starting `- ` | a list |
+| `[label](https://…)`, `[label](/path)`, `[label](mailto:…)`, `[label]({link})` | a link |
+| a link on a line of its own whose label starts `button:`, as `[button: See your page]({page_link})` | a button |
+| lines starting `- `, or `1. ` | a bulleted or numbered list |
 | a line starting `> ` | a quiet note ("if you didn't ask for this, ignore it") |
-| `{{name}}` | a placeholder |
-| `{{term.interview}}` | one of the community's own words (§3.5) |
-| `{{#section name}} … {{/section}}` | an **optional section**, which a kind of email may switch on (email only, §6) |
+| `{name}` | a placeholder |
+| `{term.interview}` | one of the community's own words (§3.5) |
+| `{#section name} … {/section}` | an **optional section**, which a kind of email may switch on (§4.1) |
+| `\{` | a literal brace |
 
-Anything else is just text. There is no raw HTML, no scripts, no layout, and no way to write a link whose target
-the platform hasn't allowed. A link's scheme must be `https`, `http`, `mailto`, a site-relative path, or a variable
-whose type is a link; `javascript:` and its relatives are refused when saved, not neutralised when shown.
+**Single braces (decided 2026-12-19).** The October text used `{{name}}`. The existing-member invitation shipped
+`{name}` since, administrators have used it, and it is easier to type. Its stored state is nothing: invitation rows
+keep no text, so the change costs no migration. A brace that doesn't start a known placeholder is refused when saved,
+with the list of what is known, rather than sent as written, which is what the invite does today; `\{` is how to mean
+a brace.
 
-**A parser we own, not a library.** There are ten constructs and the thing that matters most is a guarantee: nothing a
-person types, and no value a placeholder is given, can become markup. A small parser with that guarantee as its
-whole job, tested with property tests (the output never contains input as markup), is safer than a general library
-restricted to a subset, and has no surprises when the library changes.
+Anything else is just text. There is no raw HTML, no scripts, no layout, and no way to write a link whose target the
+platform hasn't allowed. A link's scheme must be `https`, `http`, `mailto`, a site-relative path, or a placeholder whose
+type is a link; `javascript:` and its relatives are refused when saved, not neutralised when shown.
 
-**Existing Library pages are not touched.** A page records its `format`: `plain` (what every existing page is) or
-`blocks`. A plain page is shown as it is today. A member can turn one into blocks, and sees what it would look like
-first, so a page that happens to have a line beginning `#` or `-` never changes meaning behind anyone's back.
+**A parser we own, not a library.** There are a dozen constructs and the thing that matters most is a guarantee:
+nothing a person types, and no value a placeholder is given, can become markup. A small parser with that guarantee as
+its whole job, tested with property tests (the output never contains input as markup), is safer than a general library
+restricted to a subset.
+
+**It is the public site's parser too.** Public-site S7 describes the same subset (paragraphs, emphasis, links, lists,
+second-level headings, the same link schemes) and an in-house renderer. They are one module, `src/lib/content/`
+(proposed name), built in F1 before public-site slice B, which uses it.
+
+**Each field says what it allows: a field profile.** One parser, but not every construct everywhere. A field declares
+the constructs it accepts and the placeholder scope it offers, and the parser refuses the rest when saved, naming what
+isn't allowed there. The editor's cheat-sheet (§3.9) is generated from the profile, so it never lists something the
+field refuses. The profiles at the start:
+
+| Profile | Used by | Headings | Buttons | Quiet note | Sections | Placeholders |
+|---|---|---|---|---|---|---|
+| `site_section` | the public site's home sections | no | yes | no | no | public |
+| `site_page` | the public site's extra pages | `##`, `###` | yes | no | no | public |
+| `email` | a kind of email the platform sends | `##` | yes | yes | the kind's own | the kind's |
+| `message` | a composed message's body | no | yes | yes | no | the audience's |
+| `line` | a subject, a tagline, a signature, a contact line | no | no | no | no | the field's |
+
+The public-site plan's "second-level headings in extra pages only" is the `site_section` / `site_page` split. Buttons
+on the site are new to it (an "Apply" or "Get in touch" button in the editors' own text), proposed because the parser
+has them anyway and a website without them is the odd one out (decided 2026-12-19, was Q17).
+
+**Library pages are not part of this any more.** In October they were going to be the public pages, so they needed the
+syntax. They aren't, so turning Library pages into blocks is a later nicety (§8, Later), not a foundation step.
 
 ### 3.2 One set of renderers
 
@@ -141,18 +221,27 @@ links, which is tested.
 Every value placed into a block is escaped for where it is going. Names, task titles and a nominator's message are
 other people's words, and none can add markup, a line break to a subject, or a link of its own.
 
+**A push is not rendered from blocks.** It is a title, one line and a link (push-notifications D7: a doorbell, not a
+feed). A kind of message that has a push (§4.1) declares its push title and body as short templates with the same
+placeholders, so the email and the push for one event are written next to each other and say the same thing. The
+objection notices already work this way by reusing one string; this makes it the rule.
+
 ### 3.3 One list of what a message may mention
 
-A registry of **variables and dynamic blocks**, each with a name, a type, a sample value for previews, and a **scope**:
+A registry of **placeholders and dynamic blocks**, each with a name, a type (text, link, date, list), a sample value for
+previews, and a **scope**:
 
-- **email**: the person's name, their private page link, the interview time, the accompanier's name;
-- **public**: the community's name, its contact line, the **open doors** (a block that renders the public lanes that are
-  open and the events they belong to, with their dates) and the **upcoming events**;
-- **both**: the community's name and the vocabulary.
+- **to one person**: their name, their private page link, the interview time, the accompanier's name, the inviter's
+  name, an invitation link, a task's title and link;
+- **to members**: the recipient's name, the writer's name, the community's name, a link into the app;
+- **public**: the community's name, its contact line, the vocabulary, and the system-filled parts the public site
+  already plans (its "get involved" lane list, public-site §7.1). So a site editor can write `{term.interview}` and the
+  site says what the emails say;
+- **everywhere**: the community's name and its vocabulary.
 
-Publishing a page that uses an email-only variable is refused when saved. This is what makes principle 6 true: a
-public page cannot ask for a private value, because the registry will not offer it, and a variable added later is
-public only if someone says so on purpose.
+Each kind of email (§4.1) and each composer audience (§5) says which placeholders it offers, from these scopes.
+Saving text that uses a placeholder outside its scope is refused. A placeholder added later is public only if someone
+says so on purpose. Dates format in the recipient's locale (date-locale plan), never in their own code.
 
 ### 3.4 One look: the theme (decided in outline)
 
@@ -160,85 +249,191 @@ A theme the community sets once, as **fields**, not as HTML or CSS: the logo and
 a font from a short list of safe stacks, a button shape, the header text, the footer wording. It resolves two ways from
 the same fields: **CSS variables** for the web (the app already works this way) and **inline values** for email.
 
+**The public site and the emails wear the same theme** (aligned 2026-12-19). The public-site plan's "the same tokens
+with more room" becomes: the site's layout is its own, and every colour, the font, the button shape and the logo come
+from these fields. The font and button shape apply to the site and to email; the app itself keeps the design system's
+font.
+
+**The logo moves into the file store** (public-site slice A) as part of F2, not as the public site's later follow-up
+(its slice E). An email needs the logo at a public, permanent address that a mail client can fetch, and a stored
+`public` file is exactly that: immutable, cached, re-encoded, with its 480 px variant the right size for an email
+header. `community.logoUrl` keeps working until it is moved.
+
 Fields that can't be used get fixed, not just accepted: the button's text colour is chosen from the accent for
 contrast, and a pairing that can't be read is warned about when set. Mail clients are unforgiving about layout, web
 fonts and dark mode, so the email shell is ours and is tested in real clients, and a stray tag from a community is
 indistinguishable from phishing, which is why it is fields.
 
-### 3.5 The community's own words (proposed; the reach is Q1)
+### 3.5 The community's own words (decided 2026-12-19)
 
 A short list of terms we name, each with a default: the interview (*interview*, *intro call*, *conversation*), the
 accompanier (*accompanier*, *buddy*, *mentor*), a supporter (*vouch*, *support*), and so on, with a plural where it
-needs one. Written in a default as `{{term.interview}}`, so changing the word changes everything that says it. A
+needs one. Written in a default as `{term.interview}`, so changing the word changes everything that says it. A
 community writing in another language simply writes the word.
 
-**Where it applies (Q1).** The same words appear on the screens, and a vocabulary that only the new surfaces use will
-drift from the rest. I would start with the places a person who isn't yet inside the product reads, because they
-haven't learned our words: emails, public pages, the applicant's private page, and the apply, invite, support and pair
-screens. The screens members use come later, and are a larger job.
+**Where it applies (decided 2026-12-19, was Q1).** Start with the places a person who isn't yet inside the product reads, because they
+haven't learned our words: emails, the public site, the applicant's private page, and the apply, invite, support and
+pair screens. The screens members use come later, and are a larger job.
 
-### 3.6 One voice
+### 3.6 One voice: the community is the sender
 
-Set once, used by every email and by the footer of every public page: the **sender name** (the community, not
-"Orchard"), a **signature**, a **contact line**, and an optional **reply-to** address. With no reply-to the sender stays
-a no-reply and the footer names a role to find, not an address. A **footer** says who a message is from, why the
-recipient got it and, for a notification, how to change the setting in one click.
+Set once, under the same Settings card as the theme, and used by every email, every composed message, the push
+fallback and the public site's footer.
+
+- **Sender name: the community's name.** The address stays the operator's (`SMTP_FROM`'s address, which has to be on an
+  authenticated domain), and the display name becomes the community's name, as `Peach Please <no-reply@…>`. This is
+  possible today with no operations change: both Brevo's API (`sender.name`) and SMTP take the name per message.
+  `SMTP_FROM`'s own name becomes a fallback for a community with no name. (proposed)
+- **Reply-to.** An optional community address. With one, replies reach a person; without one, the sender stays a
+  no-reply and the footer names a role to find, not an address (decided 2026-12-19, was Q6). A member-written message may also set reply-to to
+  its writer, when the writer chooses to (§5.4).
+- **Signature.** One sign-off for the community ("— Peach Please"), used by every kind that signs off.
+- **Contact line.** One line saying how to reach a person ("Questions? Reply to this email" or "Ask the welcome team on
+  the dashboard"), used in email footers.
+- **Public contact address** (optional; decided 2026-12-19, was Q16). The address the community is happy to have anyone write to. It is one field
+  with two uses: the public site's contact section shows it (public-site §4.1 item 6, which no longer has its own
+  address field), and it is the default reply-to above. A community that wants replies somewhere it won't publish
+  sets the reply-to separately.
+- **The footer** on every email, written by the platform, never editable per message:
+  - **who it is from**: "Sent by Peach Please", and for a member-written message "Written by Dana for Peach Please";
+  - **why you got it**: from the kind: the notification category's label ("You get these because: Someone asks you to
+    take a task"), the audience of a composed message ("…because you hold the Kitchen lead task"), or a fixed line for
+    the funnel ("…because you asked to join");
+  - **how to change it**, for a notification: one link to the member's notification settings, naming the category. A
+    transactional email says nothing here, and an `emailRequired` category says why it can't be turned off.
+- **The push fallback** reads "Open {community} to see what", not "Orchard".
 
 ### 3.7 One preview
 
-Render any message or page, in its theme, with sample values from the registry: the web form for a page, both forms
-for an email, and a test send to the admin's own address. The same mechanism, so a community sees what it is about to
-do before it does it.
+Render anything written, in its theme, with sample values from the registry: a site page as the web shows it, both
+forms of an email, the push next to it where the kind has one, and a test send to the writer's own address. One
+preview component, with a switch between the faces a thing has (web, email, plain text, push), used by the editor
+(§3.9), the composer (§5) and the public site's full-page preview (public-site §9). The composer previews as one real
+recipient will read it, which `MessagePreview` already does for invitations.
 
-### 3.8 Who may do what (decided 2026-10-25: separate grants)
-
-Publishing a page, rewriting an email and setting the theme are different jobs and can be held by different people,
-so they are not one module.
+### 3.8 Who may do what
 
 | | Held by |
 |---|---|
-| Publish a public page | a new `public_pages` grant |
-| Rewrite an email's wording | a new `email_wording` grant |
-| The theme, the vocabulary, the voice | administrators, as the logo and colours already are (proposed) |
+| Write a message to an audience | whoever may send to it today (`/messages`'s rules; administrators for invitations), unchanged |
+| Draft the public site or an email's wording | any member (for the site, while its module is on) (§3.10) |
+| Publish an email's wording | a new `email_wording` permission, carried by a task (proposed) |
+| Publish the public site | `public_site`, in the public-site plan (S2) |
+| The theme, the vocabulary, the voice | a new `voice` permission, carried by a task; administrators always (decided 2026-12-19, was Q9) |
 
-Administrators can always do all three. **Neither new grant may be made open to everyone** (proposed): an open module
-makes every member a holder, and "anyone can publish to the whole internet" is not something to be a setting. The
-settings screen refuses it for these two, with the reason.
+**Both publishing permissions work alike** (revised 2026-12-19; was Q14). The October text said neither could be opened
+to everyone, and the first December draft kept that for `email_wording` alone, reasoning that a site change is reviewed
+by a holder before it goes out while an email rewrite went straight to inboxes on its next send, to people who can't
+tell it from the community's own voice, often people not yet members, carrying a link they are told to trust. With
+emails drafted and published the way the site is (§3.10) that difference is gone: in both, a draft goes nowhere until
+somebody who holds the permission publishes it, every publish is in the settings history with a name on it, and a
+required placeholder can't be removed, so the "you're in" email always carries the person's real link. Opening a
+permission to everyone is then a community deciding that every member may publish, which it may already decide for
+the site. So `email_wording` is an ordinary permission and can be opened like the others.
+
+### 3.9 One editor (aligned 2026-12-19)
+
+One component for every field anybody writes in, wherever it is: a public-site section, an extra page, an email's
+wording, a composed message, a signature. It is the text box, plus:
+
+- **the cheat-sheet** for its profile (§3.1), beside the field, as public-site §4.3 already asks for;
+- **the placeholders** its profile offers, each with what it means, insertable with a click, as `MessageFields`
+  lists them for invitations today;
+- **the problems** the parser found, shown at the line they are on, before saving and again if a save is refused;
+- **the preview** (§3.7) beside or below it, live.
+
+It is a plain textarea with these around it, not a rich-text editor: the syntax is short enough to type, what is
+typed is exactly what is stored, and a contenteditable surface is where markup gets in. `MessageFields` becomes the
+composer's use of it.
+
+### 3.10 What the community keeps: drafted, published, versioned (aligned 2026-12-19)
+
+The public-site plan's editing model (S2, its §4.4 and §6) is the model for everything the community keeps and
+speaks with, not something the site has alone:
+
+- **A draft anyone can edit, a published version that is what goes out.** Saving changes the draft only. Someone
+  holding the thing's permission publishes it, with an optional note. Members' edits never reach the internet or an
+  inbox without that step.
+- **Versions.** Each publish is an immutable snapshot with the publisher's name. Restoring one copies it into the
+  draft, to be published like any other.
+- **Concurrent edits** merge by field: a save names the revision it started from and the field it changed, and is
+  refused only if that field changed meanwhile.
+- **Changes waiting.** When a draft differs from what is published, holders get one needs-action item per thing ("The
+  public site has changes waiting", "The 'you're in' email has changes waiting").
+- **History.** Every publish, restore and reset is in the settings history.
+
+**One mechanism, three users (decided 2026-12-19).** Rather than the public site's `public_site` / `public_site_version` pair and a
+second pair for emails, a **content document** keyed by what it is: `site` for the public site, `email.<kind>` for one
+kind's wording, `voice` for the look and voice. `content_document` holds the draft, its revision and who changed it last, and the live version;
+`content_version` holds the snapshots. The public site keeps its own row for what isn't content (live or offline, the
+pages prefix and its old prefixes), as its §4.4 already says. A document records the profile of each of its fields, so
+one validator, one versions screen, one needs-action item and one history entry serve both.
+
+**What is different for an email.** A kind with no document uses the code's default (§4.2). A document can be
+**reset to the default**, which publishes the default as a version, so the history shows it. When the default
+changes after a community has published its own wording, holders see the new default next to theirs.
+
+**The voice and theme are a content document too** (decided 2026-12-19, was Q18): `voice`, drafted and published
+by holders of the `voice` permission like the site, so the rule is the same everywhere: what the community says or
+looks like changes only when someone publishes it. With their own permission, openable like the others, saving
+straight away would let any member change the sender name on every email at once.
+
+### 3.11 One home in Settings (decided 2026-12-19)
+
+Everything about how the community presents itself lives in one Settings tab, **Voice**, so nobody
+has to find the site under one tab, the colours under General and the emails nowhere:
+
+- **Look and voice**: the theme, logo, sender name, signature, contact line and address, reply-to, vocabulary.
+  Holders of `voice`.
+- **Public site**: the site editor, versions and live switch (public-site §9), while its module is on.
+- **Emails**: every kind of email, its category, whether it has the community's own wording, and its editor; drafts
+  by anyone, publishing by `email_wording` holders. The login link and address confirmation are listed but not
+  editable, with the reason.
+
+The logo and accents move here from General.
 
 ---
 
-## 4. Emails
+## 4. Emails the platform writes
 
 ### 4.1 A registry of kinds
 
-Each kind of email is declared once:
+Each kind of email is declared once, in code:
 
-- **an id** (`admission_received`, `interview_invited`, …) and a **class**: *transactional*, sent whatever the
-  recipient's setting (the login link, the admission emails, anything that is the only way to carry on), or a
-  *notification*, which respects the member's "email me" setting;
-- **its variables** from §3.3, with sample values;
+- **an id** (`admission_received`, `interview_invited`, …);
+- **its category** from the notification catalogue, or **transactional** (sent whatever the member's switches say: the
+  login link, the address confirmation, everything to a person not yet a member). The category is what decides
+  delivery (§4.3), and what the footer says;
+- **its placeholders** from §3.3, with sample values;
+- **its push**, if it has one: a short title and body over the same placeholders (§3.2);
 - **what a rewrite must keep**: the placeholders that cannot be removed (the acceptance email must contain
-  `{{page_link}}`), and any **named optional sections** the kind can switch on (the accompaniment paragraph in
-  "you're in", the companions line in "your conversation is booked"), which can be reworded but not removed or renamed;
+  `{page_link}`), and any **named optional sections** the kind can switch on (the accompaniment paragraph in "you're
+  in", the companions line in "your conversation is booked", the *before your interview* link), which can be reworded
+  but not removed or renamed;
 - **whether a community may rewrite it** at all: the **login link** and the **address confirmation** may not. What they
-  say is what protects a person from a phishing email dressed up as one. They still wear the theme and carry the sender
-  and footer;
+  say is what protects a person from a phishing email dressed up as one. They still wear the theme and carry the
+  community's sender name and footer;
 - **how to rebuild it from ids** (§4.4), so a retry doesn't need a stored body.
+
+The objection notices become four kinds, not one function taking a subject and body.
 
 ### 4.2 Where the words come from
 
-In order: the community's override for this kind (if it has one and it is valid), else the default. The default is data
+In order: the published version of the community's document for this kind (§3.10, if it has one and it is valid),
+else the default. The default is data
 in the repository, in the §3.1 syntax. Changing a default later reaches every community that hasn't overridden it, and
 an override can always be reset to the current default. Rendering never fails: an override that no longer validates
-(a variable removed, a required placeholder missing) is skipped for the default, and an admin is told.
+(a placeholder removed, a required one missing) is skipped for the default, and an admin is told.
 
-### 4.3 Which emails respect the member's setting
+### 4.3 Which emails respect the member's settings (replaced 2026-12-19)
 
-The class decides it, and the setting's wording is made true in one place. Proposed: *transactional* for login, address
-confirmation, and everything sent to a person not yet a member; *notification* for announcements, the backstop alert,
-"someone will accompany you", and **the vouching request**; and the **task nomination** kept as sent regardless,
-because it opens a reply window (a deadline runs, and "no reply" releases the task), so someone who has switched email
-off would be penalised for not seeing it. The setting then reads the same on both screens. (Q3.)
+The notification catalogue decides it, and this plan adds nothing to it: a kind with a category is sent through
+`notify()`, which applies the master email switch, the category's switch, `emailRequired` and `noEmail`. A
+transactional kind is sent directly. The October Q3 is settled by what was built: the task nomination and the vouching
+request are both `emailRequired`.
+
+What this plan does change is that **every kind says which it is**, so the footer (§3.6) can say why the recipient got
+it and how to stop, and no new email can be added without that choice being made.
 
 ### 4.4 A delivery record, not an outbox
 
@@ -248,177 +443,259 @@ Three jobs that get lumped together, kept apart:
    retries a few times with a pause. It does **not** store the message. It stores the kind, the recipient, the ids the
    kind needs (the arrival, the member, the nomination) and a few non-secret parameters, and the message is **rebuilt
    at send time**. Credential emails (the login link, address confirmation) are never queued or retried: their tokens
-   expire, and asking again is the person's own act.
-2. **Failure surfacing.** When an email has failed for good, whoever it was *for the benefit of* hears of it, and only the
-   fact: that it didn't arrive, not what it said. An applicant's email failing goes to the people looking after joining
-   (on the pipeline row and the needs-action list); a member's own to that member on their own page; anything else to
-   administrators. Access follows the task, as everywhere else. (Q4.)
-3. **A content log.** Not built. A browsable log would hold private-page links, which are credentials that last, readable
-   by whoever can open it. Outbound announcements already have their log, visible to their senders, and that stays.
+   expire, and asking again is the person's own act. The nomination email's answer links are single-use tokens made at
+   send time, so a retry makes fresh ones and the stale ones are revoked.
+2. **Failure surfacing.** When an email has failed for good, whoever it was *for the benefit of* hears of it, and only
+   the fact: that it didn't arrive, not what it said. An applicant's email failing goes to the people looking after
+   joining (on the pipeline row and the needs-action list); a member's own to that member on their dashboard; anything
+   else to administrators, each as a needs-action line. (Decided 2026-12-19, was Q4.)
+3. **A content log.** Not built. A browsable log would hold private-page links, which are credentials that last,
+   readable by whoever can open it. Composed messages already have their own logs (§5.3), and those stay.
 
-Rows are deleted after a retention period (proposed 30 days; Q5). In the interface nobody sees the rows themselves; what
-a person may read is the failure notice above.
-
----
-
-## 5. Public pages and the front page
-
-### 5.1 What was decided (2026-10-13 and after)
-
-1. **The community presents itself with a public page, and that page is `/`.** One published page is designated the
-   front page. With none designated, today's landing shows (without the diagnostic).
-2. **Not signed in:** a **sign-in button at the top** of every public page. **Signed in:** `/` goes straight to the
-   dashboard, as it does today, and never shows the page.
-3. **The doors are read live, not written.** When a public lane is open for an event, the page shows **the event and its
-   dates**, with that lane's apply button. A door that closes disappears from the page by itself.
-4. **Text only, for now.** No images beyond the community's logo.
-
-### 5.2 Pages the Library can publish
-
-A community page can be made public.
-
-- **Members keep editing the live page, as now.** What the public sees is a **published revision**
-  (`wiki_page.published_revision_id`, null for members-only), not the latest edit. Someone holding `public_pages`
-  **publishes the latest**; the page shows *"The public version is 3 edits behind"* with the changes. The Library stays
-  open to every member while no member's edit reaches the internet without someone deciding it should.
-- **Address:** `/p/<slug>`, the slug unique and editable, derived from the title.
-- **What a public page shows:** the title, the published text in the §3.1 syntax, the theme, the sign-in button, the
-  navigation, and the §3.6 footer. No author, no edit history, no member names. Links to other pages, tasks and branches
-  stay plain text unless they point at another **public** page. The page may use only the **public** variables (§3.3).
-- **Not indexed unless asked:** `robots: noindex` by default, as the admission page already is, with a per-page *let search
-  engines find this* switch. The front page's switch is offered at the moment it is designated, because a community will
-  usually want that one found.
-- **A warning at publish:** "Anyone on the internet can read this. Don't include anything about a member." The Library
-  marks public pages with a tag in its list. A page can't be published while it uses a variable that isn't public.
-- **Members-only pages gain the syntax too**, as a side effect: the same renderer shows them headings and links.
-
-### 5.3 The front page
-
-- **Designation:** a Settings choice, *Front page*: one of the public pages, or none. Held by `public_pages` and
-  administrators.
-- **Fixed furniture around the page's own words**, not editable by page authors: the community's name and logo; the sign-in
-  button at the top when nobody is signed in; the contact box (`/inquiry`, which already exists); the live doors below,
-  which are the `{{open_doors}}` block.
-- **The live doors:** for each public lane that is open, an apply button at its own address (`/apply/<slug>`); for each
-  **event** that has a public lane open for it and whose applications are open, the event's name, its dates (`start_date`
-  to `end_date`, when set), and its time zone when it has one, with that lane's apply button. An event whose dates are not
-  set shows without them. Nothing is listed about an event whose door is shut.
-- **Navigation:** a short ordered list of public pages, chosen in Settings, shown at the top of every public page after the
-  sign-in button. Not automatic: a page is in it because someone put it there.
-- **The diagnostic goes.** The `health_check` write and its readout move to an admin-only status route before `/` becomes a
-  page people share. A public page that writes to the database on every view is a fault whether or not anybody visits.
-- **Nothing private on it, ever:** no member, task, branch or board data. The only live data are the open doors and the
-  events they belong to.
+Rows are deleted after a retention period (30 days, decided 2026-12-19, was Q5). Nobody sees the rows themselves; what a person may
+read is the failure notice above.
 
 ---
 
-## 6. Where they meet
+## 5. Messages a person writes: one composer (new, 2026-12-19)
 
+The product owner's December ask. Today there are two composing screens and a template that is never sent; each new
+one has invented its own placeholders and its own idea of who the message is from.
+
+### 5.1 One composer
+
+Every screen where a person writes to others uses one composer:
+
+- **a subject and a body** in the §3.1 syntax, with a short cheat-sheet beside the body (formatting, links, a button);
+- **the placeholders this audience offers** (§3.3), listed under the body as `MessageFields` lists them today, each
+  with what it means. Per-person placeholders (`{name}`) are offered whenever the message is merged per recipient,
+  which every composed message is;
+- **a preview** as one real recipient will read it: the subject, the email in the theme with the community's sender
+  name and the footer, and the push where the audience gets one. A test send to the writer's own address;
+- **a line above the send button saying how it will arrive**: "Sent as Peach Please, signed by you. Everyone in
+  Kitchen will get it in the app, and by email if they have email on for messages." The writer knows before sending
+  that the community is the sender and they are the signature.
+
+The composer only draws and checks the message. **Each screen keeps its own audience and its own log**, for the reason
+the invitation plan gave: who a message goes to and who may see that it went differ between an announcement and an
+invitation. That also lets the audience picker change to groups (groups plan) without touching the composer.
+
+### 5.2 The screens that use it
+
+| Screen | Audience | Placeholders offered | Delivery | Change |
+|---|---|---|---|---|
+| `/messages`, four targeted forms | members, by scope | recipient's name, writer's name, community | `notify()`, `targeted_message` | gains the syntax, placeholders, the preview and the line; "From Dana:" in the body goes, because the footer says it |
+| `/messages`, the announcement | every member | writer's name, community; **no per-person placeholders** (decided 2026-12-19) | `notify()`, `community_announcement` | the same, and the announcement stays one text for everyone |
+| `/members/invite` | people not yet members | name, writer's name, community, invitation link (required) | direct, transactional | `{sender}` becomes the writer's name placeholder; the link is a required placeholder, so a text without it is refused, as today's default can be edited to lose it |
+| Recruitment: a decline | one applicant | name, community, their page link | direct, transactional | **(decided 2026-12-19)** the rejection template becomes the default text of a decline message, offered (not forced) when a decline is recorded, so the person hears from the community and not from someone's own mailbox |
+
+The placeholder names are one list, so `{name}` means the recipient's name wherever it is offered. Announcements
+don't offer it: a community-wide message is one text, and per-person placeholders can be added later if something
+needs them (decided 2026-12-19, was Q13).
+
+### 5.3 What is logged
+
+Unchanged in kind: an announcement's log stays visible to every member, a targeted message's to its sender and
+recipients, an invitation's to administrators. The log keeps the text as written, with its placeholders unmerged,
+never the per-person merge, so an invitation link (a credential) is never in a log. This is how invitations work
+today and the rule now applies to all three.
+
+### 5.4 Member-written messages and the community's voice
+
+A composed message is the writer's words inside the community's envelope: the community's sender name, theme,
+signature line ("Written by Dana for Peach Please") and footer. The writer can't change the envelope, and can't write
+a message that doesn't say who wrote it. Whether a reply goes to the writer or the community's reply-to is the
+writer's choice, defaulting to the community's (decided 2026-12-19).
+
+---
+
+## 6. The public site: what this plan still owns
+
+[`public-site-plan.md`](public-site-plan.md) decides the site itself: one domain served by paths (S1, S5, S6), the
+fixed template (S3), the file store (S4, S8, S9), routing, caching, search engines. Aligned 2026-12-19, the authoring
+side is shared, and the public-site plan points here for it:
+
+| | Public-site plan, as written 2026-12-12 | Aligned |
+|---|---|---|
+| Text format | S7 subset, its own renderer | §3.1's module; the site's fields use the `site_section` and `site_page` profiles |
+| Editor | a form per section with a cheat-sheet | §3.9's editor in every text field; the section forms stay the site's |
+| Draft, publish, versions | `public_site.draft` and `public_site_version` | §3.10's content document `site`; `public_site` keeps live/offline and the prefix |
+| Preview | `/public-site/preview` | the same route, rendering through §3.7's components |
+| Look | "the same tokens with more room" | §3.4's theme fields; the logo in the file store from F2 |
+| Contact | its own optional email address | §3.6's public contact address |
+| Words | none | public placeholders: the community's name and its vocabulary |
+| Settings | Settings → Public site | a section of Settings → Voice (§3.11) |
+| Permission | `public_site`, openable | unchanged; `email_wording` now works the same way (§3.8) |
+
+Unchanged on both sides: the file store (slice A, built), the template's sections, routing and the prefix, the
+"get involved" lane list, caching and robots, and the site footer (the community's name and the extra pages, which is
+the site's and not §3.6's email footer).
+
+One more thing meets here:
 - **The interview invitation's *before your interview* section.** The information that helps somebody going into an
-  interview is a public page (§5), written and kept up to date in one place. The invitation carries a **button to it**
-  (`{{info_page_link}}`) in an optional section, and the applicant's own page shows the same link. Until public pages
-  exist, the section is fed by a URL and a one-line note in settings; once they do, it is a picker (a public page, or a
-  pasted URL). **Linking first, including the text later (Q2):** pasting a page into an email makes the email change
-  whenever the page does, and makes every email long. A link keeps one source of truth, which is the point.
-- **The footer** is the same on both: who this is from and how to reach a person.
-- **The preview** is the same mechanism (§3.7).
-- **Vocabulary** is the same everywhere a non-member reads (§3.5).
+  interview is written once, on the public site, as an extra page (public-site slice D). The invitation carries a
+  **button to it** (`{info_page_link}`) in an optional section, and the applicant's own page shows the same link. Until
+  extra pages exist, the section is fed by a URL and a one-line note in settings; once they do, it is a picker (an
+  extra page, or a pasted URL). Linking first, including the text later (decided 2026-12-19, was Q2).
 
-What stays separate: where each is stored and who edits it (pages are open-edit with a published revision; email
-overrides are held by one grant, with a default in code), how each is delivered (an email goes to a particular person; a
-page is the same for everyone), and personalisation (a page never takes a per-person value; that is what §3.3's scopes are
-for).
+Withdrawn from this plan with the October §5: the Library publishing a page, `/p/<slug>`, the `public_pages` grant, the
+front page designation, and the October Q8 (an event on the front page without a per-event switch), which the
+public-site plan has as later work (§7.3 there).
 
 ---
 
-## 7. Build order
+## 7. Build order (both plans, aligned 2026-12-19)
 
-Each step is one commit, runs the whole suite, and is checked by hand in a scratch database. Each starts when asked for.
+One sequence for this plan and [`public-site-plan.md`](public-site-plan.md), whose slices are named **PS-A** to
+**PS-D** here. Each step is one commit (or one branch merged as one), runs the whole suite, and is checked by hand in a
+scratch database. Each starts when asked for.
 
-**F1. The content format.** The parser and blocks, the web and text renderers, the variables registry with scopes, the
-escaping and property tests, the `format` flag on pages, and the Library's pages rendering through it (plain pages
-unchanged). No new screens beyond that. *Depends on nothing.*
+**PS-A. The file store.** Built 2026-12-12 on `feat/public-site-storage`, not merged.
 
-**F2. The look, the words and the voice.** The theme object, vocabulary and voice, their settings under one new Settings
-card, resolving to CSS variables; the preview mechanism, for the web. *After F1.*
+**F1. The content format and the editor.** The parser and blocks, field profiles, the web and text renderers, the
+placeholder registry with scopes, the escaping and property tests; §3.9's editor and §3.7's preview component (web
+and text faces). The member invitation moves onto it (its four fields keep their meaning, `{sender}` renamed), so
+both have a real user on day one. *Depends on nothing.*
 
-**E1. Emails onto the registry.** Move all twelve over *without changing their wording*, proved by tests that render each
-with its sample values and compare to what is sent today. Then, as a separate commit, make them consistent on purpose:
-one greeting and sign-off, the community's name where the product's is now, the sender name, vocabulary. The preference
-classes (§4.3) and the setting's one wording. The interview invitation's optional *before your interview* section, fed
-by a URL and note. *After F1 and F2.*
+**F2. Content documents.** §3.10's `content_document` and `content_version`: draft, field-level merge, publish,
+versions, restore, the "changes waiting" needs-action item and the history entries. No user yet but tests. *After F1.*
 
-**P1. Public pages.** `published_revision_id`, the `public_pages` grant (refused as open), `/p/<slug>`, the public chrome
-(sign-in button, navigation list, footer), the Library's publish and behind-by views, the warnings, the picker for the
-interview information page. *After F1, and F2 for the chrome.*
+**PS-B. The site's content and editor**, on F1 and F2: the module and `public_site` permission, the `public_site` row
+for what isn't content, the template's sections as one `site` document, the editor and preview, images from PS-A.
+Nothing becomes public. *After PS-A and F2.*
 
-**E2. HTML email.** The shell, the multipart send, the email preview with a test send. *After E1 and F2.*
+**F3. The look, the words and the voice.** Settings → Voice (§3.11) and the `voice` permission, with the theme fields, the logo moved into the file
+store, vocabulary, sender name, signature, contact line and address, reply-to; the Public site editor moves under it.
+The sender name applied to every send in `sendPlainTextEmail` straight away, which is the first visible change: every
+email arrives from the community. The push fallback names the community. *After PS-A; before PS-C, so the site goes
+live wearing the theme.*
 
-**P2. The front page.** The designation, `/` rendering it, the live doors and events, the contact box, the diagnostic
-moved to an admin status route, today's landing as the fallback. *After P1.*
+**PS-C. Public rendering** and **PS-D. Extra pages and their prefix**, as the public-site plan describes, with the
+theme from F3. *In that order, after PS-B and F3.*
 
-**E3. The delivery record.** The queue, the retry job, the failure notices, retention, each kind's rebuild. *After E1.*
+**E1. Emails onto the registry.** Move every kind over (the seventeen send functions in §1.1 other than the feedback
+report, with the objection notices split into four) *without changing their wording*, proved by tests that render
+each with its sample values and compare to what is sent today. Each kind names its category or transactional, and
+declares its push. Then, as a separate commit, make them consistent on purpose: one greeting and sign-off, the
+community's name wherever "Orchard" is now (including the login link's subject), the footer, the vocabulary. The
+interview invitation's optional *before your interview* section, fed by a URL and note until PS-D. *After F1 and F3.*
 
-**E4. Rewriting an email.** The editor for one kind: the syntax, the kind's variables, required placeholders enforced on
-save, optional sections, reset to default, a test send, a notice when the default has since changed, the `email_wording`
-grant. *After E1 and E2.*
+**C1. One composer.** `/messages` and `/members/invite` onto the editor: the syntax, the audience's placeholders, the
+preview with footer and push, the "how it will arrive" line, the test send, logs keeping the unmerged text. The decline
+message, with the rejection template as its default text. *After E1, since a composed message is a kind of email too.*
 
-**Later, only if wanted:** a body per kind per language; including a page's text in an email; the theme as its own grant;
-the vocabulary on the screens members use.
+**E2. HTML email.** The shell, the multipart send, the theme in email, the email face of the preview. *After E1 and F3.*
+
+**E3. Rewriting an email.** Settings → Voice → Emails: each kind as a content document `email.<kind>`, the editor with
+the kind's placeholders, required ones enforced on save, optional sections, the push lines beside it, reset to
+default, a test send, the notice when the default has since changed, the `email_wording` permission. Most of it is F1
+and F2 already. *After E1, E2 and F2.*
+
+**E4. The delivery record.** The queue, the retry job, the failure notices, retention, each kind's rebuild. *After E1;
+independent of the rest, and can move earlier if lost mail becomes the more pressing problem.*
+
+**I1. The information page picker.** The invitation's *before your interview* link as a picker of extra pages.
+*After E1 and PS-D.*
+
+**Later, only if wanted:** Library pages in the syntax (a `format` flag, plain pages untouched); a body per kind per
+language; including a page's text in an email; the vocabulary on the screens members
+use; per-person placeholders in announcements.
 
 ### Tests to write
 
-The parser: no input, and no placeholder value, ever comes out as markup, a line break in a subject, or a link of its own;
-an unsafe link is refused when saved; an unknown variable, or one outside the scope, is refused; a plain page renders as
-it did. Renderers: the text part and the HTML part carry the same links; a button has all three faces. Emails: each kind
-renders to the same text as today before it is made consistent; a rewrite missing a required placeholder is refused; an
-override that no longer validates falls back to the default; a notification kind is not sent to someone who has asked
-not to be emailed and a transactional one is; the delivery record never contains a body or a token; a failed funnel email
-is visible to the people looking after joining and to nobody else; a retried email is rebuilt from current state;
-credential emails are never queued. Pages: a public page serves only its published revision, strips internal links and
-author data, and 404s when unpublished; it can't be published using an email-only variable; the front page shows an event
-only while a public lane is open for it and its applications are open, and a closed door vanishes; a signed-in member never
-sees it; no private data reaches `/` or `/p/…`; neither new grant can be made open. The theme: a button's text stays readable
-on any accent the community picks.
+The parser: no input, and no placeholder value, ever comes out as markup, a line break in a subject, or a link of its
+own; an unsafe link is refused when saved; an unknown placeholder, or one outside the scope, is refused; `\{` is a
+literal brace. Renderers: the text part and the HTML part carry the same links; a button has all three faces. The
+voice: every send carries the community's name as sender name; no rendered email or push contains "Orchard" (a test
+over every kind's sample render); every email has a footer, and a notification's footer names its category and links
+to the settings. Emails: each kind renders to the same text as today before it is made consistent; a rewrite missing a
+required placeholder is refused; an override that no longer validates falls back to the default; every kind names a
+category or says it is transactional; the delivery record never contains a body or a token; a failed funnel email is
+visible to the people looking after joining and to nobody else; a retried email is rebuilt from current state;
+credential emails are never queued. The composer: the same placeholders mean the same thing on every screen; an
+invitation without its link is refused; logs hold the unmerged text and never a merged link; the preview and the sent
+email are the same render. Field profiles: a construct outside a field's profile is refused when saved, and the
+cheat-sheet lists exactly what the profile allows. Content documents: a save changes only the draft; nothing a member
+drafts reaches the site or an inbox until a holder publishes; a save on a field changed since is refused and one on
+another field merges; restore copies into the draft; reset publishes the default as a version; every publish is in the
+history. The theme: a button's text stays readable on any accent the community picks; the site and an email render
+the same colours from the same fields.
 
 ---
 
 ## 8. Decisions made
 
-1. **One syntax for pages and emails, and a parser we own** (2026-10-25).
-2. **Separate grants**, not one module: publishing pages, rewriting email wording, the theme are different jobs
-   (2026-10-25).
+1. **One syntax for everything written, and a parser we own** (2026-10-25). Shared with the public site (public-site
+   S7).
+2. **Separate permissions**, not one module: rewriting email wording and the theme are different jobs (2026-10-25).
+   Publishing pages left with the public-site plan.
 3. **Emails written from defaults the code owns, with the community's override on top** (2026-10-15, in outline).
 4. **The look is fields, not raw HTML** (2026-10-15, in outline).
-5. **The front page replaces `/`; sign-in button for visitors; members go straight to the dashboard; the open doors and
-   their events with dates are shown live; text only for now** (2026-10-13).
+5. ~~The front page replaces `/`…~~ Superseded by public-site S1 and S6 (2026-12-12).
 6. **No content log**: a delivery record that holds no bodies (2026-10-15, in outline).
+7. **Which emails respect a member's settings is the notification catalogue's** (push-notifications D4–D7).
+8. **Every interface where a message is written is unified, and every message is clearly from the community**
+   (2026-12-19).
+9. **Single-brace placeholders**, `{name}` (2026-12-19, was Q10).
+10. **A decline is sent from the platform**, with the rejection template as its default text (2026-12-19, was Q11).
+11. **A member-written message is sent as the community and signed by its writer** ("Written by Dana for Peach
+    Please"), replies to the community unless the writer chooses otherwise (2026-12-19, was Q12).
+12. **No per-person placeholders in announcements**, for now (2026-12-19, was Q13).
+13. **The public site and the community's emails share one way of authoring**: syntax, editor, preview, theme, and
+    draft-and-publish (2026-12-19, §3.9, §3.10, §6), stored as one `content_document` / `content_version` pair.
+14. **One Settings tab, Voice**, for the look, the public site and the emails; the logo and accents move there from
+    General (2026-12-19, was Q15).
+15. **The product owner's answers to the rest** (2026-12-19): the community's words reach non-member surfaces first
+    (Q1); the interview invitation links to the information page rather than including it (Q2); failed sends are
+    reported as proposed in §4.4 (Q4); delivery rows are kept 30 days (Q5); a no-reply sender with a named role is
+    acceptable when there is no reply-to (Q6); the theme is fields and no community supplies its own HTML shell (Q7);
+    the look, vocabulary and voice are held by a `voice` permission of their own (Q9); one public contact address,
+    which is also the default reply-to (Q16).
+16. **Editors may write buttons in the site's own text** (Q17), and **the look and voice are drafted and published**
+    as the content document `voice` (Q18) (2026-12-19).
 
 ## 9. Not verified, and each is a step's first job
 
 How any of this renders in real mail clients (E2 is checked in several, not only a browser); that Brevo's API takes an
-HTML part along with the text part used now; that a remote logo survives a client that blocks images; how `SMTP_FROM`'s
-domain is authenticated, which is an operations matter and decides deliverability more than anything here; whether any
-existing Library page has text that would read as markup (F1 reports this before anything is switched on); how the
-placeholders and blocks should be typed by someone who has never seen them, which F1's tests can't tell us and the first
-editing screen will.
+HTML part along with the text part used now, and a per-message sender name; that a remote logo survives a client that
+blocks images; how `SMTP_FROM`'s domain is authenticated, which is an operations matter and decides deliverability more
+than anything here (the domain-move checklist has it); whether a community name with punctuation needs quoting in a
+`From` header (nodemailer does it; the Brevo path's `parseFrom` must not be fed a hand-built string); how the
+placeholders and blocks should be typed by someone who has never seen them, which F1's tests can't tell us and the
+first composer will.
 
-## 10. What's left to decide
+## 10. Out of this plan
 
-1. **Q1: where the community's words reach** (§3.5). I propose the places a non-member reads, first.
-2. **Q2: link before include** (§6): the interview invitation links to the information page; including its text is later.
-3. **Q3: which emails are notifications and which transactions** (§4.3). In particular the vouching request (I say
-   notification) and the task nomination (I say keep sending it).
-4. **Q4: who hears of a failed send** (§4.4): the people looking after joining for an applicant's; the member for their
-   own; administrators for the rest. Is that the right split, and is a needs-action line the right way to tell them?
-5. **Q5: retention for the delivery record**: thirty days?
-6. **Q6: reply-to** (§3.6): offered as an optional community address, with the footer naming a role when there is none. Is a
-   no-reply sender with a named role acceptable to a community that has no shared inbox?
-7. **Q7: the theme's fields** (§3.4), and whether a community may ever supply its own HTML shell. I say no.
-8. **Q8: an event on the front page** whenever its public door is open, with no per-event switch (§5.3)? An event's name and
-   dates become public with it, and a community might want to open a door without announcing the event.
-9. **Q9: the theme, vocabulary and voice held by administrators** (§3.8), or as a grant of their own.
+Other channels (the spec leaves Telegram a deliberate yes/no); the sign-in provider's own emails (Zitadel sends those,
+in its own voice: worth a note in its settings, not code here); the feedback report to the operator; attachments;
+images in emails beyond the logo; open or click tracking; a per-member choice of language.
 
-**Not in this plan:** other channels (the spec leaves Telegram a deliberate yes/no), the sign-in provider's own emails
-(Zitadel sends those), attachments, images in pages, open or click tracking, a public listing or search of pages, and a
-per-member choice of language.
+## 11. What's left to decide
+
+Numbers are kept so other plans can cite them. Q1–Q18 are answered or withdrawn (§8, items 9–16; Q3 by the
+notification catalogue, Q8 moved to the public-site plan, Q14 withdrawn in §3.8).
+
+None open. Q17 and Q18 were decided 2026-12-19 (§8, item 16).
+
+## F1 as built (2026-12-19)
+
+Built as §3.1, §3.3, §3.9 and §7 describe, with these differences and details:
+
+- **Where it lives.** `src/lib/content/` holds the types, the placeholder registry and the terms (`placeholders.ts`), the
+  profiles, the field declarations (`fields.ts`), the parser and the text face; the web face (`ContentView`) and the
+  editor (`ContentEditor`) are in `src/components/content/`. A field is named by a key such as
+  `member_invite.body`, so a page hands the editor a string and the server checks against the same declaration.
+- **A `links` flag on profiles**, which §3.1's table didn't have: a `line` field (a subject) takes no links.
+- **Site paths in the text face.** A link to `/apply` becomes the full public address in an email's text
+  (`baseUrl`), because an email is read away from the site. The web face keeps the path.
+- **A link placeholder on its own in the text** is shown as that link on the web; only placeholders of type link are,
+  so a name that happens to look like an address stays words.
+- **Every kind of line break is one**: a Unicode line separator typed into a subject is a problem, not a break.
+- **`\` escapes** `{ } * _ [ ] ( ) # - >`, not only `{`, so a line can start with a literal `-` or `##`.
+- **Terms** exist with their defaults only; the community's own words arrive with the voice settings (F3).
+- **The member invitation** is on the format: `{sender}` is `{writer}` (the old name is answered with the new one),
+  `{link}` is required by the field declaration, an unknown brace is refused rather than sent as written, and the
+  default text renders exactly as before. Its editor previews the email text face only, since that is what is sent
+  until E2.
+- **Preview faces** are "As an email" (text) and "On a page" (web); a field chooses which it offers.
+
