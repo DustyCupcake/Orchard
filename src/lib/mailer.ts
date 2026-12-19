@@ -69,28 +69,42 @@ async function sendViaBrevoApi(from: string, to: string, subject: string, text: 
 // own sendTaskNominationEmail now go through — same
 // Brevo-API-first-then-SMTP-then-console-log fallback either way, kept
 // in one place rather than duplicated per email kind.
+//
+// Says whether the message went anywhere: "sent" once a provider accepted it,
+// "logged" when neither is configured and it only reached the console. Almost
+// every caller is right to ignore the difference (a dev machine with no
+// credentials should behave like one with them), and they do — their wrappers
+// below discard the result. A caller whose whole job is sending mail and who
+// would otherwise report success for a message nobody received (the
+// existing-member invitations) reads it.
 async function sendPlainTextEmail(
   to: string,
   subject: string,
   text: string,
   logFallback: string,
   replyTo?: string,
-) {
+): Promise<"sent" | "logged"> {
   const from = process.env.SMTP_FROM || "Orchard <no-reply@example.com>";
 
   if (process.env.BREVO_API_KEY) {
     await sendViaBrevoApi(from, to, subject, text, replyTo);
-    return;
+    return "sent";
   }
 
   const client = getTransporter();
   if (!client) {
     // Lets `npm run dev` and local testing work without real credentials.
     console.log(`[mailer] no BREVO_API_KEY or SMTP_HOST configured — ${logFallback}`);
-    return;
+    return "logged";
   }
 
   await client.sendMail({ from, to, subject, text, ...(replyTo ? { replyTo } : {}) });
+  return "sent";
+}
+
+/** Whether this installation can actually deliver mail (a provider is configured). */
+export function isMailConfigured(): boolean {
+  return Boolean(process.env.BREVO_API_KEY || process.env.SMTP_HOST);
 }
 
 export async function sendMagicLinkEmail(email: string, url: string) {
@@ -269,6 +283,19 @@ export async function sendSupportRequestEmail(
     `You'll be asked to say how you know them. Nothing about this is broadcast. If you don't know them, you can ignore this — nothing happens to them either way, they just carry on with the process they're already in.`,
   ].join("\n");
   await sendPlainTextEmail(email, subject, text, `support request for ${email}:\n${input.supportUrl}`);
+}
+
+// An administrator's invitation to somebody the community already knows
+// (docs/plans/archive/existing-member-invites-plan.md). The subject and text arrive
+// fully merged — the person's own link is already in the text — so this adds
+// nothing of its own. Returns whether it was delivered or only logged, because
+// the administrator's screen has to say so rather than report success for mail
+// that never left (D9, §4).
+export async function sendMemberInviteEmail(
+  email: string,
+  input: { subject: string; text: string },
+): Promise<"sent" | "logged"> {
+  return sendPlainTextEmail(email, input.subject, input.text, `existing-member invitation for ${email}:\n${input.text}`);
 }
 
 // The two emails a person in the admission funnel always gets

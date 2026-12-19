@@ -62,8 +62,10 @@ export const dynamic = "force-dynamic";
 
 // There are no Admin-only tabs. The Members tab used to be one — it was
 // the bulk roster import, and a settings screen nobody opens twice should
-// not have had a one-off action on it. That moved to /members/import,
-// which is Admin-gated by a redirect and by requireAdmins in its actions.
+// not have had a one-off action on it. That moved to the member directory
+// and has since been replaced by inviting existing members
+// (/members/invite), which is Admin-gated by a redirect and by
+// requireAdmins in its actions.
 // So every tab here is configuration a member has a stake in reading, and
 // `authorized` below only decides what they can *write*.
 

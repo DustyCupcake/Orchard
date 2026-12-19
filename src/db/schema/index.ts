@@ -46,6 +46,7 @@ export * from "./shift";
 export * from "./participation";
 export * from "./community-check";
 export * from "./community-invite";
+export * from "./existing-member-invite";
 export * from "./admission-lane";
 export * from "./admission";
 export * from "./admission-support";

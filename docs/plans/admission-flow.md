@@ -410,9 +410,10 @@ holder-only function refuses, and the timer later applies the *default* instead)
 not only magic-link ones), the login identity, the verified primary contact method (the login link
 proves the address), mapped profile answers, languages, participation for the event, the accompaniment
 task and the referral edge, and returns the person to the app through the first-login screen. It is the
-only code path that creates a member from the funnel. The roster import stays an administrator's
-bypass, and records an arrival marked "added by import" so the history is complete and welcome
-behaviour is identical.
+only code path that creates a member from the funnel. (The roster import this plan
+meant to keep as an administrator's bypass, recording an arrival marked "added by import", was
+retired in December 2026 and replaced by inviting existing members, which makes the member directly
+and writes no arrival at all: [`archive/existing-member-invites-plan.md`](archive/existing-member-invites-plan.md).)
 
 **What people are told (decided):** *received* (with their private link), *interview link / confirmed
 time*, *accepted* (with their login link). Declines are written and sent by a person, using the

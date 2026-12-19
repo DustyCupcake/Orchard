@@ -29,10 +29,11 @@ export const admissionArrivalRoute = pgEnum("admission_arrival_route", ["invite"
 export const ADMISSION_ARRIVAL_ROUTES = ["invite", "application"] as const;
 export type AdmissionArrivalRoute = (typeof ADMISSION_ARRIVAL_ROUTES)[number];
 
-// How an arrival came to be admitted, for the roster-import bypass (§6).
-// The import stays an administrator's bypass and records an arrival like
-// any other so the history is complete and welcome behaviour is identical
-// — it just did not walk the funnel to get here.
+// How an arrival came to be admitted. "import" was reserved for the roster-import
+// bypass (§6), which has since been retired and replaced by existing-member
+// invitations (docs/plans/archive/existing-member-invites-plan.md). Those make a member
+// directly and write no admission row at all, so nothing writes "import" now; the value
+// stays because a Postgres enum can't lose one.
 export const admissionOrigin = pgEnum("admission_origin", ["funnel", "import"]);
 export const ADMISSION_ORIGINS = ["funnel", "import"] as const;
 export type AdmissionOrigin = (typeof ADMISSION_ORIGINS)[number];

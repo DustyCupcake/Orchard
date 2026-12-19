@@ -33,11 +33,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL(withNextParam("/login?error=no_account", intended), appUrl));
   }
 
-  // Consuming this token *is* the proof, and the three paths that seed an
-  // unverified primary (invite, application, admin roster import) were all
-  // leaving it that way for ever. An invitee whose address was typed by
-  // somebody else, an applicant, and an admin's whole roster import all
-  // reached a point where somebody clicked a link that could only have
+  // Consuming this token *is* the proof, and the paths that seed an
+  // unverified primary (invite, application, and once an admin roster
+  // import) were all leaving it that way for ever. An invitee whose address
+  // was typed by somebody else, an applicant, and an admin's whole roster
+  // import all reached a point where somebody clicked a link that could only have
   // arrived at the address it claims, and that fact was being thrown
   // away — leaving `verifiedAt` null and the member on /profile's
   // one-click "send me a confirmation" for a confirmation they had, in

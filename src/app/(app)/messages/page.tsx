@@ -11,6 +11,7 @@ import {
   listOutboundMessagesVisibleTo,
 } from "@/lib/messages";
 import { Banner, BUTTON_PRIMARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
+import { MessageFields } from "@/components/MessageFields";
 import { sendMessageAction } from "./actions";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
@@ -95,8 +96,7 @@ export default async function MessagesPage({
                 </option>
               ))}
             </select>
-            <input type="text" name="subject" placeholder="Subject" required className={INPUT} />
-            <textarea name="body" placeholder="Message" required rows={3} className={INPUT} />
+            <MessageFields idPrefix="msg-branch" />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Send to branch
             </button>
@@ -116,8 +116,7 @@ export default async function MessagesPage({
                 </option>
               ))}
             </select>
-            <input type="text" name="subject" placeholder="Subject" required className={INPUT} />
-            <textarea name="body" placeholder="Message" required rows={3} className={INPUT} />
+            <MessageFields idPrefix="msg-holders" />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Send to co-holders
             </button>
@@ -142,8 +141,7 @@ export default async function MessagesPage({
               <span className={LABEL}>To</span>
               <input type="date" name="end" required className={`${INPUT} w-fit`} />
             </label>
-            <input type="text" name="subject" placeholder="Subject" required className={INPUT} />
-            <textarea name="body" placeholder="Message" required rows={3} className={INPUT} />
+            <MessageFields idPrefix="msg-window" />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Send to arrivals
             </button>
@@ -177,8 +175,7 @@ export default async function MessagesPage({
                 Maybe
               </label>
             </div>
-            <input type="text" name="subject" placeholder="Subject" required className={INPUT} />
-            <textarea name="body" placeholder="Message" required rows={3} className={INPUT} />
+            <MessageFields idPrefix="msg-cycle" />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Send to event roster
             </button>
@@ -195,8 +192,7 @@ export default async function MessagesPage({
           </p>
           <form action={sendMessageAction} className="mt-3 flex flex-col gap-2">
             <input type="hidden" name="scope" value="community" />
-            <input type="text" name="subject" placeholder="Subject" required className={INPUT} />
-            <textarea name="body" placeholder="Message" required rows={3} className={INPUT} />
+            <MessageFields idPrefix="msg-community" />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Send announcement
             </button>

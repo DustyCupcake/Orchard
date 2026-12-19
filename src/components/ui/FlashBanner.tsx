@@ -20,6 +20,8 @@ export const NOTICE_COPY: Record<string, string> = {
   deleted: "Deleted.",
   sent: "Sent.",
   done: "Done.",
+  invite_resent: "Invitation sent, with a new link.",
+  invite_revoked: "Invitation revoked.",
 };
 
 export function noticeText(key: string | undefined): string | null {

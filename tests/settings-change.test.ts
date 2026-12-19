@@ -428,35 +428,6 @@ describe("settings change log is actually written", () => {
     }
   });
 
-  // The one place values are withheld, and the reason the column exists: a
-  // member-readable log that carried every imported login address would be
-  // a roster of the whole community's login details.
-  it("withholds login addresses from a bulk member import but still names the member", async () => {
-    const { alice } = await createFixtures();
-    const { commitBulkMemberImport } = await import("@/lib/settings/bulk-members");
-
-    await commitBulkMemberImport(alice, [{ name: "Carol", email: "carol@example.test" }]);
-
-    const rows = await db
-      .select()
-      .from(settingsChange)
-      .where(eq(settingsChange.entity, "bulk_member_import"));
-    expect(rows).toHaveLength(2); // the name, and the withheld identity
-
-    const nameRow = rows.find((r) => r.field === "memberName")!;
-    expect(nameRow.newValue).toBe("Carol");
-    expect(nameRow.entityLabel).toBe("Carol");
-    expect(nameRow.valuesWithheld).toBe(false);
-
-    const idRow = rows.find((r) => r.field === "memberIdentity")!;
-    expect(idRow.valuesWithheld).toBe(true);
-    expect(idRow.oldValue).toBeNull();
-    expect(idRow.newValue).toBeNull();
-    // Accountability survives the withholding, which is the point of the
-    // flag rather than of a blank value.
-    expect(idRow.actorId).toBe(alice.id);
-  });
-
   it("records a question's audience rule against the question's name", async () => {
     const { alice } = await createFixtures();
     const { createProfileQuestion } = await import("@/lib/profile-questions/questions");

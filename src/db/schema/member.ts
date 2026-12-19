@@ -137,7 +137,7 @@ export const member = pgTable("member", {
   profileConfirmedAt: timestamp("profile_confirmed_at", { withTimezone: true }),
   // The admission that *created* this member, when one did — i.e. they came
   // in through the application process rather than already being a member
-  // (an account made in Zitadel, a roster import, a magic link). Set in the
+  // (an account made in Zitadel, an existing-member invitation, a magic link). Set in the
   // same insert that creates the member in admission.ts; an existing member
   // merely linked to an arrival keeps null. The getting-started checklist's
   // "help welcome new people" step reads it: it is for existing members, and

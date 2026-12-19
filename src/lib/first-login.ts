@@ -11,11 +11,12 @@ type Member = typeof memberTable.$inferSelect;
  * new on the member's checklist, otherwise the Dashboard.
  *
  * Every entry point that starts a session calls this, which is what makes
- * the walkthrough reachable for all five provisioning paths without any of
- * them knowing about it. Two of them (application conversion and admin
- * roster import) create a Member *days* before the person logs in, so "did
- * this login create the account?" is not a question any entry point can
- * answer — the columns are.
+ * the walkthrough reachable for every provisioning path without any of
+ * them knowing about it. One of them (application conversion) creates a
+ * Member *days* before the person logs in, so "did this login create the
+ * account?" is not a question any entry point can answer — the columns are.
+ * (An existing-member invitation starts the session itself, in the same
+ * request that makes the account: src/lib/member-invites.ts.)
  *
  * "Something new" (docs/plans/getting-started-plan.md §3): the checklist
  * isn't finished, and either the member has never been sent to the

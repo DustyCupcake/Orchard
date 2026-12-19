@@ -26,6 +26,7 @@ const ENTITY_LABEL: Record<string, string> = {
   permission_grant: "Access & permissions",
   open_permission_grant: "Modules",
   bulk_member_import: "Member import",
+  existing_member_invite: "Member invitations",
   agent_access: "Connected agents",
   task_structure: "Task structure",
 };
@@ -43,6 +44,7 @@ const ENTITY_ORDER = [
   "permission_grant",
   "open_permission_grant",
   "bulk_member_import",
+  "existing_member_invite",
   "agent_access",
   "task_structure",
 ];
@@ -106,6 +108,7 @@ function FilterRow({
   const total = present.reduce((n, e) => n + counts[e], 0);
   const chip = (key: string | null, label: string, count: number) => (
     <Link
+      key={key ?? "everything"}
       href={key ? `/settings?tab=history&entity=${key}` : "/settings?tab=history"}
       className={
         active === key || (key === null && active === null)
@@ -160,7 +163,9 @@ export default function HistoryTab({
               <div className="flex flex-wrap items-baseline gap-x-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
                 <span className="font-medium text-[var(--text)]">{g.actorName}</span>
                 <span>
-                  changed {g.rows.length === 1 ? "one setting" : `${g.rows.length} settings`}
+                  {g.rows.every((r) => r.entity === "existing_member_invite")
+                    ? "sent member invitations"
+                    : `changed ${g.rows.length === 1 ? "one setting" : `${g.rows.length} settings`}`}
                 </span>
                 <span aria-hidden>·</span>
                 <time dateTime={g.at.toISOString()}>{when(g.at)}</time>
