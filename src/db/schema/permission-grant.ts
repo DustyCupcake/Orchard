@@ -62,6 +62,10 @@ export const permissionGrantModuleEnum = pgEnum("permission_grant_module", [
   // docs/plans/public-site-plan.md §6: publishes the public website, restores
   // its earlier versions and removes a photo from it for consent.
   "public_site",
+  // docs/plans/community-voice-plan.md §3.8: drafts and publishes the
+  // community's look and voice (colours, logos, sender name, its words).
+  // Administrators hold it whatever the grants say.
+  "voice",
 ]);
 
 // A plain new table, not a Community column — no circular-import

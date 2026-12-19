@@ -1,9 +1,13 @@
+import type { db } from "@/db";
 import type { member } from "@/db/schema";
 import type { PermissionModuleKey } from "../permissions";
 import { parseContent } from "../content/parse";
 import type { FieldSpec } from "../content/fields";
 
 type Member = typeof member.$inferSelect;
+
+/** A transaction, for a hook that writes alongside the library. */
+export type DocumentTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // What a content document is (docs/plans/community-voice-plan.md §3.10): code,
 // not data. The table only stores what was written; the spec says what may be
@@ -61,6 +65,20 @@ export type DocumentSpec = {
   href: string;
   /** Who may change the draft; any member if not given. The site needs its module on. */
   mayDraft?: (actor: Member) => Promise<boolean>;
+  /**
+   * What is in effect for this community before anything is published, when
+   * that isn't simply the default: the voice's colours and logos, which were
+   * set under General before the voice existed. It is the first draft and
+   * what a draft is compared with while nothing is published, so publishing
+   * the untouched draft changes nothing and nobody's settings are lost.
+   */
+  inEffect?: (communityId: string) => Promise<DocumentContent>;
+  /**
+   * Called inside the publishing transaction with what was just published,
+   * for a document whose content other parts of the app read from elsewhere
+   * (the voice's look, which the app's layout reads from the community row).
+   */
+  onPublished?: (tx: DocumentTx, communityId: string, content: DocumentContent) => Promise<void>;
 };
 
 const SPECS = new Map<string, DocumentSpec>();

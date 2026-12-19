@@ -7,6 +7,7 @@ import { SITE_DOCUMENT, siteFileIds, type SiteContent } from "@/lib/public-site/
 import { siteImageSources } from "@/lib/public-site/images";
 import { getCommunity } from "@/lib/settings";
 import { getViewingContext } from "@/lib/view-as";
+import { getCommunityTerms } from "@/lib/voice";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,6 +34,6 @@ export async function loadPreview(versionId: string | undefined) {
     site = view.draft;
     label = view.updatedBy ? `The draft, last changed by ${view.updatedBy}` : "The draft";
   }
-  const images = await siteImageSources(community.id, siteFileIds(site));
-  return { community, site, label, images, versionQuery: versionId && UUID.test(versionId) ? `?version=${versionId}` : "" };
+  const [images, terms] = await Promise.all([siteImageSources(community.id, siteFileIds(site)), getCommunityTerms(community.id)]);
+  return { community, site, label, images, terms, versionQuery: versionId && UUID.test(versionId) ? `?version=${versionId}` : "" };
 }

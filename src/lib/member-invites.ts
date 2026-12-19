@@ -14,6 +14,7 @@ import { requireAdmins } from "./settings/admins";
 import { createsAccountsOnAdmit } from "./sign-in/provision";
 import { recordSettingChanges } from "./settings/history";
 import { generateToken, hashToken } from "./token";
+import { getCommunityTerms } from "./voice";
 
 type Member = typeof memberTable.$inferSelect;
 type InviteRow = typeof existingMemberInvite.$inferSelect;
@@ -141,7 +142,14 @@ export function parseInviteRecipients(raw: string): {
 // The message
 // ---------------------------------------------------------------------------
 
-export type InviteMessageValues = { name: string | null; writer: string; community: string; link: string };
+export type InviteMessageValues = {
+  name: string | null;
+  writer: string;
+  community: string;
+  link: string;
+  // The community's own words for `{term.…}` (voice plan §3.5); the defaults if not given.
+  terms?: Readonly<Record<string, string>>;
+};
 
 /**
  * Refuse a subject or message the content format won't take: an unknown
@@ -171,8 +179,8 @@ export function renderMemberInviteMessage(
   // An email is read away from the site, so a link to a page here needs the full address.
   const baseUrl = publicAppUrl();
   return {
-    subject: renderContentText("member_invite.subject", message.subject, merged, { baseUrl }),
-    text: renderContentText("member_invite.body", message.body, merged, { baseUrl }),
+    subject: renderContentText("member_invite.subject", message.subject, merged, { baseUrl, terms: values.terms }),
+    text: renderContentText("member_invite.body", message.body, merged, { baseUrl, terms: values.terms }),
   };
 }
 
@@ -305,9 +313,10 @@ export type InviteOutcome = InviteRecipient &
 
 const expiryFrom = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
-async function communityNameFor(communityId: string): Promise<string> {
+// The community as an invitation names it: its name, and its own words.
+async function communityVoiceFor(communityId: string): Promise<{ name: string; terms: Record<string, string> }> {
   const [row] = await db.select({ name: community.name }).from(community).where(eq(community.id, communityId));
-  return row?.name ?? "the community";
+  return { name: row?.name ?? "the community", terms: await getCommunityTerms(communityId) };
 }
 
 // Mails one invitation and records what happened on its row. The invitation is
@@ -318,9 +327,9 @@ async function deliver(
   token: string,
   message: { subject: string; body: string },
   writer: string,
-  communityName: string,
+  from: { name: string; terms: Record<string, string> },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const values = { name: row.name, writer, community: communityName, link: memberInviteUrl(token) };
+  const values = { name: row.name, writer, community: from.name, terms: from.terms, link: memberInviteUrl(token) };
   let error: string | null = null;
   try {
     const result = await sendMemberInviteEmail(row.email, renderMemberInviteMessage(message, values));
@@ -356,7 +365,7 @@ export async function sendMemberInvites(actor: Member, rawInput: SendMemberInvit
     throw new AppError("There are no addresses to invite — check what was pasted");
   }
 
-  const communityName = await communityNameFor(actor.communityId);
+  const from = await communityVoiceFor(actor.communityId);
   const outcomes: InviteOutcome[] = [];
 
   for (const r of review.recipients) {
@@ -390,7 +399,7 @@ export async function sendMemberInvites(actor: Member, rawInput: SendMemberInvit
       })
       .returning();
 
-    const sent = await deliver(row, token, input, actor.name, communityName);
+    const sent = await deliver(row, token, input, actor.name, from);
     outcomes.push(
       sent.ok
         ? { ...who, outcome: "sent", renewed: r.status === "resend" }
@@ -442,10 +451,12 @@ export async function previewMemberInvites(actor: Member, rawInput: SendMemberIn
   const first = sendable[0];
   let example: MemberInvitePreview["example"] = null;
   if (first) {
+    const from = await communityVoiceFor(actor.communityId);
     const values = {
       name: first.name,
       writer: actor.name,
-      community: await communityNameFor(actor.communityId),
+      community: from.name,
+      terms: from.terms,
       // Not a real token: nothing has been made yet, and a real-looking one would be a lie.
       link: memberInviteUrl("their-own-link"),
     };
@@ -503,7 +514,7 @@ export async function resendMemberInvite(
   if (!renewed) throw new ConflictError("This invitation was just used or revoked");
 
   const who = { email: renewed.email, name: renewed.name };
-  const sent = await deliver(renewed, token, message, actor.name, await communityNameFor(actor.communityId));
+  const sent = await deliver(renewed, token, message, actor.name, await communityVoiceFor(actor.communityId));
   return sent.ok ? { ...who, outcome: "sent", renewed: true } : { ...who, outcome: "not_sent", error: sent.error };
 }
 

@@ -1,3 +1,5 @@
+import { db } from "@/db";
+import { community } from "@/db/schema";
 import { resolvePrimaryEmail } from "../contact-methods";
 import { getCategory, type CategoryKey } from "./catalogue";
 import { resolveChannelsFor } from "./preferences";
@@ -42,7 +44,17 @@ export type NotifyResult = {
 };
 
 const GENERIC_TITLE = "Something needs your attention";
-const GENERIC_BODY = "Open Orchard to see what.";
+// A lock-screen push that hides its details names the community, never the
+// platform (community-voice plan §3.6): the community is the one writing.
+async function genericBody(): Promise<string> {
+  try {
+    const [row] = await db.select({ name: community.name }).from(community).limit(1);
+    if (row?.name.trim()) return `Open ${row.name.trim()} to see what.`;
+  } catch {
+    // Falls through: the push still goes out, just without the name.
+  }
+  return "Open the app to see what.";
+}
 
 // Best-effort, and called after the change it announces has been committed: a
 // notification is not a transaction, so nothing in here throws into the caller
@@ -61,6 +73,7 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
 
     const channels = await resolveChannelsFor(recipientIds, category);
     const pushConfigured = getPushConfig() !== null;
+    const fallbackBody = pushConfigured ? await genericBody() : "";
 
     await Promise.allSettled(
       recipientIds.map(async (memberId) => {
@@ -76,7 +89,7 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
               memberId,
               {
                 title: generic ? GENERIC_TITLE : input.push.title,
-                body: generic ? GENERIC_BODY : input.push.body,
+                body: generic ? fallbackBody : input.push.body,
                 url: input.push.url,
                 tag: input.push.tag,
               },

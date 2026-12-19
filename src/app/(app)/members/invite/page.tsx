@@ -25,6 +25,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import Section from "@/components/ui/Section";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import InviteFlow from "./InviteFlow";
+import { getCommunityTerms } from "@/lib/voice";
 import { resendInviteAction, revokeInviteAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -86,6 +87,7 @@ export default async function InviteExistingMembersPage({
           bodyDefault={DEFAULT_MEMBER_INVITE_BODY}
           sampleValues={{ writer: viewing.name, community: communityName, link: memberInviteUrl("their-own-link") }}
           baseUrl={publicAppUrl()}
+          terms={await getCommunityTerms(viewing.communityId)}
           expiryChoices={MEMBER_INVITE_EXPIRY_DAYS.map((days) => ({ days, label: `${days} days` }))}
           expiryDefault={DEFAULT_MEMBER_INVITE_EXPIRY_DAYS}
           maxPerSend={MAX_MEMBER_INVITES_PER_SEND}

@@ -6,6 +6,7 @@ import { getSiteDocument } from "@/lib/public-site";
 import { SITE_DOCUMENT, type SiteContent } from "@/lib/public-site/document";
 import { getCommunity } from "@/lib/settings";
 import { getViewingContext } from "@/lib/view-as";
+import { getCommunityTerms } from "@/lib/voice";
 
 export const VOICE_HREF = "/settings?tab=voice";
 
@@ -21,8 +22,8 @@ export async function loadSiteEditor() {
   const viewing = ctx.viewing;
   const community = await getCommunity(viewing);
   if (!isModuleEnabled(community, "public_site")) redirect(VOICE_HREF);
-  const view = await getSiteDocument(viewing);
-  return { viewing, community, communityName: community.name, view, draft: view.draft as SiteContent };
+  const [view, terms] = await Promise.all([getSiteDocument(viewing), getCommunityTerms(community.id)]);
+  return { viewing, community, communityName: community.name, terms, view, draft: view.draft as SiteContent };
 }
 
 export async function loadPublishedSite(communityId: string) {

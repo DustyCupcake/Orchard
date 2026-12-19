@@ -29,6 +29,7 @@ export const PERMISSION_MODULE_KEYS = [
   "task_curation",
   "community_task_curation",
   "public_site",
+  "voice",
 ] as const;
 export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
 
@@ -99,6 +100,7 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModuleKey, string> = {
   task_curation: "Task curation",
   community_task_curation: "Community task curation",
   public_site: "Public site",
+  voice: "Look and voice",
 };
 
 // What each capability *is* — deliberately no scope rule restated per
@@ -146,6 +148,8 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
     "The same as Task curation, except the branch never narrows it. Placed in an event, it curates that event; left outside one, it curates the whole community at once — the option for a small event that doesn't need a curator per branch.",
   public_site:
     "Publishes the public website, restores earlier versions and removes a photo for consent. Any member can edit the draft without it.",
+  voice:
+    "Drafts and publishes the community's look and voice: its colours and logos, the name its emails come from, its contact address and its own words. Admins can always do this.",
 };
 
 // The §2.2 tier table made concrete — how each module's authority
@@ -228,6 +232,7 @@ export const PERMISSION_MODULE_SCOPE_TIER: Record<PermissionModuleKey, Permissio
   community_task_curation: "cycle_variant",
   // One website per community, so it is community-shaped like conflict_team.
   public_site: "community",
+  voice: "community",
 };
 
 // How the settings panel groups the modules (the "Community-wide" and

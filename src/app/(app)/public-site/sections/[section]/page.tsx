@@ -33,7 +33,7 @@ export default async function EditSiteSectionPage({
   const { error, notice, purged } = await searchParams;
   const meta = SITE_SECTIONS.find((s) => s.key === section);
   if (!meta) notFound();
-  const { communityName, view, draft } = await loadSiteEditor();
+  const { communityName, terms, view, draft } = await loadSiteEditor();
   const key = meta.key;
   const value = draft[key];
   const editable = view.mayDraft;
@@ -50,7 +50,7 @@ export default async function EditSiteSectionPage({
             Show this section on the site
             <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">(hiding it keeps what is in it)</span>
           </label>
-          <SectionFields section={key} draft={draft} communityName={communityName} />
+          <SectionFields section={key} draft={draft} communityName={communityName} terms={terms} />
         </fieldset>
       </SiteForm>
 
@@ -94,7 +94,17 @@ export default async function EditSiteSectionPage({
   );
 }
 
-function SectionFields({ section, draft, communityName }: { section: SiteSectionKey; draft: SiteContent; communityName: string }) {
+function SectionFields({
+  section,
+  draft,
+  communityName,
+  terms,
+}: {
+  section: SiteSectionKey;
+  draft: SiteContent;
+  communityName: string;
+  terms: Record<string, string>;
+}) {
   const sample = { community: communityName };
   switch (section) {
     case "intro":
@@ -112,14 +122,14 @@ function SectionFields({ section, draft, communityName }: { section: SiteSection
     case "about":
       return (
         <>
-          <ContentEditor field="site.section" name="text" label="Text" defaultValue={draft.about.text} rows={10} faces={["web"]} sampleValues={sample} />
+          <ContentEditor field="site.section" name="text" label="Text" defaultValue={draft.about.text} rows={10} faces={["web"]} sampleValues={sample} terms={terms} />
           <ImageField name="imageId" label="Photo" initialId={draft.about.imageId} />
         </>
       );
     case "photos":
       return <PhotoList initial={draft.photos.items} max={LIMITS.photos} />;
     case "faq":
-      return <FaqList initial={draft.faq.items} max={LIMITS.faq} communityName={communityName} />;
+      return <FaqList initial={draft.faq.items} max={LIMITS.faq} communityName={communityName} terms={terms} />;
     case "getInvolved":
       return (
         <>
@@ -131,7 +141,7 @@ function SectionFields({ section, draft, communityName }: { section: SiteSection
             defaultValue={draft.getInvolved.text}
             rows={6}
             faces={["web"]}
-            sampleValues={sample}
+            sampleValues={sample} terms={terms}
           />
           <ContentEditor
             field="site.section"
@@ -141,14 +151,14 @@ function SectionFields({ section, draft, communityName }: { section: SiteSection
             defaultValue={draft.getInvolved.closedText}
             rows={4}
             faces={["web"]}
-            sampleValues={sample}
+            sampleValues={sample} terms={terms}
           />
         </>
       );
     case "contact":
       return (
         <>
-          <ContentEditor field="site.section" name="text" label="Text" defaultValue={draft.contact.text} rows={5} faces={["web"]} sampleValues={sample} />
+          <ContentEditor field="site.section" name="text" label="Text" defaultValue={draft.contact.text} rows={5} faces={["web"]} sampleValues={sample} terms={terms} />
           <div className="flex flex-col gap-2">
             <span className="text-[length:var(--text-body)] font-medium text-[var(--text)]">
               Other places online <span className="font-normal text-[var(--text-muted)]">(optional, up to {LIMITS.links})</span>

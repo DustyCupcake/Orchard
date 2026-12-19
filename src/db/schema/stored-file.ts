@@ -12,7 +12,7 @@ import { member } from "./member";
 // (src/lib/storage/purposes.ts) decides who may upload one and which files
 // are still in use. The public site is the first; a later feature adds a
 // value here and a rule there.
-export const storedFilePurpose = pgEnum("stored_file_purpose", ["public_site"]);
+export const storedFilePurpose = pgEnum("stored_file_purpose", ["public_site", "voice"]);
 
 // `public` files are served to anyone and cached for a year (files never
 // change in place). `members` files need a session in the file's community.

@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-19",
+    title: "Emails now come from your community",
+    summary:
+      "Settings → Voice has a new Look and voice section: the community's colours and logos, the name its emails come from, its contact address and its own words for things, drafted and then published.",
+    points: [
+      "Every email Orchard sends now arrives under the community's name, or a sender name you choose.",
+      "The colours and logos moved here from General. Logos are uploaded now, rather than linked.",
+      "Change the words Orchard uses, such as what you call an interview, and messages use yours.",
+      "Admins can change all this, and so can whoever holds a task with the new Look and voice permission. Nothing changes for others until it is published.",
+    ],
+    source: "The community's look and voice (community voice, F3)",
+  },
+  {
+    date: "2026-12-19",
     title: "Write the community's public website together",
     summary:
       "A new Public site module lets members draft a website for the community, and whoever holds the Public site permission publish it. It isn't on the internet yet: that comes in a later update.",

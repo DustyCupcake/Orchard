@@ -31,7 +31,13 @@ export function MessageFields({
   bodyDefault?: string;
   bodyRows?: number;
   /** The fields this message is declared as, in src/lib/content/fields.ts. */
-  content?: { subject: FieldKey; body: FieldKey; sampleValues?: Record<string, string>; baseUrl?: string };
+  content?: {
+    subject: FieldKey;
+    body: FieldKey;
+    sampleValues?: Record<string, string>;
+    baseUrl?: string;
+    terms?: Record<string, string>;
+  };
 }) {
   if (content) {
     return (
@@ -43,6 +49,7 @@ export function MessageFields({
           field={content.subject}
           defaultValue={subjectDefault}
           sampleValues={content.sampleValues}
+          terms={content.terms}
           required
         />
         <ContentEditor
@@ -55,6 +62,7 @@ export function MessageFields({
           rows={bodyRows}
           sampleValues={content.sampleValues}
           baseUrl={content.baseUrl}
+          terms={content.terms}
           required
         />
       </>

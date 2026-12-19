@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import { contentDocument, contentVersion, member } from "@/db/schema";
+import { contentDocument, contentVersion, member, task } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "../permissions";
+import { isModuleOpenToEveryone, listGrantingTaskIdsForScope, listHoldersByTaskId } from "../permissions";
 import { isAdmin } from "../settings/admins";
 import { recordSettingChanges } from "../settings/history";
 import { holdsAnyTask, isSharedByOpennessFor } from "./access";
@@ -111,6 +111,26 @@ async function requirePublisher(actor: Member, spec: DocumentSpec) {
   }
 }
 
+/**
+ * Who can publish a document, for its editor to say (public-site plan §6):
+ * everyone, or the tasks carrying its permission and who holds each. With no
+ * task and the permission not open, nobody can (or, for the voice, only the
+ * administrators), and the editor says so plainly.
+ */
+export async function describePublishers(communityId: string, spec: DocumentSpec) {
+  if (await isModuleOpenToEveryone(communityId, spec.permission)) return { open: true as const, tasks: [] };
+  const taskIds = await listGrantingTaskIdsForScope(communityId, spec.permission, null);
+  if (taskIds.length === 0) return { open: false as const, tasks: [] };
+  const [rows, holders] = await Promise.all([
+    db.select({ id: task.id, title: task.title }).from(task).where(inArray(task.id, taskIds)),
+    listHoldersByTaskId(taskIds),
+  ]);
+  return {
+    open: false as const,
+    tasks: rows.map((t) => ({ id: t.id, title: t.title, holders: (holders.get(t.id) ?? []).map((h) => h.name) })),
+  };
+}
+
 // ───────────────────────────────── reading ─────────────────────────────────
 
 /** What goes out: the live version's content, or null if nothing has been published (an email then uses its default). */
@@ -135,7 +155,8 @@ export async function getDocument(actor: Member, spec: DocumentSpec): Promise<Do
     mayDraft(actor, spec),
     mayPublishDocument(actor, spec),
   ]);
-  const draft = complete(spec, row?.draft ?? {});
+  const baseline = await startingContent(spec, actor.communityId);
+  const draft = row ? complete(spec, row.draft) : baseline;
   const liveContent = live ? await versionContent(spec, live.id) : null;
   return {
     key: spec.key,
@@ -146,7 +167,7 @@ export async function getDocument(actor: Member, spec: DocumentSpec): Promise<Do
     updatedBy: row ? updatedBy : null,
     updatedAt: row?.draftUpdatedAt ?? null,
     live,
-    changesWaiting: !sameContent(draft, liveContent ?? spec.defaultContent()),
+    changesWaiting: !sameContent(draft, liveContent ?? baseline),
     problems: validateFields(spec, draft),
     mayDraft: canDraft,
     mayPublish: canPublish,
@@ -386,7 +407,10 @@ export async function listContentDocumentNeedsAction(actor: Member): Promise<Nee
   for (const row of rows) {
     const spec = specs.find((s) => s.key === row.key)!;
     const live = row.liveVersionId ? liveById.get(row.liveVersionId) : undefined;
-    const waiting = !sameContent(complete(spec, row.draft), live ? complete(spec, live) : spec.defaultContent());
+    const waiting = !sameContent(
+      complete(spec, row.draft),
+      live ? complete(spec, live) : await startingContent(spec, actor.communityId),
+    );
     if (!waiting || !(await mayPublishDocument(actor, spec))) continue;
     const item = { key: spec.key, label: spec.label, href: spec.href };
     if (await isSharedByOpennessFor(actor, spec)) result.shared.push(item);
@@ -398,6 +422,11 @@ export async function listContentDocumentNeedsAction(actor: Member): Promise<Nee
 // ─────────────────────────────── internals ───────────────────────────────
 
 type DocumentRow = typeof contentDocument.$inferSelect;
+
+/** What a document is before it is first published: the spec's `inEffect` for this community, or its default. */
+async function startingContent(spec: DocumentSpec, communityId: string): Promise<DocumentContent> {
+  return spec.inEffect ? complete(spec, await spec.inEffect(communityId)) : spec.defaultContent();
+}
 
 /** Every field of the spec, from the stored content where it has one and the default where not. Unknown stored fields are dropped. */
 function complete(spec: DocumentSpec, stored: DocumentContent): DocumentContent {
@@ -413,7 +442,12 @@ function complete(spec: DocumentSpec, stored: DocumentContent): DocumentContent 
 async function lockDocument(tx: Tx, actor: Member, spec: DocumentSpec): Promise<DocumentRow> {
   await tx
     .insert(contentDocument)
-    .values({ communityId: actor.communityId, key: spec.key, draft: spec.defaultContent(), draftUpdatedBy: actor.id })
+    .values({
+      communityId: actor.communityId,
+      key: spec.key,
+      draft: await startingContent(spec, actor.communityId),
+      draftUpdatedBy: actor.id,
+    })
     .onConflictDoNothing();
   const [row] = await tx
     .select()
@@ -472,6 +506,7 @@ async function insertVersion(
     })
     .returning();
   await tx.update(contentDocument).set({ liveVersionId: version.id }).where(eq(contentDocument.id, doc.id));
+  if (spec.onPublished) await spec.onPublished(tx, actor.communityId, v.content);
   await recordSettingChanges(tx, {
     actor,
     entity: "content_document",

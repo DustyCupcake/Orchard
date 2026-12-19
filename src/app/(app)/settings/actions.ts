@@ -170,28 +170,6 @@ export async function updateGeneralBasicsAction(formData: FormData) {
   revalidatePath("/settings");
 }
 
-// General → Branding
-export async function updateBrandingAction(formData: FormData) {
-  const actor = await requireMember();
-  try {
-    await requireAdmins(actor);
-    await updateCommunity(
-      actor,
-      updateCommunityInput.parse(
-        defined({
-          accentPrimary: optionalText(formData, "accentPrimary"),
-          accentSecondary: optionalText(formData, "accentSecondary"),
-          logoUrl: optionalText(formData, "logoUrl"),
-          logoUrlDark: optionalText(formData, "logoUrlDark"),
-        }),
-      ),
-    );
-  } catch (err) {
-    redirectWithError(err, "general");
-  }
-  revalidatePath("/settings");
-}
-
 // General → App icon. The upload is validated and turned into the whole
 // icon set in src/lib/settings/community-icon.ts; this action only gets the
 // file out of the form and puts the failure back on the card that caused it.

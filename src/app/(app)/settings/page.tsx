@@ -48,7 +48,8 @@ import { countSettingsChangesByEntity, listSettingsChanges } from "@/lib/setting
 import AgentsTab from "./tabs/AgentsTab";
 import VoiceTab, { type VoiceTabData } from "./tabs/VoiceTab";
 import { describeSitePublishers, getSiteDocument, SITE_DOCUMENT } from "@/lib/public-site";
-import { listVersions } from "@/lib/content-documents";
+import { describePublishers, listVersions } from "@/lib/content-documents";
+import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
 import { getViewerClock } from "@/lib/view-clock";
 import { listCommunityAgentTokens } from "@/lib/agents/tokens";
 
@@ -310,22 +311,34 @@ export default async function SettingsPage({
         })()
       : null;
 
-  // Settings → Voice, only on its own tab. The public site's draft is read
-  // through the content-document mechanism, which says what this member may
-  // do with it; the page doesn't decide that.
+  // Settings → Voice, only on its own tab. Both documents are read through
+  // the content-document mechanism, which says what this member may do with
+  // each; the page doesn't decide that.
   const voiceData: VoiceTabData | null =
     activeTab === "voice"
-      ? isModuleEnabled(communityRow, "public_site")
-        ? await (async () => {
-            const [view, versions, publishers, clock] = await Promise.all([
-              getSiteDocument(viewing),
-              listVersions(viewing, SITE_DOCUMENT),
-              describeSitePublishers(viewing.communityId),
-              getViewerClock(),
-            ]);
-            return { moduleOn: true as const, view, versionCount: versions.length, publishers, clock };
-          })()
-        : { moduleOn: false }
+      ? await (async () => {
+          const [lookView, lookVersions, lookPublishers, live, clock] = await Promise.all([
+            getVoiceDocument(viewing),
+            listVersions(viewing, VOICE_DOCUMENT),
+            describePublishers(viewing.communityId, VOICE_DOCUMENT),
+            getLiveVoice(viewing.communityId),
+            getViewerClock(),
+          ]);
+          const look = {
+            view: lookView,
+            inEffect: live,
+            versionCount: lookVersions.length,
+            publishers: lookPublishers,
+            communityName: communityRow.name,
+          };
+          if (!isModuleEnabled(communityRow, "public_site")) return { look, site: { moduleOn: false as const }, clock };
+          const [view, versions, publishers] = await Promise.all([
+            getSiteDocument(viewing),
+            listVersions(viewing, SITE_DOCUMENT),
+            describeSitePublishers(viewing.communityId),
+          ]);
+          return { look, site: { moduleOn: true as const, view, versionCount: versions.length, publishers }, clock };
+        })()
       : null;
 
   // "Review community setup": the founding walkthrough (/setup), whose steps
@@ -351,7 +364,7 @@ export default async function SettingsPage({
         {authorized
           ? "Everything here is the community's own configuration, and every change is written to the change log. Founding settings are the kind of thing a community might want to decide together — there is an Assembly for that."
           : activeTab === "voice"
-            ? "You can read all of this. Changing it is for Admins, except the Voice tab, which any member can draft."
+            ? "You can read all of this. Changing it is for Admins, except the public site under Voice, which any member can draft."
             : communityRow.adminsEverClaimed
             ? "You can read all of this. Changing it is for Admins."
             : "You can read all of this. Changing it is for Admins, who haven't been claimed yet."}

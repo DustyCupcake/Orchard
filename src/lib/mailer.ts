@@ -1,4 +1,6 @@
 import nodemailer from "nodemailer";
+import { db } from "@/db";
+import { community } from "@/db/schema";
 
 // nodemailer 10 ships its own types (the separate @types package described
 // 8.x and has been removed), and no longer exposes a `Transporter` namespace
@@ -42,7 +44,7 @@ function parseFrom(from: string): { name?: string; email: string } {
 // SMTP relays we tried (Brevo's own relay included) are reachable — their
 // submission servers are IPv4-only even though the API itself sits behind
 // normal dual-stack web infrastructure.
-async function sendViaBrevoApi(from: string, to: string, subject: string, text: string, replyTo?: string) {
+async function sendViaBrevoApi(from: Sender, to: string, subject: string, text: string, replyTo?: string) {
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
@@ -50,7 +52,7 @@ async function sendViaBrevoApi(from: string, to: string, subject: string, text: 
       "api-key": process.env.BREVO_API_KEY!,
     },
     body: JSON.stringify({
-      sender: parseFrom(from),
+      sender: from.name ? { name: from.name, email: from.email } : { email: from.email },
       to: [{ email: to }],
       subject,
       textContent: text,
@@ -84,7 +86,7 @@ async function sendPlainTextEmail(
   logFallback: string,
   replyTo?: string,
 ): Promise<"sent" | "logged"> {
-  const from = process.env.SMTP_FROM || "Orchard <no-reply@example.com>";
+  const from = await emailSender();
 
   if (process.env.BREVO_API_KEY) {
     await sendViaBrevoApi(from, to, subject, text, replyTo);
@@ -98,8 +100,39 @@ async function sendPlainTextEmail(
     return "logged";
   }
 
-  await client.sendMail({ from, to, subject, text, ...(replyTo ? { replyTo } : {}) });
+  // nodemailer quotes the name itself; a hand-built "Name <address>" string
+  // would not survive a community name with a comma or a quote in it.
+  await client.sendMail({
+    from: from.name ? { name: from.name, address: from.email } : from.email,
+    to,
+    subject,
+    text,
+    ...(replyTo ? { replyTo } : {}),
+  });
   return "sent";
+}
+
+type Sender = { name?: string; email: string };
+
+/**
+ * Who an email is from (community-voice plan §3.6): the community, by name, at
+ * the operator's address. The address has to stay `SMTP_FROM`'s, which is on a
+ * domain the operator has authenticated; only the name is the community's, and
+ * `SMTP_FROM`'s own name is the fallback for when the community can't be read.
+ */
+export async function emailSender(): Promise<Sender> {
+  const configured = parseFrom(process.env.SMTP_FROM || "Orchard <no-reply@example.com>");
+  try {
+    // Single-tenant (src/lib/community.ts): the install's one community.
+    const [row] = await db.select({ id: community.id }).from(community).limit(1);
+    if (!row) return configured;
+    const { getLiveVoice } = await import("./voice");
+    const name = (await getLiveVoice(row.id)).sender.trim();
+    return name ? { name, email: configured.email } : configured;
+  } catch (err) {
+    console.error("[mailer] couldn't read the community's sender name", err);
+    return configured;
+  }
 }
 
 /** Whether this installation can actually deliver mail (a provider is configured). */

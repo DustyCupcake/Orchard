@@ -1,8 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
-import { contentDocument, contentVersion, storedFile, task, type member } from "@/db/schema";
+import { contentDocument, contentVersion, storedFile, type member } from "@/db/schema";
 import {
+  describePublishers,
   DraftConflictError,
   getDocument,
   mayPublishDocument,
@@ -12,7 +13,6 @@ import {
   type DocumentView,
 } from "../content-documents";
 import { AppError, NotFoundError } from "../errors";
-import { isModuleOpenToEveryone, listGrantingTaskIdsForScope, listHoldersByTaskId } from "../permissions";
 import { deleteStoredFile } from "../storage";
 import {
   SITE_DOCUMENT,
@@ -147,22 +147,8 @@ function pageConflict(view: SiteEditorView, theirs: ExtraPage) {
   );
 }
 
-/**
- * Who can publish the site, for the editor to say (plan §6): everyone, or the
- * tasks carrying the permission and who holds each. With no task and the
- * permission not open, nobody can, and the editor says that plainly.
- */
+/** Who can publish the site, for the editor to say (plan §6). */
 export async function describeSitePublishers(communityId: string) {
-  if (await isModuleOpenToEveryone(communityId, "public_site")) return { open: true as const, tasks: [] };
-  const taskIds = await listGrantingTaskIdsForScope(communityId, "public_site", null);
-  if (taskIds.length === 0) return { open: false as const, tasks: [] };
-  const [rows, holders] = await Promise.all([
-    db.select({ id: task.id, title: task.title }).from(task).where(inArray(task.id, taskIds)),
-    listHoldersByTaskId(taskIds),
-  ]);
-  return {
-    open: false as const,
-    tasks: rows.map((t) => ({ id: t.id, title: t.title, holders: (holders.get(t.id) ?? []).map((h) => h.name) })),
-  };
+  return describePublishers(communityId, SITE_DOCUMENT);
 }
 

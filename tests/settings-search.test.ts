@@ -69,7 +69,7 @@ describe("searchSettings", () => {
   });
 
   it("finds a setting by a word that is only in its keywords", () => {
-    expect(searchSettings(index, "colors")[0]?.anchor).toBe("branding");
+    expect(searchSettings(index, "colors")[0]?.anchor).toBe("look-and-voice");
     expect(searchSettings(index, "sso")[0]?.anchor).toBe("sso");
     expect(searchSettings(index, "vegan")[0]?.anchor).toBe("kitchen-questions");
   });

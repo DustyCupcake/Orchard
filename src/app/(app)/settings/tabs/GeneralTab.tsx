@@ -1,11 +1,11 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { branch as branchTable, community as communityTable, member as memberTable, tier as tierTable } from "@/db/schema";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { COMMUNITY_ICON_ACCEPT } from "@/lib/settings/community-icon";
 import SignInAccounts from "../SignInAccounts";
 import {
-  FieldGroup,
   SelectField,
   SettingsCard,
   SettingsField,
@@ -24,7 +24,6 @@ import {
   rejectPendingBranchAction,
   updateAppIconAction,
   updateBranchAction,
-  updateBrandingAction,
   updateCallDefaultsAction,
   updateGeneralBasicsAction,
   updateSsoAction,
@@ -168,75 +167,18 @@ export default function GeneralTab({
       <SettingsSection
         id="look"
         title="Look"
-        description="Colours, a light and dark logo, and the app icon. Leave the colours and logos blank and the design tokens' own defaults are used; the app icon has a built-in Orchard mark until you upload one."
+        description="The app icon. It has a built-in Orchard mark until you upload one."
       >
-        <SettingsGroup
-          id="branding"
-          action={updateBrandingAction}
-          submitLabel="Save branding"
-          title="Colours and logos"
-          stateLabel="The two accent colours and the light and dark logos"
-          state={
-            <>
-              {/* The *resolved* accent, not the raw column: a null accent is
-                  not "no colour", it is the design tokens' own default, and
-                  a state line reading "none" would be a lie about what the
-                  app is currently showing. Same fallback the inputs use, so
-                  the line matches what saving an untouched form would write. */}
-              <Swatch hex={community.accentPrimary ?? "#3a6cd9"} /> primary ·{" "}
-              <Swatch hex={community.accentSecondary ?? "#8c4bb0"} /> secondary ·{" "}
-              {community.logoUrl && community.logoUrlDark
-                ? "light and dark logos set"
-                : community.logoUrl || community.logoUrlDark
-                  ? `${community.logoUrl ? "light" : "dark"}-mode logo set, used in both themes`
-                  : "no logo — the community name is used"}
-            </>
-          }
-          description="Hex colours, read across the whole app, and one hosted logo per theme. A URL rather than an upload, because nothing in this codebase stores files yet."
-        >
-          <FieldGroup legend="Colours">
-            <div className="flex flex-wrap gap-4">
-              <TextField
-                label="Primary"
-                name="accentPrimary"
-                type="color"
-                defaultValue={community.accentPrimary ?? "#3a6cd9"}
-                hint="Links, primary buttons, the active tab."
-              />
-              <TextField
-                label="Secondary"
-                name="accentSecondary"
-                type="color"
-                defaultValue={community.accentSecondary ?? "#8c4bb0"}
-                hint="Used sparingly, to mark the second thing in a pair."
-              />
-            </div>
-          </FieldGroup>
-          <FieldGroup legend="Logos">
-            <p className="text-[length:var(--text-meta)] leading-relaxed text-[var(--text-muted)]">
-              Expected size: a wide image, around 256×64 px or larger — a wordmark works best. The
-              sidebar shows it 28 px tall and the sign-in page 64 px tall, with the width following
-              the image&rsquo;s own proportions. Square marks work too; supply roughly twice the
-              displayed height so it stays sharp on high-density screens.
-            </p>
-            <TextField
-              label="Light-mode logo URL"
-              name="logoUrl"
-              defaultValue={community.logoUrl ?? ""}
-              type="url"
-              wide
-              hint="Shown when the app is in light mode, in place of the community name. Leave blank to use the dark-mode logo in both themes."
-            />
-            <TextField
-              label="Dark-mode logo URL"
-              name="logoUrlDark"
-              defaultValue={community.logoUrlDark ?? ""}
-              type="url"
-              wide
-              hint="Shown when the app is in dark mode, in place of the community name. Leave blank to use the light-mode logo in both themes."
-            />
-          </FieldGroup>
-        </SettingsGroup>
+        <div id="branding" className="mb-4 text-[length:var(--text-body)] text-[var(--text)]">
+          {/* The colours and logos moved to Settings → Voice (community-voice
+              plan §3.11), where they are drafted and published with the rest
+              of how the community presents itself. The app icon stays here. */}
+          The colours and logos are under{" "}
+          <Link href="/settings?tab=voice#look-and-voice" className="text-[var(--accent-1)] underline">
+            Voice
+          </Link>
+          , with the rest of how the community looks and speaks.
+        </div>
 
         <SettingsCard
           id="app-icon"
@@ -489,15 +431,6 @@ export default function GeneralTab({
 
 /** The colour as a chip, so the state line answers "what does the app look
  *  like" without the reader having to interpret a hex string. */
-function Swatch({ hex }: { hex: string }) {
-  return (
-    <span
-      className="mr-1 inline-block h-2.5 w-2.5 align-middle rounded-[2px] border border-[var(--border)]"
-      style={{ backgroundColor: hex }}
-      aria-hidden
-    />
-  );
-}
 
 /** The host of an issuer URL, because "configured via
  *  https://id.example.com/realms/main" is a configuration detail and

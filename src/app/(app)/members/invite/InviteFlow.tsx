@@ -26,6 +26,7 @@ type Props = {
   sampleValues: Record<string, string>;
   // The site's public address, for links to its pages in the email preview.
   baseUrl: string;
+  terms: Record<string, string>;
   expiryChoices: { days: number; label: string }[];
   expiryDefault: number;
   maxPerSend: number;
@@ -97,6 +98,7 @@ function Flow({ startAgain, ...props }: Props & { startAgain: () => void }) {
               body: "member_invite.body",
               sampleValues: props.sampleValues,
               baseUrl: props.baseUrl,
+              terms: props.terms,
             }}
           />
 

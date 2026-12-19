@@ -3,7 +3,8 @@
 **Status:** planned 2026-12-12. **Slice A (local file storage) built 2026-12-12** on `feat/public-site-storage` and merged
 into main 2026-12-19, as migration `0151` (it was `0132` until it was rebased onto main after the voice plan's F1 and
 F2); see "Slice A as built" at the end. **Slice B (content and editor) built 2026-12-19** on `feat/public-site-b`,
-migration `0152`; see "Slice B as built". C (public rendering) is next; D and E not started. Restores Module 1 of the original platform spec
+migration `0152`; see "Slice B as built". The voice plan's F3 followed (the theme, contact address and sender the site
+will wear). C (public rendering) is next; D and E not started. Restores Module 1 of the original platform spec
 ([`archive/peach-please-platform-spec_v0.5.md`](archive/peach-please-platform-spec_v0.5.md) §Modules, "Public site:
 who we are, contact, 'get involved' → application"). It was lost when the spec became generic, and nothing has replaced
 it. Supersedes nothing in the current spec. Moving Peach Please to its new domain is not part of this plan: see

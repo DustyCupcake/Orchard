@@ -4,17 +4,20 @@ import { useId, useState } from "react";
 import { BUTTON_GHOST, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
 import { IMAGE_ACCEPT } from "@/lib/storage/image-limits";
 
-// Uploading the public site's images (docs/plans/public-site-plan.md §5.2) and
-// choosing where they go. The bytes go straight to /api/files, which re-encodes
+// Uploading the public site's images (docs/plans/public-site-plan.md §5.2), and
+// the community's logos (voice plan §3.4), and choosing where they go. The bytes go straight to /api/files, which re-encodes
 // them and answers with the stored file's id; the form only ever carries ids,
 // and the server checks each one is this community's own site image.
 
 export type PickedImage = { id: string; thumb: string };
 
-const thumbUrl = (id: string) => `/api/files/${id}/full`;
+type Purpose = "public_site" | "voice";
 
-async function upload(file: File): Promise<PickedImage> {
-  const params = new URLSearchParams({ purpose: "public_site", consent: "yes", name: file.name });
+// An upload's id, or (for a logo set before uploads) the web address itself.
+const thumbUrl = (value: string) => (/^https?:\/\//.test(value) ? value : `/api/files/${value}/full`);
+
+async function upload(file: File, purpose: Purpose): Promise<PickedImage> {
+  const params = new URLSearchParams({ purpose, name: file.name, ...(purpose === "public_site" ? { consent: "yes" } : {}) });
   const response = await fetch(`/api/files?${params}`, {
     method: "POST",
     headers: { "Content-Type": file.type || "application/octet-stream" },
@@ -29,10 +32,19 @@ async function upload(file: File): Promise<PickedImage> {
   return { id: json.file.id, thumb: smallest?.url ?? thumbUrl(json.file.id) };
 }
 
-/** The consent line and the file input, shared by both controls. */
-function Uploader({ label, onUploaded }: { label: string; onUploaded: (image: PickedImage) => void }) {
+/** The consent line (for a photo) and the file input, shared by both controls. */
+function Uploader({
+  label,
+  onUploaded,
+  purpose = "public_site",
+}: {
+  label: string;
+  onUploaded: (image: PickedImage) => void;
+  purpose?: Purpose;
+}) {
   const id = useId();
-  const [consent, setConsent] = useState(false);
+  const asksConsent = purpose === "public_site";
+  const [consent, setConsent] = useState(!asksConsent);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +55,7 @@ function Uploader({ label, onUploaded }: { label: string; onUploaded: (image: Pi
     setBusy(true);
     setError(null);
     try {
-      onUploaded(await upload(file));
+      onUploaded(await upload(file, purpose));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -53,10 +65,12 @@ function Uploader({ label, onUploaded }: { label: string; onUploaded: (image: Pi
 
   return (
     <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-dashed border-[var(--border)] p-3">
-      <label className="flex items-start gap-2 text-[length:var(--text-meta)] text-[var(--text)]">
-        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
-        <span>Anyone recognisable in it is fine with it being on the public website.</span>
-      </label>
+      {asksConsent && (
+        <label className="flex items-start gap-2 text-[length:var(--text-meta)] text-[var(--text)]">
+          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
+          <span>Anyone recognisable in it is fine with it being on the public website.</span>
+        </label>
+      )}
       <label htmlFor={id} className={`${BUTTON_SECONDARY} w-fit ${consent && !busy ? "" : "pointer-events-none opacity-50"}`}>
         {busy ? "Uploading…" : label}
       </label>
@@ -71,25 +85,45 @@ function Uploader({ label, onUploaded }: { label: string; onUploaded: (image: Pi
   );
 }
 
-/** One optional image: a cover photo, the About photo. */
-export function ImageField({ name, label, initialId }: { name: string; label: string; initialId: string | null }) {
+/** One optional image: a cover photo, the About photo, a logo. */
+export function ImageField({
+  name,
+  label,
+  initialId,
+  purpose = "public_site",
+  hint,
+  fit = "cover",
+}: {
+  name: string;
+  label: string;
+  initialId: string | null;
+  purpose?: Purpose;
+  hint?: string;
+  /** A logo is shown whole; a photo is cropped to the frame. */
+  fit?: "cover" | "contain";
+}) {
   const [image, setImage] = useState<PickedImage | null>(initialId ? { id: initialId, thumb: thumbUrl(initialId) } : null);
   return (
     <div className="flex flex-col gap-2">
       <span className="text-[length:var(--text-body)] font-medium text-[var(--text)]">
         {label} <span className="font-normal text-[var(--text-muted)]">(optional)</span>
       </span>
+      {hint && <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">{hint}</span>}
       <input type="hidden" name={name} value={image?.id ?? ""} />
       {image ? (
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image.thumb} alt="" className="h-20 w-28 rounded-[var(--radius-sm)] object-cover" />
+          <img
+            src={image.thumb}
+            alt=""
+            className={`h-20 w-28 rounded-[var(--radius-sm)] ${fit === "contain" ? "border border-[var(--border)] object-contain p-1" : "object-cover"}`}
+          />
           <button type="button" className={BUTTON_GHOST} onClick={() => setImage(null)}>
             Remove
           </button>
         </div>
       ) : (
-        <Uploader label="Upload a photo" onUploaded={setImage} />
+        <Uploader label={purpose === "voice" ? "Upload a logo" : "Upload a photo"} onUploaded={setImage} purpose={purpose} />
       )}
     </div>
   );

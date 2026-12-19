@@ -10,8 +10,8 @@ export const metadata: Metadata = { title: "Preview of the public site", robots:
 // the live site will use (docs/plans/public-site-plan.md §9). Members only.
 export default async function PublicSitePreview({ searchParams }: { searchParams: Promise<{ version?: string }> }) {
   const { version } = await searchParams;
-  const { community, site, label, images, versionQuery } = await loadPreview(version);
-  const ctx = previewContext(community.name, images, versionQuery);
+  const { community, site, label, images, terms, versionQuery } = await loadPreview(version);
+  const ctx = previewContext(community.name, images, versionQuery, terms);
   return (
     <PreviewFrame label={label} site={site} ctx={ctx}>
       <SiteHome site={site} ctx={ctx} />

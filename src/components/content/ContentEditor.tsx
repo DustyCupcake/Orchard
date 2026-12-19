@@ -43,6 +43,8 @@ type Props = {
   // The site's public address, so the email face shows "/apply" as the full
   // link an email will carry.
   baseUrl?: string;
+  // The community's own words for `{term.…}`; the platform's defaults if not given.
+  terms?: Record<string, string>;
 };
 
 export function ContentEditor({
@@ -58,6 +60,7 @@ export function ContentEditor({
   sampleValues,
   preview,
   baseUrl,
+  terms,
 }: Props) {
   const spec = getField(field);
   const profile = PROFILES[spec.profile];
@@ -173,7 +176,7 @@ export function ContentEditor({
               </span>
             )}
           </div>
-          <PreviewBody blocks={parsed.blocks} face={face} values={values} baseUrl={baseUrl} />
+          <PreviewBody blocks={parsed.blocks} face={face} values={values} baseUrl={baseUrl} terms={terms} />
         </div>
       )}
     </div>
@@ -185,13 +188,15 @@ function PreviewBody({
   face,
   values,
   baseUrl,
+  terms,
 }: {
   blocks: ReturnType<typeof parseContent>["blocks"];
   face: PreviewFace;
   values: Record<string, string>;
   baseUrl?: string;
+  terms?: Record<string, string>;
 }) {
-  const opts = { values, terms: defaultTerms() };
+  const opts = { values, terms: terms ?? defaultTerms() };
   if (blocks.length === 0) {
     return <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Nothing written yet.</p>;
   }

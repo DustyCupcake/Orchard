@@ -1,5 +1,6 @@
 import { listDocumentSpecs, type DocumentSpec } from "./spec";
 import "../public-site/document";
+import "../voice/document";
 
 // Every content document's module, imported for its `defineDocument` call, so
 // a reader that starts from a stored key (the "changes waiting" item, the

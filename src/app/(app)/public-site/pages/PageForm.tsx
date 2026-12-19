@@ -10,7 +10,17 @@ import { VOICE_HREF } from "../context";
 // and an existing one. The page as it was opened travels with the form, so a
 // save is refused only if somebody changed this page meanwhile, whatever they
 // did to the others.
-export function PageForm({ page, communityName, editable }: { page: ExtraPage | null; communityName: string; editable: boolean }) {
+export function PageForm({
+  page,
+  communityName,
+  terms,
+  editable,
+}: {
+  page: ExtraPage | null;
+  communityName: string;
+  terms: Record<string, string>;
+  editable: boolean;
+}) {
   return (
     <SiteForm action={savePageAction} original={page} cancelHref={VOICE_HREF} submitLabel={page ? "Save to the draft" : "Add the page"}>
       <fieldset disabled={!editable} className="flex min-w-0 flex-col gap-5">
@@ -32,6 +42,7 @@ export function PageForm({ page, communityName, editable }: { page: ExtraPage | 
           rows={16}
           faces={["web"]}
           sampleValues={{ community: communityName }}
+          terms={terms}
         />
       </fieldset>
     </SiteForm>

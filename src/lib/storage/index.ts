@@ -95,7 +95,7 @@ export async function storeUpload(input: StoreUploadInput): Promise<StoredFile> 
   const rule = PURPOSE_RULES[purpose];
 
   const [owner] = await db.select().from(community).where(eq(community.id, actor.communityId));
-  if (!owner || !rule.canUpload(actor, owner)) {
+  if (!owner || !(await rule.canUpload(actor, owner))) {
     throw new ForbiddenError("You can't upload files here.");
   }
   if (rule.requiresConsent && !input.consentConfirmed) {

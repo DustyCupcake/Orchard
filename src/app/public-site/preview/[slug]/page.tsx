@@ -15,10 +15,10 @@ export default async function PublicSitePagePreview({
   searchParams: Promise<{ version?: string }>;
 }) {
   const [{ slug }, { version }] = await Promise.all([params, searchParams]);
-  const { community, site, label, images, versionQuery } = await loadPreview(version);
+  const { community, site, label, images, terms, versionQuery } = await loadPreview(version);
   const page = site.pages.find((p) => p.slug === slug);
   if (!page) notFound();
-  const ctx = previewContext(community.name, images, versionQuery);
+  const ctx = previewContext(community.name, images, versionQuery, terms);
   return (
     <PreviewFrame label={label} site={site} ctx={ctx}>
       <SitePage page={page} ctx={ctx} />

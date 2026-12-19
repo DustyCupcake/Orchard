@@ -28,9 +28,11 @@ export function previewContext(
   communityName: string,
   images: Map<string, { src: string; srcSet: string }>,
   versionQuery: string,
+  terms: Record<string, string>,
 ): SiteViewContext {
   return {
     communityName,
+    terms,
     image: (id) => images.get(id) ?? null,
     pageHref: (page) => `/public-site/preview/${page.slug}${versionQuery}`,
     getInvolvedExtra: (

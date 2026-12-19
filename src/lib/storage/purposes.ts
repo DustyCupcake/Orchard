@@ -4,14 +4,14 @@ import { isModuleEnabled } from "../modules";
 type Member = typeof memberTable.$inferSelect;
 type Community = typeof communityTable.$inferSelect;
 
-export type StoredFilePurpose = "public_site";
+export type StoredFilePurpose = "public_site" | "voice";
 
 // What each feature that stores files decides for itself. The store
 // (./index.ts) knows how to keep bytes; it doesn't know who may add them or
 // when they stop being needed, and shouldn't.
 export type PurposeRule = {
   /** Who may upload a file for this purpose. */
-  canUpload(actor: Member, community: Community): boolean;
+  canUpload(actor: Member, community: Community): boolean | Promise<boolean>;
   /** Whether an upload must carry the uploader's consent confirmation. */
   requiresConsent: boolean;
   /** The ids of this community's files the feature still uses. Everything
@@ -31,6 +31,18 @@ export const PURPOSE_RULES: Record<StoredFilePurpose, PurposeRule> = {
     canUpload: (_actor, community) => isModuleEnabled(community, "public_site"),
     requiresConsent: true,
     referencedFileIds: async (communityId) => (await import("../public-site")).referencedSiteFileIds(communityId),
+    retentionDays: 30,
+  },
+  // docs/plans/community-voice-plan.md §3.4: the community's logos. Uploaded by
+  // whoever may draft the voice (holders of `voice`, and administrators); no
+  // consent question, since a logo shows no one. Made public when published.
+  voice: {
+    canUpload: async (actor) => {
+      const { getVoiceDocument } = await import("../voice");
+      return (await getVoiceDocument(actor)).mayDraft;
+    },
+    requiresConsent: false,
+    referencedFileIds: async (communityId) => (await import("../voice")).referencedVoiceFileIds(communityId),
     retentionDays: 30,
   },
 };

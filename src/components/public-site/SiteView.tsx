@@ -15,6 +15,8 @@ import type { ExtraPage, SiteContent } from "@/lib/public-site/document";
 
 export type SiteViewContext = {
   communityName: string;
+  /** The community's own words for `{term.…}`; the platform's defaults if not given. */
+  terms?: Record<string, string>;
   /** An image's served copies: `src` and a `srcSet` of the copies it has. Null if it is gone. */
   image: (fileId: string) => { src: string; srcSet: string } | null;
   /** The link to an extra page. */
@@ -36,7 +38,7 @@ function Text({ source, field, ctx }: { source: string; field: "site.line" | "si
     <ContentView
       blocks={blocks}
       values={{ community: ctx.communityName }}
-      terms={defaultTerms()}
+      terms={ctx.terms ?? defaultTerms()}
       singleLine={field === "site.line"}
     />
   );

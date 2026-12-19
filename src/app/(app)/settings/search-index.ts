@@ -26,14 +26,14 @@ const ROWS: Row[] = [
   { tab: "general", anchor: "general-basics", title: "The basics", summary: "What the community is called, and the two structural switches everything else hangs off.", keywords: "name community rename" },
   { tab: "general", anchor: "name-and-structure", title: "Name and structure", summary: "Community name, time zone, whether it runs events, whether events have phases, how dates are displayed.", keywords: "name time zone timezone events phases cycles date format display" },
   { tab: "general", anchor: "call-defaults", title: "What a call needs to be finished", summary: "Community-wide call defaults — agenda, summary, read confirmation — which a branch can override.", keywords: "calls meetings agenda summary minutes read confirmation" },
-  { tab: "general", anchor: "look", title: "Look", summary: "Colours, light and dark logos and the app icon.", keywords: "branding appearance theme" },
-  { tab: "general", anchor: "branding", title: "Colours and logos", summary: "The community's colours, and its light- and dark-mode sidebar logos.", keywords: "colors brand branding theme logo dark light mode accent size pixels" },
+  { tab: "general", anchor: "look", title: "Look", summary: "The app icon; the colours and logos are under Voice.", keywords: "branding appearance theme icon" },
   { tab: "general", anchor: "app-icon", title: "App icon", summary: "The square icon shown in browser tabs and on phone home screens.", keywords: "favicon icon pwa home screen install manifest logo png" },
   { tab: "general", anchor: "signing-in", title: "Signing in", summary: "Magic-link sign-in is always on; single sign-on is a second way in.", keywords: "login log in authentication magic link" },
   { tab: "general", anchor: "sso", title: "Single sign-on (OIDC)", summary: "Configure an OIDC provider, and whether it is the main way in.", keywords: "sso oidc zitadel openid identity provider issuer client secret login" },
   { tab: "general", anchor: "branches", title: "Branches", summary: "The community's branches: add, rename, confirm or remove them.", keywords: "teams groups working groups circles" },
 
   // --- Voice ---
+  { tab: "voice", anchor: "look-and-voice", title: "Look and voice", summary: "The community's colours and logos, the name its emails come from, its contact address and its own words.", keywords: "colors colours brand branding theme logo dark light accent font button sender email from name signature reply-to contact address vocabulary words terms" },
   { tab: "voice", anchor: "public-site", title: "Public site", summary: "The community's public website: the draft any member edits, publishing, versions and the preview.", keywords: "website homepage web page public site publish draft preview versions about photos faq contact get involved" },
   { tab: "voice", anchor: "site-home", title: "Public site home page", summary: "The home page's sections, in order: introduction, about, photos, questions, get involved and contact.", keywords: "website sections intro about photos questions faq contact get involved hide" },
   { tab: "voice", anchor: "site-pages", title: "Public site extra pages", summary: "Pages of their own, listed at the foot of the site.", keywords: "website pages extra page slug address" },

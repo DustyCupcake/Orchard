@@ -1,30 +1,175 @@
 import Link from "next/link";
+import CommunityLogo from "@/components/CommunityLogo";
 import FlashBanner from "@/components/ui/FlashBanner";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, Tag } from "@/components/ui/kit";
+import { BUTTON_SECONDARY, Tag } from "@/components/ui/kit";
 import Section from "@/components/ui/Section";
 import type { DocumentView } from "@/lib/content-documents";
 import { LIMITS, SITE_SECTIONS, type SiteContent, type SiteSectionKey } from "@/lib/public-site/document";
 import type { ViewerClock } from "@/lib/view-clock";
+import { TERMS } from "@/lib/content/placeholders";
+import { FONTS, BUTTON_SHAPES, DEFAULT_ACCENTS, logoSrc, type VoiceContent } from "@/lib/voice/document";
 
 // Settings → Voice: how the community presents itself (community-voice plan
-// §3.11). For now it holds the public site (public-site plan §9); the look,
-// the sender name and the emails join it in the voice plan's F3 and E3.
+// §3.11): its look and voice (step F3) and the public site (public-site plan
+// §9). The emails join it in the voice plan's E3.
 //
 // Unlike the other tabs, this one is not read-only for non-admins: any member
-// drafts the site, and publishing is for whoever holds `public_site`. The
-// settings page renders it outside the admins-only fieldset for that reason.
+// drafts the site, and the look and voice is for holders of `voice` as well
+// as admins. The settings page renders it outside the admins-only fieldset
+// for that reason; each section says what this member may do.
 
-export type VoiceTabData =
+export type Publishers = { open: boolean; tasks: { id: string; title: string; holders: string[] }[] };
+
+export type LookData = {
+  view: DocumentView & { draft: VoiceContent };
+  inEffect: VoiceContent;
+  versionCount: number;
+  publishers: Publishers;
+  communityName: string;
+};
+
+export type VoiceTabData = { look: LookData; site: SiteData; clock: ViewerClock };
+
+type SiteData =
   | { moduleOn: false }
   | {
       moduleOn: true;
       view: DocumentView & { draft: SiteContent };
       versionCount: number;
-      publishers: { open: boolean; tasks: { id: string; title: string; holders: string[] }[] };
-      clock: ViewerClock;
+      publishers: Publishers;
     };
 
 export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?: string }) {
+  return (
+    <>
+      <FlashBanner notice={notice} />
+      <LookSection data={data.look} clock={data.clock} />
+      <PublicSiteSection data={data.site} clock={data.clock} />
+    </>
+  );
+}
+
+function LookSection({ data, clock }: { data: LookData; clock: ViewerClock }) {
+  const { view, inEffect, versionCount, publishers, communityName } = data;
+  const v = inEffect;
+  const swatch = (hex: string | null, standard: string) => (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="inline-block h-3.5 w-3.5 rounded-full border border-[var(--border)]" style={{ background: hex ?? standard }} />
+      <code className="text-[length:var(--text-meta)]">{hex ?? "standard"}</code>
+    </span>
+  );
+  const hasLogo = Boolean(v.logos.light || v.logos.dark);
+  const rows: { label: string; value: React.ReactNode; href: string }[] = [
+    {
+      label: "Colours",
+      value: (
+        <span className="inline-flex flex-wrap gap-3">
+          {swatch(v.colours.primary, DEFAULT_ACCENTS.primary)} {swatch(v.colours.secondary, DEFAULT_ACCENTS.secondary)}
+        </span>
+      ),
+      href: "/voice/look",
+    },
+    {
+      label: "Logo",
+      value: hasLogo ? (
+        <CommunityLogo
+          name={communityName}
+          alt="The community's logo"
+          logoUrl={logoSrc(v.logos.light)}
+          logoUrlDark={logoSrc(v.logos.dark)}
+          className="h-7 w-auto object-contain"
+        />
+      ) : (
+        "none: the community's name is shown"
+      ),
+      href: "/voice/look",
+    },
+    {
+      label: "On the public site",
+      value: `${FONTS.find((f) => f.key === v.font)?.label ?? v.font} font, ${(BUTTON_SHAPES.find((b) => b.key === v.buttonShape)?.label ?? v.buttonShape).toLowerCase()} buttons`,
+      href: "/voice/look",
+    },
+    { label: "Emails come from", value: v.senderName.trim() || communityName, href: "/voice/sender" },
+    { label: "Public contact address", value: v.contactAddress || "none", href: "/voice/sender" },
+    {
+      label: "The community's words",
+      value: [...TERMS.values()].map((t) => v.words[t.key] ?? t.default).join(", "),
+      href: "/voice/words",
+    },
+  ];
+
+  return (
+    <Section
+      id="look-and-voice"
+      title="Look and voice"
+      description="How the community looks and speaks, in the app, on the public site and in its emails. Changes are drafted, and take effect when published."
+      action={
+        view.mayPublish && view.changesWaiting ? (
+          <Link href="/voice/publish" className={BUTTON_SECONDARY}>
+            Publish
+          </Link>
+        ) : undefined
+      }
+    >
+      <dl className="grid gap-x-6 gap-y-2 text-[length:var(--text-body)] sm:grid-cols-[max-content_1fr]">
+        <dt className="text-[var(--text-muted)]">In effect</dt>
+        <dd className="text-[var(--text)]">
+          {view.live ? (
+            <>
+              version {view.live.number}, by {view.live.publishedBy}, {clock.dateTime(view.live.publishedAt)}
+            </>
+          ) : (
+            "what was set before, under General"
+          )}
+          {versionCount > 0 && (
+            <>
+              {" "}·{" "}
+              <Link href="/voice/versions" className="text-[var(--accent-1)] underline">
+                {versionCount === 1 ? "1 version" : `${versionCount} versions`}
+              </Link>
+            </>
+          )}
+        </dd>
+        {view.changesWaiting && (
+          <>
+            <dt className="text-[var(--text-muted)]">Draft</dt>
+            <dd className="text-[var(--text)]">
+              <Tag tone="warning">changes waiting</Tag>
+              {view.updatedBy && view.updatedAt && (
+                <span className="text-[var(--text-muted)]">
+                  {" "}· last changed by {view.updatedBy}, {clock.dateTime(view.updatedAt)}
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        <dt className="text-[var(--text-muted)]">Who changes it</dt>
+        <dd className="text-[var(--text)]">
+          <PublishersLine publishers={publishers} mayPublish={view.mayPublish} adminsToo permissionHint="Look and voice" />
+        </dd>
+      </dl>
+
+      <ul className="mt-4 flex flex-col">
+        {rows.map((r) => (
+          <li key={r.label} className="flex items-center gap-4 border-t border-[var(--border)] py-3">
+            <span className="w-44 shrink-0 text-[length:var(--text-meta)] text-[var(--text-muted)]">{r.label}</span>
+            <span className="min-w-0 flex-1 text-[length:var(--text-body)] text-[var(--text)]">{r.value}</span>
+            {view.mayDraft && (
+              <Link href={r.href} className="text-[length:var(--text-meta)] text-[var(--accent-1)] underline">
+                Edit
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      {view.changesWaiting && (
+        <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">This list shows what is in effect, not the draft.</p>
+      )}
+    </Section>
+  );
+}
+
+function PublicSiteSection({ data, clock }: { data: SiteData; clock: ViewerClock }) {
   if (!data.moduleOn) {
     return (
       <Section id="public-site" title="Public site" description="A website for the community, at its own address, to present itself before people apply.">
@@ -39,12 +184,11 @@ export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?
     );
   }
 
-  const { view, versionCount, publishers, clock } = data;
+  const { view, versionCount, publishers } = data;
   const draft = view.draft;
 
   return (
     <>
-      <FlashBanner notice={notice} />
       <Section
         id="public-site"
         title="Public site"
@@ -55,7 +199,7 @@ export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?
               Preview
             </Link>
             {view.mayPublish && view.changesWaiting && (
-              <Link href="/public-site/publish" className={BUTTON_PRIMARY}>
+              <Link href="/public-site/publish" className={BUTTON_SECONDARY}>
                 Publish
               </Link>
             )}
@@ -153,12 +297,32 @@ export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?
   );
 }
 
-function PublishersLine({ publishers, mayPublish }: { publishers: { open: boolean; tasks: { title: string; holders: string[] }[] }; mayPublish: boolean }) {
+function PublishersLine({
+  publishers,
+  mayPublish,
+  adminsToo = false,
+  permissionHint = "Public site",
+}: {
+  publishers: Publishers;
+  mayPublish: boolean;
+  /** The voice: administrators can always publish it, whoever holds the permission. */
+  adminsToo?: boolean;
+  /** The permission's label, for saying which one a task would need. */
+  permissionHint?: string;
+}) {
+  const you = mayPublish ? "you can publish. " : "";
   if (publishers.open) return <>every member can publish</>;
   if (publishers.tasks.length === 0) {
+    if (adminsToo) {
+      return (
+        <span>
+          {you}Admins. A task carrying the {permissionHint} permission would let its holder do it too.
+        </span>
+      );
+    }
     return (
       <span>
-        <strong>nobody can publish yet.</strong> No task carries the Public site permission; an admin can add it to one under{" "}
+        <strong>nobody can publish yet.</strong> No task carries the {permissionHint} permission; an admin can add it to one under{" "}
         <Link href="/settings?tab=permissions" className="text-[var(--accent-1)] underline">
           Access &amp; permissions
         </Link>
@@ -169,7 +333,8 @@ function PublishersLine({ publishers, mayPublish }: { publishers: { open: boolea
   const held = publishers.tasks.flatMap((t) => t.holders);
   return (
     <span>
-      {mayPublish ? "you can publish. " : ""}
+      {you}
+      {adminsToo ? "Admins, and " : ""}
       {publishers.tasks.map((t) => `“${t.title}”`).join(", ")}
       {held.length > 0 ? `, held by ${[...new Set(held)].join(", ")}` : ", which nobody holds at the moment"}
     </span>

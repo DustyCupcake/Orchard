@@ -42,7 +42,17 @@ function RowButtons({ index, count, noun, onMove, onRemove }: { index: number; c
   );
 }
 
-export function FaqList({ initial, max, communityName }: { initial: { question: string; answer: string }[]; max: number; communityName: string }) {
+export function FaqList({
+  initial,
+  max,
+  communityName,
+  terms,
+}: {
+  initial: { question: string; answer: string }[];
+  max: number;
+  communityName: string;
+  terms?: Record<string, string>;
+}) {
   const { rows, add, remove, move } = useRows(initial, () => ({ question: "", answer: "" }));
   return (
     <div className="flex flex-col gap-4">
@@ -62,6 +72,7 @@ export function FaqList({ initial, max, communityName }: { initial: { question: 
               rows={4}
               faces={["web"]}
               sampleValues={{ community: communityName }}
+              terms={terms}
             />
             <RowButtons index={i} count={rows.length} noun="question" onMove={(by) => move(i, by)} onRemove={() => remove(row.key)} />
           </li>

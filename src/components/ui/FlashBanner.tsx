@@ -25,6 +25,8 @@ export const NOTICE_COPY: Record<string, string> = {
   site_published: "Published. The site shows it once it is live.",
   site_restored: "Copied into the draft. Publish it to make it what the site shows.",
   site_photo_removed: "The photo is removed from the draft, every version and the server.",
+  voice_published: "Published. Emails now come from this name, and the app wears these colours.",
+  voice_restored: "Copied into the draft. Publish it to put it into effect.",
 };
 
 export function noticeText(key: string | undefined): string | null {

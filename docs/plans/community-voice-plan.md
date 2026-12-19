@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered 2026-12-19. **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150): see "F1 as built" and "F2 as built" at the end. Next step PS-B, then F3 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered 2026-12-19. **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. Next step PS-C (public-site plan), then E1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -724,3 +724,25 @@ Built as §3.10 describes, in `src/lib/content-documents/` with migration `0150`
 - **Not yet**: "who can publish this" for the editor's "nobody can publish" line (public-site §6) and the "the default
   has changed since" notice (§3.10, E3) are left to the screens that show them.
 
+## F3 as built (2026-12-19)
+
+Built on main with migration `0153` (the `voice` permission and file purpose), in `src/lib/voice/` and
+`src/app/(app)/voice/`. Details and differences from §3.11:
+
+- **One document, `voice`,** holding the theme (two colours, light and dark logos, font, button shape), the sender
+  (name, signature, contact line, public contact address, reply-to) and the words. Drafting is for holders of
+  `voice` and admins only, not every member as with the site; admins can always publish.
+- **Two hooks were added to `DocumentSpec`.** `inEffect(communityId)` gives the content in effect while nothing is
+  published: the voice reads General's colours and logo addresses from the community row, so the first draft
+  starts from them and the first publish doesn't wipe them. `onPublished(tx, communityId, content)` runs inside the
+  publish transaction: the voice writes its colours and logo addresses back onto the community row. Everything that
+  showed the look (the layout's accents, `CommunityLogo`, the manifest) still reads those columns unchanged.
+- **Logos** are `voice`-purpose uploads, made public on publish and served from `/api/files/<id>/full`. An older
+  http(s) logo address carries over until replaced.
+- **The sender name** applies to every send through `emailSender()` in `src/lib/mailer.ts`, at `SMTP_FROM`'s address.
+  The push fallback names the community.
+- **The words** reach `{term.…}` wherever messages are rendered or previewed (`getCommunityTerms`).
+- **Not yet:** the signature, contact line and reply-to are stored but unused until E1; the "header text" and
+  "footer wording" theme fields wait for E2, where there is somewhere to show them. The theme (`resolveTheme`,
+  `themeStyle` in `src/lib/voice/theme.ts`) is drawn in the editor's sample now and on the public site from PS-C.
+- The colours and logos left Settings → General (which points to Voice); the app icon stays in General.
