@@ -29,6 +29,7 @@ const ENTITY_LABEL: Record<string, string> = {
   existing_member_invite: "Member invitations",
   agent_access: "Connected agents",
   task_structure: "Task structure",
+  content_document: "Published",
 };
 
 const ENTITY_ORDER = [
@@ -47,7 +48,15 @@ const ENTITY_ORDER = [
   "existing_member_invite",
   "agent_access",
   "task_structure",
+  "content_document",
 ];
+
+// A content document's rows say what happened to it, not "changed 2 settings".
+const CONTENT_DOCUMENT_VERB: Record<string, string> = {
+  published: "published",
+  restored: "restored an earlier version",
+  reset: "reset to the default",
+};
 
 /** The entity a row belongs to, as the reader sees it. `entityLabel` is
  *  the *thing's* name ("Fruit salad") where there is one; for the community
@@ -165,7 +174,9 @@ export default function HistoryTab({
                 <span>
                   {g.rows.every((r) => r.entity === "existing_member_invite")
                     ? "sent member invitations"
-                    : `changed ${g.rows.length === 1 ? "one setting" : `${g.rows.length} settings`}`}
+                    : g.rows.every((r) => r.entity === "content_document")
+                      ? CONTENT_DOCUMENT_VERB[g.rows[0].action] ?? "published"
+                      : `changed ${g.rows.length === 1 ? "one setting" : `${g.rows.length} settings`}`}
                 </span>
                 <span aria-hidden>·</span>
                 <time dateTime={g.at.toISOString()}>{when(g.at)}</time>

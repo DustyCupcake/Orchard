@@ -397,6 +397,7 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
     feed.conflictNeedsAction.personal.length +
     feed.tierRequestsToConfirm.length +
     feed.kitchenNeedsAction.personal.length +
+    feed.contentDocumentNeedsAction.personal.length +
     feed.expiredNominations.length;
 
   // A member with no row on an event reads as "unknown", the same default

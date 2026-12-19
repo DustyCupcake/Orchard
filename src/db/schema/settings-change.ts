@@ -47,6 +47,11 @@ export const settingsChangeEntityEnum = pgEnum("settings_change_entity", [
   // A task's structure (branch, placement, openness, requirements,
   // dependencies...), keyed by entityId = the task. Permissions overhaul §2.5.
   "task_structure",
+  // A content document (the public site, an email's wording, the look and
+  // voice) was published, restored into its draft or reset to its default
+  // (docs/plans/community-voice-plan.md §3.10). Drafting is not recorded here:
+  // the document keeps who changed its draft last.
+  "content_document",
 ]);
 
 // One row per changed FIELD, not per save. A save that touches six columns is

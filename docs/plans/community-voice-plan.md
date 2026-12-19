@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered 2026-12-19. **F1 built 2026-12-19** on `feat/voice-f1` (no migration): see "F1 as built" at the end. Next step F2 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered 2026-12-19. **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150): see "F1 as built" and "F2 as built" at the end. Next step PS-B, then F3 (§7). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -698,4 +698,29 @@ Built as §3.1, §3.3, §3.9 and §7 describe, with these differences and detail
   default text renders exactly as before. Its editor previews the email text face only, since that is what is sent
   until E2.
 - **Preview faces** are "As an email" (text) and "On a page" (web); a field chooses which it offers.
+
+## F2 as built (2026-12-19)
+
+Built as §3.10 describes, in `src/lib/content-documents/` with migration `0150`. Details and differences:
+
+- **Specs are code.** `defineDocument` registers each document (key, label, permission, `adminsMayPublish`, fields with
+  validators, default, `resettable`, editor `href`, optional `mayDraft`). The registry (`registry.ts`) is where each
+  user's module will be imported so readers that start from a stored key know it; it is empty until PS-B. A stored key
+  the code no longer defines is ignored.
+- **The merge unit is a top-level field** of the document. For the site that should be a section (its text, image and
+  hidden flag together), for an email its subject and body, for the voice each setting.
+- **Revisions**: `draft_revision` counts changes, `field_revisions` records the revision each field last changed at. A
+  save is a conflict only for a field above the editor's starting revision whose value differs from what they sent.
+- **Publishing names a revision** too, so a holder never publishes edits they haven't seen; and publishing what is
+  already live is refused rather than making an empty version.
+- **Versions are numbered** per document, which is what the history and a versions list say.
+- **Reset** publishes the default and also makes it the draft, discarding unpublished edits; it is refused when the
+  live version already is the default, or nothing was ever published.
+- **Restore** copies into the draft for anyone holding the permission; it isn't refused for edits made since, but it
+  bumps each field it replaces, so an editor still open on one gets a conflict instead of overwriting the restore.
+- **Who publishes**: holders of a community-level task carrying the spec's permission, everyone if it is open,
+  administrators where the spec says so (the voice). The permissions themselves (`public_site`, `email_wording`,
+  `voice`) arrive with the steps that use them.
+- **Not yet**: "who can publish this" for the editor's "nobody can publish" line (public-site §6) and the "the default
+  has changed since" notice (§3.10, E3) are left to the screens that show them.
 

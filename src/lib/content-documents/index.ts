@@ -1,0 +1,488 @@
+import { and, desc, eq, inArray, max } from "drizzle-orm";
+import { db, type Tx } from "@/db";
+import { contentDocument, contentVersion, member } from "@/db/schema";
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
+import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "../permissions";
+import { isAdmin } from "../settings/admins";
+import { recordSettingChanges } from "../settings/history";
+import { holdsAnyTask, isSharedByOpennessFor } from "./access";
+import type { NeedsAction } from "../needs-action";
+import {
+  sameContent,
+  validateFields,
+  type DocumentContent,
+  type DocumentProblem,
+  type DocumentSpec,
+} from "./spec";
+import { listRegisteredDocumentSpecs } from "./registry";
+
+type Member = typeof member.$inferSelect;
+
+// Drafting, publishing and versions for everything the community keeps and
+// speaks with (docs/plans/community-voice-plan.md §3.10; public-site plan §4.4
+// and §6). The rules, the same for the site, an email's wording and the voice:
+//
+// - Saving changes the draft only. Nothing a member drafts reaches a page or an
+//   inbox until somebody who may publish publishes it.
+// - A save names the draft revision it started from and the fields it changed,
+//   and is refused only for a field somebody else changed meanwhile.
+// - Each publish is a numbered, immutable version with the publisher's name.
+//   Restoring one copies it into the draft; it goes out when that is published.
+// - A resettable document (an email) can be reset to the code's default, which
+//   publishes the default as a version, so the history shows it.
+// - Every publish, restore and reset is in the settings history.
+
+export type { DocumentSpec, DocumentContent, DocumentProblem } from "./spec";
+export { defineDocument, documentSpecFor, textField, sameContent, validateFields } from "./spec";
+
+/** Some fields were refused. Each problem names its field and, for text, its line. */
+export class DocumentProblemsError extends AppError {
+  problems: DocumentProblem[];
+  constructor(problems: DocumentProblem[]) {
+    super(
+      problems
+        .map((p) => (p.line > 0 ? `${p.label}, line ${p.line}: ${p.message}` : `${p.label}: ${p.message}`))
+        .join(". ")
+        .replace(/\.\.+/g, "."),
+    );
+    this.problems = problems;
+  }
+}
+
+/** Somebody else changed a field this save also changed. Their version is here to compare. */
+export class DraftConflictError extends ConflictError {
+  conflicts: { field: string; label: string; theirs: unknown }[];
+  changedBy: string | null;
+  constructor(spec: DocumentSpec, conflicts: { field: string; theirs: unknown }[], changedBy: string | null) {
+    const labels = conflicts.map((c) => spec.fields[c.field].label);
+    super(
+      `${changedBy ?? "Somebody"} changed ${listWords(labels)} while you were editing. ` +
+        `Your changes to ${labels.length === 1 ? "it" : "them"} were not saved; compare with theirs and save again.`,
+    );
+    this.conflicts = conflicts.map((c) => ({ ...c, label: spec.fields[c.field].label }));
+    this.changedBy = changedBy;
+  }
+}
+
+export type DocumentView = {
+  key: string;
+  label: string;
+  /** Every field the spec has, the draft's value or the default's. */
+  draft: DocumentContent;
+  revision: number;
+  fieldRevisions: Record<string, number>;
+  updatedBy: string | null;
+  updatedAt: Date | null;
+  live: VersionSummary | null;
+  /** The draft differs from what goes out (the live version, or the default while there is none). */
+  changesWaiting: boolean;
+  /** What would stop the draft being published as it is. */
+  problems: DocumentProblem[];
+  mayDraft: boolean;
+  mayPublish: boolean;
+};
+
+export type VersionSummary = {
+  id: string;
+  number: number;
+  kind: "published" | "reset";
+  publishedAt: Date;
+  publishedBy: string;
+  note: string | null;
+};
+
+// ───────────────────────────── who may do what ─────────────────────────────
+
+/** Publish, restore and reset: holders of the spec's permission, everyone if it is open, administrators if the spec says so. */
+export async function mayPublishDocument(actor: Member, spec: DocumentSpec): Promise<boolean> {
+  if (await isModuleOpenToEveryone(actor.communityId, spec.permission)) return true;
+  const taskIds = await listGrantingTaskIdsForScope(actor.communityId, spec.permission, null);
+  if (await holdsAnyTask(actor, taskIds)) return true;
+  return Boolean(spec.adminsMayPublish) && (await isAdmin(actor));
+}
+
+async function mayDraft(actor: Member, spec: DocumentSpec): Promise<boolean> {
+  return spec.mayDraft ? spec.mayDraft(actor) : true;
+}
+
+async function requirePublisher(actor: Member, spec: DocumentSpec) {
+  if (!(await mayPublishDocument(actor, spec))) {
+    throw new ForbiddenError(`You can't publish ${lowerFirst(spec.label)}`);
+  }
+}
+
+// ───────────────────────────────── reading ─────────────────────────────────
+
+/** What goes out: the live version's content, or null if nothing has been published (an email then uses its default). */
+export async function getPublishedContent(communityId: string, spec: DocumentSpec): Promise<DocumentContent | null> {
+  const [row] = await db
+    .select({ content: contentVersion.content })
+    .from(contentDocument)
+    .innerJoin(contentVersion, eq(contentVersion.id, contentDocument.liveVersionId))
+    .where(and(eq(contentDocument.communityId, communityId), eq(contentDocument.key, spec.key)));
+  return row ? complete(spec, row.content) : null;
+}
+
+/** The draft for the editor, with what is live, whether changes are waiting, and what this member may do. */
+export async function getDocument(actor: Member, spec: DocumentSpec): Promise<DocumentView> {
+  const [row] = await db
+    .select()
+    .from(contentDocument)
+    .where(and(eq(contentDocument.communityId, actor.communityId), eq(contentDocument.key, spec.key)));
+  const [live, updatedBy, canDraft, canPublish] = await Promise.all([
+    row?.liveVersionId ? versionSummary(row.liveVersionId) : null,
+    row?.draftUpdatedBy ? memberName(row.draftUpdatedBy) : null,
+    mayDraft(actor, spec),
+    mayPublishDocument(actor, spec),
+  ]);
+  const draft = complete(spec, row?.draft ?? {});
+  const liveContent = live ? await versionContent(spec, live.id) : null;
+  return {
+    key: spec.key,
+    label: spec.label,
+    draft,
+    revision: row?.draftRevision ?? 0,
+    fieldRevisions: row?.fieldRevisions ?? {},
+    updatedBy: row ? updatedBy : null,
+    updatedAt: row?.draftUpdatedAt ?? null,
+    live,
+    changesWaiting: !sameContent(draft, liveContent ?? spec.defaultContent()),
+    problems: validateFields(spec, draft),
+    mayDraft: canDraft,
+    mayPublish: canPublish,
+  };
+}
+
+/** Every version, newest first, marking the live one. Readable by any member, like the history. */
+export async function listVersions(actor: Member, spec: DocumentSpec): Promise<(VersionSummary & { isLive: boolean })[]> {
+  const [doc] = await db
+    .select({ id: contentDocument.id, liveVersionId: contentDocument.liveVersionId })
+    .from(contentDocument)
+    .where(and(eq(contentDocument.communityId, actor.communityId), eq(contentDocument.key, spec.key)));
+  if (!doc) return [];
+  const rows = await db
+    .select({
+      id: contentVersion.id,
+      number: contentVersion.number,
+      kind: contentVersion.kind,
+      publishedAt: contentVersion.publishedAt,
+      publishedBy: member.name,
+      note: contentVersion.note,
+    })
+    .from(contentVersion)
+    .innerJoin(member, eq(member.id, contentVersion.publishedBy))
+    .where(eq(contentVersion.documentId, doc.id))
+    .orderBy(desc(contentVersion.number));
+  return rows.map((r) => ({ ...r, isLive: r.id === doc.liveVersionId }));
+}
+
+// ───────────────────────────────── writing ─────────────────────────────────
+
+/**
+ * Change fields of the draft. `baseRevision` is the revision the editor
+ * started from (0 for a document nobody has saved). A field somebody else
+ * changed since then is a conflict, unless they changed it to exactly this.
+ * Nothing is saved if any field is refused or in conflict.
+ */
+export async function saveDraft(
+  actor: Member,
+  spec: DocumentSpec,
+  input: { baseRevision: number; changes: DocumentContent },
+): Promise<{ revision: number; changed: string[] }> {
+  if (!(await mayDraft(actor, spec))) throw new ForbiddenError(`You can't change ${lowerFirst(spec.label)}`);
+  const problems = validateFields(spec, input.changes);
+  if (problems.length > 0) throw new DocumentProblemsError(problems);
+  if (!Number.isInteger(input.baseRevision) || input.baseRevision < 0) throw new AppError("That isn't a draft revision");
+
+  return db.transaction(async (tx) => {
+    const doc = await lockDocument(tx, actor, spec);
+    if (input.baseRevision > doc.draftRevision) throw new AppError("That isn't a draft revision");
+    const current = complete(spec, doc.draft);
+
+    const conflicts = Object.entries(input.changes)
+      .filter(([field, value]) => (doc.fieldRevisions[field] ?? 0) > input.baseRevision && !sameContent(current[field], value))
+      .map(([field]) => ({ field, theirs: current[field] }));
+    if (conflicts.length > 0) {
+      const who = doc.draftUpdatedBy && doc.draftUpdatedBy !== actor.id ? await memberName(doc.draftUpdatedBy, tx) : null;
+      throw new DraftConflictError(spec, conflicts, who);
+    }
+
+    return applyToDraft(tx, actor, doc, current, input.changes);
+  });
+}
+
+/**
+ * Publish the draft as the next version. `revision` is the draft revision the
+ * publisher looked at: if it has changed since, they are publishing something
+ * they haven't seen, and are refused. The whole draft is checked again, since
+ * the rules can have changed since it was saved.
+ */
+export async function publishDocument(
+  actor: Member,
+  spec: DocumentSpec,
+  input: { revision: number; note?: string | null },
+): Promise<VersionSummary> {
+  await requirePublisher(actor, spec);
+  const note = cleanNote(input.note);
+  return db.transaction(async (tx) => {
+    const doc = await lockDocument(tx, actor, spec);
+    if (input.revision !== doc.draftRevision) {
+      const who = doc.draftUpdatedBy ? await memberName(doc.draftUpdatedBy, tx) : null;
+      throw new ConflictError(
+        `${who ?? "Somebody"} changed the draft since you looked at it. Look at it again before publishing.`,
+      );
+    }
+    const content = complete(spec, doc.draft);
+    const problems = validateFields(spec, content);
+    if (problems.length > 0) throw new DocumentProblemsError(problems);
+
+    const live = doc.liveVersionId ? await lockedVersion(tx, doc.liveVersionId) : null;
+    if (live && sameContent(complete(spec, live.content), content)) {
+      throw new ConflictError(`Nothing has changed since version ${live.number}, which is what is published`);
+    }
+    return insertVersion(tx, actor, spec, doc, { content, kind: "published", note, previous: live?.number ?? null });
+  });
+}
+
+/**
+ * Copy an earlier version into the draft. It doesn't go out until the draft
+ * is published. Anything drafted since is replaced, field by field, and an
+ * editor still open on a replaced field gets a conflict when they save.
+ */
+export async function restoreVersion(actor: Member, spec: DocumentSpec, versionId: string): Promise<{ revision: number }> {
+  await requirePublisher(actor, spec);
+  return db.transaction(async (tx) => {
+    const doc = await lockDocument(tx, actor, spec);
+    const [version] = await tx
+      .select()
+      .from(contentVersion)
+      .where(and(eq(contentVersion.id, versionId), eq(contentVersion.documentId, doc.id)));
+    if (!version) throw new NotFoundError("There is no such version");
+    const current = complete(spec, doc.draft);
+    const { revision } = await applyToDraft(tx, actor, doc, current, complete(spec, version.content));
+    await recordSettingChanges(tx, {
+      actor,
+      entity: "content_document",
+      action: "restored",
+      entityId: doc.id,
+      entityLabel: spec.label,
+      current: { restoredVersion: null },
+      changes: { restoredVersion: version.number },
+    });
+    return { revision };
+  });
+}
+
+/**
+ * Publish the code's default as a new version, and make it the draft too,
+ * replacing whatever was drafted. For a document whose default is meant to go
+ * out (an email), never the site.
+ */
+export async function resetToDefault(
+  actor: Member,
+  spec: DocumentSpec,
+  input: { note?: string | null } = {},
+): Promise<VersionSummary> {
+  if (!spec.resettable) throw new AppError(`${spec.label} has no default to go back to`);
+  await requirePublisher(actor, spec);
+  const note = cleanNote(input.note);
+  return db.transaction(async (tx) => {
+    const doc = await lockDocument(tx, actor, spec);
+    const content = spec.defaultContent();
+    const live = doc.liveVersionId ? await lockedVersion(tx, doc.liveVersionId) : null;
+    if (!live || sameContent(complete(spec, live.content), content)) {
+      throw new ConflictError(`${spec.label} already goes out as the default`);
+    }
+    const fresh = await applyToDraft(tx, actor, doc, complete(spec, doc.draft), content);
+    return insertVersion(tx, actor, spec, { ...doc, draftRevision: fresh.revision }, {
+      content,
+      kind: "reset",
+      note,
+      previous: live.number,
+    });
+  });
+}
+
+// ─────────────────────────── changes waiting ───────────────────────────
+
+export type ContentDocumentNeedsAction = { key: string; label: string; href: string };
+
+/**
+ * "The public site has changes waiting": one item per document whose draft
+ * differs from what goes out, for whoever may publish it. Split like every
+ * other list (src/lib/needs-action.ts): it is the member's own chore when they
+ * hold the permission or are an administrator the spec names, and shared when
+ * they only may because the permission is open to everyone.
+ */
+export async function listContentDocumentNeedsAction(actor: Member): Promise<NeedsAction<ContentDocumentNeedsAction>> {
+  const specs = listRegisteredDocumentSpecs();
+  const result: NeedsAction<ContentDocumentNeedsAction> = { personal: [], shared: [] };
+  if (specs.length === 0) return result;
+
+  const rows = await db
+    .select()
+    .from(contentDocument)
+    .where(and(eq(contentDocument.communityId, actor.communityId), inArray(contentDocument.key, specs.map((s) => s.key))));
+  if (rows.length === 0) return result;
+  const liveIds = rows.map((r) => r.liveVersionId).filter((id): id is string => id !== null);
+  const liveRows = liveIds.length
+    ? await db.select({ id: contentVersion.id, content: contentVersion.content }).from(contentVersion).where(inArray(contentVersion.id, liveIds))
+    : [];
+  const liveById = new Map(liveRows.map((v) => [v.id, v.content]));
+
+  for (const row of rows) {
+    const spec = specs.find((s) => s.key === row.key)!;
+    const live = row.liveVersionId ? liveById.get(row.liveVersionId) : undefined;
+    const waiting = !sameContent(complete(spec, row.draft), live ? complete(spec, live) : spec.defaultContent());
+    if (!waiting || !(await mayPublishDocument(actor, spec))) continue;
+    const item = { key: spec.key, label: spec.label, href: spec.href };
+    if (await isSharedByOpennessFor(actor, spec)) result.shared.push(item);
+    else result.personal.push(item);
+  }
+  return result;
+}
+
+// ─────────────────────────────── internals ───────────────────────────────
+
+type DocumentRow = typeof contentDocument.$inferSelect;
+
+/** Every field of the spec, from the stored content where it has one and the default where not. Unknown stored fields are dropped. */
+function complete(spec: DocumentSpec, stored: DocumentContent): DocumentContent {
+  const defaults = spec.defaultContent();
+  const out: DocumentContent = {};
+  for (const field of Object.keys(spec.fields)) {
+    out[field] = field in stored ? stored[field] : defaults[field];
+  }
+  return out;
+}
+
+/** The document's row, locked for this transaction, made from the default if this is its first change. */
+async function lockDocument(tx: Tx, actor: Member, spec: DocumentSpec): Promise<DocumentRow> {
+  await tx
+    .insert(contentDocument)
+    .values({ communityId: actor.communityId, key: spec.key, draft: spec.defaultContent(), draftUpdatedBy: actor.id })
+    .onConflictDoNothing();
+  const [row] = await tx
+    .select()
+    .from(contentDocument)
+    .where(and(eq(contentDocument.communityId, actor.communityId), eq(contentDocument.key, spec.key)))
+    .for("update");
+  return row;
+}
+
+/** Write the fields that actually differ, each with the new revision. Nothing differing changes nothing. */
+async function applyToDraft(
+  tx: Tx,
+  actor: Member,
+  doc: DocumentRow,
+  current: DocumentContent,
+  changes: DocumentContent,
+): Promise<{ revision: number; changed: string[] }> {
+  const changed = Object.keys(changes).filter((f) => !sameContent(current[f], changes[f]));
+  if (changed.length === 0) return { revision: doc.draftRevision, changed };
+  const revision = doc.draftRevision + 1;
+  const fieldRevisions = { ...doc.fieldRevisions };
+  const draft = { ...current };
+  for (const f of changed) {
+    draft[f] = changes[f];
+    fieldRevisions[f] = revision;
+  }
+  await tx
+    .update(contentDocument)
+    .set({ draft, draftRevision: revision, fieldRevisions, draftUpdatedBy: actor.id, draftUpdatedAt: new Date() })
+    .where(eq(contentDocument.id, doc.id));
+  return { revision, changed };
+}
+
+async function insertVersion(
+  tx: Tx,
+  actor: Member,
+  spec: DocumentSpec,
+  doc: DocumentRow,
+  v: { content: DocumentContent; kind: "published" | "reset"; note: string | null; previous: number | null },
+): Promise<VersionSummary> {
+  const [{ last }] = await tx
+    .select({ last: max(contentVersion.number) })
+    .from(contentVersion)
+    .where(eq(contentVersion.documentId, doc.id));
+  const number = (last ?? 0) + 1;
+  const [version] = await tx
+    .insert(contentVersion)
+    .values({
+      documentId: doc.id,
+      communityId: actor.communityId,
+      content: v.content,
+      number,
+      kind: v.kind,
+      publishedBy: actor.id,
+      note: v.note,
+    })
+    .returning();
+  await tx.update(contentDocument).set({ liveVersionId: version.id }).where(eq(contentDocument.id, doc.id));
+  await recordSettingChanges(tx, {
+    actor,
+    entity: "content_document",
+    action: v.kind,
+    entityId: doc.id,
+    entityLabel: spec.label,
+    current: { publishedVersion: v.previous, publishNote: null },
+    changes: { publishedVersion: number, publishNote: v.note ?? undefined },
+  });
+  return {
+    id: version.id,
+    number,
+    kind: v.kind,
+    publishedAt: version.publishedAt,
+    publishedBy: actor.name,
+    note: v.note,
+  };
+}
+
+async function lockedVersion(tx: Tx, id: string) {
+  const [v] = await tx.select().from(contentVersion).where(eq(contentVersion.id, id));
+  return v;
+}
+
+async function versionSummary(id: string): Promise<VersionSummary | null> {
+  const [v] = await db
+    .select({
+      id: contentVersion.id,
+      number: contentVersion.number,
+      kind: contentVersion.kind,
+      publishedAt: contentVersion.publishedAt,
+      publishedBy: member.name,
+      note: contentVersion.note,
+    })
+    .from(contentVersion)
+    .innerJoin(member, eq(member.id, contentVersion.publishedBy))
+    .where(eq(contentVersion.id, id));
+  return v ?? null;
+}
+
+async function versionContent(spec: DocumentSpec, id: string): Promise<DocumentContent | null> {
+  const [v] = await db.select({ content: contentVersion.content }).from(contentVersion).where(eq(contentVersion.id, id));
+  return v ? complete(spec, v.content) : null;
+}
+
+async function memberName(id: string, executor: typeof db | Tx = db): Promise<string | null> {
+  const [m] = await executor.select({ name: member.name }).from(member).where(eq(member.id, id));
+  return m?.name ?? null;
+}
+
+const NOTE_MAX = 500;
+
+function cleanNote(note: string | null | undefined): string | null {
+  const trimmed = (note ?? "").trim();
+  if (!trimmed) return null;
+  if (trimmed.length > NOTE_MAX) throw new AppError(`Keep the note under ${NOTE_MAX} characters`);
+  return trimmed;
+}
+
+function listWords(words: string[]): string {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
