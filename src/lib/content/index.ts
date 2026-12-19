@@ -43,7 +43,7 @@ export function renderContentText(
   fieldKey: FieldKey,
   source: string,
   values: Readonly<Record<string, string>>,
-  opts: { sections?: ReadonlySet<string>; terms?: Readonly<Record<string, string>>; baseUrl?: string } = {},
+  opts: { sections?: ReadonlySet<string>; terms?: Readonly<Record<string, string>>; baseUrl?: string; bare?: boolean } = {},
 ): string {
   const blocks = checkContent(fieldKey, source);
   const singleLine = PROFILES[getField(fieldKey).profile].singleLine;
@@ -53,6 +53,7 @@ export function renderContentText(
     sections: opts.sections,
     singleLine,
     baseUrl: opts.baseUrl,
+    bare: opts.bare,
   });
 }
 

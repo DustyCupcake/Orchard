@@ -1079,6 +1079,13 @@
       "when": 1797690521889,
       "tag": "0153_voice_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1797692307103,
+      "tag": "0154_public_site_live",
+      "breakpoints": true
     }
   ]
 }

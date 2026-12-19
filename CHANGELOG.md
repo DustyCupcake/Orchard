@@ -8,6 +8,27 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## The public site goes live (public site, slice C)
+
+Slice C of [`docs/plans/public-site-plan.md`](docs/plans/public-site-plan.md), built directly on main; migration `0154`. The published site can now be put on the internet: once it is live, `/` is the community's website for everyone.
+
+- **The live switch:** a new `public_site` table, one row per community, holding `is_live` and who last switched it and when (slice D adds the extra-pages prefix here). `setSiteLive` is for whoever may publish the site. Going live needs a published version and the module on. Taking it offline always works. Each switch is recorded in the settings history under a new `public_site` entity ("Public site: on the internet").
+- **Going live is its own step,** confirmed on the Voice tab: "Version N will be visible to anyone on the internet…". The tab now says whether the site is live, and who took it live or offline and when. A publish while live says "The site shows it now".
+- **`/`:** with the site live, it serves the published version to everyone, signed in or not. The header button reads Log in for a visitor and Dashboard for a member. Otherwise `/` is unchanged: the app's own front door, which sends a signed-in member to the dashboard, with the health check. The installed app's `start_url` is now `/dashboard`.
+- **The look:** a `SiteFrame` gives every public page (and the preview) the published voice's colours, font and button shape. The app's accent tokens are set to the same colours inside it. The header shows the logo, and the footer the public contact address.
+- **Get involved** lists each public lane that `/apply` would take an application through now, asked of the same `entryRefusal` check the form uses (`listWaysToApply`), as buttons to `/apply` and `/apply/<slug>`. With none open it shows the editors' closed-season text, or "Applications are closed right now". It always ends with a "Get in touch" link to `/inquiry`. With Recruitment off there is no list. The preview shows the same real list instead of slice B's stand-in.
+- **Photos:** publishing makes the published photos public (`SITE_DOCUMENT.onPublished`). Going live does the same for a version published before this slice. Photos only in the draft stay members-only.
+- **Search engines:** `generateMetadata` on `/` gives the site's own title, tagline and cover image (as plain text, through a new `bare` option on the content text renderer that drops emphasis marks and link addresses). `robots.txt` disallows everything unless the site is live, then allows the home page, `/apply`, `/inquiry` and what those pages load. `sitemap.xml` lists `/` and the open ways to apply.
+- **Caching:** the public pages are rendered per request. The header button depends on who is looking, and lanes open and close from many places, so a cache would need invalidating from all of them. The reads are a few small queries, and the images are served with a year-long cache.
+- Extra pages aren't linked from the live site until slice D gives them an address; the preview still shows them.
+
+Checked: `tsc`, ESLint and `next build` are clean, and the full suite passes, 3,765 tests. New `tests/public-site-live.test.ts` (11 tests) covers going live as its own step, who may do it, the module switch, public photos, plain metadata, robots, the sitemap, the manifest and the ways to apply. By hand on `next dev` against a scratch database:
+- `/` stayed the front door until going live, through the confirmation.
+- The live site showed in the theme, with Dashboard for a member and Log in for a visitor, both lanes, and the contact address.
+- `robots.txt` and the sitemap opened up.
+- A member without the permission got no switch.
+- Taking the site offline brought the front door back.
+
 ## The community's look and voice (community voice, F3)
 
 Step F3 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md), built directly on main; migration `0153`. The community now has one place for how it looks and speaks, drafted and published like the site. The first visible change: every email arrives from the community's name.

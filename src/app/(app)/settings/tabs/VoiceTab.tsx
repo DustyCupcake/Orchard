@@ -6,6 +6,9 @@ import Section from "@/components/ui/Section";
 import type { DocumentView } from "@/lib/content-documents";
 import { LIMITS, SITE_SECTIONS, type SiteContent, type SiteSectionKey } from "@/lib/public-site/document";
 import type { ViewerClock } from "@/lib/view-clock";
+import type { SiteLiveState } from "@/lib/public-site/live";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { setSiteLiveAction } from "../../public-site/actions";
 import { TERMS } from "@/lib/content/placeholders";
 import { FONTS, BUTTON_SHAPES, DEFAULT_ACCENTS, logoSrc, type VoiceContent } from "@/lib/voice/document";
 
@@ -37,6 +40,7 @@ type SiteData =
       view: DocumentView & { draft: SiteContent };
       versionCount: number;
       publishers: Publishers;
+      live: SiteLiveState;
     };
 
 export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?: string }) {
@@ -184,7 +188,7 @@ function PublicSiteSection({ data, clock }: { data: SiteData; clock: ViewerClock
     );
   }
 
-  const { view, versionCount, publishers } = data;
+  const { view, versionCount, publishers, live } = data;
   const draft = view.draft;
 
   return (
@@ -239,8 +243,52 @@ function PublicSiteSection({ data, clock }: { data: SiteData; clock: ViewerClock
             <PublishersLine publishers={publishers} mayPublish={view.mayPublish} />
           </dd>
           <dt className="text-[var(--text-muted)]">On the internet</dt>
-          <dd className="text-[var(--text-muted)]">not yet: the public pages come in a later update, and going live will be its own step</dd>
+          <dd className="text-[var(--text)]">
+            {live.isLive ? (
+              <>
+                <Tag tone="success">live</Tag> anyone opening the community&apos;s address sees the published version
+              </>
+            ) : view.live ? (
+              "no: the address still shows the app's own front page"
+            ) : (
+              "no: publish the site first, then it can go live"
+            )}
+            {live.changedBy && live.changedAt && (
+              <span className="text-[var(--text-muted)]">
+                {" "}· {live.isLive ? "taken live" : "taken offline"} by {live.changedBy}, {clock.dateTime(live.changedAt)}
+              </span>
+            )}
+          </dd>
         </dl>
+        {view.mayPublish && (live.isLive || view.live) && (
+          <div className="mt-4">
+            {live.isLive ? (
+              <ConfirmDialog
+                trigger="Take the site offline"
+                triggerClassName={BUTTON_SECONDARY}
+                title="Take the public site offline?"
+                confirmLabel="Take it offline"
+                action={setSiteLiveAction}
+                fields={{ live: "0" }}
+              >
+                Visitors will see the app&apos;s own front page with a Log in button instead. The draft and every version stay as
+                they are, and the site can go live again at any time.
+              </ConfirmDialog>
+            ) : (
+              <ConfirmDialog
+                trigger="Go live"
+                triggerClassName={BUTTON_SECONDARY}
+                title="Put the public site on the internet?"
+                confirmLabel="Go live"
+                action={setSiteLiveAction}
+                fields={{ live: "1" }}
+              >
+                Version {view.live!.number} will be visible to anyone on the internet, at the community&apos;s own address, and
+                search engines may list it. Its photos become public. After this, each publish updates the site straight away.
+              </ConfirmDialog>
+            )}
+          </div>
+        )}
       </Section>
 
       <Section id="site-home" title="Home page" description="The sections, in the order the page shows them.">

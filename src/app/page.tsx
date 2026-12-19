@@ -1,15 +1,52 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { healthCheck } from "@/db/schema";
 import { getCurrentMember } from "@/lib/session";
 import { getOrCreateCommunity } from "@/lib/community";
+import { getLiveSite } from "@/lib/public-site/live";
+import { siteDescription, siteTitle } from "@/lib/public-site/metadata";
 import { BUTTON_PRIMARY } from "@/components/ui/kit";
 import CommunityLogo from "@/components/CommunityLogo";
+import { LiveSiteHome } from "@/components/public-site/LiveSite";
 
-// DB access must happen per-request, not be baked in at build time.
+// DB access must happen per-request, not be baked in at build time. The
+// public site is rendered per request too (public-site plan §8): its header
+// button depends on who is looking, and its lanes open and close from many
+// places, so there is nothing a cache could hold that wouldn't need
+// invalidating from all of them. The reads are a handful of small queries,
+// and its images are served with a year-long cache.
 export const dynamic = "force-dynamic";
+
+const liveSite = cache(async () => {
+  const community = await getOrCreateCommunity();
+  return { community, live: await getLiveSite(community.id) };
+});
+
+// The site's own title, description and cover image when it is live (§8).
+// Otherwise the root layout's metadata stands.
+export async function generateMetadata(): Promise<Metadata> {
+  const { live } = await liveSite();
+  if (!live) return {};
+  const title = siteTitle(live);
+  const description = siteDescription(live);
+  const cover = live.site.intro.coverImageId ? live.images.get(live.site.intro.coverImageId) : null;
+  return {
+    title,
+    description,
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      title,
+      description,
+      siteName: live.communityName,
+      images: cover ? [{ url: cover.src }] : undefined,
+    },
+  };
+}
 
 async function getStatus() {
   try {
@@ -37,13 +74,18 @@ async function getStatus() {
 // Someone who is already logged in never sees it: the front door is for
 // people who aren't in yet, and a "Continue as …" button in front of
 // the dashboard was a click that asked them nothing.
+//
+// Once the community's public site is live (public-site plan §3.1), `/` is
+// that site instead, for everyone: a signed-in member sees it too, with a
+// Dashboard button where a visitor sees Log in.
 export default async function Home() {
-  const currentMember = await getCurrentMember();
+  const [{ community, live }, currentMember] = await Promise.all([liveSite(), getCurrentMember()]);
+  if (live) return <LiveSiteHome live={live} signedIn={Boolean(currentMember)} />;
   if (currentMember) {
     redirect("/dashboard");
   }
 
-  const [status, community] = await Promise.all([getStatus(), getOrCreateCommunity()]);
+  const status = await getStatus();
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-6 py-16">

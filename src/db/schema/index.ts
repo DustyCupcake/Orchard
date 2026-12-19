@@ -74,3 +74,4 @@ export * from "./branch-permission-module";
 export * from "./agent";
 export * from "./content-document";
 export * from "./stored-file";
+export * from "./public-site";

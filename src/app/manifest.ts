@@ -41,7 +41,9 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     name,
     short_name: name,
     description: "Task-based, distributed-effort coordination.",
-    start_url: "/",
+    // The installed app opens on the dashboard, never on the public site
+    // (public-site plan §3.1): only members install it.
+    start_url: "/dashboard",
     scope: "/",
     display: "standalone",
     background_color: "#f7f5f0",

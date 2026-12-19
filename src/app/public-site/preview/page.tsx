@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SiteHome } from "@/components/public-site/SiteView";
-import { PreviewFrame, previewContext } from "./Frame";
+import { PreviewFrame } from "./Frame";
 import { loadPreview } from "./load";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +10,7 @@ export const metadata: Metadata = { title: "Preview of the public site", robots:
 // the live site will use (docs/plans/public-site-plan.md §9). Members only.
 export default async function PublicSitePreview({ searchParams }: { searchParams: Promise<{ version?: string }> }) {
   const { version } = await searchParams;
-  const { community, site, label, images, terms, versionQuery } = await loadPreview(version);
-  const ctx = previewContext(community.name, images, versionQuery, terms);
+  const { site, label, ctx } = await loadPreview(version);
   return (
     <PreviewFrame label={label} site={site} ctx={ctx}>
       <SiteHome site={site} ctx={ctx} />

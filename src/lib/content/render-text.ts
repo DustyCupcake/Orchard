@@ -18,6 +18,9 @@ export type RenderValues = {
   // Where a path on this site lives, for a face read outside the site (an
   // email): "/apply" becomes "https://…/apply". Left out, paths stay paths.
   baseUrl?: string;
+  // Words only, for a page title or a description in a search result: no
+  // emphasis marks, and a link is its label without its address.
+  bare?: boolean;
 };
 
 function valueOf(key: string, opts: RenderValues): string {
@@ -40,16 +43,16 @@ function inline(nodes: Inline[], opts: RenderValues): string {
         case "text":
           return n.text;
         case "strong":
-          return `*${inline(n.children, opts)}*`;
+          return opts.bare ? inline(n.children, opts) : `*${inline(n.children, opts)}*`;
         case "em":
-          return `_${inline(n.children, opts)}_`;
+          return opts.bare ? inline(n.children, opts) : `_${inline(n.children, opts)}_`;
         case "placeholder":
           return valueOf(n.key, opts);
         case "term":
           return opts.terms[n.key] ?? n.key;
         case "link": {
           const label = inline(n.children, opts);
-          const href = hrefOf(n.target, opts);
+          const href = opts.bare ? null : hrefOf(n.target, opts);
           if (!href) return label;
           return label === href ? href : `${label} (${href})`;
         }

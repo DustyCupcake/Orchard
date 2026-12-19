@@ -147,7 +147,7 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
   community_task_curation:
     "The same as Task curation, except the branch never narrows it. Placed in an event, it curates that event; left outside one, it curates the whole community at once — the option for a small event that doesn't need a curator per branch.",
   public_site:
-    "Publishes the public website, restores earlier versions and removes a photo for consent. Any member can edit the draft without it.",
+    "Publishes the public website, takes it live or offline, restores earlier versions and removes a photo for consent. Any member can edit the draft without it.",
   voice:
     "Drafts and publishes the community's look and voice: its colours and logos, the name its emails come from, its contact address and its own words. Admins can always do this.",
 };

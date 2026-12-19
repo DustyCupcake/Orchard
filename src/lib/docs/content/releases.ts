@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-19",
+    title: "Put your public website on the internet",
+    summary:
+      "Once the public site is published, whoever can publish it can now take it live: the community's address then shows the website to everyone.",
+    points: [
+      "Going live is its own step under Settings → Voice, and can be undone with Take the site offline.",
+      "Members see the same site, with a Dashboard button where visitors see Log in. The installed app still opens on the dashboard.",
+      "The site wears the community's colours, font and button shape, and shows its logo and contact address.",
+      "Get involved lists the ways to apply that are open right now, and says so when applications are closed.",
+    ],
+    source: "The public site goes live (public site, slice C)",
+  },
+  {
+    date: "2026-12-19",
     title: "Emails now come from your community",
     summary:
       "Settings → Voice has a new Look and voice section: the community's colours and logos, the name its emails come from, its contact address and its own words for things, drafted and then published.",

@@ -50,6 +50,7 @@ import VoiceTab, { type VoiceTabData } from "./tabs/VoiceTab";
 import { describeSitePublishers, getSiteDocument, SITE_DOCUMENT } from "@/lib/public-site";
 import { describePublishers, listVersions } from "@/lib/content-documents";
 import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
+import { getSiteLiveState } from "@/lib/public-site/live";
 import { getViewerClock } from "@/lib/view-clock";
 import { listCommunityAgentTokens } from "@/lib/agents/tokens";
 
@@ -332,12 +333,13 @@ export default async function SettingsPage({
             communityName: communityRow.name,
           };
           if (!isModuleEnabled(communityRow, "public_site")) return { look, site: { moduleOn: false as const }, clock };
-          const [view, versions, publishers] = await Promise.all([
+          const [view, versions, publishers, liveState] = await Promise.all([
             getSiteDocument(viewing),
             listVersions(viewing, SITE_DOCUMENT),
             describeSitePublishers(viewing.communityId),
+            getSiteLiveState(viewing.communityId),
           ]);
-          return { look, site: { moduleOn: true as const, view, versionCount: versions.length, publishers }, clock };
+          return { look, site: { moduleOn: true as const, view, versionCount: versions.length, publishers, live: liveState }, clock };
         })()
       : null;
 

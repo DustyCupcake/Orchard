@@ -323,6 +323,7 @@ const FIELD_LABEL: Record<string, string> = {
   publishNote: "note",
   restoredVersion: "restored version",
   redaction: "removed",
+  isLive: "on the internet",
 };
 
 export function fieldLabel(field: string): string {

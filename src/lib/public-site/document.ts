@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { community } from "@/db/schema";
+import { community, storedFile } from "@/db/schema";
 import { getField } from "../content/fields";
 import { isSafeHref, parseContent } from "../content/parse";
 import { defineDocument, sameContent, type DocumentField } from "../content-documents/spec";
@@ -244,7 +244,24 @@ export const SITE_DOCUMENT = defineDocument({
     const [row] = await db.select({ modulesEnabled: community.modulesEnabled }).from(community).where(eq(community.id, actor.communityId));
     return Boolean(row) && isModuleEnabled(row, "public_site");
   },
+  // A published photo becomes public (slice C, §5.3): anyone can then load
+  // it, so the live site can show it. A photo only in the draft stays
+  // members-only until it is published. Making the photos of a version
+  // public before the site is live costs nothing: an id can't be guessed.
+  onPublished: async (tx, communityId, content) => {
+    await makeSiteFilesPublic(tx, communityId, content);
+  },
 });
+
+/** Makes every file a site content names public. */
+export async function makeSiteFilesPublic(tx: Pick<typeof db, "update">, communityId: string, content: Record<string, unknown>) {
+  const ids = siteFileIds(content);
+  if (ids.length === 0) return;
+  await tx
+    .update(storedFile)
+    .set({ visibility: "public" })
+    .where(and(eq(storedFile.communityId, communityId), inArray(storedFile.id, ids)));
+}
 
 /** Every stored file a site content names, in order of appearance. */
 export function siteFileIds(content: Partial<SiteContent> | Record<string, unknown>): string[] {

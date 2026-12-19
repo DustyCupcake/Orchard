@@ -1,15 +1,19 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import CommunityLogo from "@/components/CommunityLogo";
 import { ContentView } from "@/components/content/ContentView";
 import { getField } from "@/lib/content/fields";
 import { parseContent } from "@/lib/content/parse";
 import { defaultTerms } from "@/lib/content/placeholders";
 import type { ExtraPage, SiteContent } from "@/lib/public-site/document";
+import { logoSrc, type VoiceContent } from "@/lib/voice/document";
+import { resolveTheme, themeStyle } from "@/lib/voice/theme";
 
 // The public site, drawn from its content (docs/plans/public-site-plan.md §4).
-// The preview uses it now and the live site will in slice C, so a draft looks
-// in the preview exactly as it will to a visitor. It reads nothing but the
-// content it is given and the community's name (§7.2: nothing about members).
+// The preview and the live site (slice C, at `/`) both use it, so a draft
+// looks in the preview exactly as it will to a visitor. It reads nothing but
+// the content it is given, the community's name and its published look and
+// voice (§7.2: nothing about members).
 //
 // It is not inside the app's shell: a visitor sees a website, not Orchard.
 
@@ -19,10 +23,12 @@ export type SiteViewContext = {
   terms?: Record<string, string>;
   /** An image's served copies: `src` and a `srcSet` of the copies it has. Null if it is gone. */
   image: (fileId: string) => { src: string; srcSet: string } | null;
-  /** The link to an extra page. */
-  pageHref: (page: ExtraPage) => string;
-  /** Under "Get involved": the open ways to apply, filled in by the live site (slice C). */
-  getInvolvedExtra?: ReactNode;
+  /** The link to an extra page; null while extra pages have no address (slice D). */
+  pageHref: (page: ExtraPage) => string | null;
+  /** The published look and voice: colours, font, buttons, logo, contact address. */
+  voice: VoiceContent;
+  /** Under "Get involved": the open ways to apply (§7.1), or null with the Recruitment module off. */
+  ways: { name: string; href: string }[] | null;
   /** The top-right button: Log in or Dashboard. */
   headerAction?: ReactNode;
 };
@@ -73,11 +79,46 @@ function SiteSection({ id, title, children }: { id: string; title: string; child
   );
 }
 
+/**
+ * The element every public page is drawn in: the voice's colours, font and
+ * button shape as CSS custom properties (community-voice plan §3.4). The app's
+ * own accent tokens are set to the same colours inside it, so links and
+ * focus rings follow the community's look too.
+ */
+export function SiteFrame({ voice, children, className }: { voice: VoiceContent; children: ReactNode; className?: string }) {
+  const theme = resolveTheme(voice);
+  const style = {
+    ...themeStyle(theme),
+    "--accent-1": theme.primary,
+    "--accent-1-fg": theme.primaryText,
+    "--accent-2": theme.secondary,
+    // The app's own font keeps its display face for headings; a chosen font
+    // is used for everything.
+    ...(voice.font === "system" ? {} : { "--font-display": theme.fontStack }),
+    fontFamily: theme.fontStack,
+  } as CSSProperties;
+  return (
+    <div style={style} className={`min-h-screen bg-[var(--bg)] ${className ?? ""}`}>
+      {children}
+    </div>
+  );
+}
+
+/** A button in the community's look: its colour, the text colour chosen for contrast, and its shape. */
+export const SITE_BUTTON =
+  "inline-flex items-center px-4 py-2 text-[length:var(--text-body)] font-medium no-underline bg-[var(--site-accent)] text-[var(--site-accent-fg)] rounded-[var(--site-radius)] hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--site-accent)]";
+
 export function SiteHeader({ ctx }: { ctx: SiteViewContext }) {
+  const light = logoSrc(ctx.voice.logos.light);
+  const dark = logoSrc(ctx.voice.logos.dark);
   return (
     <header className="flex items-center justify-between gap-4 border-b border-[var(--border)] px-6 py-4 md:px-12">
       <Link href="/" className="font-[family-name:var(--font-display)] text-[length:var(--text-title)] font-semibold text-[var(--text)]">
-        {ctx.communityName}
+        {light || dark ? (
+          <CommunityLogo name={ctx.communityName} logoUrl={light} logoUrlDark={dark} className="h-9 w-auto max-w-[240px] object-contain" />
+        ) : (
+          ctx.communityName
+        )}
       </Link>
       {ctx.headerAction}
     </header>
@@ -85,15 +126,30 @@ export function SiteHeader({ ctx }: { ctx: SiteViewContext }) {
 }
 
 export function SiteFooter({ site, ctx }: { site: SiteContent; ctx: SiteViewContext }) {
+  const pages = site.pages.flatMap((p) => {
+    const href = ctx.pageHref(p);
+    return href ? [{ ...p, href }] : [];
+  });
+  const address = ctx.voice.contactAddress.trim();
   return (
     <footer className="mt-16 border-t border-[var(--border)] px-6 py-8 text-[length:var(--text-meta)] text-[var(--text-muted)] md:px-12">
-      <p>{ctx.communityName}</p>
-      {site.pages.length > 0 && (
+      <p>
+        {ctx.communityName}
+        {address && (
+          <>
+            {" · "}
+            <a href={`mailto:${address}`} className="underline">
+              {address}
+            </a>
+          </>
+        )}
+      </p>
+      {pages.length > 0 && (
         <nav aria-label="More about us" className="mt-2">
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
-            {site.pages.map((p) => (
+            {pages.map((p) => (
               <li key={p.id}>
-                <Link href={ctx.pageHref(p)} className="underline">
+                <Link href={p.href} className="underline">
                   {p.title}
                 </Link>
               </li>
@@ -170,7 +226,7 @@ export function SiteHome({ site, ctx }: { site: SiteContent; ctx: SiteViewContex
       {!getInvolved.hidden && (
         <SiteSection id="get-involved" title="Get involved">
           <Text source={getInvolved.text} field="site.section" ctx={ctx} />
-          {ctx.getInvolvedExtra && <div className="mt-4">{ctx.getInvolvedExtra}</div>}
+          <WaysToApply closedText={getInvolved.closedText} ctx={ctx} />
         </SiteSection>
       )}
 
@@ -190,6 +246,42 @@ export function SiteHome({ site, ctx }: { site: SiteContent; ctx: SiteViewContex
           )}
         </SiteSection>
       )}
+    </div>
+  );
+}
+
+/**
+ * The open ways to apply, each a button to its application form; with none
+ * open, the editors' text for that (or a plain line), and in every case a way
+ * to get in touch (§7.1).
+ */
+function WaysToApply({ closedText, ctx }: { closedText: string; ctx: SiteViewContext }) {
+  const ways = ctx.ways;
+  return (
+    <div className="mt-5 flex flex-col gap-4">
+      {ways && ways.length > 0 ? (
+        <ul className="flex flex-wrap gap-3">
+          {ways.map((w) => (
+            <li key={w.href}>
+              <Link href={w.href} className={SITE_BUTTON}>
+                {ways.length === 1 ? "Apply" : w.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : ways ? (
+        closedText.trim() ? (
+          <Text source={closedText} field="site.section" ctx={ctx} />
+        ) : (
+          <p className="text-[var(--text)]">Applications are closed right now.</p>
+        )
+      ) : null}
+      <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
+        {ways && ways.length > 0 ? "Questions first? " : ""}
+        <Link href="/inquiry" className="text-[var(--accent-1)] underline">
+          Get in touch
+        </Link>
+      </p>
     </div>
   );
 }

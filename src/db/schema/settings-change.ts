@@ -52,6 +52,9 @@ export const settingsChangeEntityEnum = pgEnum("settings_change_entity", [
   // (docs/plans/community-voice-plan.md §3.10). Drafting is not recorded here:
   // the document keeps who changed its draft last.
   "content_document",
+  // The public site went live or was taken offline
+  // (docs/plans/public-site-plan.md §6). Slice D's extra-pages prefix too.
+  "public_site",
 ]);
 
 // One row per changed FIELD, not per save. A save that touches six columns is

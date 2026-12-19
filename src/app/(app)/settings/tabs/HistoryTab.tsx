@@ -30,6 +30,7 @@ const ENTITY_LABEL: Record<string, string> = {
   agent_access: "Connected agents",
   task_structure: "Task structure",
   content_document: "Published",
+  public_site: "Public site",
 };
 
 const ENTITY_ORDER = [
@@ -49,6 +50,7 @@ const ENTITY_ORDER = [
   "agent_access",
   "task_structure",
   "content_document",
+  "public_site",
 ];
 
 // A content document's rows say what happened to it, not "changed 2 settings".

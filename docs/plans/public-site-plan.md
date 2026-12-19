@@ -4,7 +4,7 @@
 into main 2026-12-19, as migration `0151` (it was `0132` until it was rebased onto main after the voice plan's F1 and
 F2); see "Slice A as built" at the end. **Slice B (content and editor) built 2026-12-19** on `feat/public-site-b`,
 migration `0152`; see "Slice B as built". The voice plan's F3 followed (the theme, contact address and sender the site
-will wear). C (public rendering) is next; D and E not started. Restores Module 1 of the original platform spec
+wears). **Slice C (public rendering) built 2026-12-19** on main, migration `0154`; see "Slice C as built". D is next; D and E not started. Restores Module 1 of the original platform spec
 ([`archive/peach-please-platform-spec_v0.5.md`](archive/peach-please-platform-spec_v0.5.md) §Modules, "Public site:
 who we are, contact, 'get involved' → application"). It was lost when the spec became generic, and nothing has replaced
 it. Supersedes nothing in the current spec. Moving Peach Please to its new domain is not part of this plan: see
@@ -416,4 +416,26 @@ Built as §4, §6 and §9 describe, on the voice plan's content documents, with 
   published version. The Get involved lane list and the header's Log in button are stand-ins until C.
 - **Images:** the renderer builds `srcset` from each file's real variants (`siteImageSources`), since a small upload
   has no 1600 px copy. Files stay `members` until slice C makes the published ones public.
+
+## Slice C as built
+
+Built as §3.1, §7 and §8 describe, with these details:
+
+- **The `public_site` row** holds only `is_live` and who last switched it and when; slice D adds the prefix columns
+  it needs. No row means not live. Switching is `setSiteLive` (`src/lib/public-site/live.ts`), recorded in the
+  settings history as the new `public_site` entity.
+- **What `/` reads** is `getLiveSite`: null unless the module is on, the site is live and a version is published; then
+  the published content, the published look and voice (F3), the image sources and the open ways to apply. With null,
+  `/` is the old front door, health check included.
+- **The theme** comes from the voice: `SiteFrame` sets `--site-*` and the app's accent tokens, and the font. The
+  header shows the logo, the footer the voice's public contact address. The preview wears it too.
+- **Get involved** uses `listWaysToApply`: the public lanes `/apply` would take now (`listPublicLanes` with no event,
+  then `entryRefusal`), the first at `/apply` and the others at `/apply/<slug>`. The editors' `closedText` shows when
+  none is open. "Get in touch" always links to `/inquiry`.
+- **Caching (§8):** none in front of the pages. They are rendered per request because the header button depends on
+  the visitor, and lanes open and close from many places that would all have to invalidate a cache. Revisit if a busy
+  site needs it. Images already carry a year-long immutable cache.
+- **Photos** become public when a version naming them is published, and on going live for older versions.
+- **Metadata** uses a new `bare` option on `renderContentText`: words only, for titles and descriptions.
+- **Extra pages** are not linked from the live site until slice D gives them their prefix and route.
 

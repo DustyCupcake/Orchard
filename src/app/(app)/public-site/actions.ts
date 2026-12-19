@@ -10,6 +10,7 @@ import {
   restoreVersion,
 } from "@/lib/content-documents";
 import { AppError } from "@/lib/errors";
+import { getSiteLiveState, setSiteLive } from "@/lib/public-site/live";
 import {
   deleteSitePage,
   purgeSiteImage,
@@ -181,7 +182,23 @@ export async function publishAction(form: FormData) {
     redirect(`/public-site/publish?error=${encodeURIComponent(message)}`);
   }
   changed();
-  redirect("/settings?tab=voice&notice=site_published");
+  const { isLive } = await getSiteLiveState(actor.communityId);
+  redirect(`/settings?tab=voice&notice=${isLive ? "site_published_live" : "site_published"}`);
+}
+
+/** Takes the site live or offline (public-site plan §6), after the editor's confirmation. */
+export async function setSiteLiveAction(form: FormData) {
+  const actor = await requireWriteMember();
+  const live = text(form, "live") === "1";
+  try {
+    await setSiteLive(actor, live);
+  } catch (err) {
+    const message = err instanceof AppError ? err.message : "The site couldn't be switched";
+    redirect(`/settings?tab=voice&error=${encodeURIComponent(message)}#public-site`);
+  }
+  changed();
+  revalidatePath("/");
+  redirect(`/settings?tab=voice&notice=${live ? "site_live" : "site_offline"}`);
 }
 
 export async function restoreAction(form: FormData) {
