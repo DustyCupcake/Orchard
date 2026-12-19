@@ -88,6 +88,7 @@ describe("getPersonalFeed", () => {
       // Kitchen's own needs-action surface (docs/plans/archive/food-drinks-module-plan.md's
       // D2/D5) — empty here because this member holds no kitchen grant.
       kitchenNeedsAction: { personal: [], shared: [] },
+      contentDocumentNeedsAction: { personal: [], shared: [] },
       pendingNominations: [],
       expiredNominations: [],
       // The Communication Inbox surfaces, added when the feed became

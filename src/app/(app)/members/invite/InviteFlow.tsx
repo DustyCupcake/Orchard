@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useState } from "react";
-import { MessageFields, MessagePreview, type MergeField } from "@/components/MessageFields";
+import { MessageFields, MessagePreview } from "@/components/MessageFields";
 import { Field } from "@/components/ui/Form";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, Tag } from "@/components/ui/kit";
@@ -22,7 +22,10 @@ import { reviewInvitesAction, sendInvitesAction, type ReviewResult, type SendRes
 type Props = {
   subjectDefault: string;
   bodyDefault: string;
-  mergeFields: MergeField[];
+  // Real values for the preview where the page knows them: the community, the writer.
+  sampleValues: Record<string, string>;
+  // The site's public address, for links to its pages in the email preview.
+  baseUrl: string;
   expiryChoices: { days: number; label: string }[];
   expiryDefault: number;
   maxPerSend: number;
@@ -89,7 +92,12 @@ function Flow({ startAgain, ...props }: Props & { startAgain: () => void }) {
             subjectDefault={props.subjectDefault}
             bodyDefault={props.bodyDefault}
             bodyRows={11}
-            mergeFields={props.mergeFields}
+            content={{
+              subject: "member_invite.subject",
+              body: "member_invite.body",
+              sampleValues: props.sampleValues,
+              baseUrl: props.baseUrl,
+            }}
           />
 
           <Field id="invite-expiry" label="How long the links work">

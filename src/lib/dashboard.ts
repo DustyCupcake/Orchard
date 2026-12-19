@@ -31,6 +31,7 @@ import { getEventClocks } from "./cycles/time-zone";
 import { listMySignupsWithOccurrence, listShiftCoordinatorNeedsAction } from "./shifts";
 import { listConflictNeedsAction } from "./conflict";
 import { listKitchenNeedsAction } from "./kitchen";
+import { listContentDocumentNeedsAction } from "./content-documents";
 import { listTierRequestsToConfirm } from "./tier-requests";
 import { listMyExpiredNominations, listMyPendingNominations } from "./tasks";
 
@@ -300,6 +301,9 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
   const kitchenNeedsAction = isModuleEnabled(communityRow, "kitchen")
     ? await listKitchenNeedsAction(actor)
     : { personal: [], shared: [] };
+  // "The public site has changes waiting": a draft that differs from what goes
+  // out, for whoever may publish it (docs/plans/community-voice-plan.md §3.10).
+  const contentDocumentNeedsAction = await listContentDocumentNeedsAction(actor);
 
   // Core, not module-gated — task nomination is part of ordinary task
   // coordination, same footing as claim/release itself. See
@@ -389,6 +393,7 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
     conflictNeedsAction,
     tierRequestsToConfirm,
     kitchenNeedsAction,
+    contentDocumentNeedsAction,
     pendingNominations,
     expiredNominations,
     inboxUnansweredQuestions,

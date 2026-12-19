@@ -32,6 +32,7 @@ import {
   revokeMemberInvite,
   sendMemberInvites,
 } from "@/lib/member-invites";
+import { ContentError } from "@/lib/content";
 import { admitArrival, closeArrival, createAdmissionArrival } from "@/lib/recruitment/admission";
 import { publicAppUrl } from "@/lib/public-url";
 import { describeChange } from "@/lib/settings/history";
@@ -178,28 +179,58 @@ describe("parseInviteRecipients", () => {
 });
 
 describe("renderMemberInviteMessage", () => {
-  const values = { name: "Alice", sender: "Toby", community: "The Haven", link: "https://x.test/member-invite/abc" };
+  const values = { name: "Alice", writer: "Toby", community: "The Haven", link: "https://x.test/member-invite/abc" };
+  const render = (body: string, v = values, subject = "Hi") => renderMemberInviteMessage({ subject, body }, v);
 
   it("merges the four fields, everywhere they appear", () => {
-    expect(renderMemberInviteMessage("Hi {name}, {sender} at {community}: {link} {link}", values)).toBe(
+    expect(render("Hi {name}, {writer} at {community}: {link} {link}").text).toBe(
       "Hi Alice, Toby at The Haven: https://x.test/member-invite/abc https://x.test/member-invite/abc",
+    );
+    expect(render("{link}", values, "{writer} invites {name} to {community}").subject).toBe(
+      "Toby invites Alice to The Haven",
     );
   });
 
   it("says 'there' when no name was given", () => {
-    expect(renderMemberInviteMessage("Hello {name},", { ...values, name: null })).toBe("Hello there,");
-    expect(renderMemberInviteMessage("Hello {name},", { ...values, name: "  " })).toBe("Hello there,");
+    expect(render("Hello {name}, {link}", { ...values, name: null as unknown as string }).text).toBe("Hello there, https://x.test/member-invite/abc");
+    expect(render("Hello {name}, {link}", { ...values, name: "  " }).text).toBe("Hello there, https://x.test/member-invite/abc");
   });
 
-  it("merges in one pass, so a value is never scanned for more fields, and leaves other braces alone", () => {
-    expect(renderMemberInviteMessage("{name} {unknown} {{link}}", { ...values, name: "{link}" })).toBe(
-      "{link} {unknown} {https://x.test/member-invite/abc}",
+  it("puts values in after reading the text, so a value is never read as a placeholder or markup", () => {
+    expect(render("{name} {link}", { ...values, name: "{link} **[x](javascript:y)**" }).text).toBe(
+      "{link} **[x](javascript:y)** https://x.test/member-invite/abc",
     );
   });
 
-  it("has a default text that carries every field it needs", () => {
+  it("keeps a subject on one line whatever a name holds", () => {
+    expect(render("{link}", { ...values, name: "Al\r\nBcc: x@y" }, "Hi {name}").subject).toBe("Hi Al Bcc: x@y");
+  });
+
+  it("refuses an unknown placeholder, names {sender} by its new name, and takes \\{ for a brace", () => {
+    expect(() => render("{unknown} {link}")).toThrow(ContentError);
+    expect(() => render("{sender} {link}")).toThrow(/\{sender\} is called \{writer\} now/);
+    expect(render("\\{name} {link}").text).toBe("{name} https://x.test/member-invite/abc");
+  });
+
+  it("has a default text that carries every field it needs, and reads as it did before the content format", () => {
     expect(DEFAULT_MEMBER_INVITE_BODY).toContain("{link}");
     expect(DEFAULT_MEMBER_INVITE_SUBJECT).toContain("{community}");
+    const rendered = renderMemberInviteMessage(
+      { subject: DEFAULT_MEMBER_INVITE_SUBJECT, body: DEFAULT_MEMBER_INVITE_BODY },
+      { ...values, name: "Dana" },
+    );
+    expect(rendered.subject).toBe("Toby is inviting you to The Haven");
+    expect(rendered.text).toBe(
+      [
+        "Hello Dana,",
+        "",
+        "Toby is inviting you to create your account on The Haven's platform. You're already part of the community, and this link takes you straight to making your account:",
+        "",
+        "https://x.test/member-invite/abc",
+        "",
+        "It's your own link, made for this email address, so please don't forward it. It works once.",
+      ].join("\n"),
+    );
   });
 });
 
@@ -281,7 +312,7 @@ describe("sending", () => {
     const { alice, community: c } = await createFixtures();
     const result = await sendMemberInvites(alice, {
       raw: "Dana <dana@example.com>, erin@example.com",
-      subject: "{sender} invites {name} to {community}",
+      subject: "{writer} invites {name} to {community}",
       body: "Hi {name}: {link}",
       expiresInDays: 7,
     });

@@ -1,0 +1,103 @@
+import { PLACEHOLDERS } from "./placeholders";
+import { PROFILES, type ProfileKey } from "./profiles";
+
+// Every field anybody writes in, declared once: which profile it uses, which
+// placeholders it offers, which of those it can't do without, and which
+// optional sections it has. Kept by name so a page can hand the editor a plain
+// string, and so the server checks what was typed against exactly the field the
+// browser showed (docs/plans/community-voice-plan.md §3.1, §3.3, §3.9).
+
+export type FieldPlaceholder = {
+  key: string;
+  // Said more precisely than the registry's general meaning, where it helps.
+  meaning?: string;
+};
+
+export type FieldRequirement = {
+  key: string;
+  // Why it can't be left out, said to whoever left it out.
+  why: string;
+};
+
+export type FieldSpec = {
+  key: string;
+  // How the field is named in a problem: "the message", "the subject".
+  label: string;
+  profile: ProfileKey;
+  placeholders: readonly FieldPlaceholder[];
+  required?: readonly FieldRequirement[];
+  sections?: readonly string[];
+};
+
+const SPECS = [
+  {
+    key: "member_invite.subject",
+    label: "the subject",
+    profile: "line",
+    placeholders: [
+      { key: "name", meaning: "their name, or “there” if you didn’t give one" },
+      { key: "writer" },
+      { key: "community" },
+    ],
+  },
+  {
+    key: "member_invite.body",
+    label: "the message",
+    profile: "message",
+    placeholders: [
+      { key: "name", meaning: "their name, or “there” if you didn’t give one" },
+      { key: "writer" },
+      { key: "community" },
+      { key: "link", meaning: "their personal link — required" },
+    ],
+    required: [{ key: "link", why: "or nobody gets their personal link" }],
+  },
+] as const satisfies readonly FieldSpec[];
+
+export type FieldKey = (typeof SPECS)[number]["key"];
+
+export const FIELDS: Readonly<Record<FieldKey, FieldSpec>> = Object.fromEntries(
+  SPECS.map((s): [FieldKey, FieldSpec] => [s.key, s]),
+) as Record<FieldKey, FieldSpec>;
+
+export function isFieldKey(key: string): key is FieldKey {
+  return Object.hasOwn(FIELDS, key);
+}
+
+export function getField(key: FieldKey): FieldSpec {
+  return FIELDS[key];
+}
+
+/** The placeholders a field offers, with what each means there, in the field's order. */
+export function placeholdersFor(spec: FieldSpec) {
+  return spec.placeholders.map((p) => {
+    const def = PLACEHOLDERS.get(p.key);
+    if (!def) throw new Error(`Field ${spec.key} offers an unknown placeholder {${p.key}}`);
+    return { ...def, meaning: p.meaning ?? def.meaning };
+  });
+}
+
+/** Sample values for every placeholder a field offers, for previews. */
+export function sampleValuesFor(spec: FieldSpec): Record<string, string> {
+  return Object.fromEntries(placeholdersFor(spec).map((p) => [p.key, p.sample]));
+}
+
+/**
+ * The declarations are checked once, so a field can't offer a placeholder its
+ * profile forbids (a private one on a public page) and then rely on nobody
+ * typing it. Run by the tests over every field.
+ */
+export function fieldDeclarationProblems(spec: FieldSpec): string[] {
+  const problems: string[] = [];
+  const profile = PROFILES[spec.profile];
+  for (const p of spec.placeholders) {
+    const def = PLACEHOLDERS.get(p.key);
+    if (!def) problems.push(`${spec.key}: unknown placeholder {${p.key}}`);
+    else if (profile.publicOnly && !def.public) problems.push(`${spec.key}: {${p.key}} isn't public`);
+  }
+  for (const r of spec.required ?? []) {
+    if (!spec.placeholders.some((p) => p.key === r.key)) problems.push(`${spec.key}: requires {${r.key}} without offering it`);
+  }
+  if ((spec.sections?.length ?? 0) > 0 && !profile.sections) problems.push(`${spec.key}: sections in a ${profile.key} field`);
+  return problems;
+}

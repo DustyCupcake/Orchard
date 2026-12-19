@@ -249,6 +249,19 @@ async function ModuleNeedsActionSections({
           )}
         </FeedSection>
       )}
+
+      {pick(feed.contentDocumentNeedsAction).length > 0 && (
+        <FeedSection title="Changes waiting to be published" shared={shared}>
+          {pick(feed.contentDocumentNeedsAction).map((d) => (
+            <FeedRow
+              key={d.key}
+              href={d.href}
+              title={`${d.label} has changes waiting`}
+              tag={<Tag tone="warning">draft awaiting publish</Tag>}
+            />
+          ))}
+        </FeedSection>
+      )}
     </>
   );
 }
@@ -356,7 +369,8 @@ export default async function DashboardPage({
     feed.eventSchedulingNeedsAction.shared.length > 0 ||
     feed.shiftCoordinatorNeedsAction.shared.length > 0 ||
     feed.conflictNeedsAction.shared.length > 0 ||
-    feed.kitchenNeedsAction.shared.length > 0;
+    feed.kitchenNeedsAction.shared.length > 0 ||
+    feed.contentDocumentNeedsAction.shared.length > 0;
 
   const hasFeedItems =
     feed.pendingJoinRequests.length > 0 ||
@@ -376,6 +390,7 @@ export default async function DashboardPage({
     feed.myShiftsNeedingCompletion.length > 0 ||
     feed.conflictNeedsAction.personal.length > 0 ||
     feed.kitchenNeedsAction.personal.length > 0 ||
+    feed.contentDocumentNeedsAction.personal.length > 0 ||
     feed.expiredNominations.length > 0 ||
     hasSharedModuleNeedsAction;
   const now = requestTime();

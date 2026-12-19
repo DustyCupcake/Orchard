@@ -319,6 +319,9 @@ const FIELD_LABEL: Record<string, string> = {
   invitationsSent: "invitations sent",
   notDelivered: "invitations not delivered",
   isActive: "active",
+  publishedVersion: "published version",
+  publishNote: "note",
+  restoredVersion: "restored version",
 };
 
 export function fieldLabel(field: string): string {
@@ -364,6 +367,19 @@ export function describeChange(
   if (row.action === "sent" && typeof row.newValue === "number" && SENT_COUNT_WORDS[row.field]) {
     const [one, many] = SENT_COUNT_WORDS[row.field];
     return `${row.newValue} ${row.newValue === 1 ? one : many}`;
+  }
+  // A content document (§3.10 of the community-voice plan): what was published,
+  // restored or reset, by its version number, and the publisher's note.
+  if (row.field === "publishedVersion" && typeof row.newValue === "number") {
+    return row.action === "reset"
+      ? `reset to the default, as version ${row.newValue}`
+      : `version ${row.newValue} published`;
+  }
+  if (row.field === "restoredVersion" && typeof row.newValue === "number") {
+    return `version ${row.newValue} copied into the draft, to be published`;
+  }
+  if (row.field === "publishNote" && typeof row.newValue === "string") {
+    return `with the note “${show(row.newValue)}”`;
   }
   if (row.action === "created") return `${subject} set to ${show(row.newValue)}`;
   if (row.action === "deleted") return `${subject} removed`;

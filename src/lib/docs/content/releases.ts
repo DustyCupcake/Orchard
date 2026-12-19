@@ -29,6 +29,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-19",
+    title: "Invitations can be formatted, and show what's wrong as you type",
+    summary:
+      "Writing an invitation to existing members now uses Orchard's new way of writing, which the community's emails and public site will share.",
+    points: [
+      "Placeholders such as {name} and {link} are buttons you can click to insert. Your own name is now {writer}.",
+      "You can use bold, italic, links, a button and lists. Open Formatting under the message for the list.",
+      "Anything that won't work, such as a placeholder that doesn't exist or a link that isn't safe, is pointed out with its line as you type, and the preview shows the message as people will get it.",
+    ],
+    source: "one way of writing: the content format and its editor",
+  },
+  {
     date: "2026-12-18",
     title: "The calendar has layers you can switch on and off",
     summary:
