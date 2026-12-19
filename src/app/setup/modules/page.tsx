@@ -14,6 +14,7 @@ const MODULE_HINTS: Record<string, string> = {
   recruitment: "Applications, invites and how new members are admitted.",
   spatial_planning: "Zones and maps for the site.",
   kitchen: "Menus, recipes and food constraints.",
+  public_site: "A website at the community's own address, to present itself before people apply.",
 };
 
 export default async function SetupModulesPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string }> }) {

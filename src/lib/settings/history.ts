@@ -322,6 +322,7 @@ const FIELD_LABEL: Record<string, string> = {
   publishedVersion: "published version",
   publishNote: "note",
   restoredVersion: "restored version",
+  redaction: "removed",
 };
 
 export function fieldLabel(field: string): string {
@@ -377,6 +378,9 @@ export function describeChange(
   }
   if (row.field === "restoredVersion" && typeof row.newValue === "number") {
     return `version ${row.newValue} copied into the draft, to be published`;
+  }
+  if (row.field === "redaction" && typeof row.newValue === "string") {
+    return row.newValue;
   }
   if (row.field === "publishNote" && typeof row.newValue === "string") {
     return `with the note “${show(row.newValue)}”`;

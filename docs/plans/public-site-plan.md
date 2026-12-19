@@ -2,7 +2,8 @@
 
 **Status:** planned 2026-12-12. **Slice A (local file storage) built 2026-12-12** on `feat/public-site-storage` and merged
 into main 2026-12-19, as migration `0151` (it was `0132` until it was rebased onto main after the voice plan's F1 and
-F2); see "Slice A as built" at the end. Slices B–E not started; B is next, on the voice plan's F1 and F2. Restores Module 1 of the original platform spec
+F2); see "Slice A as built" at the end. **Slice B (content and editor) built 2026-12-19** on `feat/public-site-b`,
+migration `0152`; see "Slice B as built". C (public rendering) is next; D and E not started. Restores Module 1 of the original platform spec
 ([`archive/peach-please-platform-spec_v0.5.md`](archive/peach-please-platform-spec_v0.5.md) §Modules, "Public site:
 who we are, contact, 'get involved' → application"). It was lost when the spec became generic, and nothing has replaced
 it. Supersedes nothing in the current spec. Moving Peach Please to its new domain is not part of this plan: see
@@ -390,3 +391,28 @@ Built as §5 describes, with these differences and details:
 - **Existing deployments:** a volume created before this image is root-owned. The entrypoint prints the fix
   (`docker compose run --rm --user root --entrypoint chown app -R 1001:1001 /app/uploads`), and checking it on a real
   Docker build showed it works.
+
+## Slice B as built
+
+Built as §4, §6 and §9 describe, on the voice plan's content documents, with these differences and details:
+
+- **No `public_site_version` table.** The site is the content document `site`, so its versions are F2's
+  `content_version` rows and its draft is `content_document.draft`. The `public_site` settings row (live switch,
+  extra-pages prefix) waits for slices C and D, which first need it.
+- **The editor's home is Settings → Voice,** not a "Public site" tab. Each section and page is its own screen
+  (`/public-site/sections/<key>`, `/public-site/pages/<id>`), because a form with a preview gets its own route
+  (`docs/ui-guidelines.md`). Publish and Versions are screens too. The Voice tab is the one settings tab outside the
+  admins-only fieldset.
+- **The permission's hint names only what exists:** publishing, restoring and removing a photo for consent. Going live
+  and the prefix join it in C and D.
+- **Concurrency:** sections merge field by field through F2's `fieldRevisions`. Extra pages, which share one field,
+  are checked page by page against the page as it was opened.
+- **The purge for consent** is `purgeSiteImage`, built on a general `redactDocument` that rewrites the draft and every
+  version in one transaction and records `redacted` in the settings history. Restoring a version can't bring a
+  removed photo back.
+- **Preview** is at `/public-site/preview` (and `/public-site/preview/<slug>`), outside the app's own layout, drawn
+  by `src/components/public-site/SiteView.tsx`, the components slice C serves at `/`. `?version=<id>` previews a
+  published version. The Get involved lane list and the header's Log in button are stand-ins until C.
+- **Images:** the renderer builds `srcset` from each file's real variants (`siteImageSources`), since a small upload
+  has no 1600 px copy. Files stay `members` until slice C makes the published ones public.
+

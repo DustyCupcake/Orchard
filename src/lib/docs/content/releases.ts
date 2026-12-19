@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-19",
+    title: "Write the community's public website together",
+    summary:
+      "A new Public site module lets members draft a website for the community, and whoever holds the Public site permission publish it. It isn't on the internet yet: that comes in a later update.",
+    points: [
+      "Turn the module on under Settings → Operations, then find the site under Settings → Voice. Any member can edit the draft.",
+      "The home page has six sections in a fixed order (introduction, about, photos, questions, get involved and contact), and you can add up to 10 pages of your own.",
+      "Preview shows the draft as visitors will see it. Publishing keeps every version, and an earlier one can be restored into the draft.",
+      "Uploading a photo asks you to confirm that anyone recognisable in it is happy for it to be public. If someone changes their mind, a holder can remove the photo from every version at once.",
+    ],
+    source: "The public site's editor (public site, slice B)",
+  },
+  {
+    date: "2026-12-19",
     title: "Invitations can be formatted, and show what's wrong as you type",
     summary:
       "Writing an invitation to existing members now uses Orchard's new way of writing, which the community's emails and public site will share.",

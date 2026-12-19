@@ -176,6 +176,18 @@ export async function listVersions(actor: Member, spec: DocumentSpec): Promise<(
   return rows.map((r) => ({ ...r, isLive: r.id === doc.liveVersionId }));
 }
 
+/** One version's content, for looking at it. Any member may, like the versions list. */
+export async function getVersionContent(actor: Member, spec: DocumentSpec, versionId: string): Promise<(VersionSummary & { content: DocumentContent }) | null> {
+  const [row] = await db
+    .select({ id: contentVersion.id })
+    .from(contentVersion)
+    .innerJoin(contentDocument, eq(contentDocument.id, contentVersion.documentId))
+    .where(and(eq(contentVersion.id, versionId), eq(contentDocument.communityId, actor.communityId), eq(contentDocument.key, spec.key)));
+  if (!row) return null;
+  const [summary, content] = await Promise.all([versionSummary(row.id), versionContent(spec, row.id)]);
+  return summary && content ? { ...summary, content } : null;
+}
+
 // ───────────────────────────────── writing ─────────────────────────────────
 
 /**
@@ -300,6 +312,47 @@ export async function resetToDefault(
       note,
       previous: live.number,
     });
+  });
+}
+
+/**
+ * Take something out of a document everywhere it has ever been: the draft and
+ * every version, the live one included. This is the one exception to
+ * versions never changing, and it is for removing what must not stay, such as
+ * a photo whose subject withdrew consent (public-site plan §5.4). `transform`
+ * returns the content without it; a version it leaves the same is untouched.
+ * The history records that it happened and `reason`, never what was removed.
+ */
+export async function redactDocument(
+  actor: Member,
+  spec: DocumentSpec,
+  input: { transform: (content: DocumentContent) => DocumentContent; reason: string },
+): Promise<{ draftChanged: boolean; versionsChanged: number }> {
+  await requirePublisher(actor, spec);
+  return db.transaction(async (tx) => {
+    const doc = await lockDocument(tx, actor, spec);
+    const current = complete(spec, doc.draft);
+    const { changed } = await applyToDraft(tx, actor, doc, current, complete(spec, input.transform(current)));
+    const versions = await tx.select().from(contentVersion).where(eq(contentVersion.documentId, doc.id));
+    let versionsChanged = 0;
+    for (const v of versions) {
+      const next = input.transform(v.content);
+      if (sameContent(next, v.content)) continue;
+      await tx.update(contentVersion).set({ content: next }).where(eq(contentVersion.id, v.id));
+      versionsChanged++;
+    }
+    if (changed.length > 0 || versionsChanged > 0) {
+      await recordSettingChanges(tx, {
+        actor,
+        entity: "content_document",
+        action: "redacted",
+        entityId: doc.id,
+        entityLabel: spec.label,
+        current: { redaction: null },
+        changes: { redaction: input.reason },
+      });
+    }
+    return { draftChanged: changed.length > 0, versionsChanged };
   });
 }
 

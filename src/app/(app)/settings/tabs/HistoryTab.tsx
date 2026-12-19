@@ -56,6 +56,7 @@ const CONTENT_DOCUMENT_VERB: Record<string, string> = {
   published: "published",
   restored: "restored an earlier version",
   reset: "reset to the default",
+  redacted: "removed something from every version",
 };
 
 /** The entity a row belongs to, as the reader sees it. `entityLabel` is

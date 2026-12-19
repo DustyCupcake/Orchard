@@ -74,7 +74,10 @@ const KEY = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/;
  */
 export function defineDocument(spec: DocumentSpec): DocumentSpec {
   if (!KEY.test(spec.key)) throw new Error(`Content document key "${spec.key}" is not a key`);
-  if (SPECS.has(spec.key) && SPECS.get(spec.key) !== spec) {
+  // Under `next dev` a module that defines a document is evaluated again when
+  // it changes, while this registry is not: that is the same definition
+  // arriving anew, not a second one, so development takes the newer.
+  if (SPECS.has(spec.key) && SPECS.get(spec.key) !== spec && process.env.NODE_ENV !== "development") {
     throw new Error(`Content document "${spec.key}" is defined twice`);
   }
   const fields = Object.keys(spec.fields);

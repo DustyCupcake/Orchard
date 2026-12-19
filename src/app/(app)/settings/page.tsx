@@ -46,6 +46,10 @@ import FormsTab from "./tabs/FormsTab";
 import HistoryTab from "./tabs/HistoryTab";
 import { countSettingsChangesByEntity, listSettingsChanges } from "@/lib/settings/history";
 import AgentsTab from "./tabs/AgentsTab";
+import VoiceTab, { type VoiceTabData } from "./tabs/VoiceTab";
+import { describeSitePublishers, getSiteDocument, SITE_DOCUMENT } from "@/lib/public-site";
+import { listVersions } from "@/lib/content-documents";
+import { getViewerClock } from "@/lib/view-clock";
 import { listCommunityAgentTokens } from "@/lib/agents/tokens";
 
 export const dynamic = "force-dynamic";
@@ -84,6 +88,7 @@ export default async function SettingsPage({
     tab?: string;
     entity?: string;
     error?: string;
+    notice?: string;
   }>;
 }) {
   const ctx = await getViewingContext();
@@ -92,7 +97,7 @@ export default async function SettingsPage({
   }
   const viewing = ctx.viewing;
 
-  const { error, tab, entity } = await searchParams;
+  const { error, tab, entity, notice } = await searchParams;
 
   let authorized = false;
   try {
@@ -305,6 +310,24 @@ export default async function SettingsPage({
         })()
       : null;
 
+  // Settings → Voice, only on its own tab. The public site's draft is read
+  // through the content-document mechanism, which says what this member may
+  // do with it; the page doesn't decide that.
+  const voiceData: VoiceTabData | null =
+    activeTab === "voice"
+      ? isModuleEnabled(communityRow, "public_site")
+        ? await (async () => {
+            const [view, versions, publishers, clock] = await Promise.all([
+              getSiteDocument(viewing),
+              listVersions(viewing, SITE_DOCUMENT),
+              describeSitePublishers(viewing.communityId),
+              getViewerClock(),
+            ]);
+            return { moduleOn: true as const, view, versionCount: versions.length, publishers, clock };
+          })()
+        : { moduleOn: false }
+      : null;
+
   // "Review community setup": the founding walkthrough (/setup), whose steps
   // are computed, so it offers only what is missing. For an Admin.
   const foundingSetup = authorized ? await computeFoundingSetup(viewing) : null;
@@ -327,7 +350,9 @@ export default async function SettingsPage({
       <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
         {authorized
           ? "Everything here is the community's own configuration, and every change is written to the change log. Founding settings are the kind of thing a community might want to decide together — there is an Assembly for that."
-          : communityRow.adminsEverClaimed
+          : activeTab === "voice"
+            ? "You can read all of this. Changing it is for Admins, except the Voice tab, which any member can draft."
+            : communityRow.adminsEverClaimed
             ? "You can read all of this. Changing it is for Admins."
             : "You can read all of this. Changing it is for Admins, who haven't been claimed yet."}
       </p>
@@ -363,7 +388,7 @@ export default async function SettingsPage({
         <TabBar active={activeTab} tabs={TABS} />
       </div>
 
-      {!authorized && (
+      {!authorized && activeTab !== "voice" && (
         <div className="mt-5">
           <ReadOnlyNote authorized={authorized} />
         </div>
@@ -391,6 +416,15 @@ export default async function SettingsPage({
 
           The `requireAdmins` call in every action below stays the actual
           gate either way. */}
+      {/* Voice is the one tab a member who isn't an admin can change: anyone
+          drafts the public site, and publishing has its own permission. So it
+          sits outside the admins-only fieldset below. */}
+      {activeTab === "voice" && voiceData && (
+        <div className="mt-6 min-w-0">
+          <VoiceTab data={voiceData} notice={notice} />
+        </div>
+      )}
+
       <fieldset disabled={!authorized} className="mt-6 min-w-0">
         {activeTab === "general" && (
           <GeneralTab community={communityRow} tiers={tiers} viewer={viewing} confirmedBranches={confirmedBranches} pendingBranches={pendingBranches} />

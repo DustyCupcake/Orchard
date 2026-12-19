@@ -33,6 +33,11 @@ const ROWS: Row[] = [
   { tab: "general", anchor: "sso", title: "Single sign-on (OIDC)", summary: "Configure an OIDC provider, and whether it is the main way in.", keywords: "sso oidc zitadel openid identity provider issuer client secret login" },
   { tab: "general", anchor: "branches", title: "Branches", summary: "The community's branches: add, rename, confirm or remove them.", keywords: "teams groups working groups circles" },
 
+  // --- Voice ---
+  { tab: "voice", anchor: "public-site", title: "Public site", summary: "The community's public website: the draft any member edits, publishing, versions and the preview.", keywords: "website homepage web page public site publish draft preview versions about photos faq contact get involved" },
+  { tab: "voice", anchor: "site-home", title: "Public site home page", summary: "The home page's sections, in order: introduction, about, photos, questions, get involved and contact.", keywords: "website sections intro about photos questions faq contact get involved hide" },
+  { tab: "voice", anchor: "site-pages", title: "Public site extra pages", summary: "Pages of their own, listed at the foot of the site.", keywords: "website pages extra page slug address" },
+
   // --- Access & permissions ---
   { tab: "permissions", anchor: "branch-links", title: "Branch links", summary: "Which permissions each branch's curators may hand out on tasks in their own branch.", keywords: "branch curators attach grant permissions modules kitchen delegate" },
   { tab: "permissions", anchor: "tiers", title: "Tiers", summary: "A bar somebody has to clear — gates starting an event, holding a role, seeing a field.", keywords: "levels criteria membership standing eligibility" },

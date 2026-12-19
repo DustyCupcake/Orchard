@@ -3,7 +3,7 @@
 // refuses what the profile doesn't allow, and the editor's cheat-sheet is made
 // from the same object, so it never lists something the field would refuse.
 
-export type ProfileKey = "site_section" | "site_page" | "email" | "message" | "line";
+export type ProfileKey = "site_section" | "site_page" | "site_line" | "email" | "message" | "line";
 
 export type Profile = {
   key: ProfileKey;
@@ -38,6 +38,19 @@ export const PROFILES: Readonly<Record<ProfileKey, Profile>> = {
     headings: [2, 3],
     lists: true,
     buttons: true,
+    note: false,
+    sections: false,
+    publicOnly: true,
+  },
+  // One line on the public site: a title, a tagline, a question, a caption.
+  // A plain `line` that may only offer public placeholders.
+  site_line: {
+    key: "site_line",
+    singleLine: true,
+    links: false,
+    headings: [],
+    lists: false,
+    buttons: false,
     note: false,
     sections: false,
     publicOnly: true,
