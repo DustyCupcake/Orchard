@@ -89,6 +89,8 @@ To run it locally instead: copy `.env.example` to `.env`, fill in `DOMAIN=localh
 
 **Push notification keys** (`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`) are added to `.env` automatically, by `deploy.sh` on a first install and by `rebuild.sh` on an existing one, the first time it runs with code that has push: `scripts/ensure-push-keys.sh` generates them inside the app image if `.env` has none, and never replaces a pair that works. Don't replace them by hand either: a browser's push subscription is bound to the public key, so a new pair makes every member re-enable notifications. Back them up with `SESSION_SECRET`.
 
+**Uploaded files** (the public site's images) are kept on the `uploads` Docker volume, not in the database, so back that volume up together with Postgres. If the volume was created by an older version, it may be owned by root, and the app logs a warning at start-up with the one-line fix.
+
 **After the first deploy**, redeploying a change doesn't need `deploy.sh` again — use `./scripts/rebuild.sh` instead. It hashes `.env`, `Caddyfile`, `docker-compose.yml`, and the app code separately and only does what each actually needs (a Caddy reload for a `Caddyfile` edit, `up -d` for an `.env` edit, a full image rebuild only when app code changed) — a no-op if nothing did. `./scripts/reset.sh` is the blunt version for when something's stale and you want to force a redo — `--app`/`--caddy`/`--db` to redo just one piece, or no args for everything; it never touches data volumes.
 
 ## Testing

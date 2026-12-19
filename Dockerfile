@@ -78,6 +78,12 @@ COPY --from=deps /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
 COPY --from=deps /app/node_modules/postgres ./node_modules/postgres
 COPY --chown=nextjs:nodejs docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
+# The file store (src/lib/storage) writes here, and docker-compose.yml mounts
+# the `uploads` volume on top. Creating it owned by the app's user means a
+# new volume starts out writable: Docker copies a mount point's ownership
+# into a volume that is empty when first mounted. A volume made before this
+# line existed is root-owned; docker-entrypoint.sh says how to fix that.
+RUN mkdir -p /app/uploads && chown nextjs:nodejs /app/uploads
 
 USER nextjs
 

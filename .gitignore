@@ -18,6 +18,10 @@ docker-compose.override.yml
 # happens to be deployed on a given box, not something to version.
 .rebuild-state
 
+# The file store's local folder (src/lib/storage), when `next dev` runs
+# outside Docker. In a deployment it is the `uploads` volume instead.
+/uploads/
+
 # Node / Next.js
 node_modules/
 .next/

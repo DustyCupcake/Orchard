@@ -1058,6 +1058,13 @@
       "when": 1797681474881,
       "tag": "0150_content_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1797684761354,
+      "tag": "0151_stored_file",
+      "breakpoints": true
     }
   ]
 }

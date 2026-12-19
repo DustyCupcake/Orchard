@@ -20,6 +20,7 @@ export async function register() {
   const { remindUpcomingShifts } = await import("@/lib/shifts/reminders");
   const { logCallSummaryUnreadEngagementEvents } = await import("@/lib/engagement");
   const { purgeOldMcpCalls } = await import("@/lib/agents/call-log");
+  const { sweepStoredFiles } = await import("@/lib/storage");
 
   // "polled every few minutes" — see CONTRIBUTING.md's "Architecture" section.
   registerJob("attention-level", "*/5 * * * *", recomputeAttentionLevels);
@@ -68,4 +69,8 @@ export async function register() {
   // Connected agents keep each member's call log for 90 days
   // (docs/plans/mcp-interface-plan.md §7), so this runs once a day.
   registerJob("mcp-call-log-retention", "17 3 * * *", () => purgeOldMcpCalls());
+  // Deletes stored files nothing has used for their purpose's retention
+  // period, and leftovers a crash could leave in the uploads folder — see
+  // src/lib/storage/index.ts. Once a day, at a quiet hour.
+  registerJob("stored-file-cleanup", "17 4 * * *", () => sweepStoredFiles());
 }
