@@ -8,6 +8,23 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Orchard's own file store (public site, slice A)
+
+Slice A of [`docs/plans/public-site-plan.md`](docs/plans/public-site-plan.md). A small file store for images a community owns, kept on the `uploads` volume that `docker-compose.yml` has always mounted and nothing used. Task material stays with Nextcloud. Nothing in the app uploads to it yet: the public site's editor (slice B) is the first user, and until then its upload rule refuses everyone, because the `public_site` module can't be turned on.
+
+- **Table:** `stored_file` (migration `0151`; built as `0132` and renumbered when rebased onto main), one row per file with its purpose, visibility (`members` until published, `public` after), the variants made, the upload's SHA-256, and who confirmed consent and when. Files live at `<UPLOADS_DIR>/<community>/<file>/<variant>.<ext>`, named only by database ids.
+- **Upload:** `POST /api/files?purpose=…&consent=yes&name=…`, with the file as the raw body, streamed to disk and stopped past 15 MB (checked on the declared length and again while reading). Each purpose decides who may upload (`src/lib/storage/purposes.ts`). The public site's rule needs the module on and the consent checkbox ticked.
+- **Images are re-encoded,** never stored as sent: JPEG, PNG, WebP and AVIF are accepted by content (not name), and SVG, GIF and HEIC are refused. The output drops all metadata, including GPS, applies the EXIF rotation, caps the longest side at 2400 px and adds 480/960/1600 px copies where narrower. Transparency is kept as WebP, everything else becomes JPEG. One re-encode runs at a time.
+- **Serving:** `GET /api/files/<id>/<variant>`. A public file goes to anyone with a year's immutable cache. A members file needs a session in its community. Everything else is a 404, never a 403.
+- **Clean-up:** a daily job (`stored-file-cleanup`, 04:17) asks each purpose which files it still uses, starts a clock on those it doesn't, and deletes them after the purpose's retention (30 days for the public site). It also removes unfinished uploads and file folders with no row, after a day.
+- **Deployment:** the image now creates `/app/uploads` owned by the app user, so a new volume is writable. A volume made before is root-owned. The entrypoint warns at start-up with the one-line fix, and an upload says plainly that storage isn't set up instead of failing with a generic error. The README says to back the volume up with the database, and the roadmap records that no backup script covers it yet.
+- **Build:** the storage code marks its paths with `turbopackIgnore`. Without that, Turbopack's file tracer read `process.cwd()` and copied the whole repository into the standalone output.
+
+Checked: `tsc`, ESLint and `next build` are clean, with no tracing warnings and a 71 MB standalone output. New `tests/stored-files.test.ts` (19 tests) covers module and consent refusals, re-encoding and metadata stripping, rotation, transparency, content-based type checks, the size limit, an unwritable folder, who may read what, and the clean-up clock and leftovers. The full suite passes, 2,959 tests. On a Docker build of this branch with its own database, these were checked through the real routes:
+- A real upload, its four variants on the volume, a downloaded copy with no EXIF, and a 404 for anonymous visitors until the file is made public.
+- A 15 MB refusal for both a declared and a chunked oversized body.
+- The start-up warning on a root-owned volume, and that its fix command works.
+
 ## content documents: drafted, published, versioned
 
 [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md), step F2, on `feat/voice-f1`; migration `0150`. The second step of one way of writing: the place everything the community keeps and speaks with is drafted and published. The public site (public-site plan slice B), each email's wording (E3) and the look and voice (F3) all need the same thing (members draft, a holder publishes, every publish is a version with a name on it), and the October and December drafts had them building it three times. This is it once, with no user yet but its tests.
