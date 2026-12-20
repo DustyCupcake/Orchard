@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getPairingByToken } from "@/lib/recruitment/pairs";
 import { BUTTON_PRIMARY } from "@/components/ui/kit";
+import { getCommunityFace } from "@/lib/public-site/face";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 // namer is a person in the funnel, not necessarily a member with a login.
 export default async function PairPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const found = await getPairingByToken(token);
+  const [found, { terms }] = await Promise.all([getPairingByToken(token), getCommunityFace()]);
 
   if (!found) {
     return (
@@ -32,7 +33,7 @@ export default async function PairPage({ params }: { params: Promise<{ token: st
         <>
           <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
             {found.namerName} said you&rsquo;re coming to {found.communityName} together. Carry on with your application — nothing
-            about how it&rsquo;s assessed changes because of this. It only means the two of you can be offered one interview between
+            about how it&rsquo;s assessed changes because of this. It only means the two of you can be offered one {terms.interview} between
             you, if you both want that.
           </p>
           <a href={`/apply?pair=${encodeURIComponent(token)}`} className={`${BUTTON_PRIMARY} mt-6 inline-flex`}>

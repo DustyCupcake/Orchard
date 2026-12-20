@@ -10,6 +10,7 @@ import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 import { answerPairingAction, askInviterAction, makeApplyTogetherLinkAction, sendAskedApplicationAction, sendSignInLinkAction, withdrawAction } from "./actions";
 import { listPairingsForArrival } from "@/lib/recruitment/pairs";
 import { getInviterOffer } from "@/lib/recruitment/interview-companions";
+import { getCommunityFace, withArticle } from "@/lib/public-site/face";
 import { publicAppUrl } from "@/lib/public-url";
 import { getEventTimeZone } from "@/lib/cycles/time-zone";
 import { formatInstant } from "@/lib/dates";
@@ -51,6 +52,7 @@ export default async function AdmissionPage({
   const interviewZone = await getEventTimeZone(arrival.communityId, arrival.cycleId);
 
   const [communityRow] = await db.select({ name: community.name }).from(community).where(eq(community.id, arrival.communityId));
+  const { terms } = await getCommunityFace();
   // An application they were asked for and haven't sent: their own next move, so the
   // holders aren't chasing it (and the sentence below says what it is).
   const stillOpen = !arrival.admittedMemberId && !arrival.declinedAt && !arrival.withdrawnAt;
@@ -62,7 +64,7 @@ export default async function AdmissionPage({
   const steps = [
     arrival.requiredVerification === "community_check" && "Your arrival is announced to the community, and anyone can raise a concern",
     arrival.requiredApplication && "An application",
-    arrival.requiredInterview && "An interview",
+    arrival.requiredInterview && withArticle(terms.interview),
     arrival.requiredEvaluation && "A decision, from the people who read your application or met you",
   ].filter(Boolean) as string[];
 
@@ -174,7 +176,7 @@ export default async function AdmissionPage({
 
       {interviewOpen && (
         <section className="mt-8">
-          <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Your conversation</h2>
+          <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Your {terms.interview}</h2>
           {interviewPoll?.confirmedSlotStart && interviewPoll.confirmedSlotEnd ? (
             <div className="mt-2">
               <Banner tone="success">
@@ -281,8 +283,8 @@ export default async function AdmissionPage({
             </div>
           )}
           <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            If you&rsquo;re joining together, you can be offered a single interview between you. That&rsquo;s all it does: nothing about how
-            either of you is assessed changes, and either of you can say no to the shared interview later.
+            If you&rsquo;re joining together, you can be offered a single {terms.interview} between you. That&rsquo;s all it does: nothing about how
+            either of you is assessed changes, and either of you can say no to the shared {terms.interview} later.
           </p>
           {pairings.map((p) => (
             <div key={p.id} className="mt-3 rounded-[var(--radius-md)] border border-[var(--border)] p-3">

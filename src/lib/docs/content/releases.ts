@@ -29,6 +29,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-20",
+    title: "Applying now looks like your community",
+    summary:
+      "The pages people see before they join (applying, getting in touch, logging in, invitations) now carry your community's name, logo, colours and contact address.",
+    points: [
+      "Headings name the community: “Apply to join …”, “Log in to …”.",
+      "Your own word for the interview is used on the applicant's pages.",
+      "While your public site is live, the logo leads back to it.",
+    ],
+    source: "The outsider pages wear the community's frame (community voice, O1)",
+  },
+  {
     date: "2026-12-19",
     title: "Put your public website on the internet",
     summary:

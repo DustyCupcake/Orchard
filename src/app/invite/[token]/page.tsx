@@ -70,7 +70,7 @@ export default async function InvitePage({
 
   return (
     <main className="mx-auto max-w-[520px] px-6 py-16">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Join</h1>
+      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">{invite ? `Join ${communityName}` : "Join"}</h1>
 
       {status !== "valid" ? (
         <div className="mt-4">

@@ -31,6 +31,8 @@ export type SiteViewContext = {
   ways: { name: string; href: string }[] | null;
   /** The top-right button: Log in or Dashboard. */
   headerAction?: ReactNode;
+  /** Where the logo leads: the site's home page, or nowhere (null) while there is no live site. Default "/". */
+  homeHref?: string | null;
 };
 
 function Text({ source, field, ctx }: { source: string; field: "site.line" | "site.section" | "site.page"; ctx: SiteViewContext }) {
@@ -111,22 +113,30 @@ export const SITE_BUTTON =
 export function SiteHeader({ ctx }: { ctx: SiteViewContext }) {
   const light = logoSrc(ctx.voice.logos.light);
   const dark = logoSrc(ctx.voice.logos.dark);
+  const brand =
+    light || dark ? (
+      <CommunityLogo name={ctx.communityName} logoUrl={light} logoUrlDark={dark} className="h-9 w-auto max-w-[240px] object-contain" />
+    ) : (
+      ctx.communityName
+    );
+  const brandClass = "font-[family-name:var(--font-display)] text-[length:var(--text-title)] font-semibold text-[var(--text)]";
+  const home = ctx.homeHref === undefined ? "/" : ctx.homeHref;
   return (
     <header className="flex items-center justify-between gap-4 border-b border-[var(--border)] px-6 py-4 md:px-12">
-      <Link href="/" className="font-[family-name:var(--font-display)] text-[length:var(--text-title)] font-semibold text-[var(--text)]">
-        {light || dark ? (
-          <CommunityLogo name={ctx.communityName} logoUrl={light} logoUrlDark={dark} className="h-9 w-auto max-w-[240px] object-contain" />
-        ) : (
-          ctx.communityName
-        )}
-      </Link>
+      {home ? (
+        <Link href={home} className={brandClass}>
+          {brand}
+        </Link>
+      ) : (
+        <span className={brandClass}>{brand}</span>
+      )}
       {ctx.headerAction}
     </header>
   );
 }
 
-export function SiteFooter({ site, ctx }: { site: SiteContent; ctx: SiteViewContext }) {
-  const pages = site.pages.flatMap((p) => {
+export function SiteFooter({ site, ctx }: { site?: Pick<SiteContent, "pages">; ctx: SiteViewContext }) {
+  const pages = (site?.pages ?? []).flatMap((p) => {
     const href = ctx.pageHref(p);
     return href ? [{ ...p, href }] : [];
   });

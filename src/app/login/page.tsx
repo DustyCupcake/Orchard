@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { getOrCreateCommunity } from "@/lib/community";
+import { getCommunityFace } from "@/lib/public-site/face";
 import { isOidcConfigured } from "@/lib/oidc";
 import { safeReturnPath, withNextParam } from "@/lib/login-destination";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 import LoginForm from "./LoginForm";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: `Log in to ${(await getCommunityFace()).name}` };
+}
 
 const ERROR_MESSAGES: Record<string, string> = {
   missing_token: "That login link is missing its token.",
@@ -56,7 +62,7 @@ export default async function LoginPage({
 
   return (
     <main className="mx-auto max-w-[480px] px-6 py-16">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Log in to Orchard</h1>
+      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Log in to {community.name}</h1>
 
       {error && ERROR_MESSAGES[error] && (
         <div className="mt-4">

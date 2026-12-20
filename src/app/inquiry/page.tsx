@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
+import { getCommunityFace } from "@/lib/public-site/face";
 import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { submitInquiryAction } from "./actions";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: `Get in touch with ${(await getCommunityFace()).name}` };
+}
 
 // Public, no login required — "a simple 'message us' box, no
 // application structure, just a question or an expression of
@@ -14,10 +20,11 @@ export default async function InquiryPage({
   searchParams: Promise<{ error?: string; submitted?: string }>;
 }) {
   const { error, submitted } = await searchParams;
+  const { name } = await getCommunityFace();
 
   return (
     <main className="mx-auto max-w-[480px] px-6 py-16">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Get in touch</h1>
+      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Get in touch with {name}</h1>
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
         Not ready to apply, or just have a question? Send us a message and someone will get back
         to you.

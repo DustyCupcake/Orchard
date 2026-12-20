@@ -1,4 +1,5 @@
 import { Banner, type Tone } from "@/components/ui/kit";
+import { getCommunityFace } from "@/lib/public-site/face";
 
 const STATUS_MESSAGE: Record<string, string> = {
   accepted: "Confirmed — you're all set, nothing else to do.",
@@ -25,10 +26,11 @@ export default async function NominationResponsePage({
 }) {
   const { status } = await searchParams;
   const key = status && STATUS_MESSAGE[status] ? status : "invalid";
+  const { name } = await getCommunityFace();
 
   return (
     <main className="mx-auto max-w-[480px] px-6 py-16">
-      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Orchard</h1>
+      <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">{name}</h1>
       <div className="mt-4">
         <Banner tone={STATUS_TONE[key]}>{STATUS_MESSAGE[key]}</Banner>
       </div>

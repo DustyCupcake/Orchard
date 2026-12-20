@@ -1,4 +1,5 @@
 import { getOrCreateCommunity } from "@/lib/community";
+import { getCommunityFace } from "@/lib/public-site/face";
 import {
   communityInviteStatus,
   declarationFromInvite,
@@ -111,7 +112,8 @@ export default async function ApplyView({
     ? `Apply to join ${cycleContext.cycle.name}`
     : pairing
       ? `You’re applying with ${pairing.namerName}`
-      : "Apply to join";
+      : `Apply to join ${community.name}`;
+  const { terms } = await getCommunityFace();
 
   // The doors, asked of the same function that sends the application and
   // opens an invite, so this page can never promise what the action refuses
@@ -159,7 +161,7 @@ export default async function ApplyView({
           {pairing && (
             <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
               {pairing.namerName} said you&rsquo;re coming together. That&rsquo;s all we do with it —
-              we record it so you can see each other&rsquo;s name and be offered one interview
+              we record it so you can see each other&rsquo;s name and be offered one {terms.interview}
               between you if you both want that. It doesn&rsquo;t change how either of you is
               assessed.
             </p>

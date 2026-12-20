@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered 2026-12-19. **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. Next step PS-C (public-site plan), then E1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main. Next: PS-D, O2 and E1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -392,6 +392,57 @@ has to find the site under one tab, the colours under General and the emails now
 
 The logo and accents move here from General.
 
+### 3.12 The pages an outsider sees (proposed 2026-12-19)
+
+**What is wrong now.** The pages a person reaches before they are a member are bare columns that never say whose they
+are: `/apply` reads "Apply to join", `/inquiry` "Get in touch", `/login` "Log in to Orchard". The invitation, support,
+pairing, nomination-response and applicant pages (`/invite/<token>`, `/support/<token>`, `/pair/<token>`,
+`/admission/<token>`, `/member-invite/<token>`, `/nomination-response`) are the same. Neither this plan nor the
+public-site plan gave them the look, and now that the live site's Get involved buttons lead straight to `/apply`, the
+step from a themed website to an unbranded form is the most visible gap. §3.5 also lists the apply, invite, support
+and pair screens as places the community's words reach first, and F3 didn't get to them.
+
+**The frame.** Every one of those pages is drawn inside the public site's frame (`SiteFrame`, `SiteHeader`,
+`SiteFooter`, public-site slice C), whether the site is live or not and whether the Public site module is on or not:
+the logo or the community's name in the header, the published colours, font and button shape, and the public contact
+address in the footer. The header's logo links to `/` only while the site is live; otherwise it is not a link, because
+`/` would be the app's own front door. The header button (Log in / Dashboard) is left off the pages that are a step in
+something (an application, an invitation) so it doesn't pull the person away; `/login` has none, of course.
+
+**Names, not "Orchard".** Each heading names the community: "Apply to join Willow House", "Get in touch with Willow
+House", "Log in to Willow House". The page `<title>` does too. Orchard is named only where the software matters (a
+footer credit, if anywhere). The community's words (§3.5) are used in all of these pages' fixed text.
+
+**The community's own words on those pages** (proposed). Handled the way emails are (§4.1, §4.2, E3): the platform
+owns a default for each piece, written in the §3.1 syntax with `{community}` and the terms, and the community may
+publish its own over it, through the content-document mechanism (§3.10) with the editor, preview, versions and reset
+to default. One content document, `pages`, with a field per piece (proposed list; each is optional and falls back to
+its default):
+
+| Page | Pieces the community may write |
+|---|---|
+| `/apply` | an introduction above the form; the text when applications are closed; the thanks after sending |
+| `/inquiry` | an introduction above the form; the thanks after sending |
+| `/invite/<token>` | an introduction under the heading |
+| `/support/<token>` | an introduction for the person asked to support someone |
+| `/pair/<token>` | an introduction for the person being paired |
+
+Deliberately not rewritable, for the reason §4.1 gives for the login email: `/login` and `/member-invite/<token>`,
+where what the page says is part of what tells a person it is genuine. They still wear the frame and name the
+community. The applicant's own page (`/admission/<token>`) is left for later: its text follows the application's state
+and is a larger job.
+
+The application form's own description (Forms, per form and so per lane) stays as it is, shown under the page's
+introduction: one says who the community is, the other what this form asks.
+
+**Who writes them** (decided 2026-12-20, was Q19): the emails' rule. Any member drafts, and a holder of
+`email_wording` publishes, or everyone once it is opened. That permission is labelled **"Wording"** and covers emails
+and pages. If O2 is built before E3, O2 brings the permission.
+
+**Where in Settings:** a third section of Settings → Voice, "Pages", listing each page with its pieces, whether the
+community has its own wording, and an edit screen with the preview drawn in the frame. When E3 brings the Emails
+section, the two sit side by side.
+
 ---
 
 ## 4. Emails the platform writes
@@ -573,6 +624,14 @@ live wearing the theme.*
 **PS-C. Public rendering** and **PS-D. Extra pages and their prefix**, as the public-site plan describes, with the
 theme from F3. *In that order, after PS-B and F3.*
 
+**O1. The outsider pages in the community's frame** (§3.12, proposed 2026-12-19). Every page in §3.12's list inside
+the site's frame, with headings and titles naming the community and the community's words in their fixed text. No
+new wording yet, so no permission question. *After PS-C, whose frame it reuses; independent of PS-D and E1, and small.*
+
+**O2. The community's words on those pages** (§3.12). The `pages` content document, its defaults, the Pages section
+of Settings → Voice and its edit screens, and the `email_wording` ("Wording") permission if E3 hasn't brought it.
+*After O1.*
+
 **E1. Emails onto the registry.** Move every kind over (the seventeen send functions in §1.1 other than the feedback
 report, with the objection notices split into four) *without changing their wording*, proved by tests that render
 each with its sample values and compare to what is sent today. Each kind names its category or transactional, and
@@ -653,6 +712,8 @@ the same colours from the same fields.
     which is also the default reply-to (Q16).
 16. **Editors may write buttons in the site's own text** (Q17), and **the look and voice are drafted and published**
     as the content document `voice` (Q18) (2026-12-19).
+17. **The outsider pages' wording follows the emails' rule** (2026-12-20, was Q19): any member drafts, an
+    `email_wording` holder publishes, and that permission is labelled "Wording", covering emails and pages (§3.12).
 
 ## 9. Not verified, and each is a step's first job
 
@@ -675,7 +736,7 @@ images in emails beyond the logo; open or click tracking; a per-member choice of
 Numbers are kept so other plans can cite them. Q1–Q18 are answered or withdrawn (§8, items 9–16; Q3 by the
 notification catalogue, Q8 moved to the public-site plan, Q14 withdrawn in §3.8).
 
-None open. Q17 and Q18 were decided 2026-12-19 (§8, item 16).
+None open. Q17 and Q18 were decided 2026-12-19 (§8, item 16), Q19 on 2026-12-20 (§8, item 17).
 
 ## F1 as built (2026-12-19)
 
@@ -746,3 +807,17 @@ Built on main with migration `0153` (the `voice` permission and file purpose), i
   "footer wording" theme fields wait for E2, where there is somewhere to show them. The theme (`resolveTheme`,
   `themeStyle` in `src/lib/voice/theme.ts`) is drawn in the editor's sample now and on the public site from PS-C.
 - The colours and logos left Settings → General (which points to Voice); the app icon stays in General.
+
+## O1 as built (2026-12-20)
+
+As §3.12 describes, with no migration:
+
+- Each outsider route (`apply`, `inquiry`, `login`, `invite`, `support`, `pair`, `admission`, `member-invite`,
+  `nomination-response`) has a `layout.tsx` drawing `CommunityFrame` (`src/components/public-site/`), so every early
+  return of those pages is framed too. The frame reads `getCommunityFace()` (`src/lib/public-site/face.ts`): the
+  name, the published voice and words, and `isSiteLive`.
+- The frame sets the app's accent tokens and the font. The app's own buttons on these pages take the colour but keep
+  the design system's shape; the button shape applies to the site's own buttons only.
+- Headings and titles name the community. The word "interview" on the apply, pairing and applicant pages is the
+  community's (`withArticle`, `capitalised` for list items and headings). Other fixed text keeps its wording until O2.
+

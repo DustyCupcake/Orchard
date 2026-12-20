@@ -8,6 +8,18 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## The outsider pages wear the community's frame (community voice, O1)
+
+Step O1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.12, added with this work), built on main; no migration. The pages a person sees before they are a member no longer leave them guessing whom they're dealing with.
+
+- **The frame:** `/apply` (and `/apply/<slug>`), `/inquiry`, `/login`, `/invite/<token>`, `/support/<token>`, `/pair/<token>`, `/admission/<token>`, `/member-invite/<token>` and `/nomination-response` each get a route layout drawing `CommunityFrame`. That is the public site's header (logo, or the community's name) and footer (name and public contact address), in the published colours and font. It applies whether or not there is a public site. The logo links to `/` only while the site is live (`isSiteLive`), and there is no Log in button, since these pages are steps in something.
+- **Names, not "Orchard":** "Apply to join Willow House", "Get in touch with Willow House", "Log in to Willow House", "Join Willow House", and the community's name on the nomination-response page instead of "Orchard". The tab titles follow.
+- **The community's words:** "interview" on the apply, pairing and applicant pages now uses the published word ("Your intro call", "An intro call"). `getCommunityFace()` reads the name, voice, words and live state once per request.
+- `SiteHeader` takes `homeHref` (null for no link), and `SiteFooter` works without a site.
+- Not here yet: the community writing its own introductions and thanks on these pages (O2). The app's own buttons on these pages take the colour but not the button shape.
+
+Checked: `tsc`, ESLint and `next build` are clean, and the full suite passes, 3,767 tests. `tests/public-site-live.test.ts` gains tests for `isSiteLive` and the word helpers. By hand on `next dev`, checked apply, login, inquiry, nomination-response and an invalid pairing link: each has the frame, the community's name in the heading and title, the published colour on its button, and a logo that isn't a link while no site is live.
+
 ## The public site goes live (public site, slice C)
 
 Slice C of [`docs/plans/public-site-plan.md`](docs/plans/public-site-plan.md), built directly on main; migration `0154`. The published site can now be put on the internet: once it is live, `/` is the community's website for everyone.

@@ -6,6 +6,7 @@ import { publishDocument } from "@/lib/content-documents";
 import { getSiteDocument, saveSiteSection, SITE_DOCUMENT } from "@/lib/public-site";
 import { getLiveSite, getSiteLiveState, listWaysToApply, setSiteLive } from "@/lib/public-site/live";
 import { siteDescription, siteTitle } from "@/lib/public-site/metadata";
+import { capitalised, isSiteLive, withArticle } from "@/lib/public-site/face";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import manifest from "@/app/manifest";
@@ -159,5 +160,24 @@ describe("the ways to apply", () => {
     const alice = await publishIntro();
     await setSiteLive(alice, true);
     expect((await sitemap()).map((e) => new URL(e.url).pathname)).toEqual(["/", "/apply"]);
+  });
+});
+
+describe("the frame on the pages outsiders see (voice plan §3.12)", () => {
+  it("leads back to the site only while it is on the internet", async () => {
+    expect(await isSiteLive(fx.community.id)).toBe(false);
+    const alice = await publishIntro();
+    expect(await isSiteLive(fx.community.id)).toBe(false);
+    await setSiteLive(alice, true);
+    expect(await isSiteLive(fx.community.id)).toBe(true);
+    await db.update(community).set({ modulesEnabled: [] }).where(eq(community.id, fx.community.id));
+    expect(await isSiteLive(fx.community.id)).toBe(false);
+  });
+
+  it("puts the community's word for a step into a sentence", () => {
+    expect(withArticle("interview")).toBe("An interview");
+    expect(withArticle("intro call")).toBe("An intro call");
+    expect(withArticle("conversation")).toBe("A conversation");
+    expect(capitalised("intro call")).toBe("Intro call");
   });
 });
