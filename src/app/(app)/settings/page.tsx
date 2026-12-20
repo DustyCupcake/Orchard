@@ -48,7 +48,8 @@ import { countSettingsChangesByEntity, listSettingsChanges } from "@/lib/setting
 import AgentsTab from "./tabs/AgentsTab";
 import VoiceTab, { type VoiceTabData } from "./tabs/VoiceTab";
 import { describeSitePublishers, getSiteDocument, SITE_DOCUMENT } from "@/lib/public-site";
-import { describePublishers, listVersions } from "@/lib/content-documents";
+import { describePublishers, getDocument, listVersions } from "@/lib/content-documents";
+import { getPagesWording, PAGES_DOCUMENT, type PagesWording } from "@/lib/voice/pages";
 import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
 import { getSiteLiveState } from "@/lib/public-site/live";
 import { getViewerClock } from "@/lib/view-clock";
@@ -318,13 +319,24 @@ export default async function SettingsPage({
   const voiceData: VoiceTabData | null =
     activeTab === "voice"
       ? await (async () => {
-          const [lookView, lookVersions, lookPublishers, live, clock] = await Promise.all([
-            getVoiceDocument(viewing),
-            listVersions(viewing, VOICE_DOCUMENT),
-            describePublishers(viewing.communityId, VOICE_DOCUMENT),
-            getLiveVoice(viewing.communityId),
-            getViewerClock(),
-          ]);
+          const [lookView, lookVersions, lookPublishers, live, clock, wordingView, wordingVersions, wordingPublishers, wordingInEffect] =
+            await Promise.all([
+              getVoiceDocument(viewing),
+              listVersions(viewing, VOICE_DOCUMENT),
+              describePublishers(viewing.communityId, VOICE_DOCUMENT),
+              getLiveVoice(viewing.communityId),
+              getViewerClock(),
+              getDocument(viewing, PAGES_DOCUMENT),
+              listVersions(viewing, PAGES_DOCUMENT),
+              describePublishers(viewing.communityId, PAGES_DOCUMENT),
+              getPagesWording(viewing.communityId),
+            ]);
+          const wording = {
+            view: wordingView as typeof wordingView & { draft: PagesWording },
+            inEffect: wordingInEffect,
+            versionCount: wordingVersions.length,
+            publishers: wordingPublishers,
+          };
           const look = {
             view: lookView,
             inEffect: live,
@@ -332,14 +344,14 @@ export default async function SettingsPage({
             publishers: lookPublishers,
             communityName: communityRow.name,
           };
-          if (!isModuleEnabled(communityRow, "public_site")) return { look, site: { moduleOn: false as const }, clock };
+          if (!isModuleEnabled(communityRow, "public_site")) return { look, wording, site: { moduleOn: false as const }, clock };
           const [view, versions, publishers, liveState] = await Promise.all([
             getSiteDocument(viewing),
             listVersions(viewing, SITE_DOCUMENT),
             describeSitePublishers(viewing.communityId),
             getSiteLiveState(viewing.communityId),
           ]);
-          return { look, site: { moduleOn: true as const, view, versionCount: versions.length, publishers, live: liveState }, clock };
+          return { look, wording, site: { moduleOn: true as const, view, versionCount: versions.length, publishers, live: liveState }, clock };
         })()
       : null;
 
@@ -366,7 +378,7 @@ export default async function SettingsPage({
         {authorized
           ? "Everything here is the community's own configuration, and every change is written to the change log. Founding settings are the kind of thing a community might want to decide together — there is an Assembly for that."
           : activeTab === "voice"
-            ? "You can read all of this. Changing it is for Admins, except the public site under Voice, which any member can draft."
+            ? "You can read all of this. Changing it is for Admins, except the public site and the joining pages' wording under Voice, which any member can draft."
             : communityRow.adminsEverClaimed
             ? "You can read all of this. Changing it is for Admins."
             : "You can read all of this. Changing it is for Admins, who haven't been claimed yet."}

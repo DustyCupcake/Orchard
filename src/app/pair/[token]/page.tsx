@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getPairingByToken } from "@/lib/recruitment/pairs";
 import { BUTTON_PRIMARY } from "@/components/ui/kit";
 import { getCommunityFace } from "@/lib/public-site/face";
+import { OwnWords } from "@/components/public-site/OwnWords";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,7 @@ export default async function PairPage({ params }: { params: Promise<{ token: st
             about how it&rsquo;s assessed changes because of this. It only means the two of you can be offered one {terms.interview} between
             you, if you both want that.
           </p>
+          <OwnWords piece="pairIntro" className="mt-3" />
           <a href={`/apply?pair=${encodeURIComponent(token)}`} className={`${BUTTON_PRIMARY} mt-6 inline-flex`}>
             Go to the application
           </a>

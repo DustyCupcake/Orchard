@@ -1,3 +1,4 @@
+import { OwnWords } from "@/components/public-site/OwnWords";
 import Link from "next/link";
 import { getCurrentMember } from "@/lib/session";
 import { getSupportView } from "@/lib/recruitment";
@@ -48,6 +49,7 @@ export default async function SupportPage({
         know them. If you do — or you&rsquo;d expect them to fit — your word helps. If you don&rsquo;t, there&rsquo;s nothing to do: nothing happens to
         them either way, they just carry on with the process they&rsquo;re already in.
       </p>
+      <OwnWords piece="supportIntro" className="mt-3" />
 
       {done && (
         <div className="mt-4">

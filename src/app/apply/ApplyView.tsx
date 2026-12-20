@@ -1,5 +1,6 @@
 import { getOrCreateCommunity } from "@/lib/community";
 import { getCommunityFace } from "@/lib/public-site/face";
+import { OwnWords } from "@/components/public-site/OwnWords";
 import {
   communityInviteStatus,
   declarationFromInvite,
@@ -126,6 +127,12 @@ export default async function ApplyView({
 
   const heldInvite = inviteUsable && !lane;
   const isCheck = lane?.verification === "community_check";
+  // The community as a whole isn't taking applications (no event, no invite):
+  // the community's own words say so (community-voice plan §3.12).
+  // Outside an event, with no invitation in hand: either no lane is open, or
+  // the community has switched applications off. An event's own refusals
+  // (full, closed) keep their specific sentences.
+  const communityClosed = !cycleContext && !inviteUsable && (!lane || (Boolean(doorRefusal) && !community.recruitmentApplicationsOpen));
 
   return (
     <main className="mx-auto max-w-[640px] px-6 py-16">
@@ -142,11 +149,11 @@ export default async function ApplyView({
         <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
           That invitation doesn&rsquo;t need an application — open its join link instead.
         </p>
+      ) : communityClosed ? (
+        <OwnWords piece="applyClosed" className="mt-4" />
       ) : !lane ? (
         <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
-          {cycleContext
-            ? "This event isn’t taking public applications — if you’ve been invited, use your invitation’s link."
-            : "This community isn’t taking public applications right now — if you’ve been invited, use your invitation’s link."}
+          This event isn&rsquo;t taking public applications &mdash; if you&rsquo;ve been invited, use your invitation&rsquo;s link.
         </p>
       ) : notAccepting ? (
         <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -158,6 +165,7 @@ export default async function ApplyView({
         </p>
       ) : (
         <>
+          <OwnWords piece="applyIntro" className="mt-3" />
           {pairing && (
             <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
               {pairing.namerName} said you&rsquo;re coming together. That&rsquo;s all we do with it —

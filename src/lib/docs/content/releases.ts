@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-20",
+    title: "Your own words on the joining pages",
+    summary:
+      "Your community can write its own introduction, closed-season message and thanks on the pages people see before they join, under Settings → Voice → Joining pages.",
+    points: [
+      "Any member can draft the wording; someone with the new Wording permission publishes it.",
+      "Each piece starts from the standard wording, and you can always go back to it.",
+      "Logging in keeps its standard wording, so people can tell it is genuine.",
+    ],
+    source: "The community's own words on the joining pages (community voice, O2)",
+  },
+  {
+    date: "2026-12-20",
     title: "Applying now looks like your community",
     summary:
       "The pages people see before they join (applying, getting in touch, logging in, invitations) now carry your community's name, logo, colours and contact address.",

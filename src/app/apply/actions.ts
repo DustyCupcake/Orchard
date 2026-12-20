@@ -66,5 +66,5 @@ export async function submitApplicationAction(formData: FormData) {
 
   // Their private page: the one place they can see where things are. The
   // same link is emailed to them.
-  redirect(`/admission/${arrivalToken}`);
+  redirect(`/admission/${arrivalToken}?applied=1`);
 }

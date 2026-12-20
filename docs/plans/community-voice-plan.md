@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main. Next: PS-D, O2 and E1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). Next: PS-D and E1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -820,4 +820,28 @@ As §3.12 describes, with no migration:
   the design system's shape; the button shape applies to the site's own buttons only.
 - Headings and titles name the community. The word "interview" on the apply, pairing and applicant pages is the
   community's (`withArticle`, `capitalised` for list items and headings). Other fixed text keeps its wording until O2.
+
+## O2 as built (2026-12-20)
+
+As §3.12 describes, with migration `0155` adding `email_wording` to the permission enum:
+
+- **The permission.** `email_wording`, labelled "Wording", community-wide and not sensitive. It is not one admins
+  hold as such (no `adminsMayPublish`), the emails' rule: a community grants it or opens it to everyone. Its hint
+  speaks of the joining pages only; E3 widens it to emails.
+- **The document.** `pages` (`src/lib/voice/pages.ts`), a field per piece: `applyIntro`, `applyClosed`,
+  `applyThanks`, `inquiryIntro`, `inquiryThanks`, `inviteIntro`, `supportIntro`, `pairIntro`. Each is checked against
+  a new field declaration, `page.text` (the site section's syntax, `{community}` and the terms, no per-person
+  placeholders), up to 2,000 characters. Defaults are today's sentences where a page had one; the other intros are
+  empty. A piece left empty shows nothing, except the closed text and the two thanks, which fall back to the default.
+  Resettable: the versions screen has "Go back to the standard wording".
+- **On the pages.** `OwnWords` draws a piece (published, else the default) with `ContentView`. The closed text
+  replaces the sentence shown when, outside an event and with no invitation, no lane is open or the community has
+  switched applications off. An event's own refusals (full, closed) and a door refusal for an invitation keep their
+  specific sentences. The applying thanks is the banner on the applicant's page after sending: `/apply` now redirects
+  to `/admission/<token>?applied=1`. The rest of that page's text is still fixed, as §3.12 says.
+- **Settings → Voice → "Joining pages"** (anchor `pages`, in the settings search), between the look and the public
+  site: what is in effect, a draft waiting, who publishes, and each page with an "own wording" or "standard" tag and
+  Edit. Screens under `/voice/pages/`: `[page]` (one editor per piece, the shared `ContentEditor` with its plain web
+  preview, not yet the frame), `publish` (lists the changed pieces) and `versions` (restore, reset).
+- Not here: a preview drawn in the community's frame, and the Emails section beside it (E3).
 

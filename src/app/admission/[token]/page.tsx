@@ -11,6 +11,7 @@ import { answerPairingAction, askInviterAction, makeApplyTogetherLinkAction, sen
 import { listPairingsForArrival } from "@/lib/recruitment/pairs";
 import { getInviterOffer } from "@/lib/recruitment/interview-companions";
 import { getCommunityFace, withArticle } from "@/lib/public-site/face";
+import { OwnWords } from "@/components/public-site/OwnWords";
 import { publicAppUrl } from "@/lib/public-url";
 import { getEventTimeZone } from "@/lib/cycles/time-zone";
 import { formatInstant } from "@/lib/dates";
@@ -122,7 +123,9 @@ export default async function AdmissionPage({
       )}
       {applied && (
         <div className="mt-4">
-          <Banner tone="success">Thank you — your application is in.</Banner>
+          <Banner tone="success">
+            <OwnWords piece="applyThanks" />
+          </Banner>
         </div>
       )}
 

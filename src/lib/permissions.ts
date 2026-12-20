@@ -30,6 +30,7 @@ export const PERMISSION_MODULE_KEYS = [
   "community_task_curation",
   "public_site",
   "voice",
+  "email_wording",
 ] as const;
 export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
 
@@ -101,6 +102,7 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModuleKey, string> = {
   community_task_curation: "Community task curation",
   public_site: "Public site",
   voice: "Look and voice",
+  email_wording: "Wording",
 };
 
 // What each capability *is* — deliberately no scope rule restated per
@@ -150,6 +152,8 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
     "Publishes the public website, takes it live or offline, restores earlier versions and removes a photo for consent. Any member can edit the draft without it.",
   voice:
     "Drafts and publishes the community's look and voice: its colours and logos, the name its emails come from, its contact address and its own words. Admins can always do this.",
+  email_wording:
+    "Publishes the community's own wording on the pages people see before they join: applying, getting in touch, an invitation. Any member can edit the draft without it.",
 };
 
 // The §2.2 tier table made concrete — how each module's authority
@@ -233,6 +237,7 @@ export const PERMISSION_MODULE_SCOPE_TIER: Record<PermissionModuleKey, Permissio
   // One website per community, so it is community-shaped like conflict_team.
   public_site: "community",
   voice: "community",
+  email_wording: "community",
 };
 
 // How the settings panel groups the modules (the "Community-wide" and

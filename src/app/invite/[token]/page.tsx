@@ -1,3 +1,4 @@
+import { OwnWords } from "@/components/public-site/OwnWords";
 import {
   communityInviteStatus,
   consensusDisclosure,
@@ -89,9 +90,8 @@ export default async function InvitePage({
         </div>
       ) : (
         <>
-          <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            You&rsquo;ve been invited to join. Enter your email to continue.
-          </p>
+          <OwnWords piece="inviteIntro" className="mt-3" />
+          <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">Enter your email to continue.</p>
           {error && (
             <div className="mt-4">
               <Banner tone="danger">{error}</Banner>

@@ -66,6 +66,10 @@ export const permissionGrantModuleEnum = pgEnum("permission_grant_module", [
   // community's look and voice (colours, logos, sender name, its words).
   // Administrators hold it whatever the grants say.
   "voice",
+  // docs/plans/community-voice-plan.md §3.8, §3.12: publishes the community's
+  // own wording, on the pages people see before they join and, from step E3,
+  // in its emails. Any member drafts it. Labelled "Wording".
+  "email_wording",
 ]);
 
 // A plain new table, not a Community column — no circular-import

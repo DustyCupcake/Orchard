@@ -11,6 +11,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { setSiteLiveAction } from "../../public-site/actions";
 import { TERMS } from "@/lib/content/placeholders";
 import { FONTS, BUTTON_SHAPES, DEFAULT_ACCENTS, logoSrc, type VoiceContent } from "@/lib/voice/document";
+import { defaultWording, WORDING_PAGES, type PagesWording } from "@/lib/voice/pages";
 
 // Settings → Voice: how the community presents itself (community-voice plan
 // §3.11): its look and voice (step F3) and the public site (public-site plan
@@ -31,7 +32,15 @@ export type LookData = {
   communityName: string;
 };
 
-export type VoiceTabData = { look: LookData; site: SiteData; clock: ViewerClock };
+export type WordingData = {
+  view: DocumentView & { draft: PagesWording };
+  /** What each piece says now: the published wording, or the standard. */
+  inEffect: PagesWording;
+  versionCount: number;
+  publishers: Publishers;
+};
+
+export type VoiceTabData = { look: LookData; wording: WordingData; site: SiteData; clock: ViewerClock };
 
 type SiteData =
   | { moduleOn: false }
@@ -48,6 +57,7 @@ export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?
     <>
       <FlashBanner notice={notice} />
       <LookSection data={data.look} clock={data.clock} />
+      <WordingSection data={data.wording} clock={data.clock} />
       <PublicSiteSection data={data.site} clock={data.clock} />
     </>
   );
@@ -169,6 +179,88 @@ function LookSection({ data, clock }: { data: LookData; clock: ViewerClock }) {
       {view.changesWaiting && (
         <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">This list shows what is in effect, not the draft.</p>
       )}
+    </Section>
+  );
+}
+
+function WordingSection({ data, clock }: { data: WordingData; clock: ViewerClock }) {
+  const { view, inEffect, versionCount, publishers } = data;
+  const standard = defaultWording();
+  return (
+    <Section
+      id="pages"
+      title="Joining pages"
+      description="The community's own words on the pages people see before they join. Any member can change the draft; it reaches the pages when somebody who can publish publishes it."
+      action={
+        view.mayPublish && view.changesWaiting ? (
+          <Link href="/voice/pages/publish" className={BUTTON_SECONDARY}>
+            Publish
+          </Link>
+        ) : undefined
+      }
+    >
+      <dl className="grid gap-x-6 gap-y-2 text-[length:var(--text-body)] sm:grid-cols-[max-content_1fr]">
+        <dt className="text-[var(--text-muted)]">In effect</dt>
+        <dd className="text-[var(--text)]">
+          {view.live ? (
+            <>
+              version {view.live.number}, by {view.live.publishedBy}, {clock.dateTime(view.live.publishedAt)}
+            </>
+          ) : (
+            "the standard wording"
+          )}
+          {versionCount > 0 && (
+            <>
+              {" "}·{" "}
+              <Link href="/voice/pages/versions" className="text-[var(--accent-1)] underline">
+                {versionCount === 1 ? "1 version" : `${versionCount} versions`}
+              </Link>
+            </>
+          )}
+        </dd>
+        {view.changesWaiting && (
+          <>
+            <dt className="text-[var(--text-muted)]">Draft</dt>
+            <dd className="text-[var(--text)]">
+              <Tag tone="warning">changes waiting</Tag>
+              {view.updatedBy && view.updatedAt && (
+                <span className="text-[var(--text-muted)]">
+                  {" "}· last changed by {view.updatedBy}, {clock.dateTime(view.updatedAt)}
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        <dt className="text-[var(--text-muted)]">Publishing</dt>
+        <dd className="text-[var(--text)]">
+          <PublishersLine publishers={publishers} mayPublish={view.mayPublish} permissionHint="Wording" />
+        </dd>
+      </dl>
+      <ul className="mt-4 flex flex-col">
+        {WORDING_PAGES.map((p) => {
+          const own = p.pieces.filter((x) => inEffect[x.key] !== standard[x.key]).length;
+          return (
+            <li key={p.key} className="flex items-center gap-4 border-t border-[var(--border)] py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{p.label}</p>
+                <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                  <code>{p.path}</code> · {p.pieces.map((x) => x.label.toLowerCase()).join(", ")}
+                </p>
+              </div>
+              {own > 0 ? <Tag tone="accent">own wording</Tag> : <Tag>standard</Tag>}
+              {view.mayDraft && (
+                <Link href={`/voice/pages/${p.key}`} className="text-[length:var(--text-meta)] text-[var(--accent-1)] underline">
+                  Edit
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+        Logging in and the invitations for existing members keep the platform&apos;s own wording, so people can tell they are
+        genuine. They still carry the community&apos;s name and look.
+      </p>
     </Section>
   );
 }

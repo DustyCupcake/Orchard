@@ -72,6 +72,15 @@ const SPECS = [
     profile: "site_page",
     placeholders: [{ key: "community", meaning: "the community's name" }],
   },
+  // The community's own words on the pages people see before they join
+  // (docs/plans/community-voice-plan.md §3.12). Read by people who aren't
+  // members, so only public placeholders.
+  {
+    key: "page.text",
+    label: "the text",
+    profile: "site_section",
+    placeholders: [{ key: "community", meaning: "the community's name" }],
+  },
 ] as const satisfies readonly FieldSpec[];
 
 export type FieldKey = (typeof SPECS)[number]["key"];

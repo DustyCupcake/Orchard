@@ -8,6 +8,28 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## The community's own words on the joining pages (community voice, O2)
+
+Step O2 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.12), built on main; migration `0155`. A community can now write its own introductions, closed-season text and thanks on the pages people see before they join.
+
+- **Wording permission:** migration `0155` adds `email_wording` to `permission_grant_module`, labelled "Wording". This is decision 17: any member drafts, and a holder publishes, or everyone once it is opened. Admins don't hold it as such. E3 will extend it to emails.
+- **The `pages` content document** (`src/lib/voice/pages.ts`) has eight pieces across `/apply`, `/inquiry`, `/invite`, `/support` and `/pair`.
+  - Each piece is checked against a new `page.text` field declaration (`{community}` and the terms, nothing per person).
+  - Defaults are today's sentences where there was one.
+  - An empty closed or thanks piece falls back to the default.
+  - It can be reset to the standard wording.
+- **On the pages:** `OwnWords` draws each piece.
+  - The closed text replaces the sentence shown when applications are off or no lane is open, outside an event and without an invitation. An event's refusals keep their own sentences.
+  - The applying thanks shows on the applicant's page, since `/apply` now redirects with `?applied=1`.
+  - The inquiry introduction and thanks, and the invitation introduction, are now pieces with the old text as their default.
+- **Settings → Voice → Joining pages** shows what is in effect, the waiting draft, who publishes, and each page tagged "own wording" or "standard". There is an edit screen per page (`/voice/pages/<page>`), plus publish and versions screens with restore and reset. New notices: `wording_published`, `wording_restored`, `wording_reset`.
+- Not here: a preview in the community's frame, and the emails (E3).
+
+Checked:
+- `tsc`, ESLint and `next build` are clean.
+- The full suite passes; `tests/pages-wording.test.ts` adds 7 tests (defaults valid, permission, no per-person placeholders, who drafts and publishes, standard until published, fallbacks, reset).
+- By hand on `next dev`: a member drafted the closed text, a Wording holder published it, and `/apply` showed it with its bold and link while applications were off.
+
 ## The outsider pages wear the community's frame (community voice, O1)
 
 Step O1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.12, added with this work), built on main; no migration. The pages a person sees before they are a member no longer leave them guessing whom they're dealing with.

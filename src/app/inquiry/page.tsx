@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getCommunityFace } from "@/lib/public-site/face";
+import { OwnWords } from "@/components/public-site/OwnWords";
 import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { submitInquiryAction } from "./actions";
 
@@ -25,14 +26,13 @@ export default async function InquiryPage({
   return (
     <main className="mx-auto max-w-[480px] px-6 py-16">
       <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">Get in touch with {name}</h1>
-      <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-        Not ready to apply, or just have a question? Send us a message and someone will get back
-        to you.
-      </p>
+      <OwnWords piece="inquiryIntro" className="mt-3" />
 
       {submitted ? (
         <div className="mt-4">
-          <Banner tone="success">Thanks — someone will be in touch.</Banner>
+          <Banner tone="success">
+            <OwnWords piece="inquiryThanks" />
+          </Banner>
         </div>
       ) : (
         <>

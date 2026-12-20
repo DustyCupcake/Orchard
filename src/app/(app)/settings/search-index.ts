@@ -34,6 +34,7 @@ const ROWS: Row[] = [
 
   // --- Voice ---
   { tab: "voice", anchor: "look-and-voice", title: "Look and voice", summary: "The community's colours and logos, the name its emails come from, its contact address and its own words.", keywords: "colors colours brand branding theme logo dark light accent font button sender email from name signature reply-to contact address vocabulary words terms" },
+  { tab: "voice", anchor: "pages", title: "Joining pages", summary: "The community's own words on the pages people see before they join: applying, getting in touch, invitations.", keywords: "wording words text apply application inquiry contact invitation invite support pair intro introduction thanks closed" },
   { tab: "voice", anchor: "public-site", title: "Public site", summary: "The community's public website: the draft any member edits, publishing, going live, versions and the preview.", keywords: "website homepage web page public site publish draft preview versions about photos faq contact get involved go live online offline internet search engines" },
   { tab: "voice", anchor: "site-home", title: "Public site home page", summary: "The home page's sections, in order: introduction, about, photos, questions, get involved and contact.", keywords: "website sections intro about photos questions faq contact get involved hide" },
   { tab: "voice", anchor: "site-pages", title: "Public site extra pages", summary: "Pages of their own, listed at the foot of the site.", keywords: "website pages extra page slug address" },
