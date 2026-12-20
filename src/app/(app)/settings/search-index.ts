@@ -37,7 +37,7 @@ const ROWS: Row[] = [
   { tab: "voice", anchor: "pages", title: "Joining pages", summary: "The community's own words on the pages people see before they join: applying, getting in touch, invitations.", keywords: "wording words text apply application inquiry contact invitation invite support pair intro introduction thanks closed" },
   { tab: "voice", anchor: "public-site", title: "Public site", summary: "The community's public website: the draft any member edits, publishing, going live, versions and the preview.", keywords: "website homepage web page public site publish draft preview versions about photos faq contact get involved go live online offline internet search engines" },
   { tab: "voice", anchor: "site-home", title: "Public site home page", summary: "The home page's sections, in order: introduction, about, photos, questions, get involved and contact.", keywords: "website sections intro about photos questions faq contact get involved hide" },
-  { tab: "voice", anchor: "site-pages", title: "Public site extra pages", summary: "Pages of their own, listed at the foot of the site.", keywords: "website pages extra page slug address" },
+  { tab: "voice", anchor: "site-pages", title: "Public site extra pages", summary: "Pages of their own, listed at the foot of the site.", keywords: "website pages extra page slug address prefix url link redirect" },
 
   // --- Access & permissions ---
   { tab: "permissions", anchor: "branch-links", title: "Branch links", summary: "Which permissions each branch's curators may hand out on tasks in their own branch.", keywords: "branch curators attach grant permissions modules kitchen delegate" },

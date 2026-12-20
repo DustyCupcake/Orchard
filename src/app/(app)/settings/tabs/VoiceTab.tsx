@@ -10,6 +10,7 @@ import type { SiteLiveState } from "@/lib/public-site/live";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { setSiteLiveAction } from "../../public-site/actions";
 import { TERMS } from "@/lib/content/placeholders";
+import type { SitePrefix } from "@/lib/public-site/prefix";
 import { FONTS, BUTTON_SHAPES, DEFAULT_ACCENTS, logoSrc, type VoiceContent } from "@/lib/voice/document";
 import { defaultWording, WORDING_PAGES, type PagesWording } from "@/lib/voice/pages";
 
@@ -50,6 +51,7 @@ type SiteData =
       versionCount: number;
       publishers: Publishers;
       live: SiteLiveState;
+      prefix: SitePrefix;
     };
 
 export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?: string }) {
@@ -280,7 +282,7 @@ function PublicSiteSection({ data, clock }: { data: SiteData; clock: ViewerClock
     );
   }
 
-  const { view, versionCount, publishers, live } = data;
+  const { view, versionCount, publishers, live, prefix } = data;
   const draft = view.draft;
 
   return (
@@ -349,6 +351,24 @@ function PublicSiteSection({ data, clock }: { data: SiteData; clock: ViewerClock
               <span className="text-[var(--text-muted)]">
                 {" "}· {live.isLive ? "taken live" : "taken offline"} by {live.changedBy}, {clock.dateTime(live.changedAt)}
               </span>
+            )}
+          </dd>
+          <dt className="text-[var(--text-muted)]">Extra pages&apos; address</dt>
+          <dd className="text-[var(--text)]">
+            <code>/{prefix.prefix}/…</code>
+            {prefix.conflicting && (
+              <>
+                {" "}
+                <Tag tone="warning">now the app&apos;s: choose another</Tag>
+              </>
+            )}
+            {view.mayPublish && (
+              <>
+                {" "}·{" "}
+                <Link href="/public-site/prefix" className="text-[var(--accent-1)] underline">
+                  Change
+                </Link>
+              </>
             )}
           </dd>
         </dl>
@@ -426,7 +446,9 @@ function PublicSiteSection({ data, clock }: { data: SiteData; clock: ViewerClock
                   <Link href={`/public-site/pages/${p.id}`} className="text-[length:var(--text-body)] font-medium text-[var(--text)] hover:underline">
                     {p.title}
                   </Link>
-                  <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">/{p.slug}</p>
+                  <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                    /{prefix.prefix}/{p.slug}
+                  </p>
                 </div>
               </li>
             ))}

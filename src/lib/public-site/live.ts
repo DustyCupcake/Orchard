@@ -10,6 +10,7 @@ import { getLiveVoice } from "../voice";
 import { makeSiteFilesPublic, SITE_DOCUMENT, siteFileIds, type SiteContent } from "./document";
 import { siteImageSources } from "./images";
 import { getSiteDocument } from "./index";
+import { getSitePrefix } from "./prefix";
 
 type Member = typeof member.$inferSelect;
 
@@ -102,7 +103,14 @@ export type LiveSite = {
   images: Awaited<ReturnType<typeof siteImageSources>>;
   ways: WayToApply[];
   recruitmentOn: boolean;
+  /** The extra pages' prefix (slice D), or null while it clashes with the app's own and the pages don't resolve. */
+  pagesPrefix: string | null;
 };
+
+/** An extra page's address on the live site, or null while it has none. */
+export function livePageHref(live: Pick<LiveSite, "pagesPrefix">, page: { slug: string }): string | null {
+  return live.pagesPrefix ? `/${live.pagesPrefix}/${page.slug}` : null;
+}
 
 /**
  * What the public pages show, or null when there is no site on the internet:
@@ -116,10 +124,11 @@ export async function getLiveSite(communityId: string): Promise<LiveSite | null>
   if (!state.isLive) return null;
   const published = (await getPublishedContent(communityId, SITE_DOCUMENT)) as SiteContent | null;
   if (!published) return null;
-  const [voice, images, ways] = await Promise.all([
+  const [voice, images, ways, prefix] = await Promise.all([
     getLiveVoice(communityId),
     siteImageSources(communityId, siteFileIds(published)),
     listWaysToApply(communityId, row.modulesEnabled),
+    getSitePrefix(communityId),
   ]);
   return {
     communityName: row.name,
@@ -128,5 +137,6 @@ export async function getLiveSite(communityId: string): Promise<LiveSite | null>
     images,
     ways,
     recruitmentOn: isModuleEnabled(row, "recruitment"),
+    pagesPrefix: prefix.conflicting ? null : prefix.prefix,
   };
 }

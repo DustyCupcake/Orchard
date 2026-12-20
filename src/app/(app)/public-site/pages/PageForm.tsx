@@ -15,8 +15,11 @@ export function PageForm({
   communityName,
   terms,
   editable,
+  prefix,
 }: {
   page: ExtraPage | null;
+  /** The extra pages' prefix, to show the whole address. */
+  prefix: string;
   communityName: string;
   terms: Record<string, string>;
   editable: boolean;
@@ -30,7 +33,7 @@ export function PageForm({
         <Field
           id="slug"
           label="Address"
-          hint="The last part of the page's address: lowercase letters, digits and hyphens, like how-we-work. Changing it later breaks links people saved."
+          hint={`The last part of the page's address, /${prefix}/…: lowercase letters, digits and hyphens, like how-we-work. Changing it later breaks links people saved.`}
         >
           <input name="slug" defaultValue={page?.slug ?? ""} className={INPUT} pattern="[a-z0-9](?:[a-z0-9\-]{0,58}[a-z0-9])?" required />
         </Field>

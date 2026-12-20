@@ -49,6 +49,7 @@ import AgentsTab from "./tabs/AgentsTab";
 import VoiceTab, { type VoiceTabData } from "./tabs/VoiceTab";
 import { describeSitePublishers, getSiteDocument, SITE_DOCUMENT } from "@/lib/public-site";
 import { describePublishers, getDocument, listVersions } from "@/lib/content-documents";
+import { getSitePrefix } from "@/lib/public-site/prefix";
 import { getPagesWording, PAGES_DOCUMENT, type PagesWording } from "@/lib/voice/pages";
 import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
 import { getSiteLiveState } from "@/lib/public-site/live";
@@ -345,13 +346,19 @@ export default async function SettingsPage({
             communityName: communityRow.name,
           };
           if (!isModuleEnabled(communityRow, "public_site")) return { look, wording, site: { moduleOn: false as const }, clock };
-          const [view, versions, publishers, liveState] = await Promise.all([
+          const [view, versions, publishers, liveState, prefix] = await Promise.all([
             getSiteDocument(viewing),
             listVersions(viewing, SITE_DOCUMENT),
             describeSitePublishers(viewing.communityId),
             getSiteLiveState(viewing.communityId),
+            getSitePrefix(viewing.communityId),
           ]);
-          return { look, wording, site: { moduleOn: true as const, view, versionCount: versions.length, publishers, live: liveState }, clock };
+          return {
+            look,
+            wording,
+            site: { moduleOn: true as const, view, versionCount: versions.length, publishers, live: liveState, prefix },
+            clock,
+          };
         })()
       : null;
 

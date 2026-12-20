@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-20",
+    title: "Extra pages on your public site",
+    summary:
+      "The extra pages of your public site now have their own addresses, listed at the foot of the site, under a first part your community chooses.",
+    points: [
+      "Pages live at /info/… until you choose another first part, under Settings → Voice → Public site.",
+      "Changing it keeps old links working: they are sent on to the new address.",
+      "The pages show up for search engines along with the rest of the site.",
+    ],
+    source: "The public site's extra pages get their addresses (public site, slice D)",
+  },
+  {
+    date: "2026-12-20",
     title: "Your own words on the joining pages",
     summary:
       "Your community can write its own introduction, closed-season message and thanks on the pages people see before they join, under Settings → Voice → Joining pages.",

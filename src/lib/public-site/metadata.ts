@@ -17,6 +17,11 @@ export function siteTitle(live: LiveSite): string {
   return (!live.site.intro.hidden && plain(live.site.intro.title, live)) || live.communityName;
 }
 
+/** An extra page's title as plain text, for its tab and sharing previews. */
+export function pageTitle(live: LiveSite, title: string): string {
+  return plain(title, live) || live.communityName;
+}
+
 export function siteDescription(live: LiveSite): string | undefined {
   return (!live.site.intro.hidden && plain(live.site.intro.tagline, live)) || undefined;
 }

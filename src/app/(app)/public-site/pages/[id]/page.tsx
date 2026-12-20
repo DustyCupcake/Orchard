@@ -1,3 +1,4 @@
+import { getSitePrefix } from "@/lib/public-site/prefix";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -20,7 +21,7 @@ export default async function EditSitePage({
 }) {
   const { id } = await params;
   const { error, notice } = await searchParams;
-  const { communityName, terms, view, draft } = await loadSiteEditor();
+  const { community, communityName, terms, view, draft } = await loadSiteEditor();
   const page = draft.pages.find((p) => p.id === id);
   if (!page) notFound();
 
@@ -45,7 +46,7 @@ export default async function EditSitePage({
         }
       />
       <FlashBanner error={error} notice={notice} />
-      <PageForm page={page} communityName={communityName} terms={terms} editable={view.mayDraft} />
+      <PageForm page={page} communityName={communityName} terms={terms} editable={view.mayDraft} prefix={(await getSitePrefix(community.id)).prefix} />
       <p className="mt-6 text-[length:var(--text-meta)] text-[var(--text-muted)]">
         <Link href={`/public-site/preview/${page.slug}`} className="text-[var(--accent-1)] underline">
           See the page as it is drafted

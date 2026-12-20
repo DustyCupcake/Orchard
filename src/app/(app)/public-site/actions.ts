@@ -11,6 +11,7 @@ import {
 } from "@/lib/content-documents";
 import { AppError } from "@/lib/errors";
 import { getSiteLiveState, setSiteLive } from "@/lib/public-site/live";
+import { clearOldPrefixes, setSitePrefix } from "@/lib/public-site/prefix";
 import {
   deleteSitePage,
   purgeSiteImage,
@@ -199,6 +200,32 @@ export async function setSiteLiveAction(form: FormData) {
   changed();
   revalidatePath("/");
   redirect(`/settings?tab=voice&notice=${live ? "site_live" : "site_offline"}`);
+}
+
+/** The extra pages' prefix (slice D): for whoever may publish the site. */
+export async function setPrefixAction(form: FormData) {
+  const actor = await requireWriteMember();
+  try {
+    await setSitePrefix(actor, text(form, "prefix"));
+  } catch (err) {
+    const message = err instanceof AppError ? err.message : "The address couldn't be changed";
+    redirect(`/public-site/prefix?error=${encodeURIComponent(message)}`);
+  }
+  changed();
+  revalidatePath("/");
+  redirect("/settings?tab=voice&notice=site_prefix_changed#public-site");
+}
+
+export async function clearOldPrefixesAction() {
+  const actor = await requireWriteMember();
+  try {
+    await clearOldPrefixes(actor);
+  } catch (err) {
+    const message = err instanceof AppError ? err.message : "The old addresses couldn't be cleared";
+    redirect(`/public-site/prefix?error=${encodeURIComponent(message)}`);
+  }
+  changed();
+  redirect("/public-site/prefix?notice=site_prefixes_cleared");
 }
 
 export async function restoreAction(form: FormData) {

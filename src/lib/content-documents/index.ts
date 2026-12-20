@@ -379,7 +379,14 @@ export async function redactDocument(
 
 // ─────────────────────────── changes waiting ───────────────────────────
 
-export type ContentDocumentNeedsAction = { key: string; label: string; href: string };
+export type ContentDocumentNeedsAction = {
+  key: string;
+  label: string;
+  href: string;
+  /** For an item that isn't a waiting draft (the site's pages' address): its own line and tag. */
+  title?: string;
+  tag?: string;
+};
 
 /**
  * "The public site has changes waiting": one item per document whose draft

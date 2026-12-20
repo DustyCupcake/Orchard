@@ -4,7 +4,7 @@
 into main 2026-12-19, as migration `0151` (it was `0132` until it was rebased onto main after the voice plan's F1 and
 F2); see "Slice A as built" at the end. **Slice B (content and editor) built 2026-12-19** on `feat/public-site-b`,
 migration `0152`; see "Slice B as built". The voice plan's F3 followed (the theme, contact address and sender the site
-wears). **Slice C (public rendering) built 2026-12-19** on main, migration `0154`; see "Slice C as built". D is next; D and E not started. Restores Module 1 of the original platform spec
+wears). **Slice C (public rendering) built 2026-12-19** on main, migration `0154`; see "Slice C as built". **Slice D (extra pages and their prefix) built 2026-12-20** on main, migration `0156`; see "Slice D as built". Only E's unscheduled follow-ups remain. Restores Module 1 of the original platform spec
 ([`archive/peach-please-platform-spec_v0.5.md`](archive/peach-please-platform-spec_v0.5.md) §Modules, "Public site:
 who we are, contact, 'get involved' → application"). It was lost when the spec became generic, and nothing has replaced
 it. Supersedes nothing in the current spec. Moving Peach Please to its new domain is not part of this plan: see
@@ -438,4 +438,34 @@ Built as §3.1, §7 and §8 describe, with these details:
 - **Photos** become public when a version naming them is published, and on going live for older versions.
 - **Metadata** uses a new `bare` option on `renderContentText`: words only, for titles and descriptions.
 - **Extra pages** are not linked from the live site until slice D gives them their prefix and route.
+
+## Slice D as built (2026-12-20)
+
+As §3.2 describes, with migration `0156`:
+
+- **The prefix** is two columns on `public_site`: `pages_prefix` (default `info`, so pages have an address before
+  anyone chooses one) and `previous_prefixes`, newest first, at most ten. `src/lib/public-site/prefix-rules.ts` holds
+  the rules with no database (the pattern, `RESERVED_TOP_LEVEL_SEGMENTS`, `routeForPath`); `prefix.ts` reads and
+  changes it (`setSitePrefix`, `clearOldPrefixes`, for whoever may publish the site, recorded in the settings history
+  as `prefix_changed` and `old_prefixes_cleared`); `prefix-lookup.ts` is the proxy's cached read.
+- **The proxy** (`src/proxy.ts`, which runs on Node in Next 16 and so reads the database) asks only for a first
+  segment that is not the app's and matches the pattern, so a cycle UUID never costs a lookup. `/<prefix>/<slug>`
+  (one well-formed slug, nothing deeper) is rewritten to `/public-page/<slug>` with an `x-orchard-public-page` header
+  naming the slug; the proxy removes that header from every incoming request, and the page 404s without it, so
+  `/public-page/...` has no address of its own. An old prefix is redirected with a 308. A database error is logged
+  and the request passes through to the app.
+- **The 30-second cache** is per bundle: the proxy is built apart from the server actions, so a change made in
+  Settings reaches it when its copy expires, not at once. The notice after a change says to allow half a minute.
+- **The page** (`src/app/public-page/[slug]/page.tsx`) draws `LiveSitePage`: the live site's header, the page and the
+  footer, with the page's title and the community's name in the tab, and a canonical address. The live site links the
+  pages in its footer (`livePageHref`), and `robots.txt` and `sitemap.xml` include them.
+- **The reserved list's test** reads the folders under `src/app` and `src/app/(app)`, leaving out groups, dynamic
+  segments and names with a dot (`favicon.ico`, which a prefix can't be), and fails both on a folder missing from the
+  list and on a list entry that is no longer a folder, other than `active` and `_next`.
+- **Settings → Voice → Public site** shows the address (`/<prefix>/…`) with Change for whoever may publish, and the
+  extra pages list their whole addresses. `/public-site/prefix` changes the prefix and lists the old ones still
+  redirecting, with "Stop sending them on".
+- **A prefix that became reserved:** `getSitePrefix` reports it as conflicting; the live site leaves its pages
+  unlinked; whoever may publish the site gets a dashboard item, in the section now titled "The community's site and
+  wording", until they choose another. Moving off it doesn't keep it as a redirect.
 

@@ -324,6 +324,8 @@ const FIELD_LABEL: Record<string, string> = {
   restoredVersion: "restored version",
   redaction: "removed",
   isLive: "on the internet",
+  pagesPrefix: "extra pages' address",
+  previousPrefixes: "old addresses sent on",
 };
 
 export function fieldLabel(field: string): string {

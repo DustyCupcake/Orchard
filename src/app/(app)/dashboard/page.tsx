@@ -251,13 +251,13 @@ async function ModuleNeedsActionSections({
       )}
 
       {pick(feed.contentDocumentNeedsAction).length > 0 && (
-        <FeedSection title="Changes waiting to be published" shared={shared}>
+        <FeedSection title="The community's site and wording" shared={shared}>
           {pick(feed.contentDocumentNeedsAction).map((d) => (
             <FeedRow
               key={d.key}
               href={d.href}
-              title={`${d.label} has changes waiting`}
-              tag={<Tag tone="warning">draft awaiting publish</Tag>}
+              title={d.title ?? `${d.label} has changes waiting`}
+              tag={<Tag tone="warning">{d.tag ?? "draft awaiting publish"}</Tag>}
             />
           ))}
         </FeedSection>

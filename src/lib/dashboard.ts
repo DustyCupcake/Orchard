@@ -32,6 +32,7 @@ import { listMySignupsWithOccurrence, listShiftCoordinatorNeedsAction } from "./
 import { listConflictNeedsAction } from "./conflict";
 import { listKitchenNeedsAction } from "./kitchen";
 import { listContentDocumentNeedsAction } from "./content-documents";
+import { listPrefixNeedsAction } from "./public-site/prefix";
 import { listTierRequestsToConfirm } from "./tier-requests";
 import { listMyExpiredNominations, listMyPendingNominations } from "./tasks";
 
@@ -304,6 +305,10 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
   // "The public site has changes waiting": a draft that differs from what goes
   // out, for whoever may publish it (docs/plans/community-voice-plan.md §3.10).
   const contentDocumentNeedsAction = await listContentDocumentNeedsAction(actor);
+  // And the public site's extra pages, when a release made their prefix one
+  // of the app's own segments (public-site plan §3.2): they don't resolve
+  // until someone who can publish the site picks another.
+  contentDocumentNeedsAction.personal.push(...(await listPrefixNeedsAction(actor)));
 
   // Core, not module-gated — task nomination is part of ordinary task
   // coordination, same footing as claim/release itself. See

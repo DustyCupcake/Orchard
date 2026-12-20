@@ -30,6 +30,8 @@ export const NOTICE_COPY: Record<string, string> = {
   site_photo_removed: "The photo is removed from the draft, every version and the server.",
   voice_published: "Published. Emails now come from this name, and the app wears these colours.",
   voice_restored: "Copied into the draft. Publish it to put it into effect.",
+  site_prefix_changed: "The extra pages have their new address, and old links are sent on to it. Give it up to half a minute to start working.",
+  site_prefixes_cleared: "The old addresses no longer lead anywhere.",
   wording_published: "Published. The joining pages say this now.",
   wording_restored: "Copied into the draft. Publish it to put it on the pages.",
   wording_reset: "The pages are back to the standard wording.",

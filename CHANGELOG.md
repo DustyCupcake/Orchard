@@ -8,6 +8,30 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## The public site's extra pages get their addresses (public site, slice D)
+
+Slice D of [`docs/plans/public-site-plan.md`](docs/plans/public-site-plan.md) (§3.2), built on main; migration `0156`. The extra pages written since slice B can now be visited, at `/<prefix>/<slug>`, under a prefix the community chooses.
+
+- **Migration `0156`** adds `pages_prefix` (default `info`) and `previous_prefixes` to `public_site`. `src/lib/public-site/prefix-rules.ts` holds the rules: 2 to 24 characters, a letter first, and not one of `RESERVED_TOP_LEVEL_SEGMENTS`.
+- **The proxy** rewrites `/<prefix>/<slug>` to the internal `/public-page/<slug>`, with a header only it can set, so the internal address 404s. An old prefix is redirected to the new one with a 308.
+  - It reads the prefix only for a first segment that isn't the app's own, and keeps it for 30 seconds. A change takes up to that long to reach it.
+  - If the database fails, the request passes through to the app.
+- **The page** draws the live site's header and footer, with a title and canonical address. The footer links each page, and `robots.txt` and `sitemap.xml` include them.
+- **Settings → Voice → Public site** shows the address, with a Change link for whoever may publish the site. Each extra page lists its whole address.
+  - `/public-site/prefix` changes the prefix and lists the old ones still redirecting, with a way to stop sending them on.
+  - Both changes are recorded in the settings history.
+- **A prefix a later release takes for the app** stops resolving, rather than taking the route over. Its pages are unlinked, and whoever may publish gets a dashboard item until they choose another. The dashboard section holding it is renamed "The community's site and wording".
+
+Checked:
+- `tsc`, ESLint and `next build` are clean.
+- The full suite passes. `tests/public-site-prefix.test.ts` adds 12 tests: the reserved list against the folders, the rules, routing, changing and switching back, clearing, sitemap and robots, and the clash.
+- By hand on `next dev`:
+  - The footer link opened `/info/how-we-work` in the community's frame.
+  - `/public-page/how-we-work` 404'd, even with the header forged.
+  - "settings" was refused as a prefix; "about" was accepted.
+  - After the half minute, `/info/how-we-work` redirected to `/about/how-we-work`.
+  - A member who can't publish saw the address without a Change link.
+
 ## The community's own words on the joining pages (community voice, O2)
 
 Step O2 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.12), built on main; migration `0155`. A community can now write its own introductions, closed-season text and thanks on the pages people see before they join.
