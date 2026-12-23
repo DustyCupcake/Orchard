@@ -40,8 +40,9 @@ export async function notifyEventOpened(opened: CycleRow, actorId: string | null
         url: path,
         tag: `event-opened:${opened.id}`,
       },
-      email: ({ address }) =>
+      email: ({ address, memberId }) =>
         sendEventOpenedEmail(address, {
+          memberId,
           communityName: communityRow?.name ?? "your community",
           eventName: opened.name,
           dates,

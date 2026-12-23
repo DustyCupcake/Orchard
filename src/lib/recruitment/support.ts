@@ -257,7 +257,8 @@ export async function pokeForSupport(
       url: `/support/${arrival.supportToken}`,
       tag: `support:${arrival.id}`,
     },
-    email: ({ address }) => sendSupportRequestEmail(address, { askerName: actor.name, communityName, supportUrl: link }),
+    email: ({ address, memberId }) =>
+      sendSupportRequestEmail(address, { memberId, askerName: actor.name, communityName, supportUrl: link }),
   });
   const reached = new Set(reachedIds);
   const poked = recipientIds.filter((id) => reached.has(id));

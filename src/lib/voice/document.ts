@@ -55,6 +55,10 @@ export type VoiceContent = {
   contactAddress: string;
   /** Where replies go, if not the contact address. */
   replyTo: string;
+  /** A page for people about to be interviewed: a web address, or a path on this site. Empty leaves it out. */
+  interviewInfoLink: string;
+  /** The line before that link in the interview invitation. Empty uses a plain one. */
+  interviewInfoNote: string;
   /** The community's own words for the terms the platform uses. */
   words: Record<string, string>;
 };
@@ -78,6 +82,8 @@ export function emptyVoice(): VoiceContent {
     contactLine: "",
     contactAddress: "",
     replyTo: "",
+    interviewInfoLink: "",
+    interviewInfoNote: "",
     words: defaultTerms(),
   };
 }
@@ -152,6 +158,13 @@ const fields: Record<keyof VoiceContent, DocumentField> = {
   contactLine: { label: "Contact line", validate: line("The contact line", LIMITS.lineChars) },
   contactAddress: { label: "Contact address", validate: address("The contact address") },
   replyTo: { label: "Reply-to address", validate: address("The reply-to address") },
+  interviewInfoLink: {
+    label: "Before an interview, the page",
+    validate: line("The page for before an interview", LIMITS.addressChars * 2, (s) =>
+      s === "" || /^https?:\/\/\S+$/.test(s) || /^\/[^\s/][^\s]*$/.test(s) ? null : "The page for before an interview must be a web address, or a path on this site like /info/before-your-interview",
+    ),
+  },
+  interviewInfoNote: { label: "Before an interview, the line", validate: line("The line before that page", LIMITS.lineChars) },
   words: {
     label: "The community's words",
     validate: (v) => {

@@ -8,11 +8,31 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Every email speaks for the community (community voice, E1)
+
+The second half of step E1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.6, §4.1): the emails, now in one registry, made consistent on purpose. No migration.
+
+- **One frame on every email**, written by the platform and never editable per message (`frameEmail` in `src/lib/email/render.ts`):
+  - a greeting by name (`greets`), the person's name looked up from the recipient when the caller doesn't give it;
+  - the community's signature (Settings → Voice), or "— <sender name>" (`signs`; not on a text a person wrote whole);
+  - after a `-- ` delimiter, the footer: who sent it ("Sent by Peach Please", or "Written by Sam for Peach Please"), why they got it (the notification category's label, "you asked to join", or for a credential "someone asked for it with this address"), a link to the notification settings or why an `emailRequired` category can't be turned off, and the community's contact line.
+- **Replies** go to the voice's reply-to, else its public contact address.
+- **Wording:** the six greetings move out of the bodies into the frame. "Orchard" becomes the community's name in the login link and address confirmation. The interview emails and the "asked for more" email use the community's word for the interview. The event email's own "turn these off" line goes, because the footer says it.
+- **The interview invitation's *before your interview* section:** two new voice fields, `interviewInfoLink` (a web address or a path on the site, such as an extra page) and `interviewInfoNote`, under Sender and contact. With a link set, the invitation carries the line and the link. The picker is I1.
+- The Sender and contact screen no longer says its fields are "used by emails from a later update".
+- **The fixture** is now `tests/fixtures/emails.json`: every email whole, frame included, regenerated on purpose with `UPDATE_EMAIL_FIXTURES=1 npx vitest run tests/email-kinds.test.ts`, so any change of wording is a reviewable diff.
+- The first commit's entry said 31 kinds; there are 29.
+
+Checked:
+- `tsc`, ESLint and `next build` are clean, and the full suite passes.
+- The frame tests cover the greeting, signature, footer variants, contact line, and the unsigned member texts.
+- The voice tests cover the new link field refusing `javascript:` and `//host`.
+
 ## Every email is a kind in one registry (community voice, E1)
 
 The first half of step E1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.1), built on main; no migration. Every email the platform writes is now declared once, and the move changed no word of any of them.
 
-- **`src/lib/email/kinds.ts` holds 31 kinds.** Each declares:
+- **`src/lib/email/kinds.ts` holds 29 kinds.** Each declares:
   - its delivery: a notification category, or transactional;
   - whether it has a push, and where the push's words come from;
   - whether a community may rewrite it (never the login link or the address confirmation);

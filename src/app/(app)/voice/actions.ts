@@ -43,6 +43,8 @@ function readGroup(group: VoiceGroup, form: FormData): Partial<VoiceContent> {
         contactLine: text(form, "contactLine"),
         contactAddress: text(form, "contactAddress"),
         replyTo: text(form, "replyTo"),
+        interviewInfoLink: text(form, "interviewInfoLink"),
+        interviewInfoNote: text(form, "interviewInfoNote"),
       };
     case "words":
       return { words: Object.fromEntries([...TERMS.keys()].map((k) => [k, text(form, `word.${k}`)])) };

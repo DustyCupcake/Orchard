@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1's first half built 2026-12-23** on main: every email is a kind in the registry, wording unchanged; the consistency pass is next, then C1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. Next: C1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -853,7 +853,7 @@ The first of E1's two commits: every email onto the registry, no word changed. N
   delivery (a notification category, a list of them for a member's message, or `transactional`), its push, whether a
   community may rewrite it, its placeholders, the ones a rewrite must keep, its optional sections, and its default
   subject and body in the §3.1 syntax.
-- **Thirty-one kinds**, not the table's sixteen. The **objection notices are twelve**, not four: the four send
+- **Twenty-nine kinds**, not the table's sixteen. The **objection notices are twelve**, not four: the four send
   functions carried twelve different messages, and each is now a kind of its own. The task confirmation is two,
   upcoming and due, because their subjects differ and a subject has no sections. The member's message and the member
   invitation are kinds too (`member_message`, `member_invite`), with their text arriving written, until C1.
@@ -877,6 +877,32 @@ The first of E1's two commits: every email onto the registry, no word changed. N
   sent (each optional part on and off, every objection message), captured by calling them before the move;
   `tests/email-kinds.test.ts` renders each from the registry with the same values and requires the same subject and
   text, and checks every kind's fields, categories, credentials and pushes.
-- **Not in this commit:** the consistency pass (greeting, sign-off, the community's name for "Orchard", the footer,
-  the community's words), the *before your interview* section, and rebuilding a kind from ids (E4).
+- **Not in this commit:** the consistency pass (below), and rebuilding a kind from ids (E4).
+
+## E1 as built: one voice (2026-12-23)
+
+The second commit: the emails made consistent on purpose. No migration.
+
+- **The frame** (§3.6) is the platform's, around every kind's body, and no rewrite reaches it. Each kind says whether
+  it `greets` ("Hello Dana,"; not the credentials, the member's message or the invitation, whose text is whole),
+  whether it `signs` (the voice's signature, else "— <sender name>"), and, for a transactional kind, `because`
+  (joining, or an address someone typed). The footer follows a `-- ` line, which mail programs leave out of a quoted
+  reply: who sent it, why they got it (a category's label, the joining line, the address line), the notification
+  settings link or why an `emailRequired` category can't be turned off, and the contact line. A member's message is
+  "Written by Sam for Peach Please", with its category (targeted or announcement) passed from the send.
+- **The name in the greeting** comes from the send: the funnel emails have it; for members, `notify()`'s recipient id
+  is passed through and the name looked up.
+- **Replies** go to the reply-to, else the public contact address; with neither, the sender stays a no-reply.
+- **Wording:** "Orchard" is gone from every email, the six greetings are in the frame, the interview emails and the
+  "asked for more" email use `{term.interview}` (with its article worked out), and the event email's "turn these off"
+  line is the footer's.
+- **Before your interview:** two voice fields, `interviewInfoLink` (an absolute web address or a path on this site, so
+  an extra page fits) and `interviewInfoNote`, on the Sender and contact screen. The invitation's `before_interview`
+  section is on when the link is set. Not yet: the applicant's own page showing the same link, and the picker (I1).
+- **The fixture** became `tests/fixtures/emails.json`, every email whole, written by the test itself on
+  `UPDATE_EMAIL_FIXTURES=1` (run on the host: the test needs no database, and `scripts/test.sh` doesn't pass the
+  variable into its container). The proof that the move changed nothing is the first commit's
+  `emails-before-e1.json`, now removed.
+- **Left for C1:** the member's message still opens "From Sam:" (§5.2's table drops it with the composer), and the
+  invitation's text is still written whole by the administrator.
 

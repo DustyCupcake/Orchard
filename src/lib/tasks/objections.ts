@@ -1111,7 +1111,8 @@ async function sendObjectionNotice(input: {
     recipientIds: input.recipientIds,
     actorId: input.actorId,
     push: { title: subject, body: lead, url: input.url, tag: input.tag },
-    email: ({ address }) => sendEmailOfKind(address, input.kind, values, { logFallback: `objection notice for ${address} ("${subject}")` }),
+    email: ({ address, memberId }) =>
+      sendEmailOfKind(address, input.kind, values, { memberId, logFallback: `objection notice for ${address} ("${subject}")` }),
   });
 }
 

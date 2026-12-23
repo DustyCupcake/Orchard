@@ -419,8 +419,8 @@ async function notifyHolder(memberId: string, taskId: string, taskTitle: string,
       url: `/tasks/${taskId}`,
       tag: `task-confirmation:${taskId}`,
     },
-    email: ({ address }) =>
-      sendTaskConfirmationEmail(address, { taskTitle, dueLabel: dueLabel(due), due: isDue, taskUrl }),
+    email: ({ address, memberId }) =>
+      sendTaskConfirmationEmail(address, { memberId, taskTitle, dueLabel: dueLabel(due), due: isDue, taskUrl }),
   });
 }
 

@@ -947,6 +947,8 @@ describe("the mailer", () => {
 
     await expect(actual.sendMemberInviteEmail("dana@example.com", { subject: "s", text: "t" })).resolves.toBe("sent");
     const body = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string);
-    expect(body).toMatchObject({ to: [{ email: "dana@example.com" }], subject: "s", textContent: "t" });
+    expect(body).toMatchObject({ to: [{ email: "dana@example.com" }], subject: "s" });
+    // The administrator's text, whole, then the platform's footer (community-voice plan §3.6).
+    expect(body.textContent).toMatch(/^t\n\n-- \nSent by .+\.$/);
   });
 });

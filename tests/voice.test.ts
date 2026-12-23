@@ -64,6 +64,10 @@ describe("the voice's fields", () => {
     expect(problemsFor({ font: "comic" })).toEqual(["Choose one of the fonts"]);
     expect(problemsFor({ words: { ...emptyVoice().words, interview: " " } })[0]).toMatch(/is empty/);
     expect(problemsFor({ words: { ...emptyVoice().words, interview: "{chat}" } })[0]).toMatch(/can't contain/);
+    expect(problemsFor({ interviewInfoLink: "/info/before-your-interview" })).toEqual([]);
+    expect(problemsFor({ interviewInfoLink: "https://example.org/x" })).toEqual([]);
+    expect(problemsFor({ interviewInfoLink: "javascript:alert(1)" })[0]).toMatch(/web address, or a path/);
+    expect(problemsFor({ interviewInfoLink: "//evil.example" })[0]).toMatch(/web address, or a path/);
   });
 });
 

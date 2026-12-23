@@ -1,0 +1,146 @@
+{
+  "magic_link": {
+    "subject": "Your login link for Peach Please",
+    "text": "Click to log in to Peach Please:\n\nhttps://example.org/login/verify?t=1\n\nThis link expires in 15 minutes and works once.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because someone asked for it with this address."
+  },
+  "email_verification": {
+    "subject": "Confirm this email address",
+    "text": "Someone asked to make dana@example.org the address Peach Please emails them at.\n\nConfirm it here:\nhttps://example.org/profile/contact?verify=1\n\nThe link works once and lasts a day. If you didn't ask for this, ignore it — the address stays exactly as it was.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because someone asked for it with this address."
+  },
+  "task_nomination": {
+    "subject": "Sam thinks \"Kitchen lead\" is a fit for you",
+    "text": "Hello Dana,\n\nSam thinks this is a fit for you: Kitchen lead\n\nA yes, no, or not-now are all fine — reply within 3 days.\n\nAccept: https://example.org/a\nNot for me: https://example.org/d\nNot right now: https://example.org/n\n\nNo response by the deadline releases it back to Unclaimed automatically — no penalty either way.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: Someone asks you to take a task.\nThese can't be turned off by email, because they ask something of you."
+  },
+  "task_nomination+message": {
+    "subject": "Sam thinks \"Kitchen lead\" is a fit for you",
+    "text": "Hello Dana,\n\nSam thinks this is a fit for you: Kitchen lead\n\n\"You'd be great at this\"\n\nA yes, no, or not-now are all fine — reply within 3 days.\n\nAccept: https://example.org/a\nNot for me: https://example.org/d\nNot right now: https://example.org/n\n\nNo response by the deadline releases it back to Unclaimed automatically — no penalty either way.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: Someone asks you to take a task.\nThese can't be turned off by email, because they ask something of you."
+  },
+  "task_nomination+1day": {
+    "subject": "Sam thinks \"Kitchen lead\" is a fit for you",
+    "text": "Hello Dana,\n\nSam thinks this is a fit for you: Kitchen lead\n\nA yes, no, or not-now are all fine — reply within 1 day.\n\nAccept: https://example.org/a\nNot for me: https://example.org/d\nNot right now: https://example.org/n\n\nNo response by the deadline releases it back to Unclaimed automatically — no penalty either way.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: Someone asks you to take a task.\nThese can't be turned off by email, because they ask something of you."
+  },
+  "nomination_reminder": {
+    "subject": "Still waiting on your answer: \"Kitchen lead\"",
+    "text": "Hello Dana,\n\nSam asked if you could take on Kitchen lead, and hasn't had an answer yet.\n\nA yes, no, or not-now are all fine. You can answer from your dashboard, or with the buttons in the first email.\n\nhttps://example.org/dashboard\n\nIf there is no answer by the deadline it goes back to Unclaimed automatically, no penalty either way.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A reminder that a task nomination is waiting.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "task_confirmation_upcoming": {
+    "subject": "\"Kitchen lead\" needs your confirmation by 12 January",
+    "text": "Hello Dana,\n\nYour community asks holders of Kitchen lead to say, now and then, that they are still doing it. Yours is due on 12 January.\n\nOne click on the task, \"Still doing this\", is all it takes:\nhttps://example.org/tasks/1\n\nIf it isn't confirmed by then you stay on the task, but you stop having what it grants and it opens up for others.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A task you hold needs you to confirm you are still doing it.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "task_confirmation_due": {
+    "subject": "Please confirm you are still doing \"Kitchen lead\"",
+    "text": "Hello Dana,\n\nYour confirmation for Kitchen lead was due on 12 January.\n\nOne click on the task, \"Still doing this\", is all it takes:\nhttps://example.org/tasks/1\n\nIf it isn't confirmed within a day you stay on the task, but you stop having what it grants and it opens up for others. You can still confirm after that, as long as nobody else has taken your place.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A task you hold needs you to confirm you are still doing it.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "backstop_hard_flag": {
+    "subject": "Critical task hard-flagged: Kitchen lead",
+    "text": "Hello Dana,\n\nA critical task in your backstop scope has hard-flagged — no owner, past the point its deadline tolerates:\n\nKitchen lead\n\nAs this scope's backstop, getting it moving is yours: claim it yourself or find it an owner. It stays open and claimable by anyone until then.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A critical task nobody has claimed.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "support_request": {
+    "subject": "Sam asked you to vouch for someone joining Peach Please",
+    "text": "Hello Dana,\n\nSam has asked you to support someone's request to join Peach Please.\n\nIf you know them, or you'd expect them to fit, this link is all it takes:\nhttps://example.org/support/1\n\nYou'll be asked to say how you know them. Nothing about this is broadcast. If you don't know them, you can ignore this — nothing happens to them either way, they just carry on with the process they're already in.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: Someone asks you to vouch for a person joining.\nThese can't be turned off by email, because they ask something of you."
+  },
+  "accompanier_named": {
+    "subject": "Sam will accompany you in Peach Please",
+    "text": "Hello Dana,\n\nSam has taken on accompanying you in Peach Please: someone you can ask questions of and check in with while you find your feet.\n\nYou can see who they are on your dashboard, ask for someone else if it isn't a good fit, and choose whether they can see a little more about you, such as your working style. By default they can't.\n\nhttps://example.org/dashboard\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: Someone starts accompanying you.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "event_opened": {
+    "subject": "Summer camp is open in Peach Please",
+    "text": "Hello Dana,\n\nSummer camp (12–14 June) is now open in Peach Please.\n\nLet everyone know whether you're coming, and pick something to do while there's plenty to choose from:\n\nhttps://example.org/getting-started/event/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A new event opens.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "event_opened+nodates": {
+    "subject": "Summer camp is open in Peach Please",
+    "text": "Hello Dana,\n\nSummer camp is now open in Peach Please.\n\nLet everyone know whether you're coming, and pick something to do while there's plenty to choose from:\n\nhttps://example.org/getting-started/event/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A new event opens.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "admission_received": {
+    "subject": "We have your application to Peach Please",
+    "text": "Hello Dana,\n\nPeach Please has your request to join. You don't need to do anything now unless the page below says so.\n\nThis link is yours — it shows where things are, and what happens next:\nhttps://example.org/admission/1\n\nPlease keep it to yourself; anyone who has it can see your progress.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "admission_accepted": {
+    "subject": "You're in — welcome to Peach Please",
+    "text": "Hello Dana,\n\nYou've been accepted into Peach Please.\n\nTo sign in, request a login link here with this email address:\nhttps://example.org/login\n\nYour progress page, if you want to look back at it:\nhttps://example.org/admission/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "admission_accepted+invited+accompaniment": {
+    "subject": "You're in — welcome to Peach Please",
+    "text": "Hello Dana,\n\nYou've been accepted into Peach Please.\n\nYou'll get a separate email from the community's sign-in service, asking you to set up how you sign in. Do that first, then come back here:\nhttps://example.org/login\n\nSomeone from Peach Please will be named to accompany you: a person you can ask questions of and check in with while you find your feet. You'll see who it is on your dashboard, and you'll get an email when it's settled. If it isn't a good fit, you can ask for someone else there, and nobody will mind.\n\nYour progress page, if you want to look back at it:\nhttps://example.org/admission/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "interview_invited": {
+    "subject": "Choose times for your interview with Peach Please",
+    "text": "Hello Dana,\n\nPeach Please would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:\nhttps://example.org/admission/1\n\nOnce a time suits you and the people who'll be on the call, we'll confirm it and tell you.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "interview_invited+before": {
+    "subject": "Choose times for your interview with Peach Please",
+    "text": "Hello Dana,\n\nPeach Please would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:\nhttps://example.org/admission/1\n\nOnce a time suits you and the people who'll be on the call, we'll confirm it and tell you.\n\nBefore your interview, this may help:\nhttps://example.org/info/before-your-interview\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "interview_confirmed": {
+    "subject": "Your interview with Peach Please is booked",
+    "text": "Hello Dana,\n\nYour interview with Peach Please is booked for Tuesday 12 January, 18:00.\n\nYour page, in case you need it:\nhttps://example.org/admission/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "interview_confirmed+companions": {
+    "subject": "Your interview with Peach Please is booked",
+    "text": "Hello Dana,\n\nYour interview with Peach Please is booked for Tuesday 12 January, 18:00.\n\nAna and Bo will be there too, as you asked.\n\nYour page, in case you need it:\nhttps://example.org/admission/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "asked_for_more+application": {
+    "subject": "Peach Please would like to know a little more",
+    "text": "Hello Dana,\n\nBefore Peach Please goes any further, it would like an application from you.\n\nYour page says what to do, and lets you do it:\nhttps://example.org/admission/1\n\nYou can stop at any time, without giving a reason.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "asked_for_more+both": {
+    "subject": "Peach Please would like to know a little more",
+    "text": "Hello Dana,\n\nBefore Peach Please goes any further, it would like an application and an interview from you.\n\nYour page says what to do, and lets you do it:\nhttps://example.org/admission/1\n\nYou can stop at any time, without giving a reason.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
+  "member_message": {
+    "subject": "Bring a jumper",
+    "text": "From Sam:\n\nIt gets cold.\n\nSee you there.\n\n-- \nWritten by Sam for Peach Please. You get these because: A community announcement.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "member_invite": {
+    "subject": "Join us",
+    "text": "Hello Dana,\n\nHere: https://example.org/x\n\n-- \nSent by Peach Please."
+  },
+  "objection_round_opened": {
+    "subject": "An endorsement round has opened on Kitchen lead",
+    "text": "Hello Dana,\n\nMembers raised concerns about the work, so the community is being asked whether the holder is still backed. Anyone may put themselves forward until it closes.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: An endorsement round opens on a task you coordinate or curate.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_round_on_you": {
+    "subject": "An endorsement round has opened on a task you hold: Kitchen lead",
+    "text": "Hello Dana,\n\nMembers raised concerns about the work, so the community is being asked whether it still backs you. You keep the task and everything it grants until the round closes.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_round_endorsed": {
+    "subject": "The endorsement round on Kitchen lead has closed",
+    "text": "Hello Dana,\n\nYou were endorsed again, so you carry on with the task.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_round_not_endorsed": {
+    "subject": "The endorsement round on Kitchen lead has closed",
+    "text": "Hello Dana,\n\nYou were not endorsed this time, so you are now outgoing and the seat is open to the people the round endorsed.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_round_seated": {
+    "subject": "You have been seated on Kitchen lead",
+    "text": "Hello Dana,\n\nThe endorsement round on this task closed with enough endorsements for you.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_grants_paused": {
+    "subject": "Your grants on Kitchen lead are paused",
+    "text": "Hello Dana,\n\nA concern about conduct or safety is being looked into. You keep the task; what it grants is suspended until that is settled. Talk to whoever is handling it.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_grants_back_expired": {
+    "subject": "Your grants on Kitchen lead are back",
+    "text": "Hello Dana,\n\nThe pause ran its course and has lifted by itself.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_grants_back_lifted": {
+    "subject": "Your grants on Kitchen lead are back",
+    "text": "Hello Dana,\n\nThe pause has been lifted.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_grants_back_settled": {
+    "subject": "Your grants on Kitchen lead are back",
+    "text": "Hello Dana,\n\nThe concern has been settled.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task you hold is acted on.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_to_handle": {
+    "subject": "A concern about a task holder needs you",
+    "text": "Hello Dana,\n\nRaised about a holder of Kitchen lead. Open it to see it; it is shown only to the people handling it.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task holder reaches you.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_pause_lifted": {
+    "subject": "A pause on a task holder's grants has lifted",
+    "text": "Hello Dana,\n\nThe pause on a holder of Kitchen lead reached the community's limit and lifted by itself. The concern is still open.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task holder reaches you.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "objection_pause_expiring": {
+    "subject": "A pause on a task holder's grants is about to expire",
+    "text": "Hello Dana,\n\nThe pause on a holder of Kitchen lead lifts by itself on 2027-01-12. Settle the concern before then, or it carries on without the pause.\n\nhttps://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A concern about a task holder reaches you.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  }
+}

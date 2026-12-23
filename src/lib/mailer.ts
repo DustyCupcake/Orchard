@@ -1,9 +1,11 @@
 import nodemailer from "nodemailer";
 import { db } from "@/db";
-import { community } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { community, member } from "@/db/schema";
 import { defaultTerms } from "./content/placeholders";
 import type { EmailKindId } from "./email/kinds";
-import { renderEmail } from "./email/render";
+import { frameEmail, renderEmail } from "./email/render";
+import type { CategoryKey } from "./notifications/catalogue";
 import { publicAppUrl } from "./public-url";
 
 // nodemailer 10 ships its own types (the separate @types package described
@@ -145,34 +147,107 @@ export function isMailConfigured(): boolean {
 }
 
 /**
- * Send one kind of email (community-voice plan §4.1): its text from the
+ * Send one kind of email (community-voice plan §4.1, §3.6): its text from the
  * registry (src/lib/email/kinds.ts), filled in with `values`, with these
- * optional sections on. A path in a link becomes the app's public address.
+ * optional sections on, inside the platform's frame: a greeting by name, the
+ * community's sign-off, and the footer. `{community}` is the community's name
+ * unless the caller says otherwise. A path in a link becomes the app's public
+ * address. Replies go to the community's reply-to, or its public contact
+ * address, when it has one.
  */
 export async function sendEmailOfKind(
   to: string,
   id: EmailKindId,
   values: Readonly<Record<string, string>>,
-  opts: { sections?: Iterable<string>; logFallback: string; replyTo?: string },
+  opts: {
+    sections?: Iterable<string>;
+    logFallback: string;
+    replyTo?: string;
+    // Who it is to, for the greeting: their name, or the member to look it up for.
+    name?: string | null;
+    memberId?: string;
+    // For a member's message: who wrote it, and the category it went under.
+    writer?: string;
+    category?: CategoryKey;
+  },
 ): Promise<"sent" | "logged"> {
-  const { subject, text } = renderEmail(id, values, {
-    sections: opts.sections,
-    terms: await communityTerms(),
-    baseUrl: publicAppUrl(),
+  const voice = await communityVoice();
+  const baseUrl = publicAppUrl();
+  const { subject, text: body } = renderEmail(
+    id,
+    { community: voice.communityName, ...values },
+    { sections: opts.sections, terms: voice.words, baseUrl },
+  );
+  const name = opts.name ?? (opts.memberId ? await memberName(opts.memberId) : null);
+  const text = frameEmail(id, body, {
+    communityName: voice.communityName,
+    name,
+    signature: voice.signature.trim() || `— ${voice.sender}`,
+    contactLine: voice.contactLine,
+    writer: opts.writer,
+    category: opts.category,
+    baseUrl,
   });
-  return sendPlainTextEmail(to, subject, text, opts.logFallback, opts.replyTo);
+  const replyTo = opts.replyTo ?? (voice.replyTo.trim() || voice.contactAddress.trim() || undefined);
+  return sendPlainTextEmail(to, subject, text, opts.logFallback, replyTo);
 }
 
-/** The community's own words, for {term.…}; the defaults when they can't be read. */
-async function communityTerms(): Promise<Record<string, string>> {
+type EmailVoice = {
+  communityName: string;
+  // Who emails come from (the sender name, or the community's name).
+  sender: string;
+  signature: string;
+  contactLine: string;
+  replyTo: string;
+  contactAddress: string;
+  interviewInfoLink: string;
+  interviewInfoNote: string;
+  words: Record<string, string>;
+};
+
+/** What every email takes from the community's published voice; plain defaults when it can't be read. */
+async function communityVoice(): Promise<EmailVoice> {
+  const named = parseFrom(process.env.SMTP_FROM || "").name || "Orchard";
+  const fallback: EmailVoice = {
+    communityName: named,
+    sender: named,
+    signature: "",
+    contactLine: "",
+    replyTo: "",
+    contactAddress: "",
+    interviewInfoLink: "",
+    interviewInfoNote: "",
+    words: defaultTerms(),
+  };
   try {
+    // Single-tenant (src/lib/community.ts): the install's one community.
     const [row] = await db.select({ id: community.id }).from(community).limit(1);
-    if (!row) return defaultTerms();
-    const { getCommunityTerms } = await import("./voice");
-    return await getCommunityTerms(row.id);
+    if (!row) return fallback;
+    const { getLiveVoice } = await import("./voice");
+    const voice = await getLiveVoice(row.id);
+    return {
+      communityName: voice.communityName || fallback.communityName,
+      sender: voice.sender || voice.communityName || fallback.sender,
+      signature: voice.signature,
+      contactLine: voice.contactLine,
+      replyTo: voice.replyTo,
+      contactAddress: voice.contactAddress,
+      interviewInfoLink: voice.interviewInfoLink,
+      interviewInfoNote: voice.interviewInfoNote,
+      words: voice.words,
+    };
   } catch (err) {
-    console.error("[mailer] couldn't read the community's words", err);
-    return defaultTerms();
+    console.error("[mailer] couldn't read the community's voice", err);
+    return fallback;
+  }
+}
+
+async function memberName(memberId: string): Promise<string | null> {
+  try {
+    const [row] = await db.select({ name: member.name }).from(member).where(eq(member.id, memberId));
+    return row?.name ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -192,6 +267,9 @@ export async function sendMagicLinkEmail(email: string, url: string) {
 export async function sendTaskNominationEmail(
   email: string,
   input: {
+    // The member it is to, for the greeting.
+    memberId?: string;
+   
     nominatorName: string;
     taskTitle: string;
     message: string | null;
@@ -214,6 +292,7 @@ export async function sendTaskNominationEmail(
       not_now_link: input.notNowUrl,
     },
     {
+      memberId: input.memberId,
       sections: input.message ? ["note"] : [],
       logFallback: `task nomination for ${email} ("${input.taskTitle}"):\nAccept: ${input.acceptUrl}\nNot for me: ${input.declineUrl}\nNot right now: ${input.notNowUrl}`,
     },
@@ -225,13 +304,16 @@ export async function sendTaskNominationEmail(
 // from what is stored, and the Dashboard has the same three answers.
 export async function sendNominationReminderEmail(
   email: string,
-  input: { nominatorName: string; taskTitle: string; dashboardUrl: string },
+  input: {
+    // The member it is to, for the greeting.
+    memberId?: string;
+    nominatorName: string; taskTitle: string; dashboardUrl: string },
 ) {
   await sendEmailOfKind(
     email,
     "nomination_reminder",
     { nominator: input.nominatorName, task: input.taskTitle, dashboard_link: input.dashboardUrl },
-    { logFallback: `nomination reminder for ${email} ("${input.taskTitle}")` },
+    { memberId: input.memberId, logFallback: `nomination reminder for ${email} ("${input.taskTitle}")` },
   );
 }
 
@@ -240,13 +322,16 @@ export async function sendNominationReminderEmail(
 // where "Still doing this" is one click.
 export async function sendTaskConfirmationEmail(
   email: string,
-  input: { taskTitle: string; dueLabel: string; due: boolean; taskUrl: string },
+  input: {
+    // The member it is to, for the greeting.
+    memberId?: string;
+    taskTitle: string; dueLabel: string; due: boolean; taskUrl: string },
 ) {
   await sendEmailOfKind(
     email,
     input.due ? "task_confirmation_due" : "task_confirmation_upcoming",
     { task: input.taskTitle, due_date: input.dueLabel, task_link: input.taskUrl },
-    { logFallback: `task confirmation for ${email} ("${input.taskTitle}")` },
+    { memberId: input.memberId, logFallback: `task confirmation for ${email} ("${input.taskTitle}")` },
   );
 }
 
@@ -264,23 +349,29 @@ export async function sendEmailVerificationEmail(email: string, url: string) {
 
 // A plain outbound message (targeted or community-wide announcement) — see
 // docs/spec.md's Outbound communications. One-way, no action tokens.
-export async function sendOutboundMessageEmail(email: string, input: { senderName: string; subject: string; body: string }) {
+export async function sendOutboundMessageEmail(
+  email: string,
+  input: { senderName: string; subject: string; body: string; category?: "targeted_message" | "community_announcement" },
+) {
   await sendEmailOfKind(
     email,
     "member_message",
     { writer: input.senderName, subject: input.subject, message: input.body },
-    { logFallback: `outbound message for ${email}: "${input.subject}"` },
+    { writer: input.senderName, category: input.category, logFallback: `outbound message for ${email}: "${input.subject}"` },
   );
 }
 
 // The one backstop notification (docs/plans/archive/cycle-scope-remediation-plan.md
 // §4.7): a critical task in the backstop's scope has hard-flagged.
-export async function sendBackstopHardFlagEmail(email: string, input: { taskTitle: string; taskUrl: string }) {
+export async function sendBackstopHardFlagEmail(email: string, input: {
+    // The member it is to, for the greeting.
+    memberId?: string;
+    taskTitle: string; taskUrl: string }) {
   await sendEmailOfKind(
     email,
     "backstop_hard_flag",
     { task: input.taskTitle, task_link: input.taskUrl },
-    { logFallback: `backstop hard flag ("${input.taskTitle}"):\n${input.taskUrl}` },
+    { memberId: input.memberId, logFallback: `backstop hard flag ("${input.taskTitle}"):\n${input.taskUrl}` },
   );
 }
 
@@ -289,13 +380,16 @@ export async function sendBackstopHardFlagEmail(email: string, input: { taskTitl
 // promises nothing about a deadline, because there isn't one.
 export async function sendSupportRequestEmail(
   email: string,
-  input: { askerName: string; communityName: string; supportUrl: string },
+  input: {
+    // The member it is to, for the greeting.
+    memberId?: string;
+    askerName: string; communityName: string; supportUrl: string },
 ) {
   await sendEmailOfKind(
     email,
     "support_request",
     { asker: input.askerName, community: input.communityName, support_link: input.supportUrl },
-    { logFallback: `support request for ${email}:\n${input.supportUrl}` },
+    { memberId: input.memberId, logFallback: `support request for ${email}:\n${input.supportUrl}` },
   );
 }
 
@@ -321,7 +415,7 @@ export async function sendAdmissionReceivedEmail(email: string, input: { name: s
     email,
     "admission_received",
     { name: input.name, community: input.communityName, page_link: input.statusUrl },
-    { logFallback: `admission received for ${email}:\n${input.statusUrl}` },
+    { name: input.name, logFallback: `admission received for ${email}:\n${input.statusUrl}` },
   );
 }
 
@@ -334,6 +428,7 @@ export async function sendAdmissionAcceptedEmail(
     "admission_accepted",
     { name: input.name, community: input.communityName, page_link: input.statusUrl, login_link: input.loginUrl },
     {
+      name: input.name,
       sections: [input.signInInvited ? "sign_in_service" : "login_link", ...(input.accompaniment ? ["accompaniment"] : [])],
       logFallback: `admission accepted for ${email}:\n${input.statusUrl}`,
     },
@@ -349,7 +444,7 @@ export async function sendAccompanierNamedEmail(
     email,
     "accompanier_named",
     { name: input.name, community: input.communityName, accompanier: input.accompanierName, dashboard_link: input.dashboardUrl },
-    { logFallback: `accompanier named for ${email}: ${input.accompanierName}` },
+    { name: input.name, logFallback: `accompanier named for ${email}: ${input.accompanierName}` },
   );
 }
 
@@ -357,24 +452,37 @@ export async function sendAccompanierNamedEmail(
 // the walkthrough's step for it.
 export async function sendEventOpenedEmail(
   email: string,
-  input: { communityName: string; eventName: string; dates: string | null; url: string },
+  input: {
+    // The member it is to, for the greeting.
+    memberId?: string;
+    communityName: string; eventName: string; dates: string | null; url: string },
 ) {
   await sendEmailOfKind(
     email,
     "event_opened",
     { community: input.communityName, event: input.eventName, event_dates: input.dates ? ` (${input.dates})` : "", event_link: input.url },
-    { logFallback: `event opened for ${email}: ${input.eventName}` },
+    { memberId: input.memberId, logFallback: `event opened for ${email}: ${input.eventName}` },
   );
 }
 
 // The interview emails (docs/plans/admission-flow.md §6): the link to choose
 // times, and the confirmed time. Both carry the person's own page.
 export async function sendInterviewInviteEmail(email: string, input: { name: string; communityName: string; statusUrl: string }) {
+  // The community's page for people about to be interviewed, when it has one.
+  const voice = await communityVoice();
+  const link = voice.interviewInfoLink.trim();
+  const interview = voice.words.interview || "interview";
   await sendEmailOfKind(
     email,
     "interview_invited",
-    { name: input.name, community: input.communityName, page_link: input.statusUrl },
-    { logFallback: `interview invitation for ${email}:\n${input.statusUrl}` },
+    {
+      name: input.name,
+      community: input.communityName,
+      page_link: input.statusUrl,
+      info_page_link: link,
+      info_note: voice.interviewInfoNote.trim() || `Before your ${interview}, this may help:`,
+    },
+    { name: input.name, sections: link ? ["before_interview"] : [], logFallback: `interview invitation for ${email}:\n${input.statusUrl}` },
   );
 }
 
@@ -393,7 +501,7 @@ export async function sendInterviewConfirmedEmail(
       companions: companions.join(" and "),
       page_link: input.statusUrl,
     },
-    { sections: companions.length > 0 ? ["companions"] : [], logFallback: `interview confirmed for ${email}:\n${input.statusUrl}` },
+    { name: input.name, sections: companions.length > 0 ? ["companions"] : [], logFallback: `interview confirmed for ${email}:\n${input.statusUrl}` },
   );
 }
 
@@ -404,12 +512,15 @@ export async function sendAskedForMoreEmail(
   email: string,
   input: { name: string; communityName: string; statusUrl: string; application: boolean; interview: boolean },
 ) {
-  const wanted = [input.application && "an application", input.interview && "a conversation"].filter(Boolean).join(" and ");
+  // The community's own word for the interview, with its article: "an interview", "a call".
+  const interview = (await communityVoice()).words.interview || "interview";
+  const anInterview = `${/^[aeiou]/i.test(interview) ? "an" : "a"} ${interview}`;
+  const wanted = [input.application && "an application", input.interview && anInterview].filter(Boolean).join(" and ");
   await sendEmailOfKind(
     email,
     "asked_for_more",
     { name: input.name, community: input.communityName, wanted, page_link: input.statusUrl },
-    { logFallback: `asked for more for ${email}:\n${input.statusUrl}` },
+    { name: input.name, logFallback: `asked for more for ${email}:\n${input.statusUrl}` },
   );
 }
 

@@ -29,6 +29,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-23",
+    title: "Every email speaks for your community",
+    summary:
+      "Every email the app sends now greets the person by name, signs off as your community, and ends with a short footer saying who sent it and why they got it.",
+    points: [
+      "The signature and the \"how to reach a person\" line under Settings → Voice → Sender and contact are now used on every email.",
+      "Replies go to your public contact address, or the reply-to you set, when you have one.",
+      "A notification email links to where the person can turn that kind of email off, or says why it can't be.",
+      "The login email and the joining emails use your community's name and your own word for the interview.",
+      "The interview invitation can link to a page you wrote for people about to be interviewed: set it under Sender and contact.",
+    ],
+    source: "Every email speaks for the community (community voice, E1)",
+  },
+  {
     date: "2026-12-20",
     title: "Extra pages on your public site",
     summary:

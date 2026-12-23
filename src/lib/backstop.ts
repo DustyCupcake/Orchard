@@ -195,8 +195,9 @@ export async function notifyBackstopOfHardFlag(input: {
       url: `/tasks/${input.taskId}`,
       tag: `backstop:${input.taskId}`,
     },
-    email: ({ address }) =>
+    email: ({ address, memberId }) =>
       sendBackstopHardFlagEmail(address, {
+        memberId,
         taskTitle: input.taskTitle,
         taskUrl: `/tasks/${input.taskId}`,
       }),

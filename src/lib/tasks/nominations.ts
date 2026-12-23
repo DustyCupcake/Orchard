@@ -102,7 +102,7 @@ async function notifyNominee(
       url: "/dashboard",
       tag: `nomination:${nomination.id}`,
     },
-    email: async ({ address }) => {
+    email: async ({ address, memberId }) => {
       const ttlMs = Math.max(nomination.respondByDeadline.getTime() - Date.now(), 60_000);
       const payloadFor = (response: NominationResponseKind) => ({ nominationId: nomination.id, response });
       const [acceptToken, declineToken, notNowToken] = await Promise.all([
@@ -112,6 +112,7 @@ async function notifyNominee(
       ]);
 
       await sendTaskNominationEmail(address, {
+        memberId,
         nominatorName: nominator.name,
         taskTitle,
         message: nomination.message,
@@ -497,8 +498,9 @@ export async function remindPendingNominations() {
         // device that still shows it instead of stacking beside it.
         tag: `nomination:${n.id}`,
       },
-      email: ({ address }) =>
+      email: ({ address, memberId }) =>
         sendNominationReminderEmail(address, {
+          memberId,
           nominatorName,
           taskTitle: taskRow.title,
           dashboardUrl: `${publicAppUrl()}/dashboard`,

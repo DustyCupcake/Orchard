@@ -10,10 +10,10 @@ import { loadVoiceEditor, VOICE_HREF } from "../context";
 
 export const dynamic = "force-dynamic";
 
-// How the community speaks in email (community-voice plan §3.6). The sender
-// name is used on every email as soon as it is published; the signature,
-// contact line and reply-to are kept here now and used by the emails once
-// they move onto the shared wording (step E1).
+// How the community speaks in email (community-voice plan §3.6): who every
+// email comes from, where replies go, the sign-off and the footer's contact
+// line, all used as soon as they are published; and the page the interview
+// invitation points to (§6).
 export default async function VoiceSenderPage() {
   const { community, view, draft } = await loadVoiceEditor();
   const address = (process.env.SMTP_FROM ?? "").match(/<(.+)>/)?.[1] ?? process.env.SMTP_FROM ?? "the installation's address";
@@ -42,19 +42,30 @@ export default async function VoiceSenderPage() {
         >
           <input name="contactAddress" type="email" defaultValue={draft.contactAddress} maxLength={LIMITS.addressChars} className={INPUT} />
         </Field>
-        <Field id="replyTo" label="Replies go to" optional hint="Only if replies should go somewhere you won't publish. Used by emails from a later update.">
+        <Field id="replyTo" label="Replies go to" optional hint="Only if replies should go somewhere you won't publish. With neither address, emails can't be replied to.">
           <input name="replyTo" type="email" defaultValue={draft.replyTo} maxLength={LIMITS.addressChars} className={INPUT} />
         </Field>
-        <Field id="signature" label="Signature" optional hint={`One line under an email, like “— ${community.name}”. Used by emails from a later update.`}>
+        <Field id="signature" label="Signature" optional hint={`One line under every email. Empty signs “— ${draft.senderName.trim() || community.name}”.`}>
           <input name="signature" defaultValue={draft.signature} maxLength={LIMITS.lineChars} className={INPUT} />
         </Field>
         <Field
           id="contactLine"
           label="How to reach a person"
           optional
-          hint="One line at the foot of every email, like “Questions? Ask the welcome team on the dashboard.” Used by emails from a later update."
+          hint="One line at the foot of every email, like “Questions? Ask the welcome team on the dashboard.”"
         >
           <input name="contactLine" defaultValue={draft.contactLine} maxLength={LIMITS.lineChars} className={INPUT} />
+        </Field>
+        <Field
+          id="interviewInfoLink"
+          label="Before an interview"
+          optional
+          hint="A page for people about to be interviewed, which their invitation links to: one of the site's extra pages, like /info/before-your-interview, or any web address."
+        >
+          <input name="interviewInfoLink" defaultValue={draft.interviewInfoLink} maxLength={LIMITS.addressChars * 2} className={INPUT} />
+        </Field>
+        <Field id="interviewInfoNote" label="The line before that link" optional hint="Empty says “Before your interview, this may help:”.">
+          <input name="interviewInfoNote" defaultValue={draft.interviewInfoNote} maxLength={LIMITS.lineChars} className={INPUT} />
         </Field>
       </SiteForm>
     </Page>

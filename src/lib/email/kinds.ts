@@ -17,8 +17,12 @@ import type { CategoryKey } from "../notifications/catalogue";
 //   genuine;
 // - the placeholders its text may use, the ones a rewrite can't drop, and its
 //   optional sections, switched on per send;
-// - its default subject and body, in the §3.1 syntax. These are, word for word,
-//   what the code sent before E1; tests/email-kinds.test.ts holds them to it.
+// - how its frame opens and closes (§3.6): whether it greets the person by name,
+//   and why the footer says they got it;
+// - its default subject and body, in the §3.1 syntax. The frame (greeting,
+//   sign-off, footer) is the platform's and is added around the body when it is
+//   sent (src/lib/email/render.ts); tests/email-kinds.test.ts holds every kind to
+//   tests/fixtures/emails.json, so a change of wording is a reviewable diff.
 //
 // A kind's fields are `email.<id>.subject` and `email.<id>.body`
 // (src/lib/content/fields.ts makes them from this list).
@@ -35,6 +39,16 @@ export type EmailKind = {
   placeholders: readonly string[];
   required?: readonly { key: string; why: string }[];
   sections?: readonly string[];
+  // Opens "Hello {name},": every email to one person the platform writes to.
+  greets: boolean;
+  // Who the footer says it is from: the community, or the member who wrote it.
+  from: "community" | "writer";
+  // Ends with the community's sign-off. Not for text a person wrote whole,
+  // which signs itself.
+  signs: boolean;
+  // For a transactional kind, why the footer says they got it; a kind with a
+  // category says the category's own label.
+  because?: "joining" | "address";
   subject: string;
   body: string;
 };
@@ -51,10 +65,14 @@ const KINDS = [
     delivery: "transactional",
     push: "none",
     rewritable: false,
-    placeholders: ["login_link"],
+    greets: false,
+    signs: true,
+    from: "community",
+    because: "address",
+    placeholders: ["community", "login_link"],
     required: [{ key: "login_link", why: "or nobody can log in" }],
-    subject: "Your Orchard login link",
-    body: `Click to log in to Orchard:
+    subject: "Your login link for {community}",
+    body: `Click to log in to {community}:
 
 {login_link}
 
@@ -66,10 +84,14 @@ This link expires in 15 minutes and works once.`,
     delivery: "transactional",
     push: "none",
     rewritable: false,
-    placeholders: ["address", "verify_link"],
+    greets: false,
+    signs: true,
+    from: "community",
+    because: "address",
+    placeholders: ["community", "address", "verify_link"],
     required: [{ key: "verify_link", why: "or the address can't be confirmed" }],
     subject: "Confirm this email address",
-    body: `Someone asked to make {address} the address Orchard emails them at.
+    body: `Someone asked to make {address} the address {community} emails them at.
 
 Confirm it here:
 {verify_link}
@@ -84,6 +106,9 @@ The link works once and lasts a day. If you didn't ask for this, ignore it — t
     delivery: "task_nomination",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["nominator", "task", "note", "response_window", "accept_link", "decline_link", "not_now_link"],
     required: [
       { key: "accept_link", why: "or they can't say yes from the email" },
@@ -112,6 +137,9 @@ No response by the deadline releases it back to Unclaimed automatically — no p
     delivery: "nomination_reminder",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["nominator", "task", "dashboard_link"],
     subject: `Still waiting on your answer: "{task}"`,
     body: `{nominator} asked if you could take on {task}, and hasn't had an answer yet.
@@ -128,6 +156,9 @@ If there is no answer by the deadline it goes back to Unclaimed automatically, n
     delivery: "task_confirmation",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["task", "due_date", "task_link"],
     required: keepsTaskLink,
     subject: `"{task}" needs your confirmation by {due_date}`,
@@ -144,6 +175,9 @@ If it isn't confirmed by then you stay on the task, but you stop having what it 
     delivery: "task_confirmation",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["task", "due_date", "task_link"],
     required: keepsTaskLink,
     subject: `Please confirm you are still doing "{task}"`,
@@ -160,6 +194,9 @@ If it isn't confirmed within a day you stay on the task, but you stop having wha
     delivery: "backstop_hard_flag",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["task", "task_link"],
     required: keepsTaskLink,
     subject: "Critical task hard-flagged: {task}",
@@ -181,6 +218,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_round_opened",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "An endorsement round has opened on {task}",
@@ -194,6 +234,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "An endorsement round has opened on a task you hold: {task}",
@@ -207,6 +250,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "The endorsement round on {task} has closed",
@@ -220,6 +266,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "The endorsement round on {task} has closed",
@@ -233,6 +282,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "You have been seated on {task}",
@@ -246,6 +298,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "Your grants on {task} are paused",
@@ -259,6 +314,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "Your grants on {task} are back",
@@ -272,6 +330,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "Your grants on {task} are back",
@@ -285,6 +346,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_you",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "Your grants on {task} are back",
@@ -298,6 +362,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_handle",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "A concern about a task holder needs you",
@@ -311,6 +378,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_handle",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: OBJECTION_HOLDER,
     required: keepsTaskLink,
     subject: "A pause on a task holder's grants has lifted",
@@ -324,6 +394,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "objection_to_handle",
     push: "from_email",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: [...OBJECTION_HOLDER, "pause_end"],
     required: keepsTaskLink,
     subject: "A pause on a task holder's grants is about to expire",
@@ -339,6 +412,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     delivery: "support_request",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["asker", "community", "support_link"],
     required: [{ key: "support_link", why: "or they can't vouch" }],
     subject: "{asker} asked you to vouch for someone joining {community}",
@@ -355,11 +431,12 @@ You'll be asked to say how you know them. Nothing about this is broadcast. If yo
     delivery: "accompanier_named",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["name", "community", "accompanier", "dashboard_link"],
     subject: "{accompanier} will accompany you in {community}",
-    body: `Hello {name},
-
-{accompanier} has taken on accompanying you in {community}: someone you can ask questions of and check in with while you find your feet.
+    body: `{accompanier} has taken on accompanying you in {community}: someone you can ask questions of and check in with while you find your feet.
 
 You can see who they are on your dashboard, ask for someone else if it isn't a good fit, and choose whether they can see a little more about you, such as your working style. By default they can't.
 
@@ -371,6 +448,9 @@ You can see who they are on your dashboard, ask for someone else if it isn't a g
     delivery: "new_event",
     push: "own",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
     placeholders: ["community", "event", "event_dates", "event_link"],
     required: [{ key: "event_link", why: "or they can't say whether they're coming" }],
     subject: "{event} is open in {community}",
@@ -378,9 +458,7 @@ You can see who they are on your dashboard, ask for someone else if it isn't a g
 
 Let everyone know whether you're coming, and pick something to do while there's plenty to choose from:
 
-{event_link}
-
-You can turn these emails off under Notifications on your profile.`,
+{event_link}`,
   },
   // What a member writes (C1 brings the composer): the subject and text arrive
   // written, and the kind adds only its frame.
@@ -390,6 +468,9 @@ You can turn these emails off under Notifications on your profile.`,
     delivery: ["targeted_message", "community_announcement"],
     push: "own",
     rewritable: false,
+    greets: false,
+    signs: false,
+    from: "writer",
     placeholders: ["writer", "subject", "message"],
     subject: "{subject}",
     body: `From {writer}:
@@ -402,6 +483,9 @@ You can turn these emails off under Notifications on your profile.`,
     delivery: "transactional",
     push: "none",
     rewritable: false,
+    greets: false,
+    signs: false,
+    from: "community",
     placeholders: ["subject", "message"],
     subject: "{subject}",
     body: "{message}",
@@ -414,12 +498,14 @@ You can turn these emails off under Notifications on your profile.`,
     delivery: "transactional",
     push: "none",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
+    because: "joining",
     placeholders: ["name", "community", "page_link"],
     required: keepsPageLink,
     subject: "We have your application to {community}",
-    body: `Hello {name},
-
-{community} has your request to join. You don't need to do anything now unless the page below says so.
+    body: `{community} has your request to join. You don't need to do anything now unless the page below says so.
 
 This link is yours — it shows where things are, and what happens next:
 {page_link}
@@ -432,13 +518,15 @@ Please keep it to yourself; anyone who has it can see your progress.`,
     delivery: "transactional",
     push: "none",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
+    because: "joining",
     placeholders: ["name", "community", "page_link", "login_link"],
     required: keepsPageLink,
     sections: ["sign_in_service", "login_link", "accompaniment"],
     subject: "You're in — welcome to {community}",
-    body: `Hello {name},
-
-You've been accepted into {community}.
+    body: `You've been accepted into {community}.
 
 {#section sign_in_service}
 You'll get a separate email from the community's sign-in service, asking you to set up how you sign in. Do that first, then come back here:
@@ -459,33 +547,45 @@ Your progress page, if you want to look back at it:
   },
   {
     id: "interview_invited",
-    label: "Choose times for your conversation",
+    label: "Choose times for your interview",
     delivery: "transactional",
     push: "none",
     rewritable: true,
-    placeholders: ["name", "community", "page_link"],
+    greets: true,
+    signs: true,
+    from: "community",
+    because: "joining",
+    placeholders: ["name", "community", "page_link", "info_note", "info_page_link"],
     required: keepsPageLink,
-    subject: "Choose times for your conversation with {community}",
-    body: `Hello {name},
-
-{community} would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:
+    // On when the community has set a page for people about to be interviewed
+    // (Settings → Voice → Sender and contact; plan §6, "before your interview").
+    sections: ["before_interview"],
+    subject: "Choose times for your {term.interview} with {community}",
+    body: `{community} would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:
 {page_link}
 
-Once a time suits you and the people who'll be on the call, we'll confirm it and tell you.`,
+Once a time suits you and the people who'll be on the call, we'll confirm it and tell you.
+
+{#section before_interview}
+{info_note}
+{info_page_link}
+{/section}`,
   },
   {
     id: "interview_confirmed",
-    label: "Your conversation is booked",
+    label: "Your interview is booked",
     delivery: "transactional",
     push: "none",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
+    because: "joining",
     placeholders: ["name", "community", "when", "companions", "page_link"],
     required: keepsPageLink,
     sections: ["companions"],
-    subject: "Your conversation with {community} is booked",
-    body: `Hello {name},
-
-Your conversation with {community} is booked for {when}.
+    subject: "Your {term.interview} with {community} is booked",
+    body: `Your {term.interview} with {community} is booked for {when}.
 
 {#section companions}
 {companions} will be there too, as you asked.
@@ -500,12 +600,14 @@ Your page, in case you need it:
     delivery: "transactional",
     push: "none",
     rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
+    because: "joining",
     placeholders: ["name", "community", "wanted", "page_link"],
     required: keepsPageLink,
     subject: "{community} would like to know a little more",
-    body: `Hello {name},
-
-Before {community} goes any further, it would like {wanted} from you.
+    body: `Before {community} goes any further, it would like {wanted} from you.
 
 Your page says what to do, and lets you do it:
 {page_link}

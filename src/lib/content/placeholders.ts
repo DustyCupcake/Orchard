@@ -54,6 +54,8 @@ const DEFS = [
   { key: "event_dates", type: "text", meaning: "the event’s dates in brackets, or nothing when it has none", sample: " (12–14 June)", public: false },
   { key: "event_link", type: "link", meaning: "the event’s page", sample: "https://example.org/getting-started/event/…", public: false },
   { key: "when", type: "text", meaning: "the date and time", sample: "Tuesday 12 January, 18:00", public: false },
+  { key: "info_page_link", type: "link", meaning: "the page the community wrote for people about to be interviewed", sample: "https://example.org/info/before-your-interview", public: false },
+  { key: "info_note", type: "text", meaning: "the community's line introducing that page", sample: "What to expect, and who you'll meet:", public: false },
   { key: "companions", type: "text", meaning: "who they asked to come with them", sample: "Ana and Bo", public: false },
   { key: "wanted", type: "text", meaning: "what is being asked of them", sample: "an application", public: false },
   { key: "pause_end", type: "text", meaning: "the day the pause ends", sample: "2027-01-12", public: false },

@@ -362,7 +362,13 @@ async function deliverToRecipients(
       url: "/messages",
       tag: `message:${message.id}`,
     },
-    email: ({ address }) => sendOutboundMessageEmail(address, { senderName, subject, body }),
+    email: ({ address }) =>
+      sendOutboundMessageEmail(address, {
+        senderName,
+        subject,
+        body,
+        category: message.scope === "community" ? "community_announcement" : "targeted_message",
+      }),
   });
 }
 

@@ -1,20 +1,28 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { getField, fieldDeclarationProblems, type FieldKey } from "@/lib/content/fields";
 import { checkContent } from "@/lib/content";
 import { getCategory } from "@/lib/notifications/catalogue";
 import { EMAIL_KINDS, emailFieldKeys, type EmailKindId } from "@/lib/email/kinds";
-import { renderEmail } from "@/lib/email/render";
+import { footerLines, frameEmail, renderEmail } from "@/lib/email/render";
 
-// docs/plans/community-voice-plan.md §4.1, step E1: every email the platform
-// writes is a kind in the registry, and moving them there changed no word.
-// tests/fixtures/emails-before-e1.json is what each send function produced
-// before the move (recorded by calling them, with these same values).
+// docs/plans/community-voice-plan.md §4.1 and §3.6, step E1: every email the
+// platform writes is a kind in the registry, sent inside one frame.
+//
+// tests/fixtures/emails.json is every email as it is sent, whole: subject and
+// text, frame included. Changing any email's wording changes that file, so the
+// change is a diff someone reviews. Regenerate it on purpose, on the host (the
+// test needs no database, and scripts/test.sh doesn't pass the variable in):
+//   UPDATE_EMAIL_FIXTURES=1 npx vitest run tests/email-kinds.test.ts
+// (The move onto the registry itself was proved word for word against what the
+// old send functions produced: see the first E1 commit.)
 
-const before: Record<string, { subject: string; text: string }> = JSON.parse(
-  readFileSync(path.join(process.cwd(), "tests/fixtures/emails-before-e1.json"), "utf8"),
-);
+const FIXTURE = path.join(process.cwd(), "tests/fixtures/emails.json");
+const UPDATE = process.env.UPDATE_EMAIL_FIXTURES === "1";
+const recorded: Record<string, { subject: string; text: string }> = existsSync(FIXTURE) ? JSON.parse(readFileSync(FIXTURE, "utf8")) : {};
+const fresh: Record<string, { subject: string; text: string }> = {};
+const BASE = "https://example.org";
 
 const L = (s: string) => `https://example.org/${s}`;
 const fun = { name: "Dana", community: "Peach Please", page_link: L("admission/1") };
@@ -41,10 +49,15 @@ const CASES: Record<string, Case> = {
   admission_accepted: ["admission_accepted", { ...fun, login_link: L("login") }, ["login_link"]],
   "admission_accepted+invited+accompaniment": ["admission_accepted", { ...fun, login_link: L("login") }, ["sign_in_service", "accompaniment"]],
   interview_invited: ["interview_invited", fun],
+  "interview_invited+before": [
+    "interview_invited",
+    { ...fun, info_note: "Before your interview, this may help:", info_page_link: "/info/before-your-interview" },
+    ["before_interview"],
+  ],
   interview_confirmed: ["interview_confirmed", { ...fun, when: "Tuesday 12 January, 18:00", companions: "" }],
   "interview_confirmed+companions": ["interview_confirmed", { ...fun, when: "Tuesday 12 January, 18:00", companions: "Ana and Bo" }, ["companions"]],
   "asked_for_more+application": ["asked_for_more", { ...fun, wanted: "an application" }],
-  "asked_for_more+both": ["asked_for_more", { ...fun, wanted: "an application and a conversation" }],
+  "asked_for_more+both": ["asked_for_more", { ...fun, wanted: "an application and an interview" }],
   member_message: ["member_message", { writer: "Sam", subject: "Bring a jumper", message: "It gets cold.\n\nSee you there." }],
   member_invite: ["member_invite", { subject: "Join us", message: "Hello Dana,\n\nHere: https://example.org/x" }],
   objection_round_opened: ["objection_round_opened", objection],
@@ -61,19 +74,79 @@ const CASES: Record<string, Case> = {
   objection_pause_expiring: ["objection_pause_expiring", { ...objection, pause_end: "2027-01-12" }],
 };
 
-describe("moving the emails onto the registry", () => {
-  it("covers every email recorded before the move, and every kind", () => {
-    expect(Object.keys(CASES).sort()).toEqual(Object.keys(before).sort());
+/** An email as sendEmailOfKind sends it, for a community with no signature or contact line set. */
+function whole(kind: EmailKindId, values: Record<string, string>, sections?: string[]) {
+  const { subject, text: body } = renderEmail(kind, { community: "Peach Please", ...values }, { sections, baseUrl: BASE });
+  const text = frameEmail(kind, body, {
+    communityName: "Peach Please",
+    name: "Dana",
+    writer: values.writer,
+    category: kind === "member_message" ? "community_announcement" : undefined,
+    baseUrl: BASE,
+  });
+  return { subject, text };
+}
+
+describe("every email, whole", () => {
+  it("covers every kind", () => {
     const used = new Set(Object.values(CASES).map(([k]) => k));
     expect(EMAIL_KINDS.map((k) => k.id).filter((id) => !used.has(id as EmailKindId))).toEqual([]);
   });
 
   for (const [name, [kind, values, sections]] of Object.entries(CASES)) {
-    it(`says exactly what it said before: ${name}`, () => {
-      const { subject, text } = renderEmail(kind, values, { sections });
-      expect({ subject, text }).toEqual(before[name]);
+    it(`says what tests/fixtures/emails.json says: ${name}`, () => {
+      fresh[name] = whole(kind, values, sections);
+      if (!UPDATE) expect(fresh[name]).toEqual(recorded[name]);
     });
   }
+
+  it("has nothing in the fixture that isn't an email", () => {
+    if (UPDATE) {
+      mkdirSync(path.dirname(FIXTURE), { recursive: true });
+      writeFileSync(FIXTURE, JSON.stringify(fresh, null, 2) + "\n");
+      return;
+    }
+    expect(Object.keys(recorded).sort()).toEqual(Object.keys(CASES).sort());
+  });
+});
+
+describe("the frame", () => {
+  const frame = { communityName: "Peach Please", baseUrl: BASE };
+
+  it("greets by name, signs off as the community, and says who sent it and why", () => {
+    const text = frameEmail("accompanier_named", "Body.", { ...frame, name: "Dana" });
+    expect(text.startsWith("Hello Dana,\n\nBody.\n\n— Peach Please\n\n-- \nSent by Peach Please.")).toBe(true);
+    expect(text).toContain("You get these because: Someone starts accompanying you");
+    expect(text).toContain("https://example.org/profile/notifications");
+  });
+
+  it("uses the community's own signature and contact line", () => {
+    const text = frameEmail("event_opened", "Body.", { ...frame, name: "Dana", signature: "With love, the Peaches", contactLine: "Questions? Reply to this email." });
+    expect(text).toContain("\n\nWith love, the Peaches\n\n-- \n");
+    expect(text.endsWith("Questions? Reply to this email.")).toBe(true);
+  });
+
+  it("says why an email that can't be turned off can't", () => {
+    expect(footerLines("task_nomination", frame)[1]).toMatch(/can't be turned off/);
+  });
+
+  it("tells someone joining why they get it, and a credential where it came from", () => {
+    expect(footerLines("admission_received", frame)).toEqual(["Sent by Peach Please. You get this because you asked to join Peach Please."]);
+    expect(footerLines("login_link", frame)[0]).toMatch(/someone asked for it with this address/);
+  });
+
+  it("doesn't greet on a credential, and leaves a person's own text unsigned", () => {
+    expect(frameEmail("login_link", "Body.", frame).startsWith("Body.")).toBe(true);
+    const invite = frameEmail("member_invite", "Hello Dana,\n\nSam", frame);
+    expect(invite).not.toContain("— Peach Please");
+    const message = frameEmail("member_message", "From Sam:\n\nHi", { ...frame, writer: "Sam", category: "targeted_message" });
+    expect(message).toContain("Written by Sam for Peach Please.");
+    expect(message).not.toContain("— Peach Please");
+  });
+
+  it("greets without a name when there is none", () => {
+    expect(frameEmail("backstop_hard_flag", "Body.", frame).startsWith("Hello,\n\nBody.")).toBe(true);
+  });
 });
 
 describe("the registry", () => {
