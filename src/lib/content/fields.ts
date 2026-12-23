@@ -1,3 +1,4 @@
+import { EMAIL_KINDS, type EmailKindId } from "../email/kinds";
 import { PLACEHOLDERS } from "./placeholders";
 import { PROFILES, type ProfileKey } from "./profiles";
 
@@ -83,10 +84,30 @@ const SPECS = [
   },
 ] as const satisfies readonly FieldSpec[];
 
-export type FieldKey = (typeof SPECS)[number]["key"];
+// Each kind of email the platform writes has a subject and a body
+// (src/lib/email/kinds.ts, community-voice plan §4.1), made from its declaration
+// so the two can't disagree. A subject takes no links and no sections.
+export type EmailFieldKey = `email.${EmailKindId}.subject` | `email.${EmailKindId}.body`;
+
+const EMAIL_SPECS: FieldSpec[] = EMAIL_KINDS.flatMap((k) => {
+  const placeholders = k.placeholders.map((key) => ({ key }));
+  return [
+    { key: `email.${k.id}.subject`, label: "the subject", profile: "line" as const, placeholders },
+    {
+      key: `email.${k.id}.body`,
+      label: "the email",
+      profile: "email" as const,
+      placeholders,
+      required: k.required,
+      sections: k.sections,
+    },
+  ];
+});
+
+export type FieldKey = (typeof SPECS)[number]["key"] | EmailFieldKey;
 
 export const FIELDS: Readonly<Record<FieldKey, FieldSpec>> = Object.fromEntries(
-  SPECS.map((s): [FieldKey, FieldSpec] => [s.key, s]),
+  [...SPECS, ...EMAIL_SPECS].map((s): [string, FieldSpec] => [s.key, s]),
 ) as Record<FieldKey, FieldSpec>;
 
 export function isFieldKey(key: string): key is FieldKey {

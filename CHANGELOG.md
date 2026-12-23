@@ -8,6 +8,26 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Every email is a kind in one registry (community voice, E1)
+
+The first half of step E1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.1), built on main; no migration. Every email the platform writes is now declared once, and the move changed no word of any of them.
+
+- **`src/lib/email/kinds.ts` holds 31 kinds.** Each declares:
+  - its delivery: a notification category, or transactional;
+  - whether it has a push, and where the push's words come from;
+  - whether a community may rewrite it (never the login link or the address confirmation);
+  - its placeholders, the ones a rewrite must keep, and its optional sections;
+  - its default subject and body, in the shared syntax.
+- **The objection notices are 12 kinds.** The four send helpers carried 12 different messages. The helpers in `src/lib/tasks/objections.ts` now take a kind, and their push is the email's subject and first paragraph, as before.
+- **Fields `email.<kind>.subject` and `.body`** are made from the registry, with 26 new private placeholders.
+- **Rendering and sending:** `renderEmail` (`src/lib/email/render.ts`) renders a kind, and `sendEmailOfKind` sends one. The mailer's send functions are now one-line callers naming each kind's values and sections.
+- **Fixed on the way:** a link placeholder on its own line now becomes a full address from a path. The backstop email had been sending a bare `/tasks/…`.
+
+Checked:
+- `tsc`, ESLint and `next build` are clean, and the full suite passes.
+- `tests/fixtures/emails-before-e1.json` records what all 35 variants of the old send functions sent, with each optional part on and off and every objection message, captured by calling them before the move.
+- `tests/email-kinds.test.ts` renders each variant from the registry and requires the identical subject and text. It also checks every kind's fields, categories, credentials and pushes, and the link fix.
+
 ## The public site's extra pages get their addresses (public site, slice D)
 
 Slice D of [`docs/plans/public-site-plan.md`](docs/plans/public-site-plan.md) (§3.2), built on main; migration `0156`. The extra pages written since slice B can now be visited, at `/<prefix>/<slug>`, under a prefix the community chooses.

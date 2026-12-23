@@ -20,10 +20,11 @@ import { listCuratorIdsForScope } from "../curation";
 import { isHeldConflictTeamMemberId, listHeldConflictTeamMemberIds } from "../conflict";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { holdsGrants } from "../grant-pause";
-import { sendObjectionNoticeEmail } from "../mailer";
+import type { EmailKindId } from "../email/kinds";
+import { renderEmail } from "../email/render";
+import { sendEmailOfKind } from "../mailer";
 import { notify } from "../notifications/dispatch";
 import { logPermissionRelease } from "../permissions";
-import { publicAppUrl } from "../public-url";
 import { listHeldMediationMembers } from "../recruitment/mediation";
 import { isAdminHolder } from "../settings/admins";
 import { loadTaskForUpdate, performClaimInTx, seatedCount } from "./lifecycle";
@@ -437,10 +438,7 @@ export async function raiseObjection(
 
   // After the commit, best effort, and never with the objector's identity.
   if (outcome.tellHolder) {
-    await notifyHolderOfObjection(outcome.objection.taskId, outcome.taskTitle, holderMemberId, {
-      title: `An endorsement round has opened on a task you hold: ${outcome.taskTitle}`,
-      body: "Members raised concerns about the work, so the community is being asked whether it still backs you. You keep the task and everything it grants until the round closes.",
-    });
+    await notifyHolderOfObjection(outcome.objection.taskId, outcome.taskTitle, holderMemberId, "objection_round_on_you");
   }
   if (outcome.recipientIds.length > 0) {
     await notifyHandlersOfObjection(outcome.objection, outcome.taskTitle, outcome.recipientIds);
@@ -502,8 +500,7 @@ type RoundNotice = {
   memberId: string;
   taskId: string;
   taskTitle: string;
-  title: string;
-  body: string;
+  kind: HolderNoticeKind;
 };
 
 // What a round decides, once its window has run out (see the file comment).
@@ -565,8 +562,7 @@ export async function closeObjectionRound(roundId: string, now: Date = new Date(
           memberId: candidacy.memberId,
           taskId: current.id,
           taskTitle: current.title,
-          title: `The endorsement round on ${current.title} has closed`,
-          body: "You were endorsed again, so you carry on with the task.",
+          kind: "objection_round_endorsed",
         });
       } else {
         await tx.update(browseInterest).set({ status: "failed" }).where(eq(browseInterest.id, candidacy.id));
@@ -582,8 +578,7 @@ export async function closeObjectionRound(roundId: string, now: Date = new Date(
           memberId: candidacy.memberId,
           taskId: current.id,
           taskTitle: current.title,
-          title: `The endorsement round on ${current.title} has closed`,
-          body: "You were not endorsed this time, so you are now outgoing and the seat is open to the people the round endorsed.",
+          kind: "objection_round_not_endorsed",
         });
       }
     }
@@ -634,8 +629,7 @@ export async function closeObjectionRound(roundId: string, now: Date = new Date(
           memberId: candidacy.memberId,
           taskId: current.id,
           taskTitle: current.title,
-          title: `You have been seated on ${current.title}`,
-          body: "The endorsement round on this task closed with enough endorsements for you.",
+          kind: "objection_round_seated",
         });
       }
     }
@@ -645,7 +639,7 @@ export async function closeObjectionRound(roundId: string, now: Date = new Date(
   });
 
   for (const n of notices) {
-    await notifyHolderOfObjection(n.taskId, n.taskTitle, n.memberId, { title: n.title, body: n.body });
+    await notifyHolderOfObjection(n.taskId, n.taskTitle, n.memberId, n.kind);
   }
   return closed;
 }
@@ -732,10 +726,7 @@ export async function pauseHolderGrants(actor: Member, objectionId: string, reas
     return { objection: updated, taskTitle: current.title };
   });
 
-  await notifyHolderOfObjection(objection.taskId, result.taskTitle, objection.holderMemberId, {
-    title: `Your grants on ${result.taskTitle} are paused`,
-    body: "A concern about conduct or safety is being looked into. You keep the task; what it grants is suspended until that is settled. Talk to whoever is handling it.",
-  });
+  await notifyHolderOfObjection(objection.taskId, result.taskTitle, objection.holderMemberId, "objection_grants_paused");
   return result.objection;
 }
 
@@ -807,16 +798,10 @@ async function expireGrantPause(taskId: string, memberId: string, objectionId: s
   if (!lifted) return false;
   const [t] = await db.select({ title: task.title }).from(task).where(eq(task.id, taskId));
   const title = t?.title ?? "a task";
-  await notifyHolderOfObjection(taskId, title, memberId, {
-    title: `Your grants on ${title} are back`,
-    body: "The pause ran its course and has lifted by itself.",
-  });
+  await notifyHolderOfObjection(taskId, title, memberId, "objection_grants_back_expired");
   const handlers = await listHandlerIds(lifted);
   if (handlers.length > 0) {
-    await notifyHandlersAboutPause(lifted, handlers, {
-      title: "A pause on a task holder's grants has lifted",
-      body: `The pause on a holder of ${title} reached the community's limit and lifted by itself. The concern is still open.`,
-    });
+    await notifyHandlersAboutPause(lifted, handlers, title, "objection_pause_lifted");
   }
   return true;
 }
@@ -828,9 +813,8 @@ async function remindHandlersOfExpiry(objectionId: string, expiresAt: Date) {
   if (handlers.length === 0) return;
   const [t] = await db.select({ title: task.title }).from(task).where(eq(task.id, objection.taskId));
   const title = t?.title ?? "a task";
-  await notifyHandlersAboutPause(objection, handlers, {
-    title: "A pause on a task holder's grants is about to expire",
-    body: `The pause on a holder of ${title} lifts by itself on ${expiresAt.toISOString().slice(0, 10)}. Settle the concern before then, or it carries on without the pause.`,
+  await notifyHandlersAboutPause(objection, handlers, title, "objection_pause_expiring", {
+    pause_end: expiresAt.toISOString().slice(0, 10),
   });
 }
 
@@ -850,10 +834,7 @@ export async function resumeHolderGrants(actor: Member, objectionId: string) {
   });
   if (!lifted) throw new ConflictError("Their grants aren't paused because of this concern");
   const [t] = await db.select({ title: task.title }).from(task).where(eq(task.id, objection.taskId));
-  await notifyHolderOfObjection(objection.taskId, t?.title ?? "a task", objection.holderMemberId, {
-    title: `Your grants on ${t?.title ?? "a task"} are back`,
-    body: "The pause has been lifted.",
-  });
+  await notifyHolderOfObjection(objection.taskId, t?.title ?? "a task", objection.holderMemberId, "objection_grants_back_lifted");
   return true;
 }
 
@@ -879,10 +860,7 @@ export async function resolveObjection(actor: Member, objectionId: string, note:
   });
   if (resumed) {
     const [t] = await db.select({ title: task.title }).from(task).where(eq(task.id, objection.taskId));
-    await notifyHolderOfObjection(objection.taskId, t?.title ?? "a task", objection.holderMemberId, {
-      title: `Your grants on ${t?.title ?? "a task"} are back`,
-      body: "The concern has been settled.",
-    });
+    await notifyHolderOfObjection(objection.taskId, t?.title ?? "a task", objection.holderMemberId, "objection_grants_back_settled");
   }
 }
 
@@ -1086,36 +1064,66 @@ async function notifyScopeOfRound(
   try {
     const recipientIds = await listRoundNoticeRecipientIds(opener.communityId, scope, [holderMemberId, opener.id]);
     if (recipientIds.length === 0) return;
-    const url = `/tasks/${taskId}`;
-    const title = `An endorsement round has opened on ${taskTitle}`;
-    const body =
-      "Members raised concerns about the work, so the community is being asked whether the holder is still backed. Anyone may put themselves forward until it closes.";
-    await notify({
+    await sendObjectionNotice({
       category: "objection_round_opened",
+      kind: "objection_round_opened",
       recipientIds,
       actorId: opener.id,
-      push: { title, body, url, tag: `objection-round:${taskId}` },
-      email: ({ address }) => sendObjectionNoticeEmail(address, { subject: title, body, url: `${publicAppUrl()}${url}` }),
+      taskTitle,
+      url: `/tasks/${taskId}`,
+      tag: `objection-round:${taskId}`,
     });
   } catch (err) {
     console.error("[objections] could not tell the task's coordinators and curators", err);
   }
 }
 
-async function notifyHolderOfObjection(
-  taskId: string,
-  taskTitle: string,
-  memberId: string,
-  message: { title: string; body: string },
-) {
+// The objection notices (community-voice plan §4.1): each a kind of email, whose
+// push says what the email's subject and first paragraph say. None ever says who
+// raised a concern.
+type HolderNoticeKind = Extract<
+  EmailKindId,
+  | "objection_round_on_you"
+  | "objection_round_endorsed"
+  | "objection_round_not_endorsed"
+  | "objection_round_seated"
+  | "objection_grants_paused"
+  | "objection_grants_back_expired"
+  | "objection_grants_back_lifted"
+  | "objection_grants_back_settled"
+>;
+
+async function sendObjectionNotice(input: {
+  category: "objection_to_you" | "objection_round_opened" | "objection_to_handle";
+  kind: EmailKindId;
+  recipientIds: string[];
+  actorId?: string;
+  taskTitle: string;
+  // Where the notice leads: the task, or the conflict reports for a concern routed there.
+  url: string;
+  tag: string;
+  extra?: Record<string, string>;
+}) {
+  const values = { task: input.taskTitle, task_link: input.url, ...input.extra };
+  const { subject, lead } = renderEmail(input.kind, values);
+  await notify({
+    category: input.category,
+    recipientIds: input.recipientIds,
+    actorId: input.actorId,
+    push: { title: subject, body: lead, url: input.url, tag: input.tag },
+    email: ({ address }) => sendEmailOfKind(address, input.kind, values, { logFallback: `objection notice for ${address} ("${subject}")` }),
+  });
+}
+
+async function notifyHolderOfObjection(taskId: string, taskTitle: string, memberId: string, kind: HolderNoticeKind) {
   try {
-    const url = `/tasks/${taskId}`;
-    await notify({
+    await sendObjectionNotice({
       category: "objection_to_you",
+      kind,
       recipientIds: [memberId],
-      push: { title: message.title, body: message.body, url, tag: `objection-holder:${taskId}` },
-      email: ({ address }) =>
-        sendObjectionNoticeEmail(address, { subject: message.title, body: message.body, url: `${publicAppUrl()}${url}` }),
+      taskTitle,
+      url: `/tasks/${taskId}`,
+      tag: `objection-holder:${taskId}`,
     });
   } catch (err) {
     console.error("[objections] could not tell the holder", err);
@@ -1125,16 +1133,19 @@ async function notifyHolderOfObjection(
 async function notifyHandlersAboutPause(
   objection: ObjectionRow,
   recipientIds: string[],
-  message: { title: string; body: string },
+  taskTitle: string,
+  kind: Extract<EmailKindId, "objection_pause_lifted" | "objection_pause_expiring">,
+  extra?: Record<string, string>,
 ) {
   try {
-    const url = objection.conflictReportId ? "/conflict-reports" : `/tasks/${objection.taskId}`;
-    await notify({
+    await sendObjectionNotice({
       category: "objection_to_handle",
+      kind,
       recipientIds,
-      push: { title: message.title, body: message.body, url, tag: `objection-pause:${objection.id}` },
-      email: ({ address }) =>
-        sendObjectionNoticeEmail(address, { subject: message.title, body: message.body, url: `${publicAppUrl()}${url}` }),
+      taskTitle,
+      url: objection.conflictReportId ? "/conflict-reports" : `/tasks/${objection.taskId}`,
+      tag: `objection-pause:${objection.id}`,
+      extra,
     });
   } catch (err) {
     console.error("[objections] could not tell the handlers about a pause", err);
@@ -1145,15 +1156,14 @@ async function notifyHandlersAboutPause(
 // it or what it says: the names are one click away on a page only they can open.
 async function notifyHandlersOfObjection(objection: ObjectionRow, taskTitle: string, recipientIds: string[]) {
   try {
-    const url = objection.conflictReportId ? "/conflict-reports" : `/tasks/${objection.taskId}`;
-    const title = "A concern about a task holder needs you";
-    const body = `Raised about a holder of ${taskTitle}. Open it to see it; it is shown only to the people handling it.`;
-    await notify({
+    await sendObjectionNotice({
       category: "objection_to_handle",
+      kind: "objection_to_handle",
       recipientIds,
       actorId: objection.raisedBy,
-      push: { title, body, url, tag: `objection-handle:${objection.id}` },
-      email: ({ address }) => sendObjectionNoticeEmail(address, { subject: title, body, url: `${publicAppUrl()}${url}` }),
+      taskTitle,
+      url: objection.conflictReportId ? "/conflict-reports" : `/tasks/${objection.taskId}`,
+      tag: `objection-handle:${objection.id}`,
     });
   } catch (err) {
     console.error("[objections] could not tell the handlers", err);

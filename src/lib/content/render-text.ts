@@ -1,4 +1,5 @@
 import { isSafeHref } from "./parse";
+import { PLACEHOLDERS } from "./placeholders";
 import type { Block, Inline, LinkTarget } from "./types";
 
 // The plain-text face (docs/plans/community-voice-plan.md §3.2): what an email's
@@ -46,8 +47,14 @@ function inline(nodes: Inline[], opts: RenderValues): string {
           return opts.bare ? inline(n.children, opts) : `*${inline(n.children, opts)}*`;
         case "em":
           return opts.bare ? inline(n.children, opts) : `_${inline(n.children, opts)}_`;
-        case "placeholder":
-          return valueOf(n.key, opts);
+        case "placeholder": {
+          // A link placeholder on its own is the link: a path on this site
+          // becomes its full address, as a link's target does.
+          const value = valueOf(n.key, opts);
+          return opts.baseUrl && value.startsWith("/") && PLACEHOLDERS.get(n.key)?.type === "link"
+            ? `${opts.baseUrl.replace(/\/+$/, "")}${value}`
+            : value;
+        }
         case "term":
           return opts.terms[n.key] ?? n.key;
         case "link": {

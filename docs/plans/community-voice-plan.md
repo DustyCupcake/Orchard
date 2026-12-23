@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). Next: E1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1's first half built 2026-12-23** on main: every email is a kind in the registry, wording unchanged; the consistency pass is next, then C1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -844,4 +844,39 @@ As §3.12 describes, with migration `0155` adding `email_wording` to the permiss
   Edit. Screens under `/voice/pages/`: `[page]` (one editor per piece, the shared `ContentEditor` with its plain web
   preview, not yet the frame), `publish` (lists the changed pieces) and `versions` (restore, reset).
 - Not here: a preview drawn in the community's frame, and the Emails section beside it (E3).
+
+## E1 as built: the move (2026-12-23)
+
+The first of E1's two commits: every email onto the registry, no word changed. No migration.
+
+- **The registry** is `src/lib/email/kinds.ts`, pure data the editor can read later. Each kind has an id, a label, its
+  delivery (a notification category, a list of them for a member's message, or `transactional`), its push, whether a
+  community may rewrite it, its placeholders, the ones a rewrite must keep, its optional sections, and its default
+  subject and body in the §3.1 syntax.
+- **Thirty-one kinds**, not the table's sixteen. The **objection notices are twelve**, not four: the four send
+  functions carried twelve different messages, and each is now a kind of its own. The task confirmation is two,
+  upcoming and due, because their subjects differ and a subject has no sections. The member's message and the member
+  invitation are kinds too (`member_message`, `member_invite`), with their text arriving written, until C1.
+- **Pushes** say where their words come from: `own` (still written where the email is sent, until E3 brings the push
+  lines beside the email), `from_email` (the subject and the first paragraph: the objection notices, which always
+  reused them), or `none` (every transactional kind). The four objection helpers now take a kind, not a title and
+  body.
+- **Optional parts** are sections or values. The nomination's note, the acceptance's sign-in paragraphs (two
+  sections, one on at a time) and accompaniment paragraph, and the booked conversation's companions are sections; the
+  event's dates, inline, are a placeholder (`{event_dates}`, the brackets included or empty), and so is the response
+  window's "1 day" or "3 days".
+- **Fields** `email.<kind>.subject` and `email.<kind>.body` are made from the registry in `src/lib/content/fields.ts`,
+  with twenty-six new private placeholders in `placeholders.ts`.
+- **Sending:** `renderEmail` (`src/lib/email/render.ts`) parses then fills in, and returns the subject, the text and
+  the lead paragraph; `sendEmailOfKind` in the mailer adds the community's words and the public address. The old send
+  functions stay as one-line callers that name each kind's values and sections.
+- **One fix on the way:** a link placeholder on its own (`{task_link}` on its own line) now becomes a full address
+  from a path in the text face, as a link's target already did. The backstop email had been sending a bare
+  `/tasks/…`; it now carries the whole address, and the objection notices pass paths too.
+- **The proof:** `tests/fixtures/emails-before-e1.json` records what all thirty-five variants of the old functions
+  sent (each optional part on and off, every objection message), captured by calling them before the move;
+  `tests/email-kinds.test.ts` renders each from the registry with the same values and requires the same subject and
+  text, and checks every kind's fields, categories, credentials and pushes.
+- **Not in this commit:** the consistency pass (greeting, sign-off, the community's name for "Orchard", the footer,
+  the community's words), the *before your interview* section, and rebuilding a kind from ids (E4).
 

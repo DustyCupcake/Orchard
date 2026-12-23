@@ -1,0 +1,530 @@
+import type { CategoryKey } from "../notifications/catalogue";
+
+// Every kind of email the platform writes, declared once
+// (docs/plans/community-voice-plan.md §4.1, step E1). Pure data, so the editor
+// can read it in the browser when E3 lets a community rewrite one.
+//
+// Each kind says:
+// - how it is delivered: a notification category, which decides whether the
+//   member's own switches apply (§4.3), or `transactional`, sent whatever they
+//   say (credentials, and everything to someone not yet a member);
+// - whether it has a push and where the push's words come from: `own` (still
+//   written where it is sent, until E3 brings the push lines here), `from_email`
+//   (the subject and the first paragraph, as the objection notices always did),
+//   or `none`;
+// - whether a community may rewrite it: never the login link or the address
+//   confirmation, whose fixed wording is part of what tells a person they are
+//   genuine;
+// - the placeholders its text may use, the ones a rewrite can't drop, and its
+//   optional sections, switched on per send;
+// - its default subject and body, in the §3.1 syntax. These are, word for word,
+//   what the code sent before E1; tests/email-kinds.test.ts holds them to it.
+//
+// A kind's fields are `email.<id>.subject` and `email.<id>.body`
+// (src/lib/content/fields.ts makes them from this list).
+
+export type EmailDelivery = CategoryKey | readonly CategoryKey[] | "transactional";
+
+export type EmailKind = {
+  id: string;
+  // How the kind is named in a list of emails: what it is, to whom.
+  label: string;
+  delivery: EmailDelivery;
+  push: "own" | "from_email" | "none";
+  rewritable: boolean;
+  placeholders: readonly string[];
+  required?: readonly { key: string; why: string }[];
+  sections?: readonly string[];
+  subject: string;
+  body: string;
+};
+
+const OBJECTION_HOLDER = ["task", "task_link"] as const;
+const keepsTaskLink = [{ key: "task_link", why: "or they can't open the task" }] as const;
+const keepsPageLink = [{ key: "page_link", why: "or they can't get to their own page" }] as const;
+
+const KINDS = [
+  // ── Credentials: never rewritable, never queued ──
+  {
+    id: "login_link",
+    label: "Login link",
+    delivery: "transactional",
+    push: "none",
+    rewritable: false,
+    placeholders: ["login_link"],
+    required: [{ key: "login_link", why: "or nobody can log in" }],
+    subject: "Your Orchard login link",
+    body: `Click to log in to Orchard:
+
+{login_link}
+
+This link expires in 15 minutes and works once.`,
+  },
+  {
+    id: "email_verification",
+    label: "Confirm this address",
+    delivery: "transactional",
+    push: "none",
+    rewritable: false,
+    placeholders: ["address", "verify_link"],
+    required: [{ key: "verify_link", why: "or the address can't be confirmed" }],
+    subject: "Confirm this email address",
+    body: `Someone asked to make {address} the address Orchard emails them at.
+
+Confirm it here:
+{verify_link}
+
+The link works once and lasts a day. If you didn't ask for this, ignore it — the address stays exactly as it was.`,
+  },
+
+  // ── Tasks ──
+  {
+    id: "task_nomination",
+    label: "Asked to take a task",
+    delivery: "task_nomination",
+    push: "own",
+    rewritable: true,
+    placeholders: ["nominator", "task", "note", "response_window", "accept_link", "decline_link", "not_now_link"],
+    required: [
+      { key: "accept_link", why: "or they can't say yes from the email" },
+      { key: "decline_link", why: "or they can't say no from the email" },
+      { key: "not_now_link", why: "or they can't say not now from the email" },
+    ],
+    sections: ["note"],
+    subject: `{nominator} thinks "{task}" is a fit for you`,
+    body: `{nominator} thinks this is a fit for you: {task}
+
+{#section note}
+"{note}"
+{/section}
+
+A yes, no, or not-now are all fine — reply within {response_window}.
+
+Accept: {accept_link}
+Not for me: {decline_link}
+Not right now: {not_now_link}
+
+No response by the deadline releases it back to Unclaimed automatically — no penalty either way.`,
+  },
+  {
+    id: "nomination_reminder",
+    label: "Reminder to answer about a task",
+    delivery: "nomination_reminder",
+    push: "own",
+    rewritable: true,
+    placeholders: ["nominator", "task", "dashboard_link"],
+    subject: `Still waiting on your answer: "{task}"`,
+    body: `{nominator} asked if you could take on {task}, and hasn't had an answer yet.
+
+A yes, no, or not-now are all fine. You can answer from your dashboard, or with the buttons in the first email.
+
+{dashboard_link}
+
+If there is no answer by the deadline it goes back to Unclaimed automatically, no penalty either way.`,
+  },
+  {
+    id: "task_confirmation_upcoming",
+    label: "Still doing this task? (coming up)",
+    delivery: "task_confirmation",
+    push: "own",
+    rewritable: true,
+    placeholders: ["task", "due_date", "task_link"],
+    required: keepsTaskLink,
+    subject: `"{task}" needs your confirmation by {due_date}`,
+    body: `Your community asks holders of {task} to say, now and then, that they are still doing it. Yours is due on {due_date}.
+
+One click on the task, "Still doing this", is all it takes:
+{task_link}
+
+If it isn't confirmed by then you stay on the task, but you stop having what it grants and it opens up for others.`,
+  },
+  {
+    id: "task_confirmation_due",
+    label: "Still doing this task? (due)",
+    delivery: "task_confirmation",
+    push: "own",
+    rewritable: true,
+    placeholders: ["task", "due_date", "task_link"],
+    required: keepsTaskLink,
+    subject: `Please confirm you are still doing "{task}"`,
+    body: `Your confirmation for {task} was due on {due_date}.
+
+One click on the task, "Still doing this", is all it takes:
+{task_link}
+
+If it isn't confirmed within a day you stay on the task, but you stop having what it grants and it opens up for others. You can still confirm after that, as long as nobody else has taken your place.`,
+  },
+  {
+    id: "backstop_hard_flag",
+    label: "A critical task has no one on it",
+    delivery: "backstop_hard_flag",
+    push: "own",
+    rewritable: true,
+    placeholders: ["task", "task_link"],
+    required: keepsTaskLink,
+    subject: "Critical task hard-flagged: {task}",
+    body: `A critical task in your backstop scope has hard-flagged — no owner, past the point its deadline tolerates:
+
+{task}
+
+As this scope's backstop, getting it moving is yours: claim it yourself or find it an owner. It stays open and claimable by anyone until then.
+
+{task_link}`,
+  },
+
+  // ── Concerns about a task holder (permissions overhaul plan §2.8) ──
+  // The push says what the email's subject and first paragraph say. None says
+  // who raised a concern.
+  {
+    id: "objection_round_opened",
+    label: "An endorsement round has opened (to the scope)",
+    delivery: "objection_round_opened",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "An endorsement round has opened on {task}",
+    body: `Members raised concerns about the work, so the community is being asked whether the holder is still backed. Anyone may put themselves forward until it closes.
+
+{task_link}`,
+  },
+  {
+    id: "objection_round_on_you",
+    label: "An endorsement round has opened on your task",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "An endorsement round has opened on a task you hold: {task}",
+    body: `Members raised concerns about the work, so the community is being asked whether it still backs you. You keep the task and everything it grants until the round closes.
+
+{task_link}`,
+  },
+  {
+    id: "objection_round_endorsed",
+    label: "The round closed: endorsed again",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "The endorsement round on {task} has closed",
+    body: `You were endorsed again, so you carry on with the task.
+
+{task_link}`,
+  },
+  {
+    id: "objection_round_not_endorsed",
+    label: "The round closed: not endorsed",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "The endorsement round on {task} has closed",
+    body: `You were not endorsed this time, so you are now outgoing and the seat is open to the people the round endorsed.
+
+{task_link}`,
+  },
+  {
+    id: "objection_round_seated",
+    label: "Seated by an endorsement round",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "You have been seated on {task}",
+    body: `The endorsement round on this task closed with enough endorsements for you.
+
+{task_link}`,
+  },
+  {
+    id: "objection_grants_paused",
+    label: "Your grants are paused",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "Your grants on {task} are paused",
+    body: `A concern about conduct or safety is being looked into. You keep the task; what it grants is suspended until that is settled. Talk to whoever is handling it.
+
+{task_link}`,
+  },
+  {
+    id: "objection_grants_back_expired",
+    label: "Your grants are back: the pause ran out",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "Your grants on {task} are back",
+    body: `The pause ran its course and has lifted by itself.
+
+{task_link}`,
+  },
+  {
+    id: "objection_grants_back_lifted",
+    label: "Your grants are back: the pause was lifted",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "Your grants on {task} are back",
+    body: `The pause has been lifted.
+
+{task_link}`,
+  },
+  {
+    id: "objection_grants_back_settled",
+    label: "Your grants are back: the concern was settled",
+    delivery: "objection_to_you",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "Your grants on {task} are back",
+    body: `The concern has been settled.
+
+{task_link}`,
+  },
+  {
+    id: "objection_to_handle",
+    label: "A concern needs you (to its handlers)",
+    delivery: "objection_to_handle",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "A concern about a task holder needs you",
+    body: `Raised about a holder of {task}. Open it to see it; it is shown only to the people handling it.
+
+{task_link}`,
+  },
+  {
+    id: "objection_pause_lifted",
+    label: "A pause has lifted (to its handlers)",
+    delivery: "objection_to_handle",
+    push: "from_email",
+    rewritable: true,
+    placeholders: OBJECTION_HOLDER,
+    required: keepsTaskLink,
+    subject: "A pause on a task holder's grants has lifted",
+    body: `The pause on a holder of {task} reached the community's limit and lifted by itself. The concern is still open.
+
+{task_link}`,
+  },
+  {
+    id: "objection_pause_expiring",
+    label: "A pause is about to expire (to its handlers)",
+    delivery: "objection_to_handle",
+    push: "from_email",
+    rewritable: true,
+    placeholders: [...OBJECTION_HOLDER, "pause_end"],
+    required: keepsTaskLink,
+    subject: "A pause on a task holder's grants is about to expire",
+    body: `The pause on a holder of {task} lifts by itself on {pause_end}. Settle the concern before then, or it carries on without the pause.
+
+{task_link}`,
+  },
+
+  // ── Members ──
+  {
+    id: "support_request",
+    label: "Asked to vouch for someone",
+    delivery: "support_request",
+    push: "own",
+    rewritable: true,
+    placeholders: ["asker", "community", "support_link"],
+    required: [{ key: "support_link", why: "or they can't vouch" }],
+    subject: "{asker} asked you to vouch for someone joining {community}",
+    body: `{asker} has asked you to support someone's request to join {community}.
+
+If you know them, or you'd expect them to fit, this link is all it takes:
+{support_link}
+
+You'll be asked to say how you know them. Nothing about this is broadcast. If you don't know them, you can ignore this — nothing happens to them either way, they just carry on with the process they're already in.`,
+  },
+  {
+    id: "accompanier_named",
+    label: "Someone will accompany you",
+    delivery: "accompanier_named",
+    push: "own",
+    rewritable: true,
+    placeholders: ["name", "community", "accompanier", "dashboard_link"],
+    subject: "{accompanier} will accompany you in {community}",
+    body: `Hello {name},
+
+{accompanier} has taken on accompanying you in {community}: someone you can ask questions of and check in with while you find your feet.
+
+You can see who they are on your dashboard, ask for someone else if it isn't a good fit, and choose whether they can see a little more about you, such as your working style. By default they can't.
+
+{dashboard_link}`,
+  },
+  {
+    id: "event_opened",
+    label: "An event is open",
+    delivery: "new_event",
+    push: "own",
+    rewritable: true,
+    placeholders: ["community", "event", "event_dates", "event_link"],
+    required: [{ key: "event_link", why: "or they can't say whether they're coming" }],
+    subject: "{event} is open in {community}",
+    body: `{event}{event_dates} is now open in {community}.
+
+Let everyone know whether you're coming, and pick something to do while there's plenty to choose from:
+
+{event_link}
+
+You can turn these emails off under Notifications on your profile.`,
+  },
+  // What a member writes (C1 brings the composer): the subject and text arrive
+  // written, and the kind adds only its frame.
+  {
+    id: "member_message",
+    label: "A message from a member",
+    delivery: ["targeted_message", "community_announcement"],
+    push: "own",
+    rewritable: false,
+    placeholders: ["writer", "subject", "message"],
+    subject: "{subject}",
+    body: `From {writer}:
+
+{message}`,
+  },
+  {
+    id: "member_invite",
+    label: "An invitation for someone the community knows",
+    delivery: "transactional",
+    push: "none",
+    rewritable: false,
+    placeholders: ["subject", "message"],
+    subject: "{subject}",
+    body: "{message}",
+  },
+
+  // ── Joining: to someone not yet a member, so always sent ──
+  {
+    id: "admission_received",
+    label: "We have your application",
+    delivery: "transactional",
+    push: "none",
+    rewritable: true,
+    placeholders: ["name", "community", "page_link"],
+    required: keepsPageLink,
+    subject: "We have your application to {community}",
+    body: `Hello {name},
+
+{community} has your request to join. You don't need to do anything now unless the page below says so.
+
+This link is yours — it shows where things are, and what happens next:
+{page_link}
+
+Please keep it to yourself; anyone who has it can see your progress.`,
+  },
+  {
+    id: "admission_accepted",
+    label: "You're in",
+    delivery: "transactional",
+    push: "none",
+    rewritable: true,
+    placeholders: ["name", "community", "page_link", "login_link"],
+    required: keepsPageLink,
+    sections: ["sign_in_service", "login_link", "accompaniment"],
+    subject: "You're in — welcome to {community}",
+    body: `Hello {name},
+
+You've been accepted into {community}.
+
+{#section sign_in_service}
+You'll get a separate email from the community's sign-in service, asking you to set up how you sign in. Do that first, then come back here:
+{login_link}
+{/section}
+
+{#section login_link}
+To sign in, request a login link here with this email address:
+{login_link}
+{/section}
+
+{#section accompaniment}
+Someone from {community} will be named to accompany you: a person you can ask questions of and check in with while you find your feet. You'll see who it is on your dashboard, and you'll get an email when it's settled. If it isn't a good fit, you can ask for someone else there, and nobody will mind.
+{/section}
+
+Your progress page, if you want to look back at it:
+{page_link}`,
+  },
+  {
+    id: "interview_invited",
+    label: "Choose times for your conversation",
+    delivery: "transactional",
+    push: "none",
+    rewritable: true,
+    placeholders: ["name", "community", "page_link"],
+    required: keepsPageLink,
+    subject: "Choose times for your conversation with {community}",
+    body: `Hello {name},
+
+{community} would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:
+{page_link}
+
+Once a time suits you and the people who'll be on the call, we'll confirm it and tell you.`,
+  },
+  {
+    id: "interview_confirmed",
+    label: "Your conversation is booked",
+    delivery: "transactional",
+    push: "none",
+    rewritable: true,
+    placeholders: ["name", "community", "when", "companions", "page_link"],
+    required: keepsPageLink,
+    sections: ["companions"],
+    subject: "Your conversation with {community} is booked",
+    body: `Hello {name},
+
+Your conversation with {community} is booked for {when}.
+
+{#section companions}
+{companions} will be there too, as you asked.
+{/section}
+
+Your page, in case you need it:
+{page_link}`,
+  },
+  {
+    id: "asked_for_more",
+    label: "We'd like to know a little more",
+    delivery: "transactional",
+    push: "none",
+    rewritable: true,
+    placeholders: ["name", "community", "wanted", "page_link"],
+    required: keepsPageLink,
+    subject: "{community} would like to know a little more",
+    body: `Hello {name},
+
+Before {community} goes any further, it would like {wanted} from you.
+
+Your page says what to do, and lets you do it:
+{page_link}
+
+You can stop at any time, without giving a reason.`,
+  },
+] as const satisfies readonly EmailKind[];
+
+export type EmailKindId = (typeof KINDS)[number]["id"];
+
+export const EMAIL_KINDS: readonly EmailKind[] = KINDS;
+
+const BY_ID = new Map<string, EmailKind>(KINDS.map((k) => [k.id, k]));
+
+export function getEmailKind(id: EmailKindId): EmailKind {
+  return BY_ID.get(id)!;
+}
+
+/** The kind's two fields, as src/lib/content/fields.ts names them. */
+export function emailFieldKeys(id: EmailKindId) {
+  return { subject: `email.${id}.subject`, body: `email.${id}.body` } as const;
+}
