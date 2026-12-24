@@ -5,16 +5,14 @@ import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 import { getCurrentMember } from "@/lib/session";
 import { assertNotViewingAs } from "@/lib/view-as";
-import { sendOutboundMessage } from "@/lib/messages";
+import { sendOutboundMessage, sendTestMessage, type SendMessageInput } from "@/lib/messages";
 import { AppError } from "@/lib/errors";
 
-function redirectWithError(err: unknown): never {
-  if (err instanceof ZodError) {
-    redirect(`/messages?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
-  }
-  if (err instanceof AppError) {
-    redirect(`/messages?error=${encodeURIComponent(err.message)}`);
-  }
+export type ComposeResult = { error: string } | { tested: string; logged: boolean } | null;
+
+function errorText(err: unknown): string {
+  if (err instanceof ZodError) return err.issues[0]?.message ?? "Something in the form isn't right";
+  if (err instanceof AppError) return err.message;
   throw err;
 }
 
@@ -28,62 +26,59 @@ async function requireMember() {
   return actor;
 }
 
-// One shared action for all five scopes — each form on the page
-// carries its own hidden `scope` field, and sendOutboundMessage's own
-// zod discriminated union does the real per-scope validation, so this
-// just routes formData into the right shape rather than duplicating
-// five near-identical Server Actions.
-export async function sendMessageAction(formData: FormData) {
-  const actor = await requireMember();
-  const scope = String(formData.get("scope") ?? "");
-  const subject = String(formData.get("subject") ?? "").trim();
-  const body = String(formData.get("body") ?? "").trim();
-
-  try {
-    if (scope === "branch") {
-      await sendOutboundMessage(actor, {
-        scope: "branch",
-        branchId: String(formData.get("branchId") ?? ""),
-        subject,
-        body,
-      });
-    } else if (scope === "task_holders") {
-      await sendOutboundMessage(actor, {
-        scope: "task_holders",
-        taskId: String(formData.get("taskId") ?? ""),
-        subject,
-        body,
-      });
-    } else if (scope === "arrival_window") {
-      await sendOutboundMessage(actor, {
-        scope: "arrival_window",
-        start: String(formData.get("start") ?? ""),
-        end: String(formData.get("end") ?? ""),
-        subject,
-        body,
-      });
-    } else if (scope === "cycle") {
+// One reader for every audience: the composer screen carries a hidden `scope`,
+// and sendMessageInput's discriminated union does the real per-scope checking,
+// so this only routes the form into the right shape.
+function readMessage(formData: FormData): SendMessageInput {
+  const field = (name: string) => String(formData.get(name) ?? "");
+  const written = {
+    subject: field("subject"),
+    body: field("body"),
+    repliesToWriter: formData.get("repliesToWriter") === "on",
+  };
+  switch (field("scope")) {
+    case "branch":
+      return { scope: "branch", branchId: field("branchId"), ...written };
+    case "task_holders":
+      return { scope: "task_holders", taskId: field("taskId"), ...written };
+    case "arrival_window":
+      return { scope: "arrival_window", start: field("start"), end: field("end"), ...written };
+    case "cycle": {
       // Checkbox groups submit one entry per checked box (D3: the sender
-      // picks coming and/or maybe); zod rejects an empty selection.
+      // picks coming and/or maybe); zod refuses an empty choice.
       const segments = formData
         .getAll("segments")
         .map(String)
         .filter((s): s is "coming" | "maybe" => s === "coming" || s === "maybe");
-      await sendOutboundMessage(actor, {
-        scope: "cycle",
-        cycleId: String(formData.get("cycleId") ?? ""),
-        segments,
-        subject,
-        body,
-      });
-    } else if (scope === "community") {
-      await sendOutboundMessage(actor, { scope: "community", subject, body });
-    } else {
-      throw new AppError("Unknown message scope");
+      return { scope: "cycle", cycleId: field("cycleId"), segments, ...written };
     }
-  } catch (err) {
-    redirectWithError(err);
+    case "community":
+      return { scope: "community", ...written };
+    default:
+      throw new AppError("Choose who the message is for");
   }
+}
 
+export async function sendMessageAction(_prev: ComposeResult, formData: FormData): Promise<ComposeResult> {
+  const actor = await requireMember();
+  try {
+    await sendOutboundMessage(actor, readMessage(formData));
+  } catch (err) {
+    return { error: errorText(err) };
+  }
   revalidatePath("/messages");
+  redirect("/messages?notice=message_sent");
+}
+
+// The message as it would arrive, to the writer's own address only
+// (docs/plans/community-voice-plan.md §5.1). Returns to the form with
+// everything typed still there.
+export async function testMessageAction(_prev: ComposeResult, formData: FormData): Promise<ComposeResult> {
+  const actor = await requireMember();
+  try {
+    const { to, outcome } = await sendTestMessage(actor, readMessage(formData));
+    return { tested: to, logged: outcome === "logged" };
+  } catch (err) {
+    return { error: errorText(err) };
+  }
 }

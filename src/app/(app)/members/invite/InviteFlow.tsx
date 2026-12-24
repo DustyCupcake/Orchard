@@ -2,12 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useState } from "react";
-import { MessageFields, MessagePreview } from "@/components/MessageFields";
+import { Composer, MessagePreview, type ComposerEnvelope } from "@/components/Composer";
 import { Field } from "@/components/ui/Form";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, Tag } from "@/components/ui/kit";
 import type { InviteOutcome, ReviewedRecipient } from "@/lib/member-invites";
-import { reviewInvitesAction, sendInvitesAction, type ReviewResult, type SendResult } from "./actions";
+import {
+  reviewInvitesAction,
+  sendInvitesAction,
+  testInviteAction,
+  type ReviewResult,
+  type SendResult,
+  type TestResult,
+} from "./actions";
 
 // docs/plans/archive/existing-member-invites-plan.md D10: who, what to say, review, send.
 // One component because the three steps share a draft, and none of it belongs in
@@ -27,6 +34,8 @@ type Props = {
   // The site's public address, for links to its pages in the email preview.
   baseUrl: string;
   terms: Record<string, string>;
+  // The community's frame around the email: its sender name, signature and contact line.
+  envelope: Omit<ComposerEnvelope, "kind" | "toLabel">;
   expiryChoices: { days: number; label: string }[];
   expiryDefault: number;
   maxPerSend: number;
@@ -41,6 +50,10 @@ export default function InviteFlow(props: Props) {
 function Flow({ startAgain, ...props }: Props & { startAgain: () => void }) {
   const [reviewed, review, reviewing] = useActionState<ReviewResult | null, FormData>(reviewInvitesAction, null);
   const [result, send] = useActionState<SendResult | null, FormData>(sendInvitesAction, null);
+  const [tested, test, testing] = useActionState<TestResult, FormData>(testInviteAction, null);
+  // Only the outcome of the button pressed last on the compose form.
+  const [last, setLast] = useState<"review" | "test" | null>(null);
+  const testOutcome = last === "test" ? tested : null;
   // The review the administrator stepped back from. Compared by identity, since
   // submitting again produces a new result object.
   const [steppedBack, setSteppedBack] = useState<ReviewResult | null>(null);
@@ -66,10 +79,21 @@ function Flow({ startAgain, ...props }: Props & { startAgain: () => void }) {
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
-            startTransition(() => review(data));
+            const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+            const intent = submitter?.value === "test" ? "test" : "review";
+            setLast(intent);
+            startTransition(() => (intent === "test" ? test(data) : review(data)));
           }}
         >
-          {reviewed && "error" in reviewed && reviewed.error && <Banner tone="danger">{reviewed.error}</Banner>}
+          {last === "review" && reviewed && "error" in reviewed && reviewed.error && <Banner tone="danger">{reviewed.error}</Banner>}
+          {testOutcome && "error" in testOutcome && <Banner tone="danger">{testOutcome.error}</Banner>}
+          {testOutcome && "tested" in testOutcome && (
+            <Banner tone={testOutcome.logged ? "warning" : "success"}>
+              {testOutcome.logged
+                ? "Mail isn't set up on this installation, so the test was only written to the server's log."
+                : `A test is on its way to ${testOutcome.tested}. Its link is a sample and leads nowhere.`}
+            </Banner>
+          )}
 
           <Field
             id="invite-who"
@@ -88,18 +112,23 @@ function Flow({ startAgain, ...props }: Props & { startAgain: () => void }) {
             <input type="file" name="file" accept=".csv,.txt,text/csv,text/plain" className={INPUT} />
           </Field>
 
-          <MessageFields
+          <Composer
             idPrefix="invite"
+            fields={{ subject: "member_invite.subject", body: "member_invite.body" }}
             subjectDefault={props.subjectDefault}
             bodyDefault={props.bodyDefault}
             bodyRows={11}
-            content={{
-              subject: "member_invite.subject",
-              body: "member_invite.body",
-              sampleValues: props.sampleValues,
-              baseUrl: props.baseUrl,
-              terms: props.terms,
-            }}
+            bodyHint="Each person’s own details are filled in where you write a placeholder."
+            sampleValues={props.sampleValues}
+            baseUrl={props.baseUrl}
+            terms={props.terms}
+            envelope={{ ...props.envelope, kind: "member_invite", toLabel: "Each person, by name (Dana in this example)" }}
+            arrival={
+              <>
+                Sent as {props.envelope.sender}, one email each. Every person gets a link of their own, made for their
+                address, and nobody sees who else was invited.
+              </>
+            }
           />
 
           <Field id="invite-expiry" label="How long the links work">
@@ -112,9 +141,12 @@ function Flow({ startAgain, ...props }: Props & { startAgain: () => void }) {
             </select>
           </Field>
 
-          <div>
-            <button type="submit" disabled={reviewing} className={BUTTON_PRIMARY}>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" name="intent" value="review" disabled={reviewing || testing} className={BUTTON_PRIMARY}>
               {reviewing ? "Checking…" : "Review before sending"}
+            </button>
+            <button type="submit" name="intent" value="test" disabled={reviewing || testing} className={BUTTON_SECONDARY}>
+              {testing ? "Sending a test…" : "Send me a test"}
             </button>
           </div>
         </form>

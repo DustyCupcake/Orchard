@@ -6,7 +6,8 @@ import { admission, community, existingMemberInvite, member, memberIdentity } fr
 import type { member as memberTable } from "@/db/schema";
 import { checkContent, renderContentText } from "./content";
 import { AppError, ConflictError, NotFoundError } from "./errors";
-import { seedPrimaryContactMethod } from "./contact-methods";
+import { resolvePrimaryEmail, seedPrimaryContactMethod } from "./contact-methods";
+import { frameEmail } from "./email/render";
 import { sendMemberInviteEmail } from "./mailer";
 import { findExistingMemberByLoginEmail, preferredMemberName } from "./member";
 import { publicAppUrl } from "./public-url";
@@ -14,7 +15,7 @@ import { requireAdmins } from "./settings/admins";
 import { createsAccountsOnAdmit } from "./sign-in/provision";
 import { recordSettingChanges } from "./settings/history";
 import { generateToken, hashToken } from "./token";
-import { getCommunityTerms } from "./voice";
+import { getCommunityTerms, getLiveVoice } from "./voice";
 
 type Member = typeof memberTable.$inferSelect;
 type InviteRow = typeof existingMemberInvite.$inferSelect;
@@ -461,9 +462,42 @@ export async function previewMemberInvites(actor: Member, rawInput: SendMemberIn
       link: memberInviteUrl("their-own-link"),
     };
     const rendered = renderMemberInviteMessage(input, values);
-    example = { to: first.email, subject: rendered.subject, body: rendered.text };
+    // Whole, as it arrives: the administrator's text inside the community's frame.
+    const voice = await getLiveVoice(actor.communityId);
+    const body = frameEmail("member_invite", rendered.text, {
+      communityName: from.name,
+      signature: voice.signature,
+      contactLine: voice.contactLine,
+      baseUrl: publicAppUrl(),
+    });
+    example = { to: first.email, subject: rendered.subject, body };
   }
   return { ...review, example, toSend: sendable.length };
+}
+
+/**
+ * The invitation as it would arrive, sent only to the administrator's own
+ * address, with their own name and a sample link that leads nowhere
+ * (community-voice plan §5.1). Checks the text the way a send does; records
+ * nothing.
+ */
+export async function sendTestMemberInvite(
+  actor: Member,
+  message: { subject: string; body: string },
+): Promise<{ to: string; outcome: "sent" | "logged" }> {
+  await requireAdmins(actor);
+  checkMemberInviteMessage(message);
+  const to = await resolvePrimaryEmail(actor.id);
+  if (!to) throw new ConflictError("You have no email address to send a test to. Add one under Profile → Contact.");
+  const from = await communityVoiceFor(actor.communityId);
+  const rendered = renderMemberInviteMessage(message, {
+    name: actor.name,
+    writer: actor.name,
+    community: from.name,
+    terms: from.terms,
+    link: memberInviteUrl("test-only"),
+  });
+  return { to, outcome: await sendMemberInviteEmail(to, rendered) };
 }
 
 async function getInviteFor(actor: Member, inviteId: string): Promise<InviteRow> {

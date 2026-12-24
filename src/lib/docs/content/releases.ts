@@ -29,6 +29,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-24",
+    title: "Writing a message shows how it will arrive",
+    summary:
+      "Messages now has one Write a message button, and each message is written on its own screen that shows exactly how it will arrive.",
+    points: [
+      "Write {name} and each person gets their own copy with their name in it. Announcements are one text for everyone.",
+      "Bold, italics, links and buttons work, with a short guide beside the message.",
+      "Before sending, you see the email as it will arrive and the notification people get.",
+      "Send me a test emails it only to you. Tick Replies come to me to have replies reach you.",
+      "Invitations to people the community already knows work the same way.",
+    ],
+    source: "One composer for every message (community voice, C1)",
+  },
+  {
     date: "2026-12-23",
     title: "Every email speaks for your community",
     summary:

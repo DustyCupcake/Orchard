@@ -12,6 +12,11 @@ import {
   taskAssignment,
 } from "@/db/schema";
 import type { member as memberTable, outboundMessage as outboundMessageTable } from "@/db/schema";
+import { checkContent, parseContent, renderContentText } from "./content";
+import { getField, type FieldKey } from "./content/fields";
+import { defaultTerms } from "./content/placeholders";
+import type { Block } from "./content/types";
+import { resolvePrimaryEmail } from "./contact-methods";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { isCoordinationHolder, listCoordinationScopeIds } from "./coordination";
 import { requireCycleInitiationEligibility, resolveViewScopeCycleForMember } from "./cycles";
@@ -20,6 +25,8 @@ import { sendOutboundMessageEmail } from "./mailer";
 import { notify } from "./notifications/dispatch";
 import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "./permissions";
 import { holdsGrants } from "./grant-pause";
+import { publicAppUrl } from "./public-url";
+import { getLiveVoice } from "./voice";
 
 type Member = typeof memberTable.$inferSelect;
 type OutboundMessageRow = typeof outboundMessageTable.$inferSelect;
@@ -193,39 +200,27 @@ export async function resolveRecipientMemberIds(
   }
 }
 
+// What every message carries, whatever its audience: the subject and body as
+// written, in the content format (community-voice plan §3.1), and whether
+// replies should come to the writer rather than the community (§5.4).
+const written = {
+  subject: z.string().trim().min(1, "Write a subject"),
+  body: z.string().trim().min(1, "Write a message"),
+  repliesToWriter: z.boolean().optional(),
+};
+
 export const sendMessageInput = z.discriminatedUnion("scope", [
-  z.object({
-    scope: z.literal("branch"),
-    branchId: z.string().uuid(),
-    subject: z.string().min(1),
-    body: z.string().min(1),
-  }),
-  z.object({
-    scope: z.literal("task_holders"),
-    taskId: z.string().uuid(),
-    subject: z.string().min(1),
-    body: z.string().min(1),
-  }),
-  z.object({
-    scope: z.literal("arrival_window"),
-    start: z.string().min(1),
-    end: z.string().min(1),
-    subject: z.string().min(1),
-    body: z.string().min(1),
-  }),
+  z.object({ scope: z.literal("branch"), branchId: z.string().uuid(), ...written }),
+  z.object({ scope: z.literal("task_holders"), taskId: z.string().uuid(), ...written }),
+  z.object({ scope: z.literal("arrival_window"), start: z.string().min(1), end: z.string().min(1), ...written }),
   z.object({
     scope: z.literal("cycle"),
     cycleId: z.string().uuid(),
     // At least one segment — the sender picks coming and/or maybe (D3).
-    segments: z.array(z.enum(["coming", "maybe"])).min(1),
-    subject: z.string().min(1),
-    body: z.string().min(1),
+    segments: z.array(z.enum(["coming", "maybe"])).min(1, "Pick coming, maybe, or both"),
+    ...written,
   }),
-  z.object({
-    scope: z.literal("community"),
-    subject: z.string().min(1),
-    body: z.string().min(1),
-  }),
+  z.object({ scope: z.literal("community"), ...written }),
 ]);
 export type SendMessageInput = z.infer<typeof sendMessageInput>;
 
@@ -326,11 +321,85 @@ async function resolveScopeForSend(
   return { scopeRef, recipientIds: recipientIds.filter((id) => id !== actor.id) };
 }
 
+// ── The text ───────────────────────────────────────────────────────────────────
+//
+// A message is written once, in the content format, and kept as written (§5.3):
+// its placeholders are filled in for each person as it is sent and each time it
+// is shown, never stored merged.
+
+/** The fields a message to this audience is written in (src/lib/content/fields.ts). */
+export function messageFieldKeys(scope: OutboundMessageScope): { subject: FieldKey; body: FieldKey } {
+  return scope === "community"
+    ? { subject: "announcement.subject", body: "announcement.body" }
+    : { subject: "message.subject", body: "message.body" };
+}
+
+/** Refuse a subject or body the content format won't take for this audience, naming the line. */
+export function checkMessageText(scope: OutboundMessageScope, message: { subject: string; body: string }) {
+  const keys = messageFieldKeys(scope);
+  checkContent(keys.subject, message.subject);
+  checkContent(keys.body, message.body);
+}
+
+export type MessageValues = { writer: string; community: string; name?: string };
+
+/** The message as one person reads it in an email: the subject and the text, merged. */
+export function renderMessageText(
+  scope: OutboundMessageScope,
+  message: { subject: string; body: string },
+  values: MessageValues,
+  opts: { terms?: Readonly<Record<string, string>>; baseUrl?: string } = {},
+): { subject: string; text: string } {
+  const keys = messageFieldKeys(scope);
+  const merged: Record<string, string> = { writer: values.writer, community: values.community };
+  if (scope !== "community") merged.name = values.name?.trim() || "there";
+  return {
+    subject: renderContentText(keys.subject, message.subject, merged, opts),
+    text: renderContentText(keys.body, message.body, merged, opts),
+  };
+}
+
+/** The community's name and words, as a message names them. */
+async function messageVoice(communityId: string) {
+  const voice = await getLiveVoice(communityId);
+  return { community: voice.communityName, terms: voice.words };
+}
+
+/** How a logged message reads for this viewer: written ones rendered, older plain ones as typed. */
+export type LoggedMessageText =
+  | { format: "plain"; subject: string; body: string }
+  | { format: "content"; subject: string; blocks: Block[]; values: Record<string, string>; terms: Record<string, string> };
+
+export function loggedMessageText(
+  row: Pick<OutboundMessageRow, "scope" | "subject" | "body" | "format" | "sentBy">,
+  ctx: { writer: string; community: string; terms?: Readonly<Record<string, string>>; viewer: Pick<Member, "id" | "name"> },
+): LoggedMessageText {
+  if (row.format !== "content") return { format: "plain", subject: row.subject, body: row.body };
+  const keys = messageFieldKeys(row.scope);
+  // The writer sees where each person's name goes; a recipient sees their own.
+  const values: Record<string, string> = {
+    writer: ctx.writer,
+    community: ctx.community,
+    name: row.sentBy === ctx.viewer.id ? "(their name)" : ctx.viewer.name,
+  };
+  const terms = { ...defaultTerms(), ...ctx.terms };
+  try {
+    const subject = renderContentText(keys.subject, row.subject, values, { terms });
+    const parsed = parseContent(row.body, getField(keys.body));
+    if (parsed.problems.length > 0) throw new Error("stored text no longer parses");
+    return { format: "content", subject, blocks: parsed.blocks, values, terms };
+  } catch {
+    // Checked when it was sent; if a later change to the field refuses it, show it as typed.
+    return { format: "plain", subject: row.subject, body: row.body };
+  }
+}
+
+// ── Sending ────────────────────────────────────────────────────────────────────
+//
 // Best-effort, per-recipient — a member with no reachable address, an
 // opted-out member, or one failed send never blocks the others, since this
-// is now a genuine many-recipient batch rather than Phase 51's own
-// single-nominee send. The OutboundMessage row itself already stands by the
-// time this runs regardless of how delivery goes.
+// is a genuine many-recipient batch. The OutboundMessage row itself already
+// stands by the time this runs regardless of how delivery goes.
 //
 // Who is told, and how, is `notify`'s to decide from each member's own choices
 // (email on by default, push opt-in): this only says what the message is.
@@ -338,45 +407,54 @@ async function resolveScopeForSend(
 // member may want one and not the other.
 //
 // One address per member, resolved there by `resolvePrimaryEmail` — never one
-// per identity row. That distinction is not hypothetical bookkeeping: a member
-// with two `memberIdentity` rows (a magic-link and an OIDC identity on one
-// account) used to be mailed at both, so a single announcement arrived
-// twice. `recruitment/pairs.ts` already deduped for exactly this reason;
-// this path hadn't caught up.
+// per identity row: a member with two identities used to be mailed twice.
+//
+// Each email is the text merged for its own recipient: their name where the
+// writer put {name}. The push is one text for everyone, the merged subject,
+// which is why a subject offers no {name}.
 async function deliverToRecipients(
-  message: { id: string; scope: SendMessageInput["scope"] },
+  message: Pick<OutboundMessageRow, "id" | "scope" | "subject" | "body">,
   recipientIds: string[],
-  senderName: string,
-  subject: string,
-  body: string,
+  writer: Pick<Member, "id" | "name" | "communityId">,
+  repliesToWriter: boolean,
 ) {
   if (recipientIds.length === 0) return;
+  const voice = await messageVoice(writer.communityId);
+  const baseUrl = publicAppUrl();
+  const category = message.scope === "community" ? "community_announcement" : "targeted_message";
+  const names = new Map(
+    (await db.select({ id: member.id, name: member.name }).from(member).where(inArray(member.id, recipientIds))).map(
+      (m) => [m.id, m.name] as const,
+    ),
+  );
+  const replyTo = repliesToWriter ? ((await resolvePrimaryEmail(writer.id)) ?? undefined) : undefined;
+  const values = { writer: writer.name, community: voice.community };
+  const { subject } = renderMessageText(message.scope, message, values, { terms: voice.terms, baseUrl });
 
   await notify({
-    category: message.scope === "community" ? "community_announcement" : "targeted_message",
+    category,
     recipientIds,
     push: {
-      title: message.scope === "community" ? `Announcement from ${senderName}` : `Message from ${senderName}`,
+      title: message.scope === "community" ? `Announcement from ${writer.name}` : `Message from ${writer.name}`,
       body: subject,
       // Where the full text is: every recipient can read it in the log there.
       url: "/messages",
       tag: `message:${message.id}`,
     },
-    email: ({ address }) =>
-      sendOutboundMessageEmail(address, {
-        senderName,
-        subject,
-        body,
-        category: message.scope === "community" ? "community_announcement" : "targeted_message",
-      }),
+    email: ({ address, memberId }) => {
+      const mine = renderMessageText(message.scope, message, { ...values, name: names.get(memberId) }, { terms: voice.terms, baseUrl });
+      return sendOutboundMessageEmail(address, { senderName: writer.name, subject: mine.subject, body: mine.text, category, replyTo });
+    },
   });
 }
 
 // "Every send resolves its recipient set live at send time... and
 // logs itself, per spec's 'all outbound messages get logged either
-// way'" — see docs/plans/development-plan.md's Phase 53.
+// way'" — see docs/plans/development-plan.md's Phase 53. The log keeps
+// the text as written, never a merge (community-voice plan §5.3).
 export async function sendOutboundMessage(actor: Member, rawInput: SendMessageInput) {
   const input = sendMessageInput.parse(rawInput);
+  checkMessageText(input.scope, input);
   const { scopeRef, recipientIds } = await resolveScopeForSend(actor, input);
 
   const [created] = await db
@@ -388,12 +466,44 @@ export async function sendOutboundMessage(actor: Member, rawInput: SendMessageIn
       scopeRef,
       subject: input.subject,
       body: input.body,
+      format: "content",
     })
     .returning();
 
-  await deliverToRecipients(created, recipientIds, actor.name, input.subject, input.body);
+  await deliverToRecipients(created, recipientIds, actor, input.repliesToWriter ?? false);
 
   return created;
+}
+
+export type TestSendResult = { outcome: "sent" | "logged"; to: string };
+
+/**
+ * The message as it would arrive, sent only to the writer's own address, with
+ * their own name merged in (§5.1). Checks the same text and the same authority
+ * a real send does, so a test can't be used to mail anything the writer
+ * couldn't send. Nothing is logged and nobody else is told.
+ */
+export async function sendTestMessage(actor: Member, rawInput: SendMessageInput): Promise<TestSendResult> {
+  const input = sendMessageInput.parse(rawInput);
+  checkMessageText(input.scope, input);
+  await resolveScopeForSend(actor, input);
+  const to = await resolvePrimaryEmail(actor.id);
+  if (!to) throw new ConflictError("You have no email address to send a test to. Add one under Profile → Contact.");
+  const voice = await messageVoice(actor.communityId);
+  const mine = renderMessageText(
+    input.scope,
+    input,
+    { writer: actor.name, community: voice.community, name: actor.name },
+    { terms: voice.terms, baseUrl: publicAppUrl() },
+  );
+  const outcome = await sendOutboundMessageEmail(to, {
+    senderName: actor.name,
+    subject: mine.subject,
+    body: mine.text,
+    category: input.scope === "community" ? "community_announcement" : "targeted_message",
+    replyTo: input.repliesToWriter ? to : undefined,
+  });
+  return { outcome, to };
 }
 
 // "An announcement's log visible to everyone... a targeted message's
@@ -401,14 +511,19 @@ export async function sendOutboundMessage(actor: Member, rawInput: SendMessageIn
 // targeted row's live audience the same way sending itself does,
 // rather than trusting anything stored, since this module never
 // stores a roster.
-export async function listOutboundMessagesVisibleTo(actor: Member): Promise<OutboundMessageRow[]> {
-  const rows = await db
-    .select()
-    .from(outboundMessage)
-    .where(eq(outboundMessage.communityId, actor.communityId))
-    .orderBy(desc(outboundMessage.sentAt));
+export type LoggedMessage = OutboundMessageRow & { senderName: string };
 
-  const visible: OutboundMessageRow[] = [];
+export async function listOutboundMessagesVisibleTo(actor: Member): Promise<LoggedMessage[]> {
+  const rows = (
+    await db
+      .select({ message: outboundMessage, senderName: member.name })
+      .from(outboundMessage)
+      .innerJoin(member, eq(member.id, outboundMessage.sentBy))
+      .where(eq(outboundMessage.communityId, actor.communityId))
+      .orderBy(desc(outboundMessage.sentAt))
+  ).map((r) => ({ ...r.message, senderName: r.senderName }));
+
+  const visible: LoggedMessage[] = [];
   for (const row of rows) {
     if (row.sentBy === actor.id || row.scope === "community") {
       visible.push(row);
@@ -420,6 +535,15 @@ export async function listOutboundMessagesVisibleTo(actor: Member): Promise<Outb
     }
   }
   return visible;
+}
+
+/** The log as this viewer reads it: each message rendered for them. */
+export async function listMessagesForReading(actor: Member) {
+  const [rows, voice] = await Promise.all([listOutboundMessagesVisibleTo(actor), messageVoice(actor.communityId)]);
+  return rows.map((row) => ({
+    row,
+    text: loggedMessageText(row, { writer: row.senderName, community: voice.community, terms: voice.terms, viewer: actor }),
+  }));
 }
 
 // UI-gating helpers — which scope-specific forms /messages should even

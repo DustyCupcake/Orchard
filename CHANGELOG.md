@@ -8,6 +8,35 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## One composer for every message (community voice, C1)
+
+The first half of step C1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§5), built on main. Migration **0157** adds `outbound_message.format`.
+
+- **`/messages` is the log**, with one "Write a message" action. **`/messages/new`** asks who the message is for, then shows that audience's composer. The five inline forms are gone, following the UI guidelines.
+- **The composer** (`src/components/Composer.tsx`):
+  - the subject and body in the shared editor, with each audience's placeholders: `{name}` for a group's message, never for an announcement or a subject;
+  - *How it will arrive*: the email exactly as one recipient gets it, rendered with the sending code, frame and footer included, and the push;
+  - a line saying how it will arrive, "Replies come to me", and "Send me a test".
+- **Sending:**
+  - The text is checked when it is sent; a refused one is never logged.
+  - It is stored as written (`format = 'content'`), and each person's name is merged into their own email.
+  - The log and the Communication inbox render it for whoever reads it. Older messages stay plain.
+- The member message email drops its "From Sam:" line, because the footer says who wrote it.
+- **The invitation** uses the same composer, gains a test send with a sample link, and its review shows the first email whole.
+- `MessageFields.tsx` is removed.
+
+Checked:
+- `tsc`, ESLint (the 4 earlier warnings) and `next build` are clean, and the full suite passes.
+- `tests/message-composer.test.ts` covers which placeholders each field allows, refusals that log nothing, per-person merge with full links, the reply-to, how the log reads for writer and recipient, and test sends (theirs alone, no log, authority checked, no address, admins only for invitations).
+- In the browser against its own database:
+  - the chooser, and a problem shown at its line;
+  - a refused send that kept the text;
+  - the framed preview with its push;
+  - a test send, then a real send;
+  - Bob reading his own name in the log and the inbox;
+  - the invitation composer and its test;
+  - phone width.
+
 ## Every email speaks for the community (community voice, E1)
 
 The second half of step E1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.6, §4.1): the emails, now in one registry, made consistent on purpose. No migration.

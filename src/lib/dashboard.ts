@@ -13,7 +13,7 @@ import { isModuleEnabled } from "./modules";
 import { getCommunityRow, isRecruitmentTaskHolder, listRecruitmentActionItems } from "./recruitment";
 import { listMediationActionItems } from "./recruitment/mediation";
 import { listCurrentRoundQuestions } from "./input-rounds/rounds";
-import { listOutboundMessagesVisibleTo } from "./messages";
+import { listMessagesForReading } from "./messages";
 import { listPostCycleFeedbackResponses } from "./forms";
 import { listPolls } from "./scheduling-polls";
 import { ForbiddenError } from "./errors";
@@ -340,11 +340,12 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
   // Messages — everything outbound logged this actor can see: their
   // own sends, community-wide announcements, and targeted sends whose
   // live-resolved audience includes them (see src/lib/messages.ts).
-  const inboxVisibleMessages = (await listOutboundMessagesVisibleTo(actor)).map((m) => ({
-    id: m.id,
-    subject: m.subject,
-    scope: m.scope,
-    sentAt: m.sentAt,
+  // The subject as this member reads it: a written message's placeholders filled in.
+  const inboxVisibleMessages = (await listMessagesForReading(actor)).map(({ row, text }) => ({
+    id: row.id,
+    subject: text.subject,
+    scope: row.scope,
+    sentAt: row.sentAt,
   }));
 
   // Feedback — the section appears whenever a post-cycle form is

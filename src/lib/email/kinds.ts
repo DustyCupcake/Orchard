@@ -472,10 +472,11 @@ Let everyone know whether you're coming, and pick something to do while there's 
     signs: false,
     from: "writer",
     placeholders: ["writer", "subject", "message"],
+    // The writer's own words, already merged for this person. Who wrote it is
+    // the footer's to say ("Written by Sam for Peach Please"), so the text
+    // doesn't open with it any more (community-voice plan §5.2, step C1).
     subject: "{subject}",
-    body: `From {writer}:
-
-{message}`,
+    body: "{message}",
   },
   {
     id: "member_invite",

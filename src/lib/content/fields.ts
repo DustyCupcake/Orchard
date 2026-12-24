@@ -53,6 +53,35 @@ const SPECS = [
     ],
     required: [{ key: "link", why: "or nobody gets their personal link" }],
   },
+  // A message a member writes to other members from /messages (community-voice
+  // plan §5.2). The body is merged per person, so it offers their name; the
+  // subject is also the push's text, one for everyone, so it doesn't.
+  {
+    key: "message.subject",
+    label: "the subject",
+    profile: "line",
+    placeholders: [{ key: "writer" }, { key: "community" }],
+  },
+  {
+    key: "message.body",
+    label: "the message",
+    profile: "message",
+    placeholders: [{ key: "name", meaning: "each person’s own name" }, { key: "writer" }, { key: "community" }],
+  },
+  // A community-wide announcement: one text for everyone, so no one's name
+  // (decided 2026-12-19, plan §5.2).
+  {
+    key: "announcement.subject",
+    label: "the subject",
+    profile: "line",
+    placeholders: [{ key: "writer" }, { key: "community" }],
+  },
+  {
+    key: "announcement.body",
+    label: "the announcement",
+    profile: "message",
+    placeholders: [{ key: "writer" }, { key: "community" }],
+  },
   // The public site (docs/plans/public-site-plan.md §4). Its text is read by
   // anyone on the internet, so it offers only public placeholders.
   {

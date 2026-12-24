@@ -11,6 +11,7 @@ import {
   resendMemberInvite,
   revokeMemberInvite,
   sendMemberInvites,
+  sendTestMemberInvite,
   type InviteOutcome,
   type MemberInvitePreview,
 } from "@/lib/member-invites";
@@ -33,6 +34,8 @@ export type ReviewResult =
       expiresInDays: number;
       preview: MemberInvitePreview;
     };
+
+export type TestResult = { error: string } | { tested: string; logged: boolean } | null;
 
 export type SendResult =
   | { error: string }
@@ -96,6 +99,18 @@ function back(params: Record<string, string>): never {
 // Resend uses the standard message and the default expiry: it is the answer to
 // "they didn't get it", not a second chance to write one. Whoever wants to say
 // something different invites the address again from the form.
+// The invitation as it would arrive, to the administrator's own address, with a
+// sample link (docs/plans/community-voice-plan.md §5.1). Nothing is recorded.
+export async function testInviteAction(_previous: TestResult, formData: FormData): Promise<TestResult> {
+  const actor = await requireActor();
+  try {
+    const { to, outcome } = await sendTestMemberInvite(actor, { subject: text(formData, "subject"), body: text(formData, "body") });
+    return { tested: to, logged: outcome === "logged" };
+  } catch (err) {
+    return { error: messageFor(err) };
+  }
+}
+
 export async function resendInviteAction(formData: FormData) {
   const actor = await requireActor();
   let outcome: InviteOutcome;

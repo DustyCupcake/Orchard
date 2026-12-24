@@ -45,6 +45,8 @@ type Props = {
   baseUrl?: string;
   // The community's own words for `{term.…}`; the platform's defaults if not given.
   terms?: Record<string, string>;
+  // Told each time the text changes, for a preview drawn outside the editor (the composer's).
+  onValueChange?: (value: string) => void;
 };
 
 export function ContentEditor({
@@ -61,6 +63,7 @@ export function ContentEditor({
   preview,
   baseUrl,
   terms,
+  onValueChange,
 }: Props) {
   const spec = getField(field);
   const profile = PROFILES[spec.profile];
@@ -78,13 +81,15 @@ export function ContentEditor({
   function insert(text: string) {
     const el = ref.current;
     if (!el) {
-      setValue((v) => v + text);
+      setValue(value + text);
+      onValueChange?.(value + text);
       return;
     }
     const start = el.selectionStart ?? value.length;
     const end = el.selectionEnd ?? value.length;
     const next = value.slice(0, start) + text + value.slice(end);
     setValue(next);
+    onValueChange?.(next);
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(start + text.length, start + text.length);
@@ -100,7 +105,10 @@ export function ContentEditor({
     name,
     required,
     value,
-    onChange: (e: { target: { value: string } }) => setValue(e.target.value),
+    onChange: (e: { target: { value: string } }) => {
+      setValue(e.target.value);
+      onValueChange?.(e.target.value);
+    },
     className: INPUT,
     "aria-describedby": describedBy || undefined,
     "aria-invalid": parsed.problems.length > 0 || undefined,

@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. Next: C1 (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1's first half built 2026-12-24** on main (migration 0157): the composer, for messages and invitations; the decline message is next (§7). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -905,4 +905,35 @@ The second commit: the emails made consistent on purpose. No migration.
   `emails-before-e1.json`, now removed.
 - **Left for C1:** the member's message still opens "From Sam:" (§5.2's table drops it with the composer), and the
   invitation's text is still written whole by the administrator.
+
+## C1 as built: the composer (2026-12-24)
+
+The first of C1's two commits: one composer for messages and invitations. Migration 0157. The decline message is the
+second.
+
+- **`/messages` became the log**, one "Write a message" action in its header (docs/ui-guidelines.md §4: a form with a
+  preview is its own screen). **`/messages/new`** asks who it is for when the writer can reach more than one audience,
+  and `?to=<scope>` is the composer for that audience. The five inline forms are gone.
+- **The composer** (`src/components/Composer.tsx`) is the subject and body in the shared editor, then *How it will
+  arrive*: the email as one recipient gets it, rendered in the browser with the same code that sends it
+  (`frameEmail`), with the sender, the frame and footer, and the push where the audience gets one; then the line
+  saying how it will arrive. `MessageFields.tsx` is gone; its `MessagePreview` moved into the composer file.
+- **Fields:** `message.subject` and `announcement.subject` offer `{writer}` and `{community}`; `message.body` adds
+  `{name}`; `announcement.body` doesn't (§5.2). A subject offers no name because it is also the push's text, which is
+  one for everyone.
+- **Sending** checks the text (a 400 naming the line; nothing logged), stores it as written with `format = 'content'`
+  (0157; older rows are `plain` and shown as typed), and merges each person's name into their own email. The push is
+  the merged subject. `deliverToRecipients` looks the names up once for the batch.
+- **The log** renders each message for whoever reads it: a recipient sees their own name, the writer sees "(their
+  name)". The Communication inbox shows the rendered subject. A stored text that stops parsing falls back to plain.
+- **The member message email** lost its "From Sam:" line: the footer says who wrote it.
+- **Reply-to** (§5.4): a "Replies come to me" box puts the writer's address on the message; otherwise the community's
+  reply-to or contact address, or none, and the box says which.
+- **The test send** (both screens) goes to the writer's own address with their own name, after the same text and
+  authority checks as a send; nothing is logged. An invitation's test carries a sample link that leads nowhere.
+- **The invitation** now uses the composer too, with the same preview and line; its review step shows the first
+  message whole, inside the frame.
+- **Both forms** show only the latest outcome, so a test that follows a refused send clears the refusal.
+- **Left for the second commit:** the decline message (the rejection template as its default text), and where to send
+  it from when a decline was settled by a quiet check rather than by a person.
 

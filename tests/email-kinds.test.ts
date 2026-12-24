@@ -196,6 +196,6 @@ describe("links in the text", () => {
 
   it("leave a text value alone even when it looks like a path", () => {
     const { text } = renderEmail("member_message", { writer: "Sam", subject: "x", message: "/tasks/1" }, { baseUrl: "https://example.org" });
-    expect(text).toBe("From Sam:\n\n/tasks/1");
+    expect(text).toBe("/tasks/1");
   });
 });

@@ -48,5 +48,10 @@ export const outboundMessage = pgTable("outbound_message", {
   scopeRef: jsonb("scope_ref").notNull().default({}),
   subject: text("subject").notNull(),
   body: text("body").notNull(),
+  // How the subject and body are written: "content" is the content format
+  // (docs/plans/community-voice-plan.md §3.1), kept as written with its
+  // placeholders unmerged (§5.3) and rendered for whoever reads it; "plain"
+  // is a message sent before the composer (step C1), shown as it was typed.
+  format: text("format", { enum: ["plain", "content"] }).notNull().default("plain"),
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -351,13 +351,25 @@ export async function sendEmailVerificationEmail(email: string, url: string) {
 // docs/spec.md's Outbound communications. One-way, no action tokens.
 export async function sendOutboundMessageEmail(
   email: string,
-  input: { senderName: string; subject: string; body: string; category?: "targeted_message" | "community_announcement" },
-) {
-  await sendEmailOfKind(
+  input: {
+    senderName: string;
+    subject: string;
+    body: string;
+    category?: "targeted_message" | "community_announcement";
+    // The writer's own address, when they chose to have replies come to them (plan §5.4).
+    replyTo?: string;
+  },
+): Promise<"sent" | "logged"> {
+  return sendEmailOfKind(
     email,
     "member_message",
     { writer: input.senderName, subject: input.subject, message: input.body },
-    { writer: input.senderName, category: input.category, logFallback: `outbound message for ${email}: "${input.subject}"` },
+    {
+      writer: input.senderName,
+      category: input.category,
+      replyTo: input.replyTo,
+      logFallback: `outbound message for ${email}: "${input.subject}"`,
+    },
   );
 }
 
