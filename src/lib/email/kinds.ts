@@ -74,7 +74,7 @@ const KINDS = [
     subject: "Your login link for {community}",
     body: `Click to log in to {community}:
 
-{login_link}
+[button: Log in]({login_link})
 
 This link expires in 15 minutes and works once.`,
   },
@@ -93,8 +93,7 @@ This link expires in 15 minutes and works once.`,
     subject: "Confirm this email address",
     body: `Someone asked to make {address} the address {community} emails them at.
 
-Confirm it here:
-{verify_link}
+[button: Confirm this address]({verify_link})
 
 The link works once and lasts a day. If you didn't ask for this, ignore it — the address stays exactly as it was.`,
   },
@@ -125,9 +124,10 @@ The link works once and lasts a day. If you didn't ask for this, ignore it — t
 
 A yes, no, or not-now are all fine — reply within {response_window}.
 
-Accept: {accept_link}
-Not for me: {decline_link}
-Not right now: {not_now_link}
+[button: Accept]({accept_link})
+
+[Not for me]({decline_link})
+[Not right now]({not_now_link})
 
 No response by the deadline releases it back to Unclaimed automatically — no penalty either way.`,
   },
@@ -144,9 +144,9 @@ No response by the deadline releases it back to Unclaimed automatically — no p
     subject: `Still waiting on your answer: "{task}"`,
     body: `{nominator} asked if you could take on {task}, and hasn't had an answer yet.
 
-A yes, no, or not-now are all fine. You can answer from your dashboard, or with the buttons in the first email.
+A yes, no, or not-now are all fine. You can answer from your dashboard, or from the first email.
 
-{dashboard_link}
+[button: Answer on your dashboard]({dashboard_link})
 
 If there is no answer by the deadline it goes back to Unclaimed automatically, no penalty either way.`,
   },
@@ -165,7 +165,8 @@ If there is no answer by the deadline it goes back to Unclaimed automatically, n
     body: `Your community asks holders of {task} to say, now and then, that they are still doing it. Yours is due on {due_date}.
 
 One click on the task, "Still doing this", is all it takes:
-{task_link}
+
+[button: Open the task]({task_link})
 
 If it isn't confirmed by then you stay on the task, but you stop having what it grants and it opens up for others.`,
   },
@@ -184,7 +185,8 @@ If it isn't confirmed by then you stay on the task, but you stop having what it 
     body: `Your confirmation for {task} was due on {due_date}.
 
 One click on the task, "Still doing this", is all it takes:
-{task_link}
+
+[button: Open the task]({task_link})
 
 If it isn't confirmed within a day you stay on the task, but you stop having what it grants and it opens up for others. You can still confirm after that, as long as nobody else has taken your place.`,
   },
@@ -206,7 +208,7 @@ If it isn't confirmed within a day you stay on the task, but you stop having wha
 
 As this scope's backstop, getting it moving is yours: claim it yourself or find it an owner. It stays open and claimable by anyone until then.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
 
   // ── Concerns about a task holder (permissions overhaul plan §2.8) ──
@@ -226,7 +228,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "An endorsement round has opened on {task}",
     body: `Members raised concerns about the work, so the community is being asked whether the holder is still backed. Anyone may put themselves forward until it closes.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_round_on_you",
@@ -242,7 +244,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "An endorsement round has opened on a task you hold: {task}",
     body: `Members raised concerns about the work, so the community is being asked whether it still backs you. You keep the task and everything it grants until the round closes.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_round_endorsed",
@@ -258,7 +260,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "The endorsement round on {task} has closed",
     body: `You were endorsed again, so you carry on with the task.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_round_not_endorsed",
@@ -274,7 +276,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "The endorsement round on {task} has closed",
     body: `You were not endorsed this time, so you are now outgoing and the seat is open to the people the round endorsed.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_round_seated",
@@ -290,7 +292,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "You have been seated on {task}",
     body: `The endorsement round on this task closed with enough endorsements for you.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_grants_paused",
@@ -306,7 +308,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "Your grants on {task} are paused",
     body: `A concern about conduct or safety is being looked into. You keep the task; what it grants is suspended until that is settled. Talk to whoever is handling it.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_grants_back_expired",
@@ -322,7 +324,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "Your grants on {task} are back",
     body: `The pause ran its course and has lifted by itself.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_grants_back_lifted",
@@ -338,7 +340,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "Your grants on {task} are back",
     body: `The pause has been lifted.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_grants_back_settled",
@@ -354,7 +356,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "Your grants on {task} are back",
     body: `The concern has been settled.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_to_handle",
@@ -370,7 +372,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "A concern about a task holder needs you",
     body: `Raised about a holder of {task}. Open it to see it; it is shown only to the people handling it.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_pause_lifted",
@@ -386,7 +388,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "A pause on a task holder's grants has lifted",
     body: `The pause on a holder of {task} reached the community's limit and lifted by itself. The concern is still open.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
   {
     id: "objection_pause_expiring",
@@ -402,7 +404,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "A pause on a task holder's grants is about to expire",
     body: `The pause on a holder of {task} lifts by itself on {pause_end}. Settle the concern before then, or it carries on without the pause.
 
-{task_link}`,
+[button: Open the task]({task_link})`,
   },
 
   // ── Members ──
@@ -420,8 +422,9 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     subject: "{asker} asked you to vouch for someone joining {community}",
     body: `{asker} has asked you to support someone's request to join {community}.
 
-If you know them, or you'd expect them to fit, this link is all it takes:
-{support_link}
+If you know them, or you'd expect them to fit, this is all it takes:
+
+[button: Support them]({support_link})
 
 You'll be asked to say how you know them. Nothing about this is broadcast. If you don't know them, you can ignore this — nothing happens to them either way, they just carry on with the process they're already in.`,
   },
@@ -440,7 +443,7 @@ You'll be asked to say how you know them. Nothing about this is broadcast. If yo
 
 You can see who they are on your dashboard, ask for someone else if it isn't a good fit, and choose whether they can see a little more about you, such as your working style. By default they can't.
 
-{dashboard_link}`,
+[button: Open your dashboard]({dashboard_link})`,
   },
   {
     id: "event_opened",
@@ -458,7 +461,7 @@ You can see who they are on your dashboard, ask for someone else if it isn't a g
 
 Let everyone know whether you're coming, and pick something to do while there's plenty to choose from:
 
-{event_link}`,
+[button: See the event]({event_link})`,
   },
   // What a member writes (C1 brings the composer): the subject and text arrive
   // written, and the kind adds only its frame.
@@ -508,10 +511,11 @@ Let everyone know whether you're coming, and pick something to do while there's 
     subject: "We have your application to {community}",
     body: `{community} has your request to join. You don't need to do anything now unless the page below says so.
 
-This link is yours — it shows where things are, and what happens next:
-{page_link}
+This page is yours — it shows where things are, and what happens next:
 
-Please keep it to yourself; anyone who has it can see your progress.`,
+[button: Open your page]({page_link})
+
+Please keep its link to yourself; anyone who has it can see your progress.`,
   },
   {
     id: "admission_accepted",
@@ -531,20 +535,21 @@ Please keep it to yourself; anyone who has it can see your progress.`,
 
 {#section sign_in_service}
 You'll get a separate email from the community's sign-in service, asking you to set up how you sign in. Do that first, then come back here:
-{login_link}
+
+[button: Sign in]({login_link})
 {/section}
 
 {#section login_link}
-To sign in, request a login link here with this email address:
-{login_link}
+To sign in, request a login link with this email address:
+
+[button: Request a login link]({login_link})
 {/section}
 
 {#section accompaniment}
 Someone from {community} will be named to accompany you: a person you can ask questions of and check in with while you find your feet. You'll see who it is on your dashboard, and you'll get an email when it's settled. If it isn't a good fit, you can ask for someone else there, and nobody will mind.
 {/section}
 
-Your progress page, if you want to look back at it:
-{page_link}`,
+Your progress page, if you want to look back at it: [open your page]({page_link})`,
   },
   {
     id: "interview_invited",
@@ -562,14 +567,16 @@ Your progress page, if you want to look back at it:
     // (Settings → Voice → Sender and contact; plan §6, "before your interview").
     sections: ["before_interview"],
     subject: "Choose times for your {term.interview} with {community}",
-    body: `{community} would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:
-{page_link}
+    body: `{community} would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed.
+
+[button: Say when you're free]({page_link})
 
 Once a time suits you and the people who'll be on the call, we'll confirm it and tell you.
 
 {#section before_interview}
 {info_note}
-{info_page_link}
+
+[button: Open the page]({info_page_link})
 {/section}`,
   },
   {
@@ -593,7 +600,8 @@ Once a time suits you and the people who'll be on the call, we'll confirm it and
 {/section}
 
 Your page, in case you need it:
-{page_link}`,
+
+[button: Open your page]({page_link})`,
   },
   {
     id: "asked_for_more",
@@ -611,7 +619,8 @@ Your page, in case you need it:
     body: `Before {community} goes any further, it would like {wanted} from you.
 
 Your page says what to do, and lets you do it:
-{page_link}
+
+[button: Open your page]({page_link})
 
 You can stop at any time, without giving a reason.`,
   },

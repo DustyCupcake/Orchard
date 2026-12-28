@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm";
 import { community, member } from "@/db/schema";
 import { defaultTerms } from "./content/placeholders";
 import type { EmailKindId } from "./email/kinds";
-import { frameEmail, renderEmail } from "./email/render";
+import { DEFAULT_EMAIL_LOOK, renderEmailHtml, type EmailLook, type WrittenBody } from "./email/html";
+import { frameEmail, renderEmail, type EmailFrame } from "./email/render";
 import type { CategoryKey } from "./notifications/catalogue";
 import { publicAppUrl } from "./public-url";
 
@@ -50,7 +51,7 @@ function parseFrom(from: string): { name?: string; email: string } {
 // SMTP relays we tried (Brevo's own relay included) are reachable — their
 // submission servers are IPv4-only even though the API itself sits behind
 // normal dual-stack web infrastructure.
-async function sendViaBrevoApi(from: Sender, to: string, subject: string, text: string, replyTo?: string) {
+async function sendViaBrevoApi(from: Sender, to: string, { subject, text, html, replyTo }: Outgoing) {
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
@@ -62,6 +63,7 @@ async function sendViaBrevoApi(from: Sender, to: string, subject: string, text: 
       to: [{ email: to }],
       subject,
       textContent: text,
+      ...(html ? { htmlContent: html } : {}),
       ...(replyTo ? { replyTo: { email: replyTo } } : {}),
     }),
     signal: AbortSignal.timeout(10_000),
@@ -85,17 +87,12 @@ async function sendViaBrevoApi(from: Sender, to: string, subject: string, text: 
 // below discard the result. A caller whose whole job is sending mail and who
 // would otherwise report success for a message nobody received (the
 // existing-member invitations) reads it.
-async function sendPlainTextEmail(
-  to: string,
-  subject: string,
-  text: string,
-  logFallback: string,
-  replyTo?: string,
-): Promise<"sent" | "logged"> {
+async function deliverEmail(to: string, mail: Outgoing, logFallback: string): Promise<"sent" | "logged"> {
+  const { subject, text, html, replyTo } = mail;
   const from = await emailSender();
 
   if (process.env.BREVO_API_KEY) {
-    await sendViaBrevoApi(from, to, subject, text, replyTo);
+    await sendViaBrevoApi(from, to, mail);
     return "sent";
   }
 
@@ -113,10 +110,17 @@ async function sendPlainTextEmail(
     to,
     subject,
     text,
+    // With both, nodemailer builds a multipart/alternative: each mail program
+    // shows the part it prefers (community-voice plan §3.2, step E2).
+    ...(html ? { html } : {}),
     ...(replyTo ? { replyTo } : {}),
   });
   return "sent";
 }
+
+// `html` is left out only for the feedback report, which goes to whoever runs
+// the installation and not from the community.
+type Outgoing = { subject: string; text: string; html?: string; replyTo?: string };
 
 type Sender = { name?: string; email: string };
 
@@ -169,17 +173,18 @@ export async function sendEmailOfKind(
     // For a member's message: who wrote it, and the category it went under.
     writer?: string;
     category?: CategoryKey;
+    // For a kind that only frames what a person wrote: that text, for the HTML
+    // part. `values.message` is the same text merged, for the text part.
+    written?: WrittenBody;
   },
 ): Promise<"sent" | "logged"> {
   const voice = await communityVoice();
   const baseUrl = publicAppUrl();
-  const { subject, text: body } = renderEmail(
-    id,
-    { community: voice.communityName, ...values },
-    { sections: opts.sections, terms: voice.words, baseUrl },
-  );
+  const allValues = { community: voice.communityName, ...values };
+  const render = { sections: opts.sections, terms: voice.words, baseUrl };
+  const { subject, text: body } = renderEmail(id, allValues, render);
   const name = opts.name ?? (opts.memberId ? await memberName(opts.memberId) : null);
-  const text = frameEmail(id, body, {
+  const frame: EmailFrame = {
     communityName: voice.communityName,
     name,
     signature: voice.signature.trim() || `— ${voice.sender}`,
@@ -187,9 +192,11 @@ export async function sendEmailOfKind(
     writer: opts.writer,
     category: opts.category,
     baseUrl,
-  });
+  };
+  const text = frameEmail(id, body, frame);
+  const html = renderEmailHtml(id, { subject, values: allValues, written: opts.written, frame, look: voice.look, ...render });
   const replyTo = opts.replyTo ?? (voice.replyTo.trim() || voice.contactAddress.trim() || undefined);
-  return sendPlainTextEmail(to, subject, text, opts.logFallback, replyTo);
+  return deliverEmail(to, { subject, text, html, replyTo }, opts.logFallback);
 }
 
 type EmailVoice = {
@@ -203,6 +210,7 @@ type EmailVoice = {
   interviewInfoLink: string;
   interviewInfoNote: string;
   words: Record<string, string>;
+  look: EmailLook;
 };
 
 /** What every email takes from the community's published voice; plain defaults when it can't be read. */
@@ -218,12 +226,14 @@ async function communityVoice(): Promise<EmailVoice> {
     interviewInfoLink: "",
     interviewInfoNote: "",
     words: defaultTerms(),
+    look: DEFAULT_EMAIL_LOOK,
   };
   try {
     // Single-tenant (src/lib/community.ts): the install's one community.
     const [row] = await db.select({ id: community.id }).from(community).limit(1);
     if (!row) return fallback;
     const { getLiveVoice } = await import("./voice");
+    const { emailLook } = await import("./voice/theme");
     const voice = await getLiveVoice(row.id);
     return {
       communityName: voice.communityName || fallback.communityName,
@@ -235,6 +245,7 @@ async function communityVoice(): Promise<EmailVoice> {
       interviewInfoLink: voice.interviewInfoLink,
       interviewInfoNote: voice.interviewInfoNote,
       words: voice.words,
+      look: emailLook(voice, publicAppUrl()),
     };
   } catch (err) {
     console.error("[mailer] couldn't read the community's voice", err);
@@ -355,6 +366,8 @@ export async function sendOutboundMessageEmail(
     senderName: string;
     subject: string;
     body: string;
+    // The same text unmerged, for the HTML part.
+    written?: WrittenBody;
     category?: "targeted_message" | "community_announcement";
     // The writer's own address, when they chose to have replies come to them (plan §5.4).
     replyTo?: string;
@@ -367,6 +380,7 @@ export async function sendOutboundMessageEmail(
     {
       writer: input.senderName,
       category: input.category,
+      written: input.written,
       replyTo: input.replyTo,
       logFallback: `outbound message for ${email}: "${input.subject}"`,
     },
@@ -410,12 +424,15 @@ export async function sendSupportRequestEmail(
 // arrive fully merged. Returns whether it was delivered or only logged, because
 // the administrator's screen has to say so rather than report success for mail
 // that never left.
-export async function sendMemberInviteEmail(email: string, input: { subject: string; text: string }): Promise<"sent" | "logged"> {
+export async function sendMemberInviteEmail(
+  email: string,
+  input: { subject: string; text: string; written?: WrittenBody },
+): Promise<"sent" | "logged"> {
   return sendEmailOfKind(
     email,
     "member_invite",
     { subject: input.subject, message: input.text },
-    { logFallback: `existing-member invitation for ${email}:\n${input.text}` },
+    { written: input.written, logFallback: `existing-member invitation for ${email}:\n${input.text}` },
   );
 }
 
@@ -545,11 +562,9 @@ export async function sendFeedbackEmail(
   to: string,
   input: { subject: string; body: string; replyTo: string | null },
 ) {
-  await sendPlainTextEmail(
+  await deliverEmail(
     to,
-    input.subject,
-    input.body,
+    { subject: input.subject, text: input.body, replyTo: input.replyTo ?? undefined },
     `feedback for ${to}: "${input.subject}"\n${input.body}`,
-    input.replyTo ?? undefined,
   );
 }

@@ -32,7 +32,8 @@ export const DEFAULT_DECLINE_BODY = [
   "Thank you for wanting to join {community}. We have decided not to go further this time.",
   "",
   "Your page still shows where things ended:",
-  "{page_link}",
+  "",
+  "[button: Open your page]({page_link})",
 ].join("\n");
 
 export type DeclineToTell = { id: string; name: string; declinedAt: Date };
@@ -117,8 +118,11 @@ async function render(arrival: Pick<Arrival, "name" | "communityId">, message: D
   const values = { name: arrival.name, community: voice.communityName, page_link: pageLink };
   const opts = { terms: voice.words, baseUrl: publicAppUrl() };
   return {
-    subject: renderContentText("decline.subject", message.subject, values, opts),
-    message: renderContentText("decline.body", message.body, values, opts),
+    values: {
+      subject: renderContentText("decline.subject", message.subject, values, opts),
+      message: renderContentText("decline.body", message.body, values, opts),
+    },
+    written: { blocks: checkContent("decline.body", message.body), values },
   };
 }
 
@@ -150,7 +154,8 @@ export async function sendDeclineMessage(actor: Member, arrivalId: string, messa
       .where(eq(admission.id, arrival.id));
   try {
     const rendered = await render(arrival, message, admissionLink(arrival.token));
-    const outcome = await sendEmailOfKind(arrival.email, "admission_declined", rendered, {
+    const outcome = await sendEmailOfKind(arrival.email, "admission_declined", rendered.values, {
+      written: rendered.written,
       logFallback: `decline message for ${arrival.email}`,
     });
     if (outcome === "logged") {
@@ -185,7 +190,10 @@ export async function sendTestDeclineMessage(actor: Member, arrivalId: string, m
   const to = await resolvePrimaryEmail(actor.id);
   if (!to) throw new ConflictError("You have no email address to send a test to. Add one under Profile → Contact.");
   const rendered = await render(arrival, message, `${publicAppUrl()}/admission/test-only`);
-  const outcome = await sendEmailOfKind(to, "admission_declined", rendered, { logFallback: `test decline message for ${to}` });
+  const outcome = await sendEmailOfKind(to, "admission_declined", rendered.values, {
+    written: rendered.written,
+    logFallback: `test decline message for ${to}`,
+  });
   return { to, outcome };
 }
 

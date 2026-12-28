@@ -2,12 +2,14 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { ContentEditor } from "@/components/content/ContentEditor";
+import { EmailPreview } from "@/components/EmailPreview";
 import { CARD } from "@/components/ui/kit";
 import { getField, sampleValuesFor, type FieldKey } from "@/lib/content/fields";
 import { parseContent } from "@/lib/content/parse";
 import { PROFILES } from "@/lib/content/profiles";
 import { renderBlocksText } from "@/lib/content/render-text";
 import type { EmailKindId } from "@/lib/email/kinds";
+import { renderEmailHtml, type EmailLook } from "@/lib/email/html";
 import { frameEmail } from "@/lib/email/render";
 import type { CategoryKey } from "@/lib/notifications/catalogue";
 
@@ -23,7 +25,7 @@ import type { CategoryKey } from "@/lib/notifications/catalogue";
 // that it went differ between an announcement and an invitation (§5.1).
 //
 // The preview is rendered here with the same code the server sends with
-// (src/lib/email/render.ts), so what it shows is what arrives.
+// (src/lib/email/render.ts and html.ts), so what it shows is what arrives.
 
 export type ComposerEnvelope = {
   // Which kind of email carries the text (src/lib/email/kinds.ts).
@@ -33,6 +35,8 @@ export type ComposerEnvelope = {
   communityName: string;
   signature?: string;
   contactLine?: string;
+  // The community's colours, font, buttons and logo, resolved for an email.
+  look: EmailLook;
   // For a member's message, who wrote it, and which notification category it goes under.
   writer?: string;
   category?: CategoryKey;
@@ -82,17 +86,22 @@ export function Composer(props: Props) {
   );
   const subjectText = render(fields.subject, subject, values, terms, baseUrl);
   const bodyText = render(fields.body, body, values, terms, baseUrl);
-  const email =
-    bodyText === null || body.trim() === ""
-      ? null
-      : frameEmail(envelope.kind, bodyText, {
-          communityName: envelope.communityName,
-          signature: envelope.signature,
-          contactLine: envelope.contactLine,
-          writer: envelope.writer,
-          category: envelope.category,
-          baseUrl,
-        });
+  const email = useMemo(() => {
+    if (bodyText === null || body.trim() === "") return null;
+    const frame = {
+      communityName: envelope.communityName,
+      signature: envelope.signature,
+      contactLine: envelope.contactLine,
+      writer: envelope.writer,
+      category: envelope.category,
+      baseUrl,
+    };
+    const written = { blocks: parseContent(body, getField(fields.body)).blocks, values };
+    return {
+      text: frameEmail(envelope.kind, bodyText, frame),
+      html: renderEmailHtml(envelope.kind, { subject: subjectText ?? "", values, written, frame, look: envelope.look, terms, baseUrl }),
+    };
+  }, [body, bodyText, subjectText, envelope, values, fields.body, terms, baseUrl]);
 
   return (
     <>
@@ -136,13 +145,15 @@ export function Composer(props: Props) {
             <dt>Subject</dt>
             <dd className="font-medium text-[var(--text)]">{subjectText || <span className="text-[var(--text-muted)]">(no subject yet)</span>}</dd>
           </dl>
-          <p className="mt-3 whitespace-pre-wrap break-words text-[length:var(--text-body)] text-[var(--text)]">
-            {email ?? (
-              <span className="text-[var(--text-muted)]">
+          <div className="mt-3">
+            {email ? (
+              <EmailPreview {...email} />
+            ) : (
+              <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
                 {body.trim() === "" ? "Write the message to see it here." : "Fix what is listed under the message to see it here."}
-              </span>
+              </p>
             )}
-          </p>
+          </div>
         </div>
         {props.pushTitle && (
           <div className={CARD}>
@@ -157,13 +168,27 @@ export function Composer(props: Props) {
   );
 }
 
-/** A message as one person will read it, already rendered: the subject, then the whole text. */
-export function MessagePreview({ to, subject, body, footer }: { to?: string; subject: string; body: string; footer?: ReactNode }) {
+/** An email as one person will read it, already rendered: the subject, then the whole of it. */
+export function MessagePreview({
+  to,
+  subject,
+  text,
+  html,
+  footer,
+}: {
+  to?: string;
+  subject: string;
+  text: string;
+  html: string;
+  footer?: ReactNode;
+}) {
   return (
     <div className={CARD}>
       {to && <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">To {to}</p>}
       <p className="mt-0.5 text-[length:var(--text-body)] font-medium text-[var(--text)]">{subject}</p>
-      <p className="mt-2 whitespace-pre-wrap break-words text-[length:var(--text-body)] text-[var(--text)]">{body}</p>
+      <div className="mt-2">
+        <EmailPreview text={text} html={html} />
+      </div>
       {footer && <p className="mt-3 text-[length:var(--text-meta)] text-[var(--text-muted)]">{footer}</p>}
     </div>
   );

@@ -16,6 +16,7 @@ import {
 import { publicAppUrl } from "@/lib/public-url";
 import { getViewingContext } from "@/lib/view-as";
 import { getLiveVoice } from "@/lib/voice";
+import { emailLook } from "@/lib/voice/theme";
 import MessageForm from "./MessageForm";
 
 export const dynamic = "force-dynamic";
@@ -144,6 +145,7 @@ export default async function NewMessagePage({ searchParams }: { searchParams: P
             communityName: voice.communityName,
             signature: voice.signature,
             contactLine: voice.contactLine,
+            look: emailLook(voice, publicAppUrl()),
             writer: viewing.name,
             category: announcement ? "community_announcement" : "targeted_message",
             toLabel: announcement ? "Every member" : `Each person, by name (${sampleName} in this example)`,

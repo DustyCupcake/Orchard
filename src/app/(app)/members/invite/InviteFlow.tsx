@@ -244,7 +244,8 @@ function ReviewStep({
           <MessagePreview
             to={preview.example.to}
             subject={preview.example.subject}
-            body={preview.example.body}
+            text={preview.example.text}
+            html={preview.example.html}
             footer={`Each person gets their own link in place of the one shown. Links work for ${review.expiresInDays} days.`}
           />
         </div>

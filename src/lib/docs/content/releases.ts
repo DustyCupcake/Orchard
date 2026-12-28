@@ -30,6 +30,17 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "Emails look like the community",
+    summary: "Every email now arrives with the community's logo, colours and buttons, instead of as plain text.",
+    points: [
+      "Bold, lists and buttons in the messages you write arrive that way.",
+      "The preview shows the email exactly as it is sent, with a plain-text version for mail programs that need one.",
+      "The colours, logo, font and button shape are set under Settings → Voice → Look, which shows a sample email.",
+    ],
+    source: "Emails in the community's look (community voice, E2)",
+  },
+  {
+    date: "2026-12-28",
     title: "Declined applicants hear from the community",
     summary:
       "When someone isn't accepted, the people looking after joining are reminded to tell them, and can send the message here, as the community.",

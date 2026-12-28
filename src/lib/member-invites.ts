@@ -7,6 +7,7 @@ import type { member as memberTable } from "@/db/schema";
 import { checkContent, renderContentText } from "./content";
 import { AppError, ConflictError, NotFoundError } from "./errors";
 import { resolvePrimaryEmail, seedPrimaryContactMethod } from "./contact-methods";
+import { renderEmailHtml, type WrittenBody } from "./email/html";
 import { frameEmail } from "./email/render";
 import { sendMemberInviteEmail } from "./mailer";
 import { findExistingMemberByLoginEmail, preferredMemberName } from "./member";
@@ -16,6 +17,7 @@ import { createsAccountsOnAdmit } from "./sign-in/provision";
 import { recordSettingChanges } from "./settings/history";
 import { generateToken, hashToken } from "./token";
 import { getCommunityTerms, getLiveVoice } from "./voice";
+import { emailLook } from "./voice/theme";
 
 type Member = typeof memberTable.$inferSelect;
 type InviteRow = typeof existingMemberInvite.$inferSelect;
@@ -43,7 +45,7 @@ export const DEFAULT_MEMBER_INVITE_BODY = [
   "",
   "{writer} is inviting you to create your account on {community}'s platform. You're already part of the community, and this link takes you straight to making your account:",
   "",
-  "{link}",
+  "[button: Create your account]({link})",
   "",
   "It's your own link, made for this email address, so please don't forward it. It works once.",
 ].join("\n");
@@ -170,7 +172,7 @@ export function checkMemberInviteMessage(message: { subject: string; body: strin
 export function renderMemberInviteMessage(
   message: { subject: string; body: string },
   values: InviteMessageValues,
-): { subject: string; text: string } {
+): { subject: string; text: string; written: WrittenBody } {
   const merged = {
     name: values.name?.trim() || "there",
     writer: values.writer,
@@ -182,6 +184,7 @@ export function renderMemberInviteMessage(
   return {
     subject: renderContentText("member_invite.subject", message.subject, merged, { baseUrl, terms: values.terms }),
     text: renderContentText("member_invite.body", message.body, merged, { baseUrl, terms: values.terms }),
+    written: { blocks: checkContent("member_invite.body", message.body), values: merged },
   };
 }
 
@@ -432,7 +435,7 @@ export async function sendMemberInvites(actor: Member, rawInput: SendMemberInvit
 
 export type MemberInvitePreview = MemberInviteReview & {
   /** The message as the first person who would get one will read it; null when nobody would. */
-  example: { to: string; subject: string; body: string } | null;
+  example: { to: string; subject: string; text: string; html: string } | null;
   /** How many invitations a send would mail: the new ones plus the re-sent ones. */
   toSend: number;
 };
@@ -464,13 +467,22 @@ export async function previewMemberInvites(actor: Member, rawInput: SendMemberIn
     const rendered = renderMemberInviteMessage(input, values);
     // Whole, as it arrives: the administrator's text inside the community's frame.
     const voice = await getLiveVoice(actor.communityId);
-    const body = frameEmail("member_invite", rendered.text, {
-      communityName: from.name,
-      signature: voice.signature,
-      contactLine: voice.contactLine,
-      baseUrl: publicAppUrl(),
-    });
-    example = { to: first.email, subject: rendered.subject, body };
+    const baseUrl = publicAppUrl();
+    const frame = { communityName: from.name, signature: voice.signature, contactLine: voice.contactLine, baseUrl };
+    example = {
+      to: first.email,
+      subject: rendered.subject,
+      text: frameEmail("member_invite", rendered.text, frame),
+      html: renderEmailHtml("member_invite", {
+        subject: rendered.subject,
+        values: {},
+        written: rendered.written,
+        frame,
+        look: emailLook(voice, baseUrl),
+        terms: from.terms,
+        baseUrl,
+      }),
+    };
   }
   return { ...review, example, toSend: sendable.length };
 }

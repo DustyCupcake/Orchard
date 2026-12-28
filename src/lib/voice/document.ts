@@ -16,8 +16,9 @@ import { defaultTerms, TERMS } from "../content/placeholders";
 //   have always read (`onPublished` below);
 // - the sender name goes on every email at once (src/lib/mailer.ts);
 // - the community's words fill `{term.…}` wherever text is rendered;
-// - the font, the button shape and the public contact address are the public
-//   site's (public-site slice C);
+// - the font and the button shape are the public site's (public-site slice C)
+//   and, with the colours and the logo, the emails' (step E2);
+// - the public contact address is the public site's;
 // - the signature, the contact line and the reply-to are the emails', from
 //   step E1 on. They are kept here now so the voice is set in one place.
 
@@ -186,6 +187,12 @@ export const VOICE_FIELDS = Object.keys(fields) as (keyof VoiceContent)[];
 export function logoSrc(value: string | null): string | null {
   if (!value) return null;
   return isStoredLogo(value) ? `/api/files/${value}/full` : value;
+}
+
+/** A logo's full address for an email: an upload as PNG (src/lib/storage), since Outlook can't show the WebP we keep. */
+export function emailLogoSrc(value: string | null, baseUrl: string): string | null {
+  if (!value) return null;
+  return isStoredLogo(value) ? `${baseUrl.replace(/\/+$/, "")}/api/files/${value}/email` : value;
 }
 
 export function storedLogoIds(content: Pick<VoiceContent, "logos">): string[] {

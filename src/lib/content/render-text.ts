@@ -3,7 +3,7 @@ import { PLACEHOLDERS } from "./placeholders";
 import type { Block, Inline, LinkTarget } from "./types";
 
 // The plain-text face (docs/plans/community-voice-plan.md §3.2): what an email's
-// text part says, and what every email says until HTML mail (E2). A button is
+// text part says (its HTML part is render-html.ts). A button is
 // "Label: url"; a link is "label (url)", or just the url when that is its label.
 
 export type RenderValues = {

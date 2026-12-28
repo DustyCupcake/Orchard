@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -961,4 +961,31 @@ The second of C1's commits. Migration 0158.
   fails, the claim is undone and it stays on the list.
 - **The template** in Settings → Recruitment is written in the shared editor with the same placeholders, and refused
   on save if the message couldn't be sent as it stands.
+
+## E2 as built: HTML email (2026-12-28)
+
+Every email from the community goes out as `multipart/alternative`: the text part as before, and an HTML part. No
+migration. Only the feedback report stays text, because it goes to whoever runs the installation.
+
+- **The third renderer**, `src/lib/content/render-html.ts`, beside the web and text ones: the same blocks with inline
+  styles. Every typed string and every value is escaped, and links go through the text face's `hrefOf`. Tests hold
+  every kind to carrying the same links in both parts, and to gaining no tag from a hostile value.
+- **The shell**, `src/lib/email/html.ts`: the logo (or the name), the body on white, the footer. Tables, a fixed column
+  for Outlook, and buttons sized by border, since Outlook ignores padding on a link. It declares itself light only,
+  so a logo or accent chosen for white isn't inverted.
+- **The look** is `emailLook` in `src/lib/voice/theme.ts`: the main colour on buttons with a readable text colour, the
+  second colour on links (darkened until it reads on white), the font, the button shape. The app's own font becomes the
+  device's.
+- **The logo as PNG.** Transparent uploads are stored as WebP, which Outlook on Windows can't show, so
+  `/api/files/<id>/email` serves a logo as a small PNG, made on request, for `voice` images only.
+- **What a person wrote** reached the mailer already flattened to text, so the compose paths now also pass it parsed
+  (`WrittenBody`), and its bold, lists and buttons survive.
+- **The default texts** have buttons where they had bare links. In the text part a button reads "Open the task: url".
+- **Previews** (`src/components/EmailPreview.tsx`) show the HTML that is sent, in a sandboxed frame where nothing runs
+  and links go nowhere, with the plain text a click away: in every composer, the invitation's review, and Settings →
+  Voice → Look for the draft.
+- **Not added:** the "header text" and "footer wording" theme fields. The header is the logo or the name, and the
+  contact line is already the footer's own wording; a second line of each had no use anybody named.
+- **Not verified:** real mail programs (§9). It was checked in a browser and as a received message in a local mail
+  catcher, not in Gmail, Outlook or Apple Mail, and Brevo's `htmlContent` was checked only against a stubbed request.
 

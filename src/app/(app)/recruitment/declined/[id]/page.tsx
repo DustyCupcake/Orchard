@@ -11,6 +11,7 @@ import { getDeclineView, type DeclineView } from "@/lib/recruitment/decline-mess
 import { getViewingContext } from "@/lib/view-as";
 import { getViewerClock } from "@/lib/view-clock";
 import { getLiveVoice } from "@/lib/voice";
+import { emailLook } from "@/lib/voice/theme";
 import DeclineForm from "./DeclineForm";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +84,7 @@ export default async function DeclinedPage({
               communityName: voice.communityName,
               signature: voice.signature,
               contactLine: voice.contactLine,
+              look: emailLook(voice, publicAppUrl()),
               toLabel: `${arrival.name} <${arrival.email}>`,
             },
             arrival: (

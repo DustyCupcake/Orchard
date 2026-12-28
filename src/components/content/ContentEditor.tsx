@@ -6,7 +6,6 @@ import { getField, placeholdersFor, sampleValuesFor, type FieldKey } from "@/lib
 import { parseContent } from "@/lib/content/parse";
 import { defaultTerms, TERMS } from "@/lib/content/placeholders";
 import { PROFILES, type Profile } from "@/lib/content/profiles";
-import { renderBlocksText } from "@/lib/content/render-text";
 import type { FieldSpec } from "@/lib/content/fields";
 import { ContentView } from "./ContentView";
 
@@ -19,9 +18,9 @@ import { ContentView } from "./ContentView";
 // The parser is the same code the server runs, so what this shows as a problem
 // is what a save would refuse. The server still checks: this is a courtesy.
 
-export type PreviewFace = "text" | "web";
+export type PreviewFace = "email" | "web";
 
-const FACE_LABEL: Record<PreviewFace, string> = { text: "As an email", web: "On a page" };
+const FACE_LABEL: Record<PreviewFace, string> = { email: "As an email", web: "On a page" };
 
 type Props = {
   field: FieldKey;
@@ -33,8 +32,8 @@ type Props = {
   defaultValue?: string;
   rows?: number;
   required?: boolean;
-  // Which faces the preview offers, first one shown first. An email is plain
-  // text until HTML mail exists, so that is the honest face for one today.
+  // Which faces the preview offers, first one shown first. This shows the
+  // words and formatting; the whole email in its frame is EmailPreview's.
   faces?: PreviewFace[];
   // Overrides for the registry's sample values, e.g. the community's real name.
   sampleValues?: Record<string, string>;
@@ -58,7 +57,7 @@ export function ContentEditor({
   defaultValue = "",
   rows = 6,
   required,
-  faces = ["text"],
+  faces = ["email"],
   sampleValues,
   preview,
   baseUrl,
@@ -70,7 +69,7 @@ export function ContentEditor({
   const generatedId = useId();
   const controlId = id ?? `${generatedId}-${name}`;
   const [value, setValue] = useState(defaultValue);
-  const [face, setFace] = useState<PreviewFace>(faces[0] ?? "text");
+  const [face, setFace] = useState<PreviewFace>(faces[0] ?? "email");
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
 
   const parsed = useMemo(() => parseContent(value, spec), [value, spec]);
@@ -208,14 +207,8 @@ function PreviewBody({
   if (blocks.length === 0) {
     return <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Nothing written yet.</p>;
   }
-  if (face === "text") {
-    return (
-      <p className="whitespace-pre-wrap text-[length:var(--text-body)] text-[var(--text)]">
-        {renderBlocksText(blocks, { ...opts, baseUrl })}
-      </p>
-    );
-  }
-  return <ContentView blocks={blocks} {...opts} />;
+  // An email's links carry the full address; a page's stay paths.
+  return <ContentView blocks={blocks} {...opts} baseUrl={face === "email" ? baseUrl : undefined} />;
 }
 
 // What this field accepts, made from its profile, so it never lists something

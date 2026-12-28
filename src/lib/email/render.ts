@@ -63,40 +63,59 @@ export type EmailFrame = {
   baseUrl?: string;
 };
 
-/** The footer's lines, in order. */
-export function footerLines(id: EmailKindId, frame: EmailFrame): string[] {
+// One footer line. With a link, the text part ends in its address and the HTML
+// part shows the label as the link.
+export type FooterPart = { text: string; link?: { href: string; label: string } };
+
+/** The footer, in order, for either part of an email. */
+export function footerParts(id: EmailKindId, frame: EmailFrame): FooterPart[] {
   const kind = getEmailKind(id);
   const community = frame.communityName;
-  const lines: string[] = [];
+  const lines: FooterPart[] = [];
+  const say = (text: string) => lines.push({ text });
   const from = kind.from === "writer" && frame.writer ? `Written by ${frame.writer} for ${community}.` : `Sent by ${community}.`;
   const categoryKey = frame.category ?? (typeof kind.delivery === "string" && kind.delivery !== "transactional" ? kind.delivery : undefined);
   const category = categoryKey ? getCategory(categoryKey) : undefined;
   if (category) {
-    lines.push(`${from} You get these because: ${category.label}.`);
-    lines.push(
-      category.emailRequired
-        ? "These can't be turned off by email, because they ask something of you."
-        : `To change what ${community} emails you about: ${(frame.baseUrl ?? "").replace(/\/+$/, "")}/profile/notifications`,
-    );
+    say(`${from} You get these because: ${category.label}.`);
+    if (category.emailRequired) say("These can't be turned off by email, because they ask something of you.");
+    else
+      lines.push({
+        text: `To change what ${community} emails you about:`,
+        link: {
+          href: `${(frame.baseUrl ?? "").replace(/\/+$/, "")}/profile/notifications`,
+          label: `Change what ${community} emails you about`,
+        },
+      });
   } else if (kind.because === "joining") {
-    lines.push(`${from} You get this because you asked to join ${community}.`);
+    say(`${from} You get this because you asked to join ${community}.`);
   } else if (kind.because === "address") {
-    lines.push(`${from} You get this because someone asked for it with this address.`);
+    say(`${from} You get this because someone asked for it with this address.`);
   } else {
-    lines.push(from);
+    say(from);
   }
   const contact = frame.contactLine?.trim();
-  if (contact) lines.push(contact);
+  if (contact) say(contact);
   return lines;
 }
 
-/** The email's whole text: greeting, body, sign-off and footer. */
+/** The footer's lines as the text part writes them. */
+export function footerLines(id: EmailKindId, frame: EmailFrame): string[] {
+  return footerParts(id, frame).map((f) => (f.link ? `${f.text} ${f.link.href}` : f.text));
+}
+
+export function greetingLine(id: EmailKindId, frame: EmailFrame): string | null {
+  if (!getEmailKind(id).greets) return null;
+  return frame.name?.trim() ? `Hello ${frame.name.trim()},` : "Hello,";
+}
+
+export function signOffLine(id: EmailKindId, frame: EmailFrame): string | null {
+  return getEmailKind(id).signs ? frame.signature?.trim() || `— ${frame.communityName}` : null;
+}
+
+/** The text part, whole: greeting, body, sign-off and footer. */
 export function frameEmail(id: EmailKindId, body: string, frame: EmailFrame): string {
-  const kind = getEmailKind(id);
-  const parts: string[] = [];
-  if (kind.greets) parts.push(frame.name?.trim() ? `Hello ${frame.name.trim()},` : "Hello,");
-  parts.push(body);
-  if (kind.signs) parts.push(frame.signature?.trim() || `— ${frame.communityName}`);
+  const parts = [greetingLine(id, frame), body, signOffLine(id, frame)].filter((x): x is string => x !== null);
   // "-- " on a line of its own is the plain-text signature delimiter: mail
   // programs know to leave what follows out of a quoted reply.
   parts.push(["-- ", ...footerLines(id, frame)].join("\n"));

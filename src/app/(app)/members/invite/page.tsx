@@ -26,6 +26,7 @@ import Section from "@/components/ui/Section";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import InviteFlow from "./InviteFlow";
 import { getLiveVoice } from "@/lib/voice";
+import { emailLook } from "@/lib/voice/theme";
 import { resendInviteAction, revokeInviteAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -97,6 +98,7 @@ export default async function InviteExistingMembersPage({
             communityName: voice.communityName || communityName,
             signature: voice.signature,
             contactLine: voice.contactLine,
+            look: emailLook(voice, publicAppUrl()),
           }}
           expiryChoices={MEMBER_INVITE_EXPIRY_DAYS.map((days) => ({ days, label: `${days} days` }))}
           expiryDefault={DEFAULT_MEMBER_INVITE_EXPIRY_DAYS}

@@ -8,6 +8,22 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Emails in the community's look (community voice, E2)
+
+Step E2 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.2, §3.4), built on main. No migration.
+
+- **Every email has an HTML part** beside its text part: the logo or name, the community's colours, font and button shape, and the same footer. Only the feedback report stays text.
+- **`src/lib/content/render-html.ts`** renders the shared blocks with inline styles, escaping everything written and every value; **`src/lib/email/html.ts`** is the shell. Button text is chosen, and link colour darkened, so both stay readable on any accent.
+- **Logos are served to emails as PNG** (`/api/files/<id>/email`, `voice` images only), since Outlook can't show the WebP they are stored as.
+- **The default emails use buttons** where they had bare links; the text part says "Open the task: …".
+- **Messages, invitations and decline messages** keep their bold, lists and buttons in the email.
+- **Every preview shows the HTML that is sent**, sandboxed, with the plain text a click away; the Look screen previews its draft on an email too.
+
+Checked:
+- `tsc`, `next build` clean, ESLint only the earlier warnings, the full suite passes.
+- `tests/email-html.test.ts` covers escaping, the same links in both parts for every kind, no markup from any value, and the look.
+- In a browser, and as received by a local mail catcher. **Not yet in real mail programs.**
+
 ## Telling a declined person, as the community (community voice, C1)
 
 The second half of step C1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§5.2), built on main. Migration **0158** adds the decline columns to `admission`.

@@ -195,7 +195,7 @@ describe("the registry", () => {
 describe("links in the text", () => {
   it("make a path on this site into its full address, as an email needs", () => {
     const { text } = renderEmail("backstop_hard_flag", { task: "Kitchen lead", task_link: "/tasks/1" }, { baseUrl: "https://example.org/" });
-    expect(text.endsWith("\n\nhttps://example.org/tasks/1")).toBe(true);
+    expect(text.endsWith("\n\nOpen the task: https://example.org/tasks/1")).toBe(true);
   });
 
   it("leave a text value alone even when it looks like a path", () => {

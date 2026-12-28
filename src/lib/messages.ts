@@ -21,6 +21,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { isCoordinationHolder, listCoordinationScopeIds } from "./coordination";
 import { requireCycleInitiationEligibility, resolveViewScopeCycleForMember } from "./cycles";
 import { branchRosterMemberIds } from "./calendar-events";
+import type { WrittenBody } from "./email/html";
 import { sendOutboundMessageEmail } from "./mailer";
 import { notify } from "./notifications/dispatch";
 import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "./permissions";
@@ -349,13 +350,14 @@ export function renderMessageText(
   message: { subject: string; body: string },
   values: MessageValues,
   opts: { terms?: Readonly<Record<string, string>>; baseUrl?: string } = {},
-): { subject: string; text: string } {
+): { subject: string; text: string; written: WrittenBody } {
   const keys = messageFieldKeys(scope);
   const merged: Record<string, string> = { writer: values.writer, community: values.community };
   if (scope !== "community") merged.name = values.name?.trim() || "there";
   return {
     subject: renderContentText(keys.subject, message.subject, merged, opts),
     text: renderContentText(keys.body, message.body, merged, opts),
+    written: { blocks: checkContent(keys.body, message.body), values: merged },
   };
 }
 
@@ -443,7 +445,7 @@ async function deliverToRecipients(
     },
     email: ({ address, memberId }) => {
       const mine = renderMessageText(message.scope, message, { ...values, name: names.get(memberId) }, { terms: voice.terms, baseUrl });
-      return sendOutboundMessageEmail(address, { senderName: writer.name, subject: mine.subject, body: mine.text, category, replyTo });
+      return sendOutboundMessageEmail(address, { senderName: writer.name, subject: mine.subject, body: mine.text, written: mine.written, category, replyTo });
     },
   });
 }
@@ -500,6 +502,7 @@ export async function sendTestMessage(actor: Member, rawInput: SendMessageInput)
     senderName: actor.name,
     subject: mine.subject,
     body: mine.text,
+    written: mine.written,
     category: input.scope === "community" ? "community_announcement" : "targeted_message",
     replyTo: input.repliesToWriter ? to : undefined,
   });

@@ -212,7 +212,7 @@ describe("renderMemberInviteMessage", () => {
     expect(render("\\{name} {link}").text).toBe("{name} https://x.test/member-invite/abc");
   });
 
-  it("has a default text that carries every field it needs, and reads as it did before the content format", () => {
+  it("has a default text that carries every field it needs, with their link as a button", () => {
     expect(DEFAULT_MEMBER_INVITE_BODY).toContain("{link}");
     expect(DEFAULT_MEMBER_INVITE_SUBJECT).toContain("{community}");
     const rendered = renderMemberInviteMessage(
@@ -226,7 +226,7 @@ describe("renderMemberInviteMessage", () => {
         "",
         "Toby is inviting you to create your account on The Haven's platform. You're already part of the community, and this link takes you straight to making your account:",
         "",
-        "https://x.test/member-invite/abc",
+        "Create your account: https://x.test/member-invite/abc",
         "",
         "It's your own link, made for this email address, so please don't forward it. It works once.",
       ].join("\n"),
@@ -627,9 +627,9 @@ describe("the review step", () => {
     // The member is skipped, so the example is the first person who will really get one.
     expect(preview.example?.to).toBe("dana@example.com");
     expect(preview.example?.subject).toBe("Alice is inviting you to Test Community");
-    expect(preview.example?.body).toContain("Hello Dana Rivers,");
-    expect(preview.example?.body).toContain(`${publicAppUrl()}/member-invite/`);
-    expect(preview.example?.body).not.toContain("{");
+    expect(preview.example?.text).toContain("Hello Dana Rivers,");
+    expect(preview.example?.text).toContain(`${publicAppUrl()}/member-invite/`);
+    expect(preview.example?.text).not.toContain("{");
   });
 
   it("writes and sends nothing", async () => {
@@ -950,5 +950,7 @@ describe("the mailer", () => {
     expect(body).toMatchObject({ to: [{ email: "dana@example.com" }], subject: "s" });
     // The administrator's text, whole, then the platform's footer (community-voice plan §3.6).
     expect(body.textContent).toMatch(/^t\n\n-- \nSent by .+\.$/);
+    // And the same as HTML beside it (step E2).
+    expect(body.htmlContent).toMatch(/^<!DOCTYPE html>.*<p [^>]*>t<\/p>.*Sent by /);
   });
 });

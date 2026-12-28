@@ -221,6 +221,21 @@ describe("Orchard's own file store", () => {
     await expect(openStoredFile(file.id, "full", { communityId: other.id })).rejects.toMatchObject({ status: 404 });
   });
 
+  it("serves a logo to an email as a small PNG, since Outlook can't show the WebP it is kept as", async () => {
+    const logo = await upload(await pngWithAlpha(1200, 400));
+    // Only a logo has this rendition: no other file is re-encoded on request.
+    await expect(openStoredFile(logo.id, "email", fixtures.alice)).rejects.toMatchObject({ status: 404 });
+    await db.update(storedFile).set({ purpose: "voice" }).where(eq(storedFile.id, logo.id));
+    await expect(openStoredFile(logo.id, "email", null)).rejects.toMatchObject({ status: 404 });
+
+    await setStoredFileVisibility(fixtures.community.id, [logo.id], "public");
+    const opened = await openStoredFile(logo.id, "email", null);
+    expect(opened.variant.contentType).toBe("image/png");
+    const bytes = await readAll(opened.stream);
+    expect(bytes.length).toBe(opened.variant.byteSize);
+    expect(await sharp(bytes).metadata()).toMatchObject({ format: "png", height: 96, width: 288, hasAlpha: true });
+  });
+
   it("serves a public file to anyone", async () => {
     const file = await upload(await jpeg(800, 600));
     await setStoredFileVisibility(fixtures.community.id, [file.id], "public");

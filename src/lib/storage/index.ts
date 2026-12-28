@@ -8,7 +8,7 @@ import { and, eq, inArray, isNotNull, isNull, lt, notInArray, sql } from "drizzl
 import { db } from "@/db";
 import { community, storedFile, type member as memberTable, type StoredFileVariant } from "@/db/schema";
 import { AppError, ForbiddenError, NotFoundError } from "../errors";
-import { IMAGE_MAX_BYTES, processImage } from "./images";
+import { IMAGE_MAX_BYTES, processImage, renderEmailPng } from "./images";
 import { PURPOSE_RULES, isStoredFilePurpose, type StoredFilePurpose } from "./purposes";
 
 type Member = typeof memberTable.$inferSelect;
@@ -167,6 +167,10 @@ export type OpenedVariant = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The made-on-request rendition of a logo that emails show (community-voice
+ *  plan §3.4): a small PNG. Only for the `voice` purpose's images. */
+export const EMAIL_VARIANT = "email";
+
 /** Opens one variant of a stored file for `viewer` (null for someone not
  *  signed in). A `public` file is open to anyone; a `members` file only to a
  *  member of its community. Anything else is a 404, so an id can't be probed. */
@@ -181,7 +185,10 @@ export async function openStoredFile(
   if (file.visibility !== "public" && viewer?.communityId !== file.communityId) {
     throw new NotFoundError();
   }
-  const variant = file.variants.find((v) => v.name === variantName);
+  const forEmail = variantName === EMAIL_VARIANT && file.purpose === "voice";
+  const variant = forEmail
+    ? (file.variants.find((v) => v.name === "480") ?? file.variants.find((v) => v.name === "full"))
+    : file.variants.find((v) => v.name === variantName);
   if (!variant) throw new NotFoundError();
 
   const filePath = path.join(/* turbopackIgnore: true */ fileDir(file.communityId, file.id), `${variant.name}.${variant.ext}`);
@@ -190,6 +197,14 @@ export async function openStoredFile(
   } catch {
     console.error(`[storage] ${file.id} has a row but no ${variant.name} on disk`);
     throw new NotFoundError();
+  }
+  if (forEmail) {
+    const png = await renderEmailPng(filePath);
+    return {
+      file,
+      variant: { ...variant, name: EMAIL_VARIANT, byteSize: png.byteLength, contentType: "image/png", ext: "png" },
+      stream: new Blob([new Uint8Array(png)]).stream(),
+    };
   }
   return { file, variant, stream: Readable.toWeb(createReadStream(filePath)) as ReadableStream<Uint8Array> };
 }

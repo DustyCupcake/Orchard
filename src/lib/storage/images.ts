@@ -37,6 +37,17 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** A stored image as a small PNG for an email's header, twice the 48 px it is
+ *  shown at: transparent uploads are kept as WebP, which Outlook can't show. */
+export function renderEmailPng(sourcePath: string): Promise<Buffer> {
+  return oneAtATime(() =>
+    sharp(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS })
+      .resize({ width: 480, height: 96, fit: "inside", withoutEnlargement: true })
+      .png()
+      .toBuffer(),
+  );
+}
+
 export type ProcessedImage = {
   variants: StoredFileVariant[];
   full: StoredFileVariant;
