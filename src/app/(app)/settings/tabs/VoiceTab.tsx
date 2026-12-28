@@ -12,11 +12,13 @@ import { setSiteLiveAction } from "../../public-site/actions";
 import { TERMS } from "@/lib/content/placeholders";
 import type { SitePrefix } from "@/lib/public-site/prefix";
 import { FONTS, BUTTON_SHAPES, DEFAULT_ACCENTS, logoSrc, type VoiceContent } from "@/lib/voice/document";
+import { EMAIL_KINDS, type EmailKindId } from "@/lib/email/kinds";
+import { EMAIL_GROUPS, type EmailWordingRow } from "@/lib/voice/emails";
 import { defaultWording, WORDING_PAGES, type PagesWording } from "@/lib/voice/pages";
 
 // Settings → Voice: how the community presents itself (community-voice plan
 // §3.11): its look and voice (step F3) and the public site (public-site plan
-// §9). The emails join it in the voice plan's E3.
+// §9), with the wording of the joining pages (O2) and of the emails (E3).
 //
 // Unlike the other tabs, this one is not read-only for non-admins: any member
 // drafts the site, and the look and voice is for holders of `voice` as well
@@ -41,7 +43,13 @@ export type WordingData = {
   publishers: Publishers;
 };
 
-export type VoiceTabData = { look: LookData; wording: WordingData; site: SiteData; clock: ViewerClock };
+export type EmailsData = {
+  rows: Map<EmailKindId, EmailWordingRow>;
+  publishers: Publishers;
+  mayPublish: boolean;
+};
+
+export type VoiceTabData = { look: LookData; wording: WordingData; emails: EmailsData; site: SiteData; clock: ViewerClock };
 
 type SiteData =
   | { moduleOn: false }
@@ -60,6 +68,7 @@ export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?
       <FlashBanner notice={notice} />
       <LookSection data={data.look} clock={data.clock} />
       <WordingSection data={data.wording} clock={data.clock} />
+      <EmailsSection data={data.emails} />
       <PublicSiteSection data={data.site} clock={data.clock} />
     </>
   );
@@ -262,6 +271,50 @@ function WordingSection({ data, clock }: { data: WordingData; clock: ViewerClock
       <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
         Logging in and the invitations for existing members keep the platform&apos;s own wording, so people can tell they are
         genuine. They still carry the community&apos;s name and look.
+      </p>
+    </Section>
+  );
+}
+
+function EmailsSection({ data }: { data: EmailsData }) {
+  const fixed = EMAIL_KINDS.filter((k) => k.because === "address");
+  return (
+    <Section
+      id="emails"
+      title="Emails"
+      description="What the platform's emails and notifications say. Any member can change a draft; people get the new wording when somebody who can publish publishes it."
+    >
+      <dl className="grid gap-x-6 gap-y-2 text-[length:var(--text-body)] sm:grid-cols-[max-content_1fr]">
+        <dt className="text-[var(--text-muted)]">Publishing</dt>
+        <dd className="text-[var(--text)]">
+          <PublishersLine publishers={data.publishers} mayPublish={data.mayPublish} permissionHint="Wording" />
+        </dd>
+      </dl>
+      {EMAIL_GROUPS.map((g) => (
+        <div key={g.label} className="mt-5">
+          <h3 className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">{g.label}</h3>
+          <ul className="mt-1 flex flex-col">
+            {g.kinds.map((id) => {
+              const row = data.rows.get(id)!;
+              return (
+                <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border)] py-2.5">
+                  <Link href={`/voice/emails/${id}`} className="min-w-0 flex-1 basis-48 text-[length:var(--text-body)] text-[var(--text)] hover:underline">
+                    {row.label}
+                  </Link>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {row.waiting && <Tag tone="warning">changes waiting</Tag>}
+                    {row.standardChanged && <Tag tone="warning">standard has changed</Tag>}
+                    {row.broken ? <Tag tone="danger">needs fixing: standard sent</Tag> : row.own ? <Tag tone="accent">own wording</Tag> : <Tag>standard</Tag>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      <p className="mt-3 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+        {fixed.map((k) => `“${k.label}”`).join(" and ")} keep the platform&apos;s own wording, so people can tell they are genuine. Messages,
+        invitations for existing members and decline messages are written each time they are sent.
       </p>
     </Section>
   );

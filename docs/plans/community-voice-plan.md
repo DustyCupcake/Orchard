@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. **E3 built 2026-12-28** on main (migration 0159): a community rewrites its emails under Settings → Voice → Emails. Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -989,3 +989,29 @@ migration. Only the feedback report stays text, because it goes to whoever runs 
 - **Not verified:** real mail programs (§9). It was checked in a browser and as a received message in a local mail
   catcher, not in Gmail, Outlook or Apple Mail, and Brevo's `htmlContent` was checked only against a stubbed request.
 
+## E3 as built: rewriting an email (2026-12-28)
+
+Settings → Voice → Emails lists the twenty-five kinds a community may rewrite, each its own content document
+`email.<kind>` (`src/lib/voice/emails.ts`): any member drafts, a holder of "Wording" publishes. Migration `0159` adds
+`content_version.default_content`.
+
+- **What goes out** is the published wording while it passes the kind's rules, else the default. The mailer and
+  `pushOfKind` (`src/lib/email/push.ts`) both ask `getOwnEmailWording`, and a wording that fails while rendering also
+  falls back, so an email always goes. When a published wording no longer passes, whoever may publish it gets a
+  needs-action item, and so does every administrator, since nobody may hold the permission.
+- **What a rewrite must keep** is refused at the draft, not only at publishing: the required links outside any optional
+  section, and now every **optional section**, each with the value it is there to carry (`needs`: the note section must
+  mention `{note}`). A value that is empty while its section is off (`only`) can't be used elsewhere in the email.
+- **Pushes.** The eight kinds with a push of their own have its title and text as two more fields of the document. The
+  objection notices' push still follows the email: its subject and first paragraph. Subjects and pushes are offered no
+  links. The event push changed a little, because a push has no optional part: "Are you coming (12–14 June)? Say so,
+  and pick something to do."
+- **When the default changes later**, each version remembers the default it was published over. The editor then shows
+  the standard before and now, and "Keep ours" publishes the same words again as the answer. A community that went
+  *back* to the standard follows it when it changes. Versions of the joining pages from before 0159 have no record, so
+  no notice.
+- **The editor** previews the whole email with the code that sends it, with a switch per optional section, the push, and
+  a test send of what is typed: only to the writer's own address, with sample details, its links going to the dashboard.
+- **Not rewritable:** the login link and the address confirmation, as §4.1 says. The member's message, the invitation and
+  the decline message aren't listed, being written each time.
+- **Not here:** the joining pages' preview in the community's frame, left open by O2.

@@ -153,7 +153,7 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
   voice:
     "Drafts and publishes the community's look and voice: its colours and logos, the name its emails come from, its contact address and its own words. Admins can always do this.",
   email_wording:
-    "Publishes the community's own wording on the pages people see before they join: applying, getting in touch, an invitation. Any member can edit the draft without it.",
+    "Publishes the community's own wording of the emails the platform sends, and of the pages people see before they join. Any member can edit the drafts without it.",
 };
 
 // The §2.2 tier table made concrete — how each module's authority

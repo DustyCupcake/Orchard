@@ -5,7 +5,7 @@ import { getField, fieldDeclarationProblems, type FieldKey } from "@/lib/content
 import { checkContent } from "@/lib/content";
 import { getCategory } from "@/lib/notifications/catalogue";
 import { EMAIL_KINDS, emailFieldKeys, type EmailKindId } from "@/lib/email/kinds";
-import { footerLines, frameEmail, renderEmail } from "@/lib/email/render";
+import { footerLines, frameEmail, renderEmail, renderPush } from "@/lib/email/render";
 
 // docs/plans/community-voice-plan.md §4.1 and §3.6, step E1: every email the
 // platform writes is a kind in the registry, sent inside one frame.
@@ -160,6 +160,12 @@ describe("the registry", () => {
       for (const key of [keys.subject, keys.body] as FieldKey[]) {
         expect(fieldDeclarationProblems(getField(key))).toEqual([]);
       }
+      if (typeof k.push === "object") {
+        for (const [key, text] of [[keys.pushTitle, k.push.title], [keys.pushBody, k.push.body]] as [FieldKey, string][]) {
+          expect(fieldDeclarationProblems(getField(key))).toEqual([]);
+          expect(() => checkContent(key, text)).not.toThrow();
+        }
+      }
       expect(() => checkContent(keys.subject as FieldKey, k.subject)).not.toThrow();
       expect(() => checkContent(keys.body as FieldKey, k.body)).not.toThrow();
     }
@@ -185,10 +191,32 @@ describe("the registry", () => {
   });
 
   it("gives a push from the email its subject and first paragraph", () => {
-    const r = renderEmail("objection_grants_paused", objection);
-    expect(r.subject).toBe("Your grants on Kitchen lead are paused");
-    expect(r.lead).toMatch(/^A concern about conduct or safety/);
-    expect(r.lead).not.toContain("https://");
+    const push = renderPush("objection_grants_paused", objection)!;
+    expect(push.title).toBe("Your grants on Kitchen lead are paused");
+    expect(push.body).toMatch(/^A concern about conduct or safety/);
+    expect(push.body).not.toContain("https://");
+  });
+
+  it("says in a push with its own words what the senders always said", () => {
+    const pushes = Object.fromEntries(
+      Object.entries(CASES).flatMap(([name, [kind, values]]) => {
+        const own = typeof EMAIL_KINDS.find((k) => k.id === kind)!.push === "object";
+        return own ? [[name, Object.values(renderPush(kind, { community: "Peach Please", ...values })!)]] : [];
+      }),
+    );
+    expect(pushes).toMatchObject({
+      task_nomination: ["Sam thinks this is a fit for you", "Kitchen lead"],
+      nomination_reminder: ["Sam is still waiting on your answer", "Kitchen lead"],
+      task_confirmation_upcoming: ["A task needs your confirmation soon", "Kitchen lead"],
+      task_confirmation_due: ["Please confirm you are still doing a task", "Kitchen lead"],
+      backstop_hard_flag: ["A critical task has no one on it", "Kitchen lead"],
+      support_request: ["Sam asked you to vouch for someone", "Someone has asked to join Peach Please. Open this to say if you know them."],
+      accompanier_named: ["Sam is accompanying you", "They have taken on welcoming you to Peach Please."],
+      event_opened: ["Summer camp is open", "Are you coming (12–14 June)? Say so, and pick something to do."],
+      "event_opened+nodates": ["Summer camp is open", "Are you coming? Say so, and pick something to do."],
+    });
+    expect(renderPush("login_link", { login_link: "x" })).toBeNull();
+    expect(renderPush("member_message", { writer: "Sam", subject: "x", message: "y" })).toBeNull();
   });
 });
 

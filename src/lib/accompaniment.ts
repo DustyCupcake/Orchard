@@ -15,6 +15,7 @@ import { sendAccompanierNamedEmail } from "./mailer";
 import { notify } from "./notifications/dispatch";
 import { publicAppUrl } from "./public-url";
 import { effectiveTimeZone, localDateInZone } from "./dates";
+import { pushOfKind } from "./email/push";
 import { planCheckIns } from "./accompaniment-check-ins";
 import { listOfferersWithRoom, offerEventFor } from "./accompaniment-offers";
 import { effectiveShares, getOpenAccompanimentOf, type Shares } from "./accompaniment-access";
@@ -611,8 +612,7 @@ export async function runAccompaniments(now: Date = new Date()) {
         category: "accompanier_named",
         recipientIds: [a.memberId],
         push: {
-          title: `${holder.name} is accompanying you`,
-          body: `They have taken on welcoming you to ${communityRow?.name ?? "the community"}.`,
+          ...(await pushOfKind(a.communityId, "accompanier_named", { name: newcomer?.name ?? "there", accompanier: holder.name })),
           url: "/dashboard",
           tag: `accompanier:${a.id}`,
         },

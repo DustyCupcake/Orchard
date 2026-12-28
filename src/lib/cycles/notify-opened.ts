@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { community, member } from "@/db/schema";
 import type { cycle } from "@/db/schema";
+import { pushOfKind } from "../email/push";
 import { notify } from "../notifications/dispatch";
 import { sendEventOpenedEmail } from "../mailer";
 import { publicAppUrl } from "../public-url";
@@ -35,8 +36,7 @@ export async function notifyEventOpened(opened: CycleRow, actorId: string | null
       recipientIds: members.map((m) => m.id),
       actorId,
       push: {
-        title: `${opened.name} is open`,
-        body: dates ? `${dates}. Are you coming?` : "Are you coming? Say so, and pick something to do.",
+        ...(await pushOfKind(opened.communityId, "event_opened", { event: opened.name, event_dates: dates ? ` (${dates})` : "" })),
         url: path,
         tag: `event-opened:${opened.id}`,
       },

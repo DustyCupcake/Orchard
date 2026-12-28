@@ -8,6 +8,20 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## The community's own wording of its emails (community voice, E3)
+
+Step E3 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.2, §3.10), built on main. Migration `0159` (`content_version.default_content`).
+
+- **Settings → Voice → Emails** lists every email a community may reword. Any member drafts; a holder of "Wording" publishes; versions, restore and "Go back to the standard wording" work as for the joining pages. The login link and address confirmation stay the platform's.
+- **A rewrite can't break an email**: required links and optional sections can't be dropped, and a published wording that stops passing the rules gives way to the standard, with a needs-action item for publishers and administrators.
+- **Notifications** with words of their own are reworded beside their email. The "event is open" push now reads "Are you coming (dates)? Say so, and pick something to do."
+- **When the standard wording changes** in a later release, a community with its own sees both and can keep its own.
+- **The editor** shows the whole email as it will arrive, with each optional part on or off, and sends a test to the writer.
+
+Checked:
+- `tsc` and `next build` clean, the full suite passes; `tests/email-wording.test.ts` is new.
+- In a browser: editing, refusals, a test send to a local mail catcher, publishing, versions, going back, a member who can't publish, phone width.
+
 ## Emails in the community's look (community voice, E2)
 
 Step E2 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.2, §3.4), built on main. No migration.

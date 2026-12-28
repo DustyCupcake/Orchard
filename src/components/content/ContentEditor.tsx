@@ -226,8 +226,8 @@ function CheatSheet({ profile, spec }: { profile: Profile; spec: FieldSpec }) {
   if (profile.note) rows.push(["> note", "a quieter line, such as “if this wasn’t you, ignore it”"]);
   if (spec.placeholders.length > 0) rows.push(["{name}", "filled in for each person; the buttons above list them"]);
   rows.push([`{term.${[...TERMS.keys()][0]}}`, "one of the community’s own words"]);
-  if (profile.sections && (spec.sections?.length ?? 0) > 0) {
-    rows.push([`{#section ${spec.sections![0]}} … {/section}`, "a part that is only sent when it applies"]);
+  for (const s of profile.sections ? (spec.sections ?? []) : []) {
+    rows.push([`{#section ${s.name}} … {/section}`, `a part only sent ${s.when}`]);
   }
   rows.push(["\\{", "a brace, when you mean one"]);
 

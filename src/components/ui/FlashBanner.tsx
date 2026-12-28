@@ -38,6 +38,10 @@ export const NOTICE_COPY: Record<string, string> = {
   wording_published: "Published. The joining pages say this now.",
   wording_restored: "Copied into the draft. Publish it to put it on the pages.",
   wording_reset: "The pages are back to the standard wording.",
+  email_published: "Published. The next one sent says this.",
+  email_kept: "Kept. The community's own wording stays as it is.",
+  email_restored: "Copied into the draft. Publish it to have emails say it.",
+  email_reset: "That email is back to the standard wording.",
 };
 
 export function noticeText(key: string | undefined): string | null {

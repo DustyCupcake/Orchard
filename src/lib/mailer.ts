@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { eq } from "drizzle-orm";
 import { community, member } from "@/db/schema";
 import { defaultTerms } from "./content/placeholders";
-import type { EmailKindId } from "./email/kinds";
+import type { EmailKindId, EmailWording } from "./email/kinds";
 import { DEFAULT_EMAIL_LOOK, renderEmailHtml, type EmailLook, type WrittenBody } from "./email/html";
 import { frameEmail, renderEmail, type EmailFrame } from "./email/render";
 import type { CategoryKey } from "./notifications/catalogue";
@@ -151,7 +151,8 @@ export function isMailConfigured(): boolean {
 }
 
 /**
- * Send one kind of email (community-voice plan §4.1, §3.6): its text from the
+ * Send one kind of email (community-voice plan §4.1, §3.6): the community's own
+ * wording if it has published one (src/lib/voice/emails.ts), else the text in the
  * registry (src/lib/email/kinds.ts), filled in with `values`, with these
  * optional sections on, inside the platform's frame: a greeting by name, the
  * community's sign-off, and the footer. `{community}` is the community's name
@@ -176,13 +177,14 @@ export async function sendEmailOfKind(
     // For a kind that only frames what a person wrote: that text, for the HTML
     // part. `values.message` is the same text merged, for the text part.
     written?: WrittenBody;
+    // A wording to send instead of what is published: a draft's test send.
+    wording?: EmailWording;
   },
 ): Promise<"sent" | "logged"> {
   const voice = await communityVoice();
   const baseUrl = publicAppUrl();
   const allValues = { community: voice.communityName, ...values };
-  const render = { sections: opts.sections, terms: voice.words, baseUrl };
-  const { subject, text: body } = renderEmail(id, allValues, render);
+  const wording = opts.wording ?? (voice.communityId ? await ownWording(voice.communityId, id) : undefined);
   const name = opts.name ?? (opts.memberId ? await memberName(opts.memberId) : null);
   const frame: EmailFrame = {
     communityName: voice.communityName,
@@ -193,13 +195,38 @@ export async function sendEmailOfKind(
     category: opts.category,
     baseUrl,
   };
-  const text = frameEmail(id, body, frame);
-  const html = renderEmailHtml(id, { subject, values: allValues, written: opts.written, frame, look: voice.look, ...render });
+  const compose = (wording?: EmailWording) => {
+    const render = { sections: opts.sections, terms: voice.words, baseUrl, wording };
+    const { subject, text: body } = renderEmail(id, allValues, render);
+    const html = renderEmailHtml(id, { subject, values: allValues, written: opts.written, frame, look: voice.look, ...render });
+    return { subject, text: frameEmail(id, body, frame), html };
+  };
+  let mail;
+  try {
+    mail = compose(wording);
+  } catch (err) {
+    // The community's words can cost it its own wording, never the email (§4.2).
+    if (!wording || opts.wording) throw err;
+    console.error(`[mailer] the community's wording of ${id} couldn't be used`, err);
+    mail = compose();
+  }
   const replyTo = opts.replyTo ?? (voice.replyTo.trim() || voice.contactAddress.trim() || undefined);
-  return deliverEmail(to, { subject, text, html, replyTo }, opts.logFallback);
+  return deliverEmail(to, { ...mail, replyTo }, opts.logFallback);
+}
+
+async function ownWording(communityId: string, id: EmailKindId): Promise<EmailWording | undefined> {
+  try {
+    const { getOwnEmailWording } = await import("./voice/emails");
+    return (await getOwnEmailWording(communityId, id)) ?? undefined;
+  } catch (err) {
+    console.error(`[mailer] couldn't read the community's wording of ${id}`, err);
+    return undefined;
+  }
 }
 
 type EmailVoice = {
+  // Null when it couldn't be read.
+  communityId: string | null;
   communityName: string;
   // Who emails come from (the sender name, or the community's name).
   sender: string;
@@ -217,6 +244,7 @@ type EmailVoice = {
 async function communityVoice(): Promise<EmailVoice> {
   const named = parseFrom(process.env.SMTP_FROM || "").name || "Orchard";
   const fallback: EmailVoice = {
+    communityId: null,
     communityName: named,
     sender: named,
     signature: "",
@@ -236,6 +264,7 @@ async function communityVoice(): Promise<EmailVoice> {
     const { emailLook } = await import("./voice/theme");
     const voice = await getLiveVoice(row.id);
     return {
+      communityId: row.id,
       communityName: voice.communityName || fallback.communityName,
       sender: voice.sender || voice.communityName || fallback.sender,
       signature: voice.signature,

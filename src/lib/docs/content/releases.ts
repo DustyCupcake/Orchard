@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "Write your own emails",
+    summary: "Your community can reword the emails and notifications Orchard sends, under Settings → Voice → Emails.",
+    points: [
+      "Any member can change a draft; people get the new wording when somebody holding the Wording permission publishes it.",
+      "The preview shows the whole email as it will arrive, and Send me a test sends it to you alone.",
+      "The links people need can't be removed by accident, and you can go back to the standard wording at any time.",
+      "The login link and the address confirmation keep the standard wording, so people can tell they are genuine.",
+    ],
+    source: "The community's own wording of its emails (community voice, E3)",
+  },
+  {
+    date: "2026-12-28",
     title: "Emails look like the community",
     summary: "Every email now arrives with the community's logo, colours and buttons, instead of as plain text.",
     points: [

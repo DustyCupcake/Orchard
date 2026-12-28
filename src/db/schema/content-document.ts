@@ -71,4 +71,9 @@ export const contentVersion = pgTable("content_version", {
   publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   // The publisher's "what changed", if they wrote one.
   note: text("note"),
+  // For a document with a default to go back to: the code's default when this
+  // was published, so a later release that changes the default can be shown to
+  // the holders next to the community's own words (plan §3.10). Null for a
+  // document with no default, and for versions from before this was kept.
+  defaultContent: jsonb("default_content").$type<Record<string, unknown>>(),
 }, (t) => [unique("content_version_document_number_unique").on(t.documentId, t.number)]);

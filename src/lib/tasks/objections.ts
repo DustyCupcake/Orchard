@@ -21,7 +21,7 @@ import { isHeldConflictTeamMemberId, listHeldConflictTeamMemberIds } from "../co
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { holdsGrants } from "../grant-pause";
 import type { EmailKindId } from "../email/kinds";
-import { renderEmail } from "../email/render";
+import { pushOfKind } from "../email/push";
 import { sendEmailOfKind } from "../mailer";
 import { notify } from "../notifications/dispatch";
 import { logPermissionRelease } from "../permissions";
@@ -1105,14 +1105,17 @@ async function sendObjectionNotice(input: {
   extra?: Record<string, string>;
 }) {
   const values = { task: input.taskTitle, task_link: input.url, ...input.extra };
-  const { subject, lead } = renderEmail(input.kind, values);
+  // Every recipient is in the community the task is in.
+  const [recipient] = await db.select({ communityId: member.communityId }).from(member).where(inArray(member.id, input.recipientIds)).limit(1);
+  if (!recipient) return;
+  const push = await pushOfKind(recipient.communityId, input.kind, values);
   await notify({
     category: input.category,
     recipientIds: input.recipientIds,
     actorId: input.actorId,
-    push: { title: subject, body: lead, url: input.url, tag: input.tag },
+    push: { ...push, url: input.url, tag: input.tag },
     email: ({ address, memberId }) =>
-      sendEmailOfKind(address, input.kind, values, { memberId, logFallback: `objection notice for ${address} ("${subject}")` }),
+      sendEmailOfKind(address, input.kind, values, { memberId, logFallback: `objection notice for ${address} ("${push.title}")` }),
   });
 }
 

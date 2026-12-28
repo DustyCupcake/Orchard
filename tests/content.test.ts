@@ -24,7 +24,7 @@ const spec = (over: Partial<FieldSpec> = {}): FieldSpec => ({
   ...over,
 });
 const MESSAGE = spec();
-const EMAIL = spec({ profile: "email", sections: ["accompaniment"] });
+const EMAIL = spec({ profile: "email", sections: [{ name: "accompaniment", when: "when someone is named" }] });
 const LINE = spec({ profile: "line", label: "the subject", placeholders: [{ key: "name" }, { key: "community" }] });
 const SITE = spec({ profile: "site_page", label: "the page", placeholders: [{ key: "community" }] });
 
@@ -81,7 +81,7 @@ describe("the syntax", () => {
       { line: 2, message: "Headings can't be used in the message" },
     ]);
     expect(problems("# Title", SITE)).toEqual(["The title is the only top-level heading: write ## for a heading"]);
-    expect(problems("### Small", EMAIL)).toEqual(["Use ## for a heading here"]);
+    expect(problems("### Small", EMAIL)[0]).toBe("Use ## for a heading here");
     expect(problems("> note", SITE)).toEqual([`Quiet notes (a line starting "> ") can't be used in the page`]);
     expect(problems("[x](https://a.org)", LINE)).toEqual(["Links can't be used in the subject"]);
     expect(problems("one\ntwo", LINE)).toEqual(["The subject is one line"]);
@@ -196,11 +196,24 @@ describe("optional sections", () => {
     expect(problems("{#section accompaniment}\nx", EMAIL)).toEqual([
       'The section "accompaniment" is never ended: finish it with {/section}',
     ]);
-    expect(problems("{/section}", EMAIL)).toEqual(["{/section} ends a section, and none was started"]);
+    expect(problems("{/section}", EMAIL)[0]).toBe("{/section} ends a section, and none was started");
     expect(problems("{#section accompaniment}\n{#section accompaniment}\n{/section}\n{/section}", EMAIL)).toEqual([
       "A section can't start inside another section",
     ]);
     expect(problems("{#section accompaniment}\nx\n{/section}")).toEqual(["The message has no optional sections"]);
+  });
+
+  it("can be reworded but not dropped, emptied, or left without what they are there to say", () => {
+    const s = spec({ profile: "email", sections: [{ name: "extra", when: "when there is a link", needs: "link", only: ["link"] }] });
+    expect(problems("Hi\n{#section extra}\nHere: {link}\n{/section}", s)).toEqual([]);
+    expect(problems("Hi", s)).toEqual([
+      'The message needs the section "extra", sent when there is a link: put its text between {#section extra} and {/section}',
+    ]);
+    expect(problems("{#section extra}\n{/section}", s)[0]).toMatch(/^The message needs the section "extra"/);
+    expect(problems("{#section extra}\nHere\n{/section}", s)).toEqual(['The section "extra" needs {link} in it']);
+    expect(problems("{link}\n{#section extra}\n{link}\n{/section}", s)).toEqual([
+      '{link} can only be used inside the section "extra": it is empty when that isn\'t sent',
+    ]);
   });
 });
 

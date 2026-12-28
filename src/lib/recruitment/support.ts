@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
+import { pushOfKind } from "../email/push";
 import { sendSupportRequestEmail } from "../mailer";
 import { notify } from "../notifications/dispatch";
 import { publicAppUrl } from "../public-url";
@@ -252,8 +253,7 @@ export async function pokeForSupport(
     recipientIds,
     actorId: actor.id,
     push: {
-      title: `${actor.name} asked you to vouch for someone`,
-      body: `Someone has asked to join ${communityName}. Open this to say if you know them.`,
+      ...(await pushOfKind(actor.communityId, "support_request", { asker: actor.name })),
       url: `/support/${arrival.supportToken}`,
       tag: `support:${arrival.id}`,
     },

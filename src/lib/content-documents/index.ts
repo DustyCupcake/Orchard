@@ -136,11 +136,13 @@ export async function describePublishers(communityId: string, spec: DocumentSpec
 /** What goes out: the live version's content, or null if nothing has been published (an email then uses its default). */
 export async function getPublishedContent(communityId: string, spec: DocumentSpec): Promise<DocumentContent | null> {
   const [row] = await db
-    .select({ content: contentVersion.content })
+    .select({ content: contentVersion.content, kind: contentVersion.kind })
     .from(contentDocument)
     .innerJoin(contentVersion, eq(contentVersion.id, contentDocument.liveVersionId))
     .where(and(eq(contentDocument.communityId, communityId), eq(contentDocument.key, spec.key)));
-  return row ? complete(spec, row.content) : null;
+  if (!row) return null;
+  // A community that went back to the default follows it when it changes.
+  return row.kind === "reset" ? spec.defaultContent() : complete(spec, row.content);
 }
 
 /** The draft for the editor, with what is live, whether changes are waiting, and what this member may do. */
@@ -156,8 +158,12 @@ export async function getDocument(actor: Member, spec: DocumentSpec): Promise<Do
     mayPublishDocument(actor, spec),
   ]);
   const baseline = await startingContent(spec, actor.communityId);
-  const draft = row ? complete(spec, row.draft) : baseline;
   const liveContent = live ? await versionContent(spec, live.id) : null;
+  const stored = row ? complete(spec, row.draft) : baseline;
+  const changesWaiting = !sameContent(stored, liveContent ?? baseline);
+  // Back on the default with nothing drafted since: the draft is the default as
+  // it is now, not as it was when they went back to it.
+  const draft = live?.kind === "reset" && !changesWaiting ? spec.defaultContent() : stored;
   return {
     key: spec.key,
     label: spec.label,
@@ -167,7 +173,7 @@ export async function getDocument(actor: Member, spec: DocumentSpec): Promise<Do
     updatedBy: row ? updatedBy : null,
     updatedAt: row?.draftUpdatedAt ?? null,
     live,
-    changesWaiting: !sameContent(draft, liveContent ?? baseline),
+    changesWaiting,
     problems: validateFields(spec, draft),
     mayDraft: canDraft,
     mayPublish: canPublish,
@@ -209,6 +215,32 @@ export async function getVersionContent(actor: Member, spec: DocumentSpec, versi
   return summary && content ? { ...summary, content } : null;
 }
 
+/**
+ * How the code's default has changed since the community published its own
+ * version over it: each field that differs, as it was then and as it is now.
+ * Empty when it hasn't, when the default is what goes out, and when the version
+ * is from before the default was recorded.
+ */
+export async function defaultChangesSincePublished(
+  communityId: string,
+  spec: DocumentSpec,
+): Promise<{ field: string; label: string; was: unknown; is: unknown }[]> {
+  if (!spec.resettable) return [];
+  const [row] = await db
+    .select({ kind: contentVersion.kind, was: contentVersion.defaultContent })
+    .from(contentDocument)
+    .innerJoin(contentVersion, eq(contentVersion.id, contentDocument.liveVersionId))
+    .where(and(eq(contentDocument.communityId, communityId), eq(contentDocument.key, spec.key)));
+  return row?.was && row.kind !== "reset" ? defaultChanges(spec, row.was) : [];
+}
+
+export function defaultChanges(spec: DocumentSpec, was: DocumentContent) {
+  const now = spec.defaultContent();
+  return Object.entries(spec.fields)
+    .filter(([field]) => field in was && !sameContent(was[field], now[field]))
+    .map(([field, f]) => ({ field, label: f.label, was: was[field], is: now[field] }));
+}
+
 // ───────────────────────────────── writing ─────────────────────────────────
 
 /**
@@ -248,7 +280,9 @@ export async function saveDraft(
  * Publish the draft as the next version. `revision` is the draft revision the
  * publisher looked at: if it has changed since, they are publishing something
  * they haven't seen, and are refused. The whole draft is checked again, since
- * the rules can have changed since it was saved.
+ * the rules can have changed since it was saved. Publishing what is already
+ * live is refused, except to keep it after the code's default changed: the new
+ * version is then the community's answer to the new default.
  */
 export async function publishDocument(
   actor: Member,
@@ -270,7 +304,8 @@ export async function publishDocument(
     if (problems.length > 0) throw new DocumentProblemsError(problems);
 
     const live = doc.liveVersionId ? await lockedVersion(tx, doc.liveVersionId) : null;
-    if (live && sameContent(complete(spec, live.content), content)) {
+    const defaultMoved = Boolean(live?.defaultContent) && defaultChanges(spec, live!.defaultContent!).length > 0;
+    if (live && sameContent(complete(spec, live.content), content) && !(defaultMoved && live.kind === "published")) {
       throw new ConflictError(`Nothing has changed since version ${live.number}, which is what is published`);
     }
     return insertVersion(tx, actor, spec, doc, { content, kind: "published", note, previous: live?.number ?? null });
@@ -323,7 +358,7 @@ export async function resetToDefault(
     const doc = await lockDocument(tx, actor, spec);
     const content = spec.defaultContent();
     const live = doc.liveVersionId ? await lockedVersion(tx, doc.liveVersionId) : null;
-    if (!live || sameContent(complete(spec, live.content), content)) {
+    if (!live || live.kind === "reset" || sameContent(complete(spec, live.content), content)) {
       throw new ConflictError(`${spec.label} already goes out as the default`);
     }
     const fresh = await applyToDraft(tx, actor, doc, complete(spec, doc.draft), content);
@@ -407,19 +442,30 @@ export async function listContentDocumentNeedsAction(actor: Member): Promise<Nee
   if (rows.length === 0) return result;
   const liveIds = rows.map((r) => r.liveVersionId).filter((id): id is string => id !== null);
   const liveRows = liveIds.length
-    ? await db.select({ id: contentVersion.id, content: contentVersion.content }).from(contentVersion).where(inArray(contentVersion.id, liveIds))
+    ? await db
+        .select({ id: contentVersion.id, content: contentVersion.content, kind: contentVersion.kind })
+        .from(contentVersion)
+        .where(inArray(contentVersion.id, liveIds))
     : [];
-  const liveById = new Map(liveRows.map((v) => [v.id, v.content]));
+  const liveById = new Map(liveRows.map((v) => [v.id, v]));
 
   for (const row of rows) {
     const spec = specs.find((s) => s.key === row.key)!;
     const live = row.liveVersionId ? liveById.get(row.liveVersionId) : undefined;
     const waiting = !sameContent(
       complete(spec, row.draft),
-      live ? complete(spec, live) : await startingContent(spec, actor.communityId),
+      live ? complete(spec, live.content) : await startingContent(spec, actor.communityId),
     );
-    if (!waiting || !(await mayPublishDocument(actor, spec))) continue;
-    const item = { key: spec.key, label: spec.label, href: spec.href };
+    const broken =
+      spec.whenBroken && live?.kind === "published" && validateFields(spec, complete(spec, live.content)).length > 0 ? spec.whenBroken : null;
+    if (!waiting && !broken) continue;
+    if (!(await mayPublishDocument(actor, spec))) {
+      // Nobody may hold the permission, and then nobody would hear that the
+      // community's own words have stopped going out: an administrator does.
+      if (broken && (await isAdmin(actor))) result.personal.push({ key: spec.key, label: spec.label, href: spec.href, ...broken });
+      continue;
+    }
+    const item = { key: spec.key, label: spec.label, href: spec.href, ...(broken ?? {}) };
     if (await isSharedByOpennessFor(actor, spec)) result.shared.push(item);
     else result.personal.push(item);
   }
@@ -510,6 +556,7 @@ async function insertVersion(
       kind: v.kind,
       publishedBy: actor.id,
       note: v.note,
+      defaultContent: spec.resettable ? spec.defaultContent() : null,
     })
     .returning();
   await tx.update(contentDocument).set({ liveVersionId: version.id }).where(eq(contentDocument.id, doc.id));

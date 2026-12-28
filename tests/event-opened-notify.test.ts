@@ -91,7 +91,7 @@ describe("an event opening", () => {
     expect(sent.map((s) => s.endpoint)).not.toContain(alicePhone);
     expect(sent[0].payload).toMatchObject({
       title: "Summer gathering is open",
-      body: "15 July – 22 July. Are you coming?",
+      body: "Are you coming (15 July – 22 July)? Say so, and pick something to do.",
       url: `/getting-started/event/${opened.id}`,
       tag: `event-opened:${opened.id}`,
     });

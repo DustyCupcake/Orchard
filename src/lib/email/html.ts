@@ -2,7 +2,7 @@ import { checkContent } from "../content";
 import { defaultTerms } from "../content/placeholders";
 import { EMAIL_MUTED, EMAIL_TEXT, escapeHtml, renderBlocksHtml, textToHtml, type HtmlStyle } from "../content/render-html";
 import type { Block } from "../content/types";
-import { emailFieldKeys, getEmailKind, type EmailKindId } from "./kinds";
+import { defaultEmailWording, emailFieldKeys, type EmailKindId } from "./kinds";
 import { footerParts, greetingLine, signOffLine, type EmailFrame, type EmailRenderOptions } from "./render";
 
 // The HTML part of an email (docs/plans/community-voice-plan.md §3.4, step E2):
@@ -54,7 +54,7 @@ export type EmailHtmlInput = {
 /** A whole email as HTML: header, greeting, body, sign-off and footer. */
 export function renderEmailHtml(id: EmailKindId, input: EmailHtmlInput): string {
   const { frame, look, written } = input;
-  const body = renderBlocksHtml(written?.blocks ?? checkContent(emailFieldKeys(id).body, getEmailKind(id).body), {
+  const body = renderBlocksHtml(written?.blocks ?? checkContent(emailFieldKeys(id).body, (input.wording ?? defaultEmailWording(id)).body), {
     values: written?.values ?? input.values,
     terms: input.terms ?? defaultTerms(),
     sections: new Set(input.sections ?? []),

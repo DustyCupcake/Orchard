@@ -5,6 +5,7 @@ import type { member as memberTable } from "@/db/schema";
 import { notInClosedEvent } from "../cycles/open-filter";
 import { requireCuratorFor } from "../curation";
 import { ConflictError, ForbiddenError } from "../errors";
+import { pushOfKind } from "../email/push";
 import { sendTaskConfirmationEmail } from "../mailer";
 import { notify } from "../notifications/dispatch";
 import {
@@ -341,6 +342,7 @@ export async function runConfirmationJob(now: Date = new Date()) {
     .select({
       taskId: task.id,
       taskTitle: task.title,
+      communityId: task.communityId,
       memberId: taskAssignment.memberId,
       lastConfirmedAt: taskAssignment.lastConfirmedAt,
       remindedAt: taskAssignment.confirmationRemindedAt,
@@ -387,7 +389,7 @@ export async function runConfirmationJob(now: Date = new Date()) {
           .where(and(key, isNull(taskAssignment.confirmationDueNotifiedAt)))
           .returning({ memberId: taskAssignment.memberId });
         if (claimed) {
-          await notifyHolder(c.memberId, c.taskId, c.taskTitle, due, true);
+          await notifyHolder(c, due, true);
           result.dueNotified++;
         }
       } else if (now.getTime() >= Math.max(due.getTime(), c.dueNotifiedAt.getTime()) + CONFIRMATION_GRACE_MS) {
@@ -400,7 +402,7 @@ export async function runConfirmationJob(now: Date = new Date()) {
         .where(and(key, isNull(taskAssignment.confirmationRemindedAt)))
         .returning({ memberId: taskAssignment.memberId });
       if (claimed) {
-        await notifyHolder(c.memberId, c.taskId, c.taskTitle, due, false);
+        await notifyHolder(c, due, false);
         result.reminded++;
       }
     }
@@ -408,14 +410,20 @@ export async function runConfirmationJob(now: Date = new Date()) {
   return result;
 }
 
-async function notifyHolder(memberId: string, taskId: string, taskTitle: string, due: Date, isDue: boolean) {
+async function notifyHolder(
+  { memberId, taskId, taskTitle, communityId }: { memberId: string; taskId: string; taskTitle: string; communityId: string },
+  due: Date,
+  isDue: boolean,
+) {
   const taskUrl = `${publicAppUrl()}/tasks/${taskId}`;
   await notify({
     category: "task_confirmation",
     recipientIds: [memberId],
     push: {
-      title: isDue ? "Please confirm you are still doing a task" : "A task needs your confirmation soon",
-      body: taskTitle,
+      ...(await pushOfKind(communityId, isDue ? "task_confirmation_due" : "task_confirmation_upcoming", {
+        task: taskTitle,
+        due_date: dueLabel(due),
+      })),
       url: `/tasks/${taskId}`,
       tag: `task-confirmation:${taskId}`,
     },

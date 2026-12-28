@@ -8,6 +8,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isCoordinationHolder } from "../coordination";
 import { taskCarriesSensitiveGrant } from "../permissions";
 import { issueActionToken, consumeActionToken } from "../notifications";
+import { pushOfKind } from "../email/push";
 import { sendNominationReminderEmail, sendTaskNominationEmail } from "../mailer";
 import { publicAppUrl } from "../public-url";
 import { notify } from "../notifications/dispatch";
@@ -95,8 +96,11 @@ async function notifyNominee(
     recipientIds: [targetMemberId],
     actorId: nominator.id,
     push: {
-      title: `${nominator.name} thinks this is a fit for you`,
-      body: taskTitle,
+      ...(await pushOfKind(nominator.communityId, "task_nomination", {
+        nominator: nominator.name,
+        task: taskTitle,
+        response_window: `${responseDays} day${responseDays === 1 ? "" : "s"}`,
+      })),
       // Where the pending nomination can be answered, and where the email's
       // buttons end up too.
       url: "/dashboard",
@@ -481,7 +485,7 @@ export async function remindPendingNominations() {
     if (!claimed) continue;
 
     const [[taskRow], [nominator]] = await Promise.all([
-      db.select({ title: task.title }).from(task).where(eq(task.id, n.taskId)),
+      db.select({ title: task.title, communityId: task.communityId }).from(task).where(eq(task.id, n.taskId)),
       db.select({ name: member.name }).from(member).where(eq(member.id, n.nominatedBy)),
     ]);
     if (!taskRow) continue;
@@ -491,8 +495,7 @@ export async function remindPendingNominations() {
       category: "nomination_reminder",
       recipientIds: [n.nominatedMemberId],
       push: {
-        title: `${nominatorName} is still waiting on your answer`,
-        body: taskRow.title,
+        ...(await pushOfKind(taskRow.communityId, "nomination_reminder", { nominator: nominatorName, task: taskRow.title })),
         url: "/dashboard",
         // The same tag as the first push, so the reminder replaces it on a
         // device that still shows it instead of stacking beside it.
