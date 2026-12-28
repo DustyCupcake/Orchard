@@ -12,6 +12,7 @@ import {
 import { AppError } from "@/lib/errors";
 import { TERMS } from "@/lib/content/placeholders";
 import { getVoiceDocument, saveVoiceSettings, VOICE_DOCUMENT } from "@/lib/voice";
+import { describeInfoLink } from "@/lib/public-site/info-page";
 import type { ButtonShapeKey, FontKey, VoiceContent } from "@/lib/voice/document";
 import type { SiteFormResult } from "../public-site/actions";
 
@@ -43,7 +44,7 @@ function readGroup(group: VoiceGroup, form: FormData): Partial<VoiceContent> {
         contactLine: text(form, "contactLine"),
         contactAddress: text(form, "contactAddress"),
         replyTo: text(form, "replyTo"),
-        interviewInfoLink: text(form, "interviewInfoLink"),
+        interviewInfoLink: text(form, "interviewInfoPage") === "other" ? text(form, "interviewInfoLink") : text(form, "interviewInfoPage"),
         interviewInfoNote: text(form, "interviewInfoNote"),
       };
     case "words":
@@ -80,9 +81,15 @@ export async function saveVoiceAction(group: VoiceGroup, form: FormData): Promis
       return { error: "Nothing was saved. Fix what is listed and save again.", problems: err.problems };
     }
     if (err instanceof DraftConflictError) {
+      const theirs = await Promise.all(
+        err.conflicts.map(async (c) =>
+          // A chosen page is stored by its id: show its title.
+          describeTheirs(c.label, c.field === "interviewInfoLink" && c.theirs ? (await describeInfoLink(actor, String(c.theirs))).text : c.theirs),
+        ),
+      );
       return {
         error: err.message,
-        conflict: { message: err.message, theirs: err.conflicts.flatMap((c) => describeTheirs(c.label, c.theirs)) },
+        conflict: { message: err.message, theirs: theirs.flat() },
         revision: (await getVoiceDocument(actor)).revision,
       };
     }

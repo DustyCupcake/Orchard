@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { VoiceSample } from "@/components/voice/VoiceSample";
 import { getPublishedContent, sameContent } from "@/lib/content-documents";
 import { VOICE_DOCUMENT, VOICE_FIELDS, type VoiceContent } from "@/lib/voice/document";
+import { describeInfoLink } from "@/lib/public-site/info-page";
 import { publishVoiceAction } from "../actions";
 import { loadVoiceEditor, VOICE_HREF } from "../context";
 
@@ -23,6 +24,7 @@ export default async function PublishVoicePage({ searchParams }: { searchParams:
   const live = ((await getPublishedContent(viewing.communityId, VOICE_DOCUMENT)) ??
     (await VOICE_DOCUMENT.inEffect!(viewing.communityId))) as unknown as VoiceContent;
   const parts = VOICE_FIELDS.filter((f) => !sameContent(draft[f], live[f])).map((f) => VOICE_DOCUMENT.fields[f].label);
+  const infoPage = await describeInfoLink(viewing, draft.interviewInfoLink);
   const sender = draft.senderName.trim() || community.name;
 
   return (
@@ -44,6 +46,13 @@ export default async function PublishVoicePage({ searchParams }: { searchParams:
           <ul className="mt-3 list-disc pl-5 text-[length:var(--text-body)] text-[var(--text-muted)]">
             {parts.includes("Sender name") && <li>Every email will come from “{sender}”, from the next one sent.</li>}
             {(parts.includes("Colours") || parts.includes("Logos")) && <li>The app changes colour or logo for everyone at once.</li>}
+            {!sameContent(draft.interviewInfoLink, live.interviewInfoLink) && (
+              <li>
+                {draft.interviewInfoLink
+                  ? `Interview invitations will link to ${infoPage.text}${infoPage.problem ? `, but not yet: ${infoPage.problem}` : ""}.`
+                  : "Interview invitations will no longer link to a page."}
+              </li>
+            )}
             {(parts.includes("Font") || parts.includes("Button shape") || parts.includes("Contact address")) && (
               <li>The public site shows the new look and contact address once it is live.</li>
             )}

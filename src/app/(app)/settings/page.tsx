@@ -51,6 +51,7 @@ import { describeSitePublishers, getSiteDocument, SITE_DOCUMENT } from "@/lib/pu
 import { describePublishers, getDocument, listVersions } from "@/lib/content-documents";
 import { getSitePrefix } from "@/lib/public-site/prefix";
 import { getPagesWording, PAGES_DOCUMENT, type PagesWording } from "@/lib/voice/pages";
+import { describeInfoLink } from "@/lib/public-site/info-page";
 import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
 import { listEmailWordings } from "@/lib/voice/emails";
 import { getSiteLiveState } from "@/lib/public-site/live";
@@ -347,6 +348,7 @@ export default async function SettingsPage({
             versionCount: lookVersions.length,
             publishers: lookPublishers,
             communityName: communityRow.name,
+            infoPage: await describeInfoLink(viewing, live.interviewInfoLink),
           };
           if (!isModuleEnabled(communityRow, "public_site")) return { look, wording, emails, site: { moduleOn: false as const }, clock };
           const [view, versions, publishers, liveState, prefix] = await Promise.all([

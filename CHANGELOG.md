@@ -8,6 +8,19 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Picking the page for before an interview (community voice, I1)
+
+Step I1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§6), built on main, and the last step of its build order. No migration.
+
+- **A picker** under Settings → Voice → Sender and contact: one of the public site's extra pages, or another web address. The page is stored by its id, so changing its address or the prefix doesn't break the link.
+- **The applicant's own page** shows the same link as the interview invitation, until the interview has been held.
+- **A page that can't be opened yet** (not published, or the site not live) is left out of both, and the settings say why.
+- Saving a look-and-voice form no longer says that it "goes on the site".
+
+Checked:
+- `tsc` and `next build` clean, the full suite passes; `tests/info-page.test.ts` is new.
+- In a browser: the picker, a refused address, the publish screen, the applicant's page with the site offline and live, and phone width.
+
 ## Emails that don't go are tried again (community voice, E4)
 
 Step E4 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.4), built on main. Migration `0160` (`email_delivery`).

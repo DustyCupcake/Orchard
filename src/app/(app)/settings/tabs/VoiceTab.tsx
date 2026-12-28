@@ -33,6 +33,8 @@ export type LookData = {
   versionCount: number;
   publishers: Publishers;
   communityName: string;
+  /** The page for before an interview in words, and why it isn't linked to. */
+  infoPage: { text: string; problem: string | null };
 };
 
 export type WordingData = {
@@ -75,7 +77,7 @@ export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?
 }
 
 function LookSection({ data, clock }: { data: LookData; clock: ViewerClock }) {
-  const { view, inEffect, versionCount, publishers, communityName } = data;
+  const { view, inEffect, versionCount, publishers, communityName, infoPage } = data;
   const v = inEffect;
   const swatch = (hex: string | null, standard: string) => (
     <span className="inline-flex items-center gap-1.5">
@@ -116,6 +118,11 @@ function LookSection({ data, clock }: { data: LookData; clock: ViewerClock }) {
     },
     { label: "Emails come from", value: v.senderName.trim() || communityName, href: "/voice/sender" },
     { label: "Public contact address", value: v.contactAddress || "none", href: "/voice/sender" },
+    {
+      label: "Before an interview",
+      value: infoPage.problem ? `${infoPage.text}, left out for now: ${infoPage.problem}` : infoPage.text,
+      href: "/voice/sender",
+    },
     {
       label: "The community's words",
       value: [...TERMS.values()].map((t) => v.words[t.key] ?? t.default).join(", "),

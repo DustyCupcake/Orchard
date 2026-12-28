@@ -234,8 +234,6 @@ type EmailVoice = {
   contactLine: string;
   replyTo: string;
   contactAddress: string;
-  interviewInfoLink: string;
-  interviewInfoNote: string;
   words: Record<string, string>;
   look: EmailLook;
 };
@@ -251,8 +249,6 @@ async function communityVoice(): Promise<EmailVoice> {
     contactLine: "",
     replyTo: "",
     contactAddress: "",
-    interviewInfoLink: "",
-    interviewInfoNote: "",
     words: defaultTerms(),
     look: DEFAULT_EMAIL_LOOK,
   };
@@ -271,8 +267,6 @@ async function communityVoice(): Promise<EmailVoice> {
       contactLine: voice.contactLine,
       replyTo: voice.replyTo,
       contactAddress: voice.contactAddress,
-      interviewInfoLink: voice.interviewInfoLink,
-      interviewInfoNote: voice.interviewInfoNote,
       words: voice.words,
       look: emailLook(voice, publicAppUrl()),
     };
@@ -523,13 +517,23 @@ export async function sendEventOpenedEmail(
   );
 }
 
+/** The community's page for people about to be interviewed. The invitation goes without it rather than not at all. */
+async function interviewInfo() {
+  try {
+    const { communityId } = await communityVoice();
+    if (!communityId) return null;
+    const { getInterviewInfo } = await import("./public-site/info-page");
+    return await getInterviewInfo(communityId);
+  } catch (err) {
+    console.error("[mailer] couldn't read the page for before an interview", err);
+    return null;
+  }
+}
+
 // The interview emails (docs/plans/admission-flow.md §6): the link to choose
 // times, and the confirmed time. Both carry the person's own page.
 export async function sendInterviewInviteEmail(email: string, input: { name: string; communityName: string; statusUrl: string }) {
-  // The community's page for people about to be interviewed, when it has one.
-  const voice = await communityVoice();
-  const link = voice.interviewInfoLink.trim();
-  const interview = voice.words.interview || "interview";
+  const info = await interviewInfo();
   return sendEmailOfKind(
     email,
     "interview_invited",
@@ -537,10 +541,10 @@ export async function sendInterviewInviteEmail(email: string, input: { name: str
       name: input.name,
       community: input.communityName,
       page_link: input.statusUrl,
-      info_page_link: link,
-      info_note: voice.interviewInfoNote.trim() || `Before your ${interview}, this may help:`,
+      info_page_link: info?.href ?? "",
+      info_note: info?.note ?? "",
     },
-    { name: input.name, sections: link ? ["before_interview"] : [], logFallback: `interview invitation for ${email}:\n${input.statusUrl}` },
+    { name: input.name, sections: info ? ["before_interview"] : [], logFallback: `interview invitation for ${email}:\n${input.statusUrl}` },
   );
 }
 

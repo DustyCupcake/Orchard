@@ -10,6 +10,7 @@ import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 import { answerPairingAction, askInviterAction, makeApplyTogetherLinkAction, sendAskedApplicationAction, sendSignInLinkAction, withdrawAction } from "./actions";
 import { listPairingsForArrival } from "@/lib/recruitment/pairs";
 import { getInviterOffer } from "@/lib/recruitment/interview-companions";
+import { getInterviewInfo } from "@/lib/public-site/info-page";
 import { getCommunityFace, withArticle } from "@/lib/public-site/face";
 import { OwnWords } from "@/components/public-site/OwnWords";
 import { publicAppUrl } from "@/lib/public-url";
@@ -72,6 +73,8 @@ export default async function AdmissionPage({
   const interviewPoll = await getInterviewPoll(arrival);
   const myAvailability = interviewPoll ? await getInterviewAvailability(arrival) : [];
   const interviewOpen = arrival.requiredInterview && !arrival.admittedMemberId && !arrival.declinedAt && !arrival.withdrawnAt;
+  // The community's page for before an interview, until it has happened.
+  const interviewInfo = interviewOpen && !arrival.interviewHeldAt ? await getInterviewInfo(arrival.communityId) : null;
   // The person who invited them, if they would like them at the interview (docs/plans/accompaniment-plan.md
   // §6): offered once there is an interview to be at, and until it has happened. And, once it's booked,
   // whoever said yes and offered that very time, so the line about who will be there is only what's true.
@@ -210,6 +213,15 @@ export default async function AdmissionPage({
           ) : (
             <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
               We&rsquo;ll ask you to choose times as soon as conversations are open — nothing for you to do until then.
+            </p>
+          )}
+
+          {interviewInfo && (
+            <p className="mt-4 text-[length:var(--text-body)] text-[var(--text)]">
+              {interviewInfo.note}{" "}
+              <a href={interviewInfo.href} className="text-[var(--accent-1)] underline">
+                {interviewInfo.title ?? "Open the page"}
+              </a>
             </p>
           )}
 

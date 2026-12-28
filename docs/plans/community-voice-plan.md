@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. **E3 built 2026-12-28** on main (migration 0159): a community rewrites its emails under Settings → Voice → Emails. **E4 built 2026-12-28** on main (migration 0160): emails that fail are tried again, and the right person hears when one never goes. Left: I1. Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. **E3 built 2026-12-28** on main (migration 0159): a community rewrites its emails under Settings → Voice → Emails. **E4 built 2026-12-28** on main (migration 0160): emails that fail are tried again, and the right person hears when one never goes. **I1 built 2026-12-28** on main: the page for before an interview is picked from the site's extra pages. Every step of §7 is built; what is left is its *Later, only if wanted* list. Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -1041,3 +1041,16 @@ the ids the email is made from: never its text, a link or an address.
 - **"Sent" means the mail provider accepted it.** A bounce that comes later goes to the sender address, which Orchard
   doesn't read.
 - Rows are deleted after 30 days, dealt with or not. A member who is removed takes theirs along.
+
+## I1 as built: the information page picker (2026-12-28)
+
+No migration: `interviewInfoLink` in the voice document now also holds `page:<id>`, one of the site's extra pages.
+
+- **By id, not by address,** so a new address for the page, or a new prefix, doesn't break the link. A pasted web address
+  or path still works, as *Another web address…* in the same list.
+- **One reader,** `getInterviewInfo` (`src/lib/public-site/info-page.ts`), for the invitation and the applicant's own page,
+  which shows the same line and link until the interview has been held.
+- **Only a page that can be opened is linked to:** the module on, the site live, the page published, the prefix free.
+  Otherwise the section is left out, and comes back by itself. The form, the Voice tab and the publish screen say why.
+- **A page still being written can be chosen.** Deleting a chosen page says that invitations link to it. The choice then
+  stays, marked as deleted, without blocking the form's other settings.

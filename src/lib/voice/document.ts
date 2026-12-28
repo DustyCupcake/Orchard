@@ -56,7 +56,11 @@ export type VoiceContent = {
   contactAddress: string;
   /** Where replies go, if not the contact address. */
   replyTo: string;
-  /** A page for people about to be interviewed: a web address, or a path on this site. Empty leaves it out. */
+  /**
+   * A page for people about to be interviewed: an extra page of the site by its
+   * id (`page:<id>`, so a new address doesn't break it), a web address, or a
+   * path on this site. Empty leaves it out. Read it through getInterviewInfo.
+   */
   interviewInfoLink: string;
   /** The line before that link in the interview invitation. Empty uses a plain one. */
   interviewInfoNote: string;
@@ -111,6 +115,19 @@ function address(label: string): DocumentField["validate"] {
   return line(label, LIMITS.addressChars, (s) => (s === "" || EMAIL.test(s) ? null : `${label} isn't an email address`));
 }
 
+const PAGE_CHOICE = "page:";
+
+/** How the voice names one of the site's extra pages. */
+export function pageChoice(pageId: string): string {
+  return `${PAGE_CHOICE}${pageId}`;
+}
+
+/** The extra page a stored link names, or null when it is an address. */
+export function chosenPageId(link: string): string | null {
+  const id = link.startsWith(PAGE_CHOICE) ? link.slice(PAGE_CHOICE.length) : "";
+  return UUID.test(id) ? id : null;
+}
+
 export function isStoredLogo(value: string): boolean {
   return UUID.test(value);
 }
@@ -162,7 +179,7 @@ const fields: Record<keyof VoiceContent, DocumentField> = {
   interviewInfoLink: {
     label: "Before an interview, the page",
     validate: line("The page for before an interview", LIMITS.addressChars * 2, (s) =>
-      s === "" || /^https?:\/\/\S+$/.test(s) || /^\/[^\s/][^\s]*$/.test(s) ? null : "The page for before an interview must be a web address, or a path on this site like /info/before-your-interview",
+      s === "" || chosenPageId(s) || /^https?:\/\/\S+$/.test(s) || /^\/[^\s/][^\s]*$/.test(s) ? null : "The page for before an interview must be one of the site's extra pages, a web address, or a path on this site",
     ),
   },
   interviewInfoNote: { label: "Before an interview, the line", validate: line("The line before that page", LIMITS.lineChars) },

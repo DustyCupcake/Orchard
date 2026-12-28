@@ -30,6 +30,16 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "A page to read before an interview",
+    summary: "Choose one of the public site's pages for people about to be interviewed, and Orchard links them to it.",
+    points: [
+      "Pick the page under Settings → Voice → Sender and contact. The link keeps working if the page's address changes.",
+      "People joining find it in their interview invitation and on their own page.",
+    ],
+    source: "Picking the page for before an interview (community voice, I1)",
+  },
+  {
+    date: "2026-12-28",
     title: "Emails that don't get lost",
     summary: "When an email can't be sent, Orchard tries again over the next hours, and says so if it never goes.",
     points: [

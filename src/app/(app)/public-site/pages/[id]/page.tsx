@@ -6,6 +6,8 @@ import FlashBanner from "@/components/ui/FlashBanner";
 import { BUTTON_DESTRUCTIVE } from "@/components/ui/kit";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import { getLiveVoice, getVoiceDocument } from "@/lib/voice";
+import { pageChoice } from "@/lib/voice/document";
 import { deletePageAction } from "../../actions";
 import { loadSiteEditor, VOICE_HREF } from "../../context";
 import { PageForm } from "../PageForm";
@@ -21,9 +23,11 @@ export default async function EditSitePage({
 }) {
   const { id } = await params;
   const { error, notice } = await searchParams;
-  const { community, communityName, terms, view, draft } = await loadSiteEditor();
+  const { viewing, community, communityName, terms, view, draft } = await loadSiteEditor();
   const page = draft.pages.find((p) => p.id === id);
   if (!page) notFound();
+  const [liveVoice, voice] = await Promise.all([getLiveVoice(community.id), getVoiceDocument(viewing)]);
+  const forInterviews = [liveVoice.interviewInfoLink, voice.draft.interviewInfoLink].includes(pageChoice(page.id));
 
   return (
     <Page width="form">
@@ -41,6 +45,7 @@ export default async function EditSitePage({
               fields={{ original: JSON.stringify(page) }}
             >
               It leaves the draft. Versions already published keep it, so restoring one brings it back.
+              {forInterviews && " Interview invitations are set to link to this page: they will go without it once the site is published."}
             </ConfirmDialog>
           ) : undefined
         }
