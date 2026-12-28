@@ -173,7 +173,7 @@ A phase-anchored milestone's Phase defaults to the task's own, but can point els
 
 **Carrying forward.** A Pack is timeless, so only relative milestones travel with a pack item; an absolute one doesn't, and a cloned task simply starts without it. Wiki summaries and resources already carry forward on clone — milestones follow the same instinct, generalized to something that has to actually recompute rather than just copy.
 
-*A light future hook, not designed here: `next_checkin_at` already drives the Waiting nudge (see Lifecycle & attention) — an upcoming milestone is an obvious second trigger for the same machinery, left for later.*
+*A task's deadline milestone is also the date its attention level is decided by: see Lifecycle & attention.*
 
 ### <a id="freestanding-events"></a>Freestanding events
 
@@ -804,7 +804,7 @@ An event always has exactly one owner, its creator — there is no authority-bas
 
 **TaskMilestone** (task-scoped, user-labeled dates — see Task milestones, above)
 
-Also: `check_in` (boolean — a milestone someone is meant to *do*, which the dashboard shows as due; made by an accompaniment from the community's check-in list), and `completed_at` / `completed_by` (the first done state a milestone has had, available on every milestone, set and cleared by a current holder of the task; it changes nothing about attention or deadlines).
+Also: `check_in` (boolean — a milestone someone is meant to *do*, which the dashboard shows as due; made by an accompaniment from the community's check-in list), and `completed_at` / `completed_by` (the first done state a milestone has had, available on every milestone, set and cleared by a current holder of the task; a deadline marked done has been met, so it no longer flags the task).
 
 Reuses Spatial planning's propose→pending→approve/revert pattern: the task's current holder edits freely; a non-holder's addition to a claimed task lands `pending` until a holder confirms it; an unclaimed task has no gate and additions are `confirmed` immediately.
 
@@ -1102,9 +1102,22 @@ Unclaimed ──claim──► Claimed ──park──► Waiting ──resume�
      └──────release──────┴──────────────────┘                                  (archived)
 ```
 
-Attention level is computed from three simultaneous triggers: phase-based (only if phases enabled), staleness-based (days unclaimed/inactive, thresholds configurable per Community), and dependency-based (predecessor completion unlocks dependents). A `critical` task with no owner past its deadline (or, with phases off, past some staleness threshold) escalates hard rather than soft-flagging.
+Attention level is computed on a schedule, and every flag says why it is there.
 
-**Owner-set nudges** — when a task moves to Waiting, the owner sets a next check-in date and a short "waiting on…" note. On that date, the owner gets a nudge with four options: update progress (resets the clock), mark done, re-snooze with a reason, or release. Ignoring the nudge past a grace period re-flags the task — the system is forgiving of a missed check-in, not indifferent to it.
+**A task somebody holds is flagged for a reason, never for its age.** An ongoing task has nothing to report most weeks, and asking its holder to click "still on it" teaches people to ignore flags. So a held task with no date behind it stays quiet for good. It is flagged when:
+
+- **its date has passed**: its deadline milestone (confirmed, and not marked done), else its phase's end (if phases are enabled), else its event's end. A date is over when that day ends on the event's clock. The holder is asked whether the task is finished or carries on, and answers by marking it done, setting a new date, parking it or releasing it. A new date becomes the task's deadline, so the same date is never asked about twice.
+- **it is parked, and its check-in date has passed** (Owner-set nudges, below). While a task is parked this is the only date that counts.
+
+**The holders hear first.** A held task's flag starts soft, which only its holders see. If nothing has changed after the community's soft threshold (7 days by default) it turns hard, and everyone sees it, coordination included. Somebody who takes on a task whose date is already past gets the same grace. A `critical` task's passed date goes straight to hard.
+
+**A task nobody holds is flagged by age**, since somebody does have to act on it: soft after 7 days, hard after 14 (thresholds configurable per Community), counted from when it last became available (made, released, or its browse period ended). Two things change that. If its phase has a start date, it is quiet until 14 days before the phase starts, soft from there and hard from 7 days before, and never flagged in its first 7 days. If its own date has passed, it is hard at once. A `critical` one skips soft, and its turning hard is what tells the backstop.
+
+A task blocked by an unfinished dependency is not flagged. An **escalated** task keeps that level until a coordinator de-escalates it or its status changes; the schedule never overwrites it.
+
+**What isn't a flag.** A held task's date shows as *coming up* on the holder's Dashboard for its last week (or the last quarter of its phase, if that is shorter), with nothing to answer. Coordinators see each task's *last activity* (the latest status change, comment, note, resource or completed milestone) and can sort by it: that is how a quiet task with no date is found, without asking its holder anything. An accompaniment's check-ins never flag their task; they are due on the accompanier's own Dashboard only.
+
+**Owner-set nudges** — when a task moves to Waiting, the owner sets a next check-in date and a short "waiting on…" note. On that date, the owner gets a nudge with four options: resume it, mark done, re-snooze with a reason, or release. Ignoring the nudge past a grace period re-flags the task — the system is forgiving of a missed check-in, not indifferent to it.
 
 **Joining a parked task** — a Waiting task can take a new holder like any other: someone who knows they'd unblock it can claim it (an `open` task) or ask to join it (a `request` or `coordination_approved` one), and a coordinator can nominate or waive someone onto it. Joining never changes the parking: status, check-in date and "waiting on…" note stay as the holder set them, and the newcomer resumes the task themselves if having them there is what unblocked it. The check-in belongs to the task, so a new holder shares it — it shows in their upcoming check-ins, and an ignored nudge is logged against every real holder.
 
@@ -1138,7 +1151,7 @@ These aren't optional — they're how branch coordination actually functions day
 - **Anonymous task signal** — a lightweight, closed-choice-only flag, available on any task at any point in the process, not gated behind a survey window: *looks stalled / owner might need help / something feels off / worth a coordinator look*. No free-text field by default, and that's deliberate rather than a limitation — in a small community, a couple of sentences of prose is often enough to work out who wrote it, and a signal that can be traced back defeats its own purpose. It lands with the task owner or coordinator as a quiet nudge to look, not a case anyone's obligated to formally respond to. Worth naming the honest limit rather than overselling it: anonymity is only as real as the number of people who could plausibly have sent it, so a flag on a task two or three people can see isn't actually anonymous no matter how it's worded. This is a different tool than Conflict management's reporting flow, which is deliberately *not* anonymous, since someone eventually has to know who to talk to — this is for the smaller, more frequent case of noticing something's off without wanting to start a conversation from it.
 - **Request to join** — a claimed task shows a "Request to join" button for any member. It notifies the current owner, who can accept, decline, or ignore, optionally with a short reason ("already have someone in mind," "prefer to work solo," "further along than it looks" — not required, but useful context). Declined requests stay visible to branch coordination: a stalling task with a logged decline is a different situation than a stalling task nobody's offered to help with, and a pattern of declines followed by falling behind is now something coordination can actually see and act on.
 - **Waiving a requirement, deliberately.** Whoever holds branch coordination for the task (or the task's own coordination slot, if it has one) can waive an `individual_gate` Requirement (see Requirement) for one specific claim, when nobody who meets it is willing to step up. Scoped to that one claim, not a permanent change to the task — the bar stays real everywhere else. Requires a short reason ("nobody Tier-eligible was willing, waiving for now") and leaves a standing, visible flag on the task afterward, the same open-by-default treatment as everything else here — never a quiet exception buried in a log. This is a different thing from shadowing, which bypasses `individual_gate` automatically by design (see Shadow slots & succession) — the waiver is for the higher-stakes case of a full, unsupervised claim outside the normal bar, which is exactly the case that needs a human decision and a visible trail.
-- **One-click action emails** — nudges should be actionable without opening the platform at all. A nudge email carries the question and the answers as buttons — *"Any update on [task]?" [ Done ] [ Still on it ] [ I need help ] [ Hand it back ]* — context-aware to the task's current status, with snooze options as presets (3 days / 7 days / 14 days), never a free-entry field. One tap resolves it, no login required. This is what keeps coordination overhead from outgrowing the work itself.
+- **One-click action emails** — nudges should be actionable without opening the platform at all. A nudge email carries the question and the answers as buttons — *"[Task] was due Friday. Is it finished?" [ Done ] [ Set a new date ] [ I need help ] [ Hand it back ]* — context-aware to the task's current status, with snooze options as presets (3 days / 7 days / 14 days), never a free-entry field. One tap resolves it, no login required. This is what keeps coordination overhead from outgrowing the work itself.
 
 ### <a id="input-rounds-core-not-a-module"></a>Input rounds (core, not a module)
 
@@ -1631,7 +1644,7 @@ The smallest version worth building — usable by Peach Please *and* at least on
 - Starting a cycle: create it, choose blank or clone-from-previous, define its phases if used. No automated round sequencing yet — coordination manages Round 0/1/2 manually against the task list.
 - **Task notes: wiki summary + comment thread + resource links**, visible on the task detail view. This is cheap (three small tables, no complex logic) and goes directly to the goal-not-method principle the whole project is built on, so it's worth having from the start rather than treating it as polish. The one-click Done-prompt integration and the wiki/resource carry-forward-on-clone behavior can still wait for the second slice — the schema and a plain "add a comment / edit the wiki / add a resource link" UI are enough to start.
 - A settings screen (doesn't need to be a polished wizard yet) for defining branches, tiers, and cycle/phase structure at Community creation.
-- Manual attention-level computation via a scheduled job (staleness + phase + dependency triggers).
+- Manual attention-level computation via a scheduled job (passed dates, unclaimed age and dependencies).
 
 **Explicitly deferred:**
 
@@ -1687,7 +1700,7 @@ Concrete enough to start coding against:
  7. **Task proposal flow** — low-friction create form, review/activate step for coordinators.
  8. **Task detail view: notes section** — comment thread, editable wiki block, and resource link list, visually separated from the goal/description area.
  9. **Settings screen** — define branches, tiers, cycle/phase structure per Community (a form is enough; it doesn't need wizard polish yet).
-10. **Attention-level job** — scheduled recomputation of staleness/phase/dependency flags.
+10. **Attention-level job** — scheduled recomputation of flags from passed dates, unclaimed age and dependencies.
 
 Everything else in the full spec (automated kickoff sequencing, browse mode, modules, notifications, matching automation) builds on top of this once the core loop is proven with real use.
 

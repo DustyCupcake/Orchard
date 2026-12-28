@@ -206,8 +206,8 @@ describe("the attention job leaves a closed event's tasks alone", () => {
     const { alice, branch } = await createFixtures();
     const event = await insertEvent(alice.communityId, "Last season");
     await markClosed(event.id);
-    const stale = await insertTask(alice.communityId, branch.id, alice.id, { createdAt: daysAgo(20), cycleId: event.id });
-    const staleOpen = await insertTask(alice.communityId, branch.id, alice.id, { createdAt: daysAgo(20) });
+    const stale = await insertTask(alice.communityId, branch.id, alice.id, { statusChangedAt: daysAgo(20), cycleId: event.id });
+    const staleOpen = await insertTask(alice.communityId, branch.id, alice.id, { statusChangedAt: daysAgo(20) });
 
     await recomputeAttentionLevels();
     const [closedRow] = await db.select().from(task).where(eq(task.id, stale.id));

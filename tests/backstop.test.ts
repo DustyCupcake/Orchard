@@ -290,7 +290,7 @@ describe("backstop hard-flag notification (D7)", () => {
     const criticalTask = await insertTask(testCommunity.id, branch.id, alice.id, {
       cycleId: newCycle.id,
       critical: true,
-      createdAt: daysAgo(20),
+      statusChangedAt: daysAgo(20),
     });
 
     await recomputeAttentionLevels();
@@ -321,7 +321,7 @@ describe("backstop hard-flag notification (D7)", () => {
     await insertTask(testCommunity.id, branch.id, alice.id, {
       cycleId: newCycle.id,
       critical: true,
-      createdAt: daysAgo(20),
+      statusChangedAt: daysAgo(20),
     });
     await recomputeAttentionLevels();
 
@@ -341,7 +341,7 @@ describe("backstop hard-flag notification (D7)", () => {
     await insertTask(testCommunity.id, branch.id, alice.id, {
       cycleId: newCycle.id,
       critical: true,
-      createdAt: daysAgo(20),
+      statusChangedAt: daysAgo(20),
     });
 
     await recomputeAttentionLevels();

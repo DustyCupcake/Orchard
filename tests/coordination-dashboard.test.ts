@@ -366,7 +366,9 @@ describe("listCoordinationResponseQueue", () => {
 describe("isSelfAssignWorthAskingAbout", () => {
   it("asks about an unclaimed or a flagged task, and nothing else", () => {
     expect(isSelfAssignWorthAskingAbout({ status: "unclaimed", attentionLevel: "ok" })).toBe(true);
-    expect(isSelfAssignWorthAskingAbout({ status: "claimed", attentionLevel: "soft" })).toBe(true);
+    expect(isSelfAssignWorthAskingAbout({ status: "claimed", attentionLevel: "hard" })).toBe(true);
+    // Only its holders know about a soft flag, so asking would give it away.
+    expect(isSelfAssignWorthAskingAbout({ status: "claimed", attentionLevel: "soft" })).toBe(false);
     expect(isSelfAssignWorthAskingAbout({ status: "claimed", attentionLevel: "ok" })).toBe(false);
     expect(isSelfAssignWorthAskingAbout({ status: "done", attentionLevel: "ok" })).toBe(false);
   });

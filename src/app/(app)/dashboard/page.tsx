@@ -6,6 +6,7 @@ import { getDayLabeler } from "@/lib/day-labeler";
 import AccompanimentCard from "./AccompanimentCard";
 import AccompanyInvitations from "./AccompanyInvitations";
 import CheckInsDue from "./CheckInsDue";
+import ComingUp from "./ComingUp";
 import CompanionRequests from "./CompanionRequests";
 import GettingStartedCard from "./GettingStartedCard";
 import { getGettingStarted } from "@/lib/getting-started";
@@ -16,7 +17,8 @@ import { getViewingContext } from "@/lib/view-as";
 import { getCommunitySnapshot, getPersonalFeed } from "@/lib/dashboard";
 import { resolveDefaultScopeSegment, resolveViewScopeFromSegment } from "@/lib/cycles";
 import { listOutstandingRequiredQuestions } from "@/lib/profile-questions";
-import { ATTENTION_STYLES } from "@/lib/format";
+import { attentionReasonText } from "@/lib/attention/compute";
+import { attentionLabel } from "@/lib/format";
 import { Tag, type Tone, ATTENTION_TONE, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 import { EventComingRibbon, EventParticipationCards } from "@/components/EventParticipation";
 import { decideTierRequestAction, declareEventStatusAction } from "./actions";
@@ -459,6 +461,8 @@ export default async function DashboardPage({
 
       <CheckInsDue viewing={viewing} />
 
+      <ComingUp viewing={viewing} />
+
       <AccompanyInvitations viewing={viewing} />
 
       <AccompanimentCard viewing={viewing} />
@@ -627,11 +631,14 @@ export default async function DashboardPage({
                 key={t.id}
                 href={`/tasks/${t.id}`}
                 title={t.title}
-                meta={t.branchName}
+                meta={
+                  attentionReasonText(t, (date) => labeler.label(date, { cycleId: t.cycleId, phaseId: t.phaseId }).visible) ??
+                  t.branchName
+                }
                 tag={
-                  ATTENTION_STYLES[t.attentionLevel] && (
+                  attentionLabel(t.attentionLevel, t.status) && (
                     <Tag tone={ATTENTION_TONE[t.attentionLevel] ?? "neutral"}>
-                      {ATTENTION_STYLES[t.attentionLevel].label}
+                      {attentionLabel(t.attentionLevel, t.status)}
                     </Tag>
                   )
                 }

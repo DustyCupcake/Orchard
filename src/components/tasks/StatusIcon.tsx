@@ -7,11 +7,12 @@ import {
   CheckCircleIcon,
   MegaphoneIcon,
 } from "@phosphor-icons/react/dist/ssr";
+import { attentionLabel } from "@/lib/format";
 
 // Task UI grammar (docs/design_handoff_conventions/README.md): one icon,
 // two channels — shape = lifecycle status, color = attention level.
 // Escalated overrides the shape (a manual coordinator push is a
-// different kind of thing from automatic staleness).
+// different kind of thing from a computed flag).
 //
 // Only render this where tasks of MIXED status appear together
 // (dashboard, contribution, coverage groups, search). On kanban the
@@ -38,12 +39,6 @@ const STATUS_LABEL: Record<string, string> = {
   done: "Done",
 };
 
-const ATTENTION_LABEL: Record<string, string> = {
-  soft: "needs attention",
-  hard: "stale",
-  escalated: "escalated",
-};
-
 export default function StatusIcon({
   status,
   attentionLevel = "ok",
@@ -65,9 +60,8 @@ export default function StatusIcon({
       : attentionLevel === "ok" && status === "claimed"
         ? "text-[var(--accent-1)]"
         : (COLOR[attentionLevel] ?? COLOR.ok);
-  const label = escalated
-    ? "Escalated"
-    : `${STATUS_LABEL[status] ?? status}${ATTENTION_LABEL[attentionLevel] ? ` — ${ATTENTION_LABEL[attentionLevel]}` : ""}`;
+  const flag = attentionLabel(attentionLevel, status);
+  const label = escalated ? "Escalated" : `${STATUS_LABEL[status] ?? status}${flag ? ` — ${flag}` : ""}`;
 
   return (
     <span className={`inline-flex items-center gap-1 ${color}`} title={label} aria-label={label} role="img">

@@ -131,7 +131,16 @@ describe("getPersonalFeed", () => {
 
     const feed = await getPersonalFeed(alice);
     expect(feed.flaggedHeldTasks).toEqual([
-      { id: t.id, title: t.title, branchName: branch.name, attentionLevel: "soft" },
+      {
+        id: t.id,
+        title: t.title,
+        branchName: branch.name,
+        status: "claimed",
+        cycleId: null,
+        phaseId: null,
+        attentionLevel: "soft",
+        attentionReason: null,
+      },
     ]);
   });
 

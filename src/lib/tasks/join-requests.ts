@@ -1,3 +1,4 @@
+import { isPrivateToHolders } from "../attention/compute";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, type DbOrTx, type Tx } from "@/db";
@@ -22,7 +23,9 @@ import { holdsGrants } from "../grant-pause";
 // properties of the task, while "does this actor coordinate it" is a
 // separate authority check each caller already has.
 export function isSelfAssignWorthAskingAbout(task: { status: string; attentionLevel: string }) {
-  return task.status === "unclaimed" || task.attentionLevel !== "ok";
+  // A flag only its holders have been told about isn't one to anybody else, so
+  // it mustn't be given away by asking.
+  return task.status === "unclaimed" || (task.attentionLevel !== "ok" && !isPrivateToHolders(task));
 }
 
 type Member = typeof memberTable.$inferSelect;

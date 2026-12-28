@@ -1,8 +1,9 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { notInClosedEvent } from "../cycles/open-filter";
-import { community, phase, task, taskAssignment, taskDependency } from "@/db/schema";
-import { computeAttentionLevel } from "./compute";
+import { community, task, taskAssignment, taskDependency } from "@/db/schema";
+import { computeAttention, type AttentionReason } from "./compute";
+import { loadTaskDates } from "./task-dates";
 import { logEngagementEvent } from "../engagement";
 import { notifyBackstopOfHardFlag } from "../backstop";
 
@@ -12,8 +13,15 @@ import { notifyBackstopOfHardFlag } from "../backstop";
 // verification, from POST /api/attention/recompute. A closed event's
 // tasks are left out: closing locks the event, so their flags stay as
 // they were at the close, and nobody is told (or logged as ignoring a
-// nudge) about work that can no longer be done.
-export async function recomputeAttentionLevels(): Promise<{ checked: number; updated: number }> {
+// nudge) about work that can no longer be done. An escalated task is left
+// out too: a coordinator put it there, so it stays until it is de-escalated
+// or a lifecycle transition clears it.
+//
+// `taskIds` narrows the run to those tasks, for an action whose answer
+// should show at once rather than at the next tick.
+export async function recomputeAttentionLevels(
+  options: { taskIds?: string[] } = {},
+): Promise<{ checked: number; updated: number }> {
   const communities = await db.select().from(community);
   const communityById = new Map(communities.map((c) => [c.id, c]));
 
@@ -25,17 +33,22 @@ export async function recomputeAttentionLevels(): Promise<{ checked: number; upd
       title: task.title,
       status: task.status,
       critical: task.critical,
-      createdAt: task.createdAt,
+      phaseId: task.phaseId,
+      browsePeriodEnd: task.browsePeriodEnd,
       statusChangedAt: task.statusChangedAt,
       nextCheckinAt: task.nextCheckinAt,
       attentionLevel: task.attentionLevel,
-      // date columns come back as "YYYY-MM-DD" strings in Drizzle by
-      // default (unlike timestamp columns, which are real Dates).
-      phaseEndDate: phase.endDate,
+      attentionReason: task.attentionReason,
     })
     .from(task)
-    .leftJoin(phase, eq(task.phaseId, phase.id))
-    .where(and(ne(task.status, "done"), notInClosedEvent(task.cycleId)));
+    .where(
+      and(
+        ne(task.status, "done"),
+        ne(task.attentionLevel, "escalated"),
+        notInClosedEvent(task.cycleId),
+        options.taskIds ? inArray(task.id, options.taskIds) : undefined,
+      ),
+    );
 
   if (tasks.length === 0) {
     return { checked: 0, updated: 0 };
@@ -55,6 +68,8 @@ export async function recomputeAttentionLevels(): Promise<{ checked: number; upd
     depRows.filter((d) => d.dependsOnStatus !== "done").map((d) => d.taskId),
   );
 
+  const datesByTask = await loadTaskDates(tasks);
+
   const now = new Date();
   let updated = 0;
 
@@ -62,33 +77,43 @@ export async function recomputeAttentionLevels(): Promise<{ checked: number; upd
     const communityRow = communityById.get(t.communityId);
     if (!communityRow) continue; // orphaned row, shouldn't happen
 
-    const level = computeAttentionLevel(
+    const dates = datesByTask.get(t.id)!;
+    const { level, reason } = computeAttention(
       {
         status: t.status,
         critical: t.critical,
-        createdAt: t.createdAt,
         statusChangedAt: t.statusChangedAt,
+        browsePeriodEnd: t.browsePeriodEnd,
         nextCheckinAt: t.nextCheckinAt,
         unblocked: !blockedTaskIds.has(t.id),
-        phaseEndDate:
-          communityRow.phasesEnabled && t.phaseEndDate ? new Date(t.phaseEndDate) : null,
+        due: dates.due,
+        phaseStart: dates.phaseStart,
       },
       { softDays: communityRow.stalenessSoftDays, hardDays: communityRow.stalenessHardDays },
       now,
     );
 
-    if (level !== t.attentionLevel) {
-      await db.update(task).set({ attentionLevel: level }).where(eq(task.id, t.id));
+    const levelChanged = level !== t.attentionLevel;
+    if (levelChanged || !sameReason(reason, t.attentionReason)) {
+      // Not over an escalation made since the read above.
+      const written = await db
+        .update(task)
+        .set({ attentionLevel: level, attentionReason: reason })
+        .where(and(eq(task.id, t.id), ne(task.attentionLevel, "escalated")))
+        .returning({ id: task.id });
+      if (written.length === 0) continue;
       updated++;
+      // The same flag with a different reason is not a new event for anybody.
+      if (!levelChanged) continue;
 
       // D7 (docs/plans/archive/cycle-scope-remediation-plan.md §4.7) — the only
-      // backstop notification: a critical task's hard-flag transition
+      // backstop notification: an unclaimed critical task's hard-flag transition
       // tells the scope's backstop it happened. The scope is the task's
       // own placement (§2.1); a cycle-less critical resolves to the
       // community/evergreen backstop. Nobody is told on browse-close —
       // that's visible on the backstop's duty view and the board
       // "Backstop: {name}" marker.
-      if (t.critical && level === "hard") {
+      if (t.critical && t.status === "unclaimed" && level === "hard") {
         await notifyBackstopOfHardFlag({
           communityId: t.communityId,
           cycleId: t.cycleId,
@@ -101,8 +126,8 @@ export async function recomputeAttentionLevels(): Promise<{ checked: number; upd
       // see docs/spec.md's Owner-set nudges and
       // docs/plans/development-plan.md's Phase 52. Only the exact transition
       // into hard for a still-Waiting task counts as "the nudge got
-      // ignored" — a soft→hard flip from ordinary staleness or a
-      // passed phase end date is a different trigger entirely, not
+      // ignored" — a soft→hard flip from a passed
+      // date is a different trigger entirely, not
       // logged here. nextCheckinAt/waitingNote are task-level, not
       // per-holder, so every current real (non-shadow) co-holder is
       // collectively answerable for it — logged for each.
@@ -119,4 +144,12 @@ export async function recomputeAttentionLevels(): Promise<{ checked: number; upd
   }
 
   return { checked: tasks.length, updated };
+}
+
+// Field by field: jsonb doesn't keep the order the keys were written in.
+function sameReason(a: AttentionReason | null, b: AttentionReason | null): boolean {
+  if (!a || !b) return a === b;
+  const left = Object.entries(a);
+  const right = new Map(Object.entries(b));
+  return left.length === right.size && left.every(([key, value]) => right.get(key) === value);
 }

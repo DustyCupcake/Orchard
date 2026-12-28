@@ -557,7 +557,7 @@ export async function setupDefaultsReview(communityId: string): Promise<SetupDef
     },
     {
       key: "staleness",
-      label: "When a quiet task is flagged",
+      label: "When a task nobody has taken is flagged",
       value: `After ${days(row.stalenessSoftDays)}, and again after ${days(row.stalenessHardDays)}`,
       // No Settings screen edits these two yet.
       href: null,

@@ -16,6 +16,7 @@ import { phase } from "./phase";
 import { agentToken } from "./agent";
 import { member } from "./member";
 import { schedulingPoll } from "./scheduling-poll";
+import type { AttentionReason } from "../../lib/attention/compute";
 
 export const taskEffortEnum = pgEnum("task_effort", ["one_off", "ongoing", "owns_a_thing"]);
 export const taskStatusEnum = pgEnum("task_status", ["unclaimed", "claimed", "waiting", "done"]);
@@ -90,10 +91,14 @@ export const task = pgTable("task", {
   sourcePollId: uuid("source_poll_id").references(() => schedulingPoll.id),
   sourcePollRole: taskSourcePollRoleEnum("source_poll_role"),
   attentionLevel: taskAttentionLevelEnum("attention_level").notNull().default("ok"),
+  // Why, for a level the job computed (docs/plans/task-flagging-plan.md F2).
+  // Read it only through attentionReasonText: it is left behind when a
+  // lifecycle transition clears the level.
+  attentionReason: jsonb("attention_reason").$type<AttentionReason>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   // Set on every lifecycle transition (claim/release/park/resume/finish)
-  // — the "days inactive" clock for a claimed task's staleness. Added in
-  // Phase 10 specifically so the attention-level job has something to
-  // measure; Phase 1 didn't anticipate needing it.
+  // — for an unclaimed task, when it last became available, which is what its
+  // age is counted from; for a held one, the start of the grace its holder
+  // gets once a date has passed (src/lib/attention/compute.ts).
   statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
 });

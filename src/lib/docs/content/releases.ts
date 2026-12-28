@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "Tasks are flagged for a reason, not for being quiet",
+    summary: "A task you hold is no longer flagged just because time has passed. Every flag now says why it's there.",
+    points: [
+      "A task you hold is flagged when its date has passed: its own deadline, or else the end of its phase or event.",
+      "\"Still on it\" is gone. Mark the task done, or set a new date and you won't be asked about the old one again.",
+      "Only the people on the task see the flag for the first week, unless the task is critical.",
+      "Dates in the next week show under Coming up on your Dashboard.",
+      "A task nobody has taken isn't flagged months before its phase starts.",
+      "Coordinators can sort tasks by last activity.",
+    ],
+    source: "Tasks are flagged for a reason, not for their age (task flagging, A)",
+  },
+  {
+    date: "2026-12-28",
     title: "Emails look like the community",
     summary: "Every email now arrives with the community's logo, colours and buttons, instead of as plain text.",
     points: [

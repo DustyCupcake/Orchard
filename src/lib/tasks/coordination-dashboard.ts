@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
   branch,
@@ -8,12 +8,17 @@ import {
   member,
   task,
   taskAssignment,
+  taskComment,
   taskJoinRequest,
+  taskMilestone,
   taskNomination,
+  taskResource,
   taskSuggestion,
   taskSignal,
+  taskWikiRevision,
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { visibleAttention, type AttentionReason } from "../attention/compute";
 import { listCoordinationScopeIds } from "../coordination";
 import { notInClosedEvent } from "../cycles/open-filter";
 import { confirmationStatus, effectiveConfirmationMonths, confirmationDueAt, type ConfirmationStatus } from "./confirmation";
@@ -71,6 +76,7 @@ export interface CoordinationScopeTask {
   title: string;
   status: CoordinationTaskStatus;
   attentionLevel: CoordinationAttentionLevel;
+  attentionReason: AttentionReason | null;
   critical: boolean;
   capacity: number | null;
   holderCount: number;
@@ -82,6 +88,9 @@ export interface CoordinationScopeTask {
   nextCheckinAt: Date | null;
   waitingNote: string | null;
   statusChangedAt: Date;
+  phaseId: string | null;
+  /** The last sign of life on it: a status change, comment, note, resource or completed milestone. */
+  lastActivityAt: Date;
   /** People with a reason to be asked about this task, each with their reasons (docs/plans/accompaniment-plan.md §3.4). */
   suggested: SuggestedPerson[];
 }
@@ -116,6 +125,7 @@ export async function listCoordinationScopeTasks(actor: Member, viewCycleIds: st
       title: task.title,
       status: task.status,
       attentionLevel: task.attentionLevel,
+      attentionReason: task.attentionReason,
       critical: task.critical,
       capacity: task.capacity,
       branchId: task.branchId,
@@ -125,6 +135,7 @@ export async function listCoordinationScopeTasks(actor: Member, viewCycleIds: st
       nextCheckinAt: task.nextCheckinAt,
       waitingNote: task.waitingNote,
       statusChangedAt: task.statusChangedAt,
+      phaseId: task.phaseId,
     })
     .from(task)
     .innerJoin(branch, eq(task.branchId, branch.id))
@@ -132,7 +143,11 @@ export async function listCoordinationScopeTasks(actor: Member, viewCycleIds: st
     .where(and(eq(task.communityId, actor.communityId), condition))
     .orderBy(asc(task.title));
 
-  const tasks: CoordinationScopeTask[] = rows.length === 0 ? [] : await withHoldersAndSuggestions(rows);
+  // This is the view over other people's tasks, so a flag still private to its
+  // holders is left out here even for a coordinator who is one of them: their
+  // own Dashboard has it.
+  const visible = rows.map((r) => visibleAttention(r, false));
+  const tasks: CoordinationScopeTask[] = rows.length === 0 ? [] : await withLastActivity(await withHoldersAndSuggestions(visible));
 
   return { tasks, counts: countCoordinationTasks(tasks) };
 }
@@ -180,6 +195,49 @@ async function withHoldersAndSuggestions<Row extends { id: string }>(
     holderNames: byTask.get(r.id) ?? [],
     suggested: suggestions.get(r.id) ?? [],
   }));
+}
+
+// A held task with no date is never flagged, so this is how a coordinator finds
+// one that has drifted: a plain fact to sort by, which asks nothing of the holder
+// (docs/plans/task-flagging-plan.md F13).
+async function withLastActivity<Row extends { id: string; statusChangedAt: Date }>(
+  rows: Row[],
+): Promise<(Row & { lastActivityAt: Date })[]> {
+  const ids = rows.map((r) => r.id);
+  const latest = await Promise.all([
+    db
+      .select({ taskId: taskComment.taskId, at: max(taskComment.createdAt) })
+      .from(taskComment)
+      .where(inArray(taskComment.taskId, ids))
+      .groupBy(taskComment.taskId),
+    db
+      .select({ taskId: taskWikiRevision.taskId, at: max(taskWikiRevision.editedAt) })
+      .from(taskWikiRevision)
+      .where(inArray(taskWikiRevision.taskId, ids))
+      .groupBy(taskWikiRevision.taskId),
+    db
+      .select({ taskId: taskResource.taskId, at: max(taskResource.createdAt) })
+      .from(taskResource)
+      .where(inArray(taskResource.taskId, ids))
+      .groupBy(taskResource.taskId),
+    db
+      .select({ taskId: taskMilestone.taskId, at: max(taskMilestone.completedAt) })
+      .from(taskMilestone)
+      .where(inArray(taskMilestone.taskId, ids))
+      .groupBy(taskMilestone.taskId),
+  ]);
+  const byTask = new Map(rows.map((r) => [r.id, r.statusChangedAt]));
+  for (const { taskId, at } of latest.flat()) {
+    if (at && at > byTask.get(taskId)!) byTask.set(taskId, at);
+  }
+  return rows.map((r) => ({ ...r, lastActivityAt: byTask.get(r.id)! }));
+}
+
+/** Open tasks, the longest without a sign of life first. */
+export function quietestFirst(tasks: CoordinationScopeTask[]): CoordinationScopeTask[] {
+  return tasks
+    .filter((t) => t.status !== "done")
+    .sort((a, b) => a.lastActivityAt.getTime() - b.lastActivityAt.getTime() || a.title.localeCompare(b.title));
 }
 
 export function countCoordinationTasks(tasks: CoordinationScopeTask[]): CoordinationTaskCounts {

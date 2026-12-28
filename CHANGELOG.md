@@ -8,6 +8,27 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Tasks are flagged for a reason, not for their age (task flagging, A)
+
+Slice A of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0159** adds `task.attention_reason`.
+
+- **A held task is flagged only when a date has passed**: its confirmed, unmet deadline, else its phase's end, else its event's end (`src/lib/attention/task-dates.ts`). With no date it is never flagged. The first run after the upgrade clears the old age flags.
+- **Every flag stores its reason**, shown on the board card, the task page, the Dashboard and the Coordination page.
+- **Soft flags on held tasks are private to the holders.** `listTasks` and `getTask` apply this per reader, so the board, its filters and the agent tools follow; the Coordination page and branch health leave them out. They turn hard, and public, after the soft threshold.
+- **"Still on it" (`checkInTask`) is gone.** The holder marks the task done, sets a new date (`setTaskDeadline`, kept as the deadline milestone), parks or releases it.
+- **An unclaimed task's age runs from when it last became available**, not from when it was made, and a dated phase holds the flag back until 14 days before it starts.
+- **"Coming up"** on the Dashboard, and **last activity** on the Coordination page, sortable.
+
+Bugs fixed:
+- The job overwrote a coordinator's escalation within five minutes. It now leaves escalated tasks alone.
+- A task was overdue from the start of its phase's last day, in UTC. A date is now over when the day ends on the event's clock.
+- The backstop was told "no one is on it" about critical tasks somebody held.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings), `next build` and the full suite pass, on Node 22 on the host.
+- `tests/attention-compute.test.ts` covers the rules; `tests/attention-job.test.ts` the dates, the event's clock, escalation, privacy, the new date, coming up and last activity.
+- In a browser against a seeded database, as a holder and as a coordinator. **Not yet run against a copy of live data.**
+
 ## Emails in the community's look (community voice, E2)
 
 Step E2 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§3.2, §3.4), built on main. No migration.

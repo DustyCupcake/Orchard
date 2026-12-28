@@ -14,7 +14,6 @@ import {
   addTaskDependency,
   addWikiRevision,
   addWikiRevisionInput,
-  checkInTask,
   claimAsShadow,
   claimOrRequestToJoin,
   confirmContinuing,
@@ -24,6 +23,7 @@ import {
   resumeHolderGrants,
   withdrawObjection,
   confirmTaskMilestone,
+  setTaskDeadline,
   setTaskMilestoneDone,
   createRequirement,
   createRequirementInput,
@@ -915,13 +915,14 @@ export async function deescalateTaskAction(formData: FormData) {
   revalidatePath("/escalation");
 }
 
-export async function checkInTaskAction(formData: FormData) {
+// "It carries on": the answer to a passed date, in place of a button that only
+// put the question off (docs/plans/task-flagging-plan.md F11).
+export async function setTaskDeadlineAction(formData: FormData) {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
-  const note = String(formData.get("note") ?? "").trim() || undefined;
 
   try {
-    await checkInTask(actor, taskId, note);
+    await setTaskDeadline(actor, taskId, String(formData.get("date") ?? ""));
   } catch (err) {
     redirectWithError(taskId, err);
   }
