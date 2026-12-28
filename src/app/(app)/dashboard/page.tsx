@@ -159,6 +159,19 @@ async function ModuleNeedsActionSections({
         </FeedSection>
       )}
 
+      {pick(feed.declinesToTell).length > 0 && (
+        <FeedSection title="Declined, and not told yet" shared={shared}>
+          {pick(feed.declinesToTell).map((d) => (
+            <FeedRow
+              key={d.id}
+              href={`/recruitment/declined/${d.id}`}
+              title={`${d.name} — declined ${clock.date(d.declinedAt)}`}
+              tag={<Tag tone="warning">Tell them</Tag>}
+            />
+          ))}
+        </FeedSection>
+      )}
+
       {pick(feed.mediationNeedsAction).length > 0 && (
         <FeedSection title="Someone raised a concern about a join — it's yours to talk through" shared={shared}>
           {pick(feed.mediationNeedsAction).map((m) => (
@@ -364,6 +377,7 @@ export default async function DashboardPage({
   // section can be suppressed when there is nothing at all.
   const hasSharedModuleNeedsAction =
     feed.recruitmentNeedsAction.shared.length > 0 ||
+    feed.declinesToTell.shared.length > 0 ||
     feed.mediationNeedsAction.shared.length > 0 ||
     feed.budgetNeedsAction.shared.length > 0 ||
     feed.eventSchedulingNeedsAction.shared.length > 0 ||
@@ -379,6 +393,7 @@ export default async function DashboardPage({
     feed.flaggedHeldTasks.length > 0 ||
     feed.emergencyAccessActivity.length > 0 ||
     feed.recruitmentNeedsAction.personal.length > 0 ||
+    feed.declinesToTell.personal.length > 0 ||
     feed.mediationNeedsAction.personal.length > 0 ||
     feed.placementInvites.length > 0 ||
     feed.myLinkedPendingPlacements.length > 0 ||

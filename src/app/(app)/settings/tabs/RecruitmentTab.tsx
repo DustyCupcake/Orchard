@@ -6,7 +6,8 @@ import { policyOf } from "@/lib/recruitment/evaluations";
 import { describeDecisionPolicy } from "@/lib/recruitment/decision-policy";
 import { CHECK_IN_ANCHOR_LABEL, CHECK_IN_ANCHORS } from "@/lib/accompaniment-check-ins";
 import { INPUT } from "@/components/ui/kit";
-import { SelectField, SettingsGroup, SettingsPanel, SettingsSection, TextAreaField, TextField, ToggleField } from "../ui";
+import { ContentEditor } from "@/components/content/ContentEditor";
+import { SelectField, SettingsGroup, SettingsPanel, SettingsSection, TextField, ToggleField } from "../ui";
 import {
   saveAdmissionLanesAction,
   updateRecruitmentApplicationAction,
@@ -154,7 +155,7 @@ export default async function RecruitmentTab({
           action={updateRecruitmentApplicationAction}
           submitLabel="Save application settings"
           title={relevance.anyApplication ? "Form, readers and words" : "Readers and words"}
-          stateLabel="Which form applicants fill in, and whether a decline draft is written"
+          stateLabel="Which form applicants fill in, and where a decline message starts"
           state={
             <>
               {relevance.anyApplication &&
@@ -162,9 +163,8 @@ export default async function RecruitmentTab({
                   ? `Applicants fill in "${activeForms.find((f) => f.id === community.recruitmentApplicationFormId)!.title}". `
                   : "No application form chosen. ")}
               {community.recruitmentRejectionTemplate?.trim()
-                ? "a decline draft exists"
-                : "no decline draft written"}
-              .
+                ? "A decline starts from the community's own words."
+                : "A decline starts from a short plain message."}
             </>
           }
           description={relevance.anyApplication ? "Which form, who reads it, and what the decline starts from." : "Who reports, and what the decline starts from."}
@@ -182,12 +182,14 @@ export default async function RecruitmentTab({
               hint="This is what renders at the public /apply page, and what any lane asking for a form asks with. An event can point at a different form of its own."
             />
           )}
-          <TextAreaField
-            label="Starting point for a decline"
+          <ContentEditor
+            field="decline.body"
             name="recruitmentRejectionTemplate"
+            label="Starting point for a decline"
             defaultValue={community.recruitmentRejectionTemplate ?? ""}
-            rows={5}
-            hint="A first draft to argue with, shown to whoever is about to send the decline. Never sent automatically."
+            rows={6}
+            sampleValues={{ community: community.name }}
+            hint="Where the message to a declined person starts, for whoever tells them to change as they see fit. Never sent automatically. Empty starts from a short plain one."
           />
         </SettingsGroup>
 

@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1's first half built 2026-12-24** on main (migration 0157): the composer, for messages and invitations; the decline message is next (§7). Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -99,7 +99,7 @@ The feedback report goes to whoever runs the deployment, not to the community's 
 | `/messages`: branch, task holders, arrival window, event roster | coordinators, holders, event initiators | members | none | "From {sender name}:" then the body, from `SMTP_FROM` |
 | `/messages`: community announcement | holders of `announcements` | every member | none | the same |
 | `/members/invite` | administrators | people the community already knows | `{name}`, `{sender}`, `{community}`, `{link}` | the merged text as written, from `SMTP_FROM` |
-| Settings → Recruitment: the rejection template | recruitment holders | nobody: it is **shown** to whoever records a decline, to copy | none | **nothing is sent.** A declined applicant hears from someone's own mailbox, or not at all |
+| Settings → Recruitment: the rejection template | recruitment holders | nobody: it is **shown** to whoever records a decline, to copy | none | **nothing is sent.** A declined applicant hears from someone's own mailbox, or not at all *(C1, 2026-12-28: now the decline message's starting text, sent by the community)* |
 | Push titles and bodies | each caller, in code | members | — | the app's notification, named after the community by the manifest; the lock-screen fallback reads "Open **Orchard** to see what." |
 
 ### 1.3 What is inconsistent
@@ -936,4 +936,29 @@ second.
 - **Both forms** show only the latest outcome, so a test that follows a refused send clears the refusal.
 - **Left for the second commit:** the decline message (the rejection template as its default text), and where to send
   it from when a decline was settled by a quiet check rather than by a person.
+
+## C1 as built: the decline message (2026-12-28)
+
+The second of C1's commits. Migration 0158.
+
+- **Where it is sent from (decided 2026-12-25).** Most declines settle by themselves (a decision rule, a wider
+  discussion running out, a quiet community check), so nobody is at a keyboard when it happens, and "offered when a
+  decline is recorded" can't mean a prompt at that moment. Instead every declined person is owed a word: an untold
+  decline sits on the joining holders' to-do list (the dashboard's "Declined, and not told yet", counted in the
+  badge) until one of them tells them. Nothing is ever sent automatically.
+- **The screen** is `/recruitment/declined/[id]`: the composer with the `decline.subject` and `decline.body` fields
+  (`{name}`, `{community}`, and `{page_link}`, the person's own page, in the body), starting from the rejection
+  template or a short plain default; the email previewed in its frame; Send, "Send me a test" (a sample page link,
+  since the real one is the person's credential), and "Mark them as told" for someone told in person, which sends
+  nothing. Once told, the screen shows who told them, when, and the text as they read it.
+- **Reached from** the to-do list, a new "Declined" list on the Recruitment page (every decline, whichever way it was
+  settled, the untold first), and the declined application on Applications, which used to show the template in a
+  fold to copy.
+- **The kind** `admission_declined`: transactional, from the community, signed, footer "because you asked to join".
+- **Stored on the arrival** (0158): `decline_told` (`sent`, `handled`, or `before` for the declines that predate the
+  message, backfilled so they aren't anybody's to-do), who and when, and the text as written, placeholders unmerged
+  (§5.3). The send claims the decline first, so two holders can't both send one; if the mail isn't configured or
+  fails, the claim is undone and it stays on the list.
+- **The template** in Settings → Recruitment is written in the shared editor with the same placeholders, and refused
+  on save if the message couldn't be sent as it stands.
 

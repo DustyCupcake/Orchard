@@ -446,13 +446,12 @@ export default async function ApplicationsPage({
                           </>
                         )}
 
-                        {decision.resolution === "declined" && communityRow.recruitmentRejectionTemplate && (
-                          <details style={{ marginTop: "0.3rem" }}>
-                            <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>Rejection template</summary>
-                            <p style={{ fontSize: "0.85rem", whiteSpace: "pre-wrap" }}>
-                              {communityRow.recruitmentRejectionTemplate}
-                            </p>
-                          </details>
+                        {decision.resolution === "declined" && arrival && (
+                          <p style={{ margin: "0.3rem 0 0", fontSize: "0.85rem" }}>
+                            <Link href={`/recruitment/declined/${arrival.id}`}>
+                              {arrival.declineToldAt ? "They have been told — see how" : "Tell them, as the community"}
+                            </Link>
+                          </p>
                         )}
 
                         {decision.resolution === "accepted" && (

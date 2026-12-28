@@ -67,6 +67,10 @@
     "subject": "Choose times for your interview with Peach Please",
     "text": "Hello Dana,\n\nPeach Please would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:\nhttps://example.org/admission/1\n\nOnce a time suits you and the people who'll be on the call, we'll confirm it and tell you.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
   },
+  "admission_declined": {
+    "subject": "About joining Peach Please",
+    "text": "Hello Dana,\n\nNot this time, and thank you.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."
+  },
   "interview_invited+before": {
     "subject": "Choose times for your interview with Peach Please",
     "text": "Hello Dana,\n\nPeach Please would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed:\nhttps://example.org/admission/1\n\nOnce a time suits you and the people who'll be on the call, we'll confirm it and tell you.\n\nBefore your interview, this may help:\nhttps://example.org/info/before-your-interview\n\n— Peach Please\n\n-- \nSent by Peach Please. You get this because you asked to join Peach Please."

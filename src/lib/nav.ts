@@ -385,6 +385,7 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
     feed.upcomingCheckins.length +
     feed.flaggedHeldTasks.length +
     feed.recruitmentNeedsAction.personal.length +
+    feed.declinesToTell.personal.length +
     feed.placementInvites.length +
     feed.myLinkedPendingPlacements.length +
     feed.placementRevertNotices.length +

@@ -49,6 +49,10 @@ const CASES: Record<string, Case> = {
   admission_accepted: ["admission_accepted", { ...fun, login_link: L("login") }, ["login_link"]],
   "admission_accepted+invited+accompaniment": ["admission_accepted", { ...fun, login_link: L("login") }, ["sign_in_service", "accompaniment"]],
   interview_invited: ["interview_invited", fun],
+  admission_declined: [
+    "admission_declined",
+    { subject: "About joining Peach Please", message: "Hello Dana,\n\nNot this time, and thank you." },
+  ],
   "interview_invited+before": [
     "interview_invited",
     { ...fun, info_note: "Before your interview, this may help:", info_page_link: "/info/before-your-interview" },

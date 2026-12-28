@@ -27,7 +27,7 @@ import type { CategoryKey } from "@/lib/notifications/catalogue";
 
 export type ComposerEnvelope = {
   // Which kind of email carries the text (src/lib/email/kinds.ts).
-  kind: Extract<EmailKindId, "member_message" | "member_invite">;
+  kind: Extract<EmailKindId, "member_message" | "member_invite" | "admission_declined">;
   // The name the email comes from: the community's sender name.
   sender: string;
   communityName: string;

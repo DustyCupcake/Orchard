@@ -615,6 +615,23 @@ Your page says what to do, and lets you do it:
 
 You can stop at any time, without giving a reason.`,
   },
+  {
+    // The community's word to someone it declined (community-voice plan §5.2):
+    // written by whoever tells them, starting from the rejection template, and
+    // signed by the community, so it never comes from someone's own mailbox.
+    id: "admission_declined",
+    label: "Not this time",
+    delivery: "transactional",
+    push: "none",
+    rewritable: false,
+    greets: false,
+    signs: true,
+    from: "community",
+    because: "joining",
+    placeholders: ["subject", "message"],
+    subject: "{subject}",
+    body: "{message}",
+  },
 ] as const satisfies readonly EmailKind[];
 
 export type EmailKindId = (typeof KINDS)[number]["id"];

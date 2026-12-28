@@ -65,6 +65,7 @@ describe("getPersonalFeed", () => {
       upcomingCheckins: [],
       flaggedHeldTasks: [],
       recruitmentNeedsAction: { personal: [], shared: [] },
+      declinesToTell: { personal: [], shared: [] },
       // §2.6's duty item — a standing objection is the *mediation body's*
       // obligation to go and talk to somebody, not the recruitment
       // holder's, so it gets its own feed section rather than being

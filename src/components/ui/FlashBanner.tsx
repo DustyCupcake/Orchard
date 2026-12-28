@@ -20,6 +20,8 @@ export const NOTICE_COPY: Record<string, string> = {
   deleted: "Deleted.",
   sent: "Sent.",
   message_sent: "Sent. It's at the top of the list below.",
+  decline_sent: "Sent. They have been told, and it is off the to-do list.",
+  decline_handled: "Marked as told. Nothing was sent, and it is off the to-do list.",
   done: "Done.",
   invite_resent: "Invitation sent, with a new link.",
   invite_revoked: "Invitation revoked.",

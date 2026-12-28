@@ -8,6 +8,25 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Telling a declined person, as the community (community voice, C1)
+
+The second half of step C1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§5.2), built on main. Migration **0158** adds the decline columns to `admission`.
+
+- **Most declines settle by themselves**, so nothing is sent when one does. Instead an untold decline goes on the joining holders' to-do list ("Declined, and not told yet", counted in the badge) until someone tells them.
+- **`/recruitment/declined/[id]`** is the composer for it:
+  - `decline.subject` and `decline.body`, with `{name}`, `{community}` and `{page_link}`;
+  - it starts from the rejection template, or a short plain default;
+  - Send, "Send me a test" (with a sample page link), and "Mark them as told" for someone told another way, which sends nothing;
+  - once told, it shows who, when and what they read.
+- **Reached from** the to-do list, a new "Declined" list on the Recruitment page (every decline, the untold first), and the declined application on Applications, which no longer shows the template in a fold.
+- **A new kind**, `admission_declined`: transactional, from the community, signed.
+- **Stored on the arrival:** `decline_told` (`sent`, `handled`, or `before` for older declines, backfilled so they aren't on anybody's list), who, when, and the text as written. The send claims the decline first, so it goes once; a mail failure undoes the claim.
+- **The template** in Settings → Recruitment uses the shared editor and is refused on save if it couldn't be sent.
+
+Checked:
+- `tsc` and `next build` are clean, ESLint has only the earlier warnings, and the full suite passes.
+- `tests/decline-message.test.ts` covers the to-do list and who sees it, the starting text, a refused template, the merged send and the stored text, sending once, refused text, mail failures leaving it on the list, marking as told, and the test send. The email fixture gains the new kind.
+
 ## One composer for every message (community voice, C1)
 
 The first half of step C1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§5), built on main. Migration **0157** adds `outbound_message.format`.

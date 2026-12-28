@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { community, dateDisplayModeEnum, membershipModelEnum, objectionOverruleModeEnum, tier } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { checkContent } from "../content";
 import { requireFormAudience } from "../forms";
 import { AppError, NotFoundError } from "../errors";
 import { ANY_NO_MEANS, DISCUSSION_ENDS, IN_WHEN, validateDecisionPolicy } from "../recruitment/decision-policy";
@@ -111,8 +112,8 @@ export const updateCommunityInput = z.object({
   accompanimentCheckIns: checkInsSchema.optional(),
   // Whether an applicant invited by a member is offered the inviter's company at their interview (accompaniment plan §6).
   interviewOfferInviter: z.boolean().optional(),
-  // Null clears it — "surfaced to whoever's about to send an actual
-  // decline, never sent automatically."
+  // Null clears it. The starting text of the decline message, offered to
+  // whoever tells a declined person; never sent automatically.
   recruitmentRejectionTemplate: z.string().nullable().optional(),
   // "Only offered if phases are on" (docs/spec.md's Configuration
   // table) — /settings only renders the checkbox when phasesEnabled is
@@ -185,6 +186,13 @@ export async function updateCommunity(actor: Member, input: UpdateCommunityInput
     if (!effectivePhasesEnabled) {
       throw new AppError("On-site mode requires Phases to be enabled first");
     }
+  }
+
+  // The rejection template is the decline message's starting text
+  // (community-voice plan §5.2), so it is written in that field's syntax and
+  // refused here, at the line, if the message couldn't be sent as it stands.
+  if (input.recruitmentRejectionTemplate?.trim()) {
+    checkContent("decline.body", input.recruitmentRejectionTemplate);
   }
 
   if (input.cycleInitiationTierId) {

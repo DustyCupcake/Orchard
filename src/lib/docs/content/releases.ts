@@ -29,6 +29,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-28",
+    title: "Declined applicants hear from the community",
+    summary:
+      "When someone isn't accepted, the people looking after joining are reminded to tell them, and can send the message here, as the community.",
+    points: [
+      "Someone declined and not yet told shows on your to-do list, and on the Recruitment page.",
+      "Tell them starts from the community's own starting point, set under Settings → Recruitment, and you can change it before sending.",
+      "Told them in person? Mark them as told and nothing is sent.",
+      "Nothing is ever sent automatically.",
+    ],
+    source: "Telling a declined person, as the community (community voice, C1)",
+  },
+  {
     date: "2026-12-24",
     title: "Writing a message shows how it will arrive",
     summary:

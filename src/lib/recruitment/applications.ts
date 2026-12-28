@@ -604,7 +604,12 @@ export async function listApplicationsForEvaluation(actor: Member) {
       // The vouches on this application, shown to everyone evaluating it whether or
       // not the lane's support shortcut is reached (docs/plans/admission-flow.md §2).
       const [arrival] = await db
-        .select({ id: admission.id, supportToken: admission.supportToken, supportShortcutCount: admission.supportShortcutCount })
+        .select({
+          id: admission.id,
+          supportToken: admission.supportToken,
+          supportShortcutCount: admission.supportShortcutCount,
+          declineToldAt: admission.declineToldAt,
+        })
         .from(admission)
         .where(eq(admission.formResponseId, response.id));
       const supports = arrival ? await listSupports(arrival.id) : [];

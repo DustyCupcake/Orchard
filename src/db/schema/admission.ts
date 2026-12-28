@@ -122,6 +122,16 @@ export const admission = pgTable(
     admittedMemberId: uuid("admitted_member_id"),
     declinedAt: timestamp("declined_at", { withTimezone: true }),
     withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    // Whether a declined person has been told, so an untold decline stays on the
+    // joining holders' to-do list (docs/plans/community-voice-plan.md §5.2, step
+    // C1): "sent" is the community's decline message, kept below as written with
+    // its placeholders unmerged (§5.3); "handled" is someone saying they told the
+    // person another way; "before" marks declines from before the message existed.
+    declineToldAt: timestamp("decline_told_at", { withTimezone: true }),
+    declineToldBy: uuid("decline_told_by"),
+    declineTold: text("decline_told", { enum: ["sent", "handled", "before"] }),
+    declineSubject: text("decline_subject"),
+    declineBody: text("decline_body"),
     // §6: capacity is checked at admission, so an approved arrival that
     // finds the event full waits here rather than being declined. A stage
     // docs/spec.md already names and the pipeline has never computed.

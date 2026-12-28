@@ -22,6 +22,7 @@ import {
 } from "@/lib/recruitment";
 import { listPairings, listSharedInterviewOffers } from "@/lib/recruitment/pairs";
 import { listLanes } from "@/lib/recruitment/admission-lanes";
+import { listDeclined } from "@/lib/recruitment/decline-message";
 import { answerSharedInterviewAction, linkArrivalsAction, setAccompanimentOfferAction } from "./actions";
 import { accompanimentOffer, ACCOMPANIMENT_OFFER_MAX } from "@/db/schema";
 import SelectField from "@/components/ui/SelectField";
@@ -160,8 +161,10 @@ export default async function RecruitmentHubPage({
   );
 
   let pipeline = null;
+  let declined: Awaited<ReturnType<typeof listDeclined>> = [];
   if (isHolder) {
     pipeline = await getRecruitmentPipeline(viewing);
+    declined = await listDeclined(viewing);
   }
 
   // §2.6/§5.4's three addition panels, holder-only like the pipeline
@@ -663,6 +666,41 @@ export default async function RecruitmentHubPage({
               .
             </p>
           </section>
+
+          {/* Everyone declined, whichever way it was settled (community-voice
+              plan §5.2): each is owed a word from the community, and the
+              untold come first. */}
+          {declined.length > 0 && (
+            <section className="mt-6">
+              <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Declined</h2>
+              <p className="mt-1 max-w-[620px] text-[length:var(--text-body)] text-[var(--text-muted)]">
+                Nobody is told automatically. Until someone tells them, or says they did, they stay on the to-do list.
+              </p>
+              <ul className="mt-3 flex flex-col gap-2">
+                {declined.map((d) => (
+                  <li key={d.id} className={`${CARD} flex flex-wrap items-center justify-between gap-2`}>
+                    <span className="text-[length:var(--text-body)] text-[var(--text)]">
+                      {d.name}
+                      {d.declinedAt && (
+                        <span className="block text-[length:var(--text-micro)] text-[var(--text-muted)]">
+                          declined {clock.date(d.declinedAt)}
+                        </span>
+                      )}
+                    </span>
+                    {d.declineToldAt ? (
+                      <Link href={`/recruitment/declined/${d.id}`} className="text-[length:var(--text-meta)] text-[var(--accent-1)] hover:underline">
+                        {d.declineTold === "handled" ? "Told another way" : d.declineTold === "before" ? "Before messages" : "Told"}
+                      </Link>
+                    ) : (
+                      <Link href={`/recruitment/declined/${d.id}`} className={BUTTON_SECONDARY}>
+                        Tell them
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {/* §5.4's "the objection state at a glance on the applications
               pipeline". Counts and nothing else: the pipeline is the

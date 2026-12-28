@@ -82,6 +82,25 @@ const SPECS = [
     profile: "message",
     placeholders: [{ key: "writer" }, { key: "community" }],
   },
+  // What a declined person is told (community-voice plan §5.2): written per
+  // person by one of the people looking after joining, starting from the
+  // community's rejection template, which is written in the same field.
+  {
+    key: "decline.subject",
+    label: "the subject",
+    profile: "line",
+    placeholders: [{ key: "name", meaning: "their name" }, { key: "community" }],
+  },
+  {
+    key: "decline.body",
+    label: "the message",
+    profile: "message",
+    placeholders: [
+      { key: "name", meaning: "their name" },
+      { key: "community" },
+      { key: "page_link", meaning: "their own page, which shows where things ended" },
+    ],
+  },
   // The public site (docs/plans/public-site-plan.md §4). Its text is read by
   // anyone on the internet, so it offers only public placeholders.
   {

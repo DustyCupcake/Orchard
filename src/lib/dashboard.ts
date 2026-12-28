@@ -12,6 +12,7 @@ import { listMyCalendarEventInvites } from "./calendar-events";
 import { isModuleEnabled } from "./modules";
 import { getCommunityRow, isRecruitmentTaskHolder, listRecruitmentActionItems } from "./recruitment";
 import { listMediationActionItems } from "./recruitment/mediation";
+import { listDeclinesToTell } from "./recruitment/decline-message";
 import { listCurrentRoundQuestions } from "./input-rounds/rounds";
 import { listMessagesForReading } from "./messages";
 import { listPostCycleFeedbackResponses } from "./forms";
@@ -217,10 +218,13 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
   // own throwing guard) so a non-holder's feed just omits the section
   // rather than needing a try/catch around it.
   const communityRow = await getCommunityRow(actor.communityId);
-  const recruitmentNeedsAction =
-    isModuleEnabled(communityRow, "recruitment") && (await isRecruitmentTaskHolder(actor))
-      ? await listRecruitmentActionItems(actor)
-      : { personal: [], shared: [] };
+  const holdsRecruitment = isModuleEnabled(communityRow, "recruitment") && (await isRecruitmentTaskHolder(actor));
+  const recruitmentNeedsAction = holdsRecruitment
+    ? await listRecruitmentActionItems(actor)
+    : { personal: [], shared: [] };
+  // Declined people nobody has told yet (community-voice plan §5.2, step C1):
+  // the same holders owe them a word, so it sits beside the candidates.
+  const declinesToTell = holdsRecruitment ? await listDeclinesToTell(actor) : { personal: [], shared: [] };
 
   // §2.6's duty item, and the reason the redesign is not just a settings
   // change: a standing objection is the community's *obligation* to talk
@@ -385,6 +389,7 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
     upcomingCheckins,
     flaggedHeldTasks,
     recruitmentNeedsAction,
+    declinesToTell,
     mediationNeedsAction,
     placementInvites,
     myLinkedPendingPlacements,
