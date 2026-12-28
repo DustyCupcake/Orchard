@@ -8,6 +8,22 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Holders are told when something is waiting (task flagging, C)
+
+Slice C, the last of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0161** adds `duty_look.told_at`.
+
+- **New notification category `held_task_waiting`**, in "Holding a duty": email on, push off, as that group is. Two emails, `duty_waiting` and `held_task_flagged`.
+- **Something starts waiting**: one message when a list gains its first item, then none until somebody has looked or answered (`src/lib/attention/notices.ts`, run by the attention job).
+- **The task is flagged**: one message to its holders at the first flag, none when it turns public.
+- **Not told**: whoever sent the item in, a shadow, and anyone about something from before the upgrade.
+- Requests to join and new applications aren't announced again: they have notifications already. Past shifts are only in the flag's message.
+- The job now writes a level only over the one it read, so two overlapping runs can't both notify.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings), `next build` and the full suite pass, on Node 22 on the host.
+- `tests/attention-notices.test.ts` runs the job with the mailer mocked: one message per list, again after a look or an answer, later holders, shadows, overlapping runs, and silence about the backlog at the upgrade.
+- In a browser on a seeded database: the category and its defaults on Profile → Notifications, and opening the programme resets the marker. **No real email or push was sent, and it hasn't run on a copy of live data.**
+
 ## Ignored duties flag the task they come with (task flagging, B)
 
 Slice B of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0160** adds `duty_look`, `community.duties_counted_from` and `placement.pending_since`.

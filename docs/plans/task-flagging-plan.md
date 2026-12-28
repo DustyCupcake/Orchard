@@ -1,6 +1,6 @@
 # Flag a task for a reason, not for its age
 
-**Status:** slices A (migration 0159) and B (0160) built 2026-12-28; C not started. Replaces the staleness trigger for *held* tasks in
+**Status:** built 2026-12-28: slices A (migration 0159), B (0160) and C (0161). Replaces the staleness trigger for *held* tasks in
 `docs/spec.md`'s "Lifecycle & attention"; the parked-task check-in and the dependency exemption survive.
 
 > "When there is a task with no immediate need for input and no to-dos and no upcoming milestone, I don't
@@ -106,6 +106,15 @@ step above is a second and last message.
   reason.
 - Who looked isn't stored, only when.
 
+**Settled while building C.**
+
+- Both messages are one category, `held_task_waiting`: email on, push off, the default of the "Holding a
+  duty" group. A push default would also have broken "just the essentials" being what a new member has.
+- Only the four lists and budget entries are announced when they start. Join requests and applications are
+  announced already, and a shift that just ended is usually marked by the people on it.
+- The second message covers every private flag, dates and check-ins too, not only duties.
+- Someone who joins the task later is told once themselves; whoever sent the item in isn't told.
+
 ## 4. Dates
 
 - **F8 (decided that phases are used; order proposed).** A task's date is its deadline milestone, else its
@@ -155,4 +164,5 @@ count as looking.
   `/spatial-planning`.
 - ~~Whether View-as sessions can be told apart at the point where a look is recorded.~~ Yes, on all four.
 - How the first run behaves on live data: most existing flags on held tasks should clear at once, and no burst
-  of messages should go out.
+  of messages should go out. The messages are covered: nothing from before `duties_counted_from` is written about
+  (`tests/attention-notices.test.ts`). The flags still want a look on a copy of live data.

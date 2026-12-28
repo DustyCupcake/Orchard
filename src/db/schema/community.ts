@@ -122,7 +122,8 @@ export const community = pgTable(
     stalenessHardDays: integer("staleness_hard_days").notNull().default(14),
     // No waiting duty counts from before this. It is the moment the column was
     // added for a community that already existed, so the upgrade didn't hold old,
-    // never-tracked items against anybody (task-flagging-plan.md §3).
+    // never-tracked items against anybody or write to everyone about them
+    // (task-flagging-plan.md §3).
     dutiesCountedFrom: timestamp("duties_counted_from", { withTimezone: true }).notNull().defaultNow(),
     // Plain uuid, no `.references()` — form.ts needs to import
     // community.ts for its own communityId column, so community.ts

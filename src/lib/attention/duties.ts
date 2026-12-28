@@ -44,8 +44,11 @@ import { recomputeAttentionLevels } from "./job";
 
 type Member = typeof memberTable.$inferSelect;
 type HeldTask = { id: string; communityId: string; cycleId: string | null; status: string };
-/** One thing waiting: whose it is, and since when. */
-type Item = { communityId: string; cycleId: string | null; since: Date };
+/** One thing waiting: whose it is, since when, and the member who sent it in, if one did. */
+type Item = { communityId: string; cycleId: string | null; since: Date; by: string | null };
+
+/** A waiting duty with the items behind its `ignored` count, for telling the holders (./notices.ts). */
+export type TaskDuty = WaitingDuty & { waiting: { since: Date; by: string | null }[] };
 
 /** The permission that makes a duty yours, and the module it lives in. Join requests have rules of their own. */
 const GRANTED_DUTIES: Record<Exclude<Duty, "join_requests">, { grant: PermissionModuleKey; module: string }> = {
@@ -64,7 +67,12 @@ const isLookDuty = (duty: Duty): duty is LookDuty => (LOOK_DUTIES as readonly Du
 const LOADERS: Record<GrantedDuty, (communityIds: string[]) => Promise<Item[]>> = {
   programme_proposals: (ids) =>
     db
-      .select({ communityId: eventProposal.communityId, cycleId: eventProposal.cycleId, since: eventProposal.createdAt })
+      .select({
+        communityId: eventProposal.communityId,
+        cycleId: eventProposal.cycleId,
+        since: eventProposal.createdAt,
+        by: eventProposal.submittedBy,
+      })
       .from(eventProposal)
       .where(
         and(
@@ -83,6 +91,7 @@ const LOADERS: Record<GrantedDuty, (communityIds: string[]) => Promise<Item[]>> 
         communityId: budgetProposal.communityId,
         cycleId: budgetProposal.cycleId,
         since: budgetProposal.submittedAt,
+        by: budgetProposal.submittedBy,
       })
       .from(budgetProposal)
       .where(and(inArray(budgetProposal.communityId, ids), eq(budgetProposal.status, "open"))),
@@ -98,12 +107,12 @@ const LOADERS: Record<GrantedDuty, (communityIds: string[]) => Promise<Item[]>> 
     const drafts = new Map(plans.filter((p) => !p.publishedAt).map((p) => [p.id, p]));
     if (drafts.size === 0) return [];
     const ideas = await db
-      .select({ menuPlanId: foodIdea.menuPlanId, since: foodIdea.createdAt })
+      .select({ menuPlanId: foodIdea.menuPlanId, since: foodIdea.createdAt, by: foodIdea.suggestedBy })
       .from(foodIdea)
       .where(and(inArray(foodIdea.menuPlanId, [...drafts.keys()]), eq(foodIdea.status, "open")));
     return ideas.map((i) => {
       const plan = drafts.get(i.menuPlanId)!;
-      return { communityId: plan.communityId, cycleId: plan.cycleId, since: i.since };
+      return { communityId: plan.communityId, cycleId: plan.cycleId, since: i.since, by: i.by };
     });
   },
 
@@ -114,17 +123,18 @@ const LOADERS: Record<GrantedDuty, (communityIds: string[]) => Promise<Item[]>> 
         cycleId: plot.cycleId,
         pendingSince: placement.pendingSince,
         updatedAt: placement.updatedAt,
+        by: placement.pendingByMemberId,
       })
       .from(placement)
       .innerJoin(plot, eq(plot.id, placement.plotId))
       .where(and(inArray(plot.communityId, ids), eq(placement.status, "pending")));
     // One that went to "pending" before the column existed has only its last change to go by.
-    return rows.map((r) => ({ communityId: r.communityId, cycleId: r.cycleId, since: r.pendingSince ?? r.updatedAt }));
+    return rows.map(({ pendingSince, updatedAt, ...r }) => ({ ...r, since: pendingSince ?? updatedAt }));
   },
 
   joining: async (ids) => {
     const arrivals = await Promise.all(
-      ids.map(async (communityId) => (await listWaitingArrivals(communityId)).map((a) => ({ communityId, ...a }))),
+      ids.map(async (communityId) => (await listWaitingArrivals(communityId)).map((a) => ({ communityId, ...a, by: null }))),
     );
     const untold = await db
       .select({ communityId: admission.communityId, cycleId: admission.cycleId, since: admission.declinedAt })
@@ -132,18 +142,23 @@ const LOADERS: Record<GrantedDuty, (communityIds: string[]) => Promise<Item[]>> 
       .where(
         and(inArray(admission.communityId, ids), isNotNull(admission.declinedAt), isNull(admission.declineToldAt)),
       );
-    return [...arrivals.flat(), ...untold.map((u) => ({ ...u, since: u.since! }))];
+    return [...arrivals.flat(), ...untold.map((u) => ({ ...u, since: u.since!, by: null }))];
   },
 
   budget_entries: (ids) =>
     db
-      .select({ communityId: budgetEntry.communityId, cycleId: budgetEntry.cycleId, since: budgetEntry.createdAt })
+      .select({
+        communityId: budgetEntry.communityId,
+        cycleId: budgetEntry.cycleId,
+        since: budgetEntry.createdAt,
+        by: budgetEntry.submittedBy,
+      })
       .from(budgetEntry)
       .where(and(inArray(budgetEntry.communityId, ids), eq(budgetEntry.status, "pending"), touchesAccount)),
 
   // One per shift that is over, however many people on it are still to be marked.
-  shift_marks: (ids) =>
-    db
+  shift_marks: async (ids) => {
+    const rows = await db
       .select({ communityId: shiftSeries.communityId, cycleId: shiftSeries.cycleId, since: shiftOccurrence.endsAt })
       .from(shiftOccurrence)
       .innerJoin(shiftSeries, eq(shiftSeries.id, shiftOccurrence.seriesId))
@@ -158,7 +173,9 @@ const LOADERS: Record<GrantedDuty, (communityIds: string[]) => Promise<Item[]>> 
               .where(and(eq(shiftSignup.occurrenceId, shiftOccurrence.id), eq(shiftSignup.status, "signed_up"))),
           ),
         ),
-      ),
+      );
+    return rows.map((r) => ({ ...r, by: null }));
+  },
 };
 
 const scopeKey = (s: { communityId: string; cycleId: string | null }) => `${s.communityId}:${s.cycleId ?? ""}`;
@@ -169,11 +186,11 @@ function summarize(since: Date[]): { count: number; oldest: Date } | null {
 }
 
 /** What is waiting on each of these tasks. A task with nothing waiting has no entry. */
-export async function loadWaitingDuties(tasks: HeldTask[]): Promise<Map<string, WaitingDuty[]>> {
+export async function loadWaitingDuties(tasks: HeldTask[]): Promise<Map<string, TaskDuty[]>> {
   const held = tasks.filter((t) => t.status === "claimed" || t.status === "waiting");
-  const found = new Map<string, WaitingDuty[]>();
+  const found = new Map<string, TaskDuty[]>();
   if (held.length === 0) return found;
-  const add = (taskId: string, duty: WaitingDuty) => found.set(taskId, [...(found.get(taskId) ?? []), duty]);
+  const add = (taskId: string, duty: TaskDuty) => found.set(taskId, [...(found.get(taskId) ?? []), duty]);
 
   const heldById = new Map(held.map((t) => [t.id, t]));
   const communityIds = [...new Set(held.map((t) => t.communityId))];
@@ -208,19 +225,22 @@ export async function loadWaitingDuties(tasks: HeldTask[]): Promise<Map<string, 
       const unreachable = await scopesWithoutAPage(duty, owners);
       const byScope = Map.groupBy(items, scopeKey);
       for (const t of owners) {
-        const since = unreachable.has(scopeKey(t)) ? [] : (byScope.get(scopeKey(t)) ?? []).map((i) => i.since);
-        if (since.length === 0) continue;
+        const all = unreachable.has(scopeKey(t)) ? [] : (byScope.get(scopeKey(t)) ?? []);
+        if (all.length === 0) continue;
         const look = isLookDuty(duty) ? lookedAt.get(`${t.id}:${duty}`) : undefined;
+        const waiting = look ? all.filter((i) => i.since > look) : all;
         add(t.id, {
           duty,
-          ignored: summarize(look ? since.filter((s) => s > look) : since),
-          undecided: summarize(look ? since.filter((s) => s <= look) : []),
+          waiting,
+          ignored: summarize(waiting.map((i) => i.since)),
+          undecided: summarize(look ? all.filter((i) => i.since <= look).map((i) => i.since) : []),
         });
       }
     }),
     loadJoinRequests(heldById, communityIds).then((byTask) => {
       for (const [taskId, since] of byTask) {
-        add(taskId, { duty: "join_requests", ignored: summarize(since), undecided: null });
+        const waiting = since.map((s) => ({ since: s, by: null }));
+        add(taskId, { duty: "join_requests", waiting, ignored: summarize(since), undecided: null });
       }
     }),
   ]);
@@ -374,7 +394,7 @@ export async function recordDutyLook(
   await db
     .insert(dutyLook)
     .values(taskIds.map((taskId) => ({ taskId, duty, lookedAt: sql`now()` })))
-    .onConflictDoUpdate({ target: [dutyLook.taskId, dutyLook.duty], set: { lookedAt: sql`now()` } });
+    .onConflictDoUpdate({ target: [dutyLook.taskId, dutyLook.duty], set: { lookedAt: sql`now()`, toldAt: null } });
 
   // The flag was asking for exactly this, so it goes now, not at the next tick.
   const answered = rows.filter((r) => r.attentionReason?.kind === "duty_ignored" && r.attentionReason.duty === duty);

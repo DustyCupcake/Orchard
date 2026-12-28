@@ -40,6 +40,8 @@ const CASES: Record<string, Case> = {
   nomination_reminder: ["nomination_reminder", { nominator: "Sam", task: "Kitchen lead", dashboard_link: L("dashboard") }],
   task_confirmation_upcoming: ["task_confirmation_upcoming", { task: "Kitchen lead", due_date: "12 January", task_link: L("tasks/1") }],
   task_confirmation_due: ["task_confirmation_due", { task: "Kitchen lead", due_date: "12 January", task_link: L("tasks/1") }],
+  duty_waiting: ["duty_waiting", { task: "Kitchen lead", waiting: "1 kitchen suggestion", list_link: L("kitchen") }],
+  held_task_flagged: ["held_task_flagged", { ...objection, reason: "3 kitchen suggestions not looked at, the oldest for 7 days" }],
   backstop_hard_flag: ["backstop_hard_flag", objection],
   support_request: ["support_request", { asker: "Sam", community: "Peach Please", support_link: L("support/1") }],
   accompanier_named: ["accompanier_named", { name: "Dana", community: "Peach Please", accompanier: "Sam", dashboard_link: L("dashboard") }],

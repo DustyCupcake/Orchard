@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "Told when something is waiting on you",
+    summary: "If you hold a task that proposals or other things come in for, you now hear when something starts waiting.",
+    points: [
+      "One message when the first thing comes in, not one for each. The next comes only after somebody has looked or answered.",
+      "One more if the task is flagged: things were left too long, or its date or check-in passed.",
+      "It comes by email. Turn it off, or have it ring your phone, under Profile → Notifications: \"Something is waiting on a task you hold\".",
+      "Nobody is written to about things that were already waiting before this update.",
+    ],
+    source: "Holders are told when something is waiting (task flagging, C)",
+  },
+  {
+    date: "2026-12-28",
     title: "A flag when something is waiting on you",
     summary: "If things that come with a task you hold sit ignored for a week, the task is flagged and says what is waiting.",
     points: [

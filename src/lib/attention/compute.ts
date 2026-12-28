@@ -272,7 +272,8 @@ function dayCount(since: Date, now: Date): string {
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
-function dutyCount(duty: Duty, count: number): string {
+/** "3 programme proposals": what is waiting, on its own. */
+export function waitingCountText(duty: Duty, count: number): string {
   return `${count} ${count === 1 ? DUTY_WORDS[duty].one : DUTY_WORDS[duty].many}`;
 }
 
@@ -301,11 +302,11 @@ export function attentionReasonText(
       } ${day(reason.date)}`;
     case "duty_ignored": {
       const age = dayCount(new Date(reason.since), now);
-      return `${dutyCount(reason.duty, reason.count)} ${DUTY_WORDS[reason.duty].ignored}, ${
+      return `${waitingCountText(reason.duty, reason.count)} ${DUTY_WORDS[reason.duty].ignored}, ${
         reason.count === 1 ? "for" : "the oldest for"
       } ${age}`;
     }
     case "duty_undecided":
-      return `${dutyCount(reason.duty, reason.count)} still undecided, and ${reason.label} started ${day(reason.date)}`;
+      return `${waitingCountText(reason.duty, reason.count)} still undecided, and ${reason.label} started ${day(reason.date)}`;
   }
 }

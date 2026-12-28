@@ -31,6 +31,14 @@
     "subject": "Please confirm you are still doing \"Kitchen lead\"",
     "text": "Hello Dana,\n\nYour confirmation for Kitchen lead was due on 12 January.\n\nOne click on the task, \"Still doing this\", is all it takes:\n\nOpen the task: https://example.org/tasks/1\n\nIf it isn't confirmed within a day you stay on the task, but you stop having what it grants and it opens up for others. You can still confirm after that, as long as nobody else has taken your place.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A task you hold needs you to confirm you are still doing it.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
   },
+  "duty_waiting": {
+    "subject": "1 kitchen suggestion waiting: Kitchen lead",
+    "text": "Hello Dana,\n\nYou hold Kitchen lead, and something has come in for it: 1 kitchen suggestion.\n\nOpen the list: https://example.org/kitchen\n\nThis is one message for the whole list, however many more come in. You'll hear once more if they are left too long.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: Something is waiting on a task you hold.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
+  "held_task_flagged": {
+    "subject": "\"Kitchen lead\" needs attention",
+    "text": "Hello Dana,\n\nKitchen lead, which you hold, has been flagged:\n\n3 kitchen suggestions not looked at, the oldest for 7 days.\n\nOpen the task: https://example.org/tasks/1\n\nThe task's page shows what you can do about it. The flag goes away once it's dealt with.\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: Something is waiting on a task you hold.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"
+  },
   "backstop_hard_flag": {
     "subject": "Critical task hard-flagged: Kitchen lead",
     "text": "Hello Dana,\n\nA critical task in your backstop scope has hard-flagged — no owner, past the point its deadline tolerates:\n\nKitchen lead\n\nAs this scope's backstop, getting it moving is yours: claim it yourself or find it an owner. It stays open and claimable by anyone until then.\n\nOpen the task: https://example.org/tasks/1\n\n— Peach Please\n\n-- \nSent by Peach Please. You get these because: A critical task nobody has claimed.\nTo change what Peach Please emails you about: https://example.org/profile/notifications"

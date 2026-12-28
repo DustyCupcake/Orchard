@@ -4,6 +4,7 @@ import { notInClosedEvent } from "../cycles/open-filter";
 import { community, task, taskAssignment, taskDependency } from "@/db/schema";
 import { computeAttention, type AttentionReason } from "./compute";
 import { loadWaitingDuties } from "./duties";
+import { announceWaitingDuties, notifyHoldersOfFlag } from "./notices";
 import { loadTaskDates } from "./task-dates";
 import { logEngagementEvent } from "../engagement";
 import { notifyBackstopOfHardFlag } from "../backstop";
@@ -99,11 +100,12 @@ export async function recomputeAttentionLevels(
 
     const levelChanged = level !== t.attentionLevel;
     if (levelChanged || !sameReason(reason, t.attentionReason)) {
-      // Not over an escalation made since the read above.
+      // Only over the level read above: not over an escalation made since, and
+      // when two runs overlap, only one of them goes on to tell anybody.
       const written = await db
         .update(task)
         .set({ attentionLevel: level, attentionReason: reason })
-        .where(and(eq(task.id, t.id), ne(task.attentionLevel, "escalated")))
+        .where(and(eq(task.id, t.id), eq(task.attentionLevel, t.attentionLevel)))
         .returning({ id: task.id });
       if (written.length === 0) continue;
       updated++;
@@ -126,6 +128,21 @@ export async function recomputeAttentionLevels(
         });
       }
 
+      // A held task's first flag is its holders' to deal with, so they are told
+      // then and not again when it turns hard. Whatever began before the community
+      // had this stays quiet: the upgrade is not a reason to write to everyone.
+      if (t.status !== "unclaimed" && t.attentionLevel === "ok" && reason) {
+        const began =
+          reason.kind === "date_passed"
+            ? dates.due?.overAt
+            : reason.kind === "parked"
+              ? t.nextCheckinAt
+              : reason.kind === "duty_undecided"
+                ? dates.eventStart?.startsAt
+                : null;
+        if (!began || began >= communityRow.dutiesCountedFrom) await notifyHoldersOfFlag(t, { level, reason });
+      }
+
       // "Ignoring the nudge past a grace period re-flags the task" —
       // see docs/spec.md's Owner-set nudges and
       // docs/plans/development-plan.md's Phase 52. Only the exact transition
@@ -144,6 +161,12 @@ export async function recomputeAttentionLevels(
         }
       }
     }
+  }
+
+  // Only on the schedule: a run narrowed to some tasks is somebody's own action
+  // showing its answer, not the moment to look for news.
+  if (!options.taskIds) {
+    await announceWaitingDuties(tasks, dutiesByTask, (id) => communityById.get(id)!.dutiesCountedFrom);
   }
 
   return { checked: tasks.length, updated };
