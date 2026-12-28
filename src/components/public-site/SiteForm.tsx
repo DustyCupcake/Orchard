@@ -20,6 +20,7 @@ export function SiteForm({
   original: initialOriginal,
   submitLabel = "Save",
   cancelHref,
+  savedMessage = "Saved to the draft. It goes on the site when someone publishes it.",
   children,
 }: {
   action: (form: FormData) => Promise<SiteFormResult>;
@@ -28,6 +29,8 @@ export function SiteForm({
   original?: ExtraPage | null;
   submitLabel?: string;
   cancelHref: string;
+  /** What a save says, where the thing drafted isn't the site. */
+  savedMessage?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -56,7 +59,7 @@ export function SiteForm({
       {original !== undefined && <input type="hidden" name="original" value={original ? JSON.stringify(original) : ""} />}
 
       <div ref={statusRef} tabIndex={-1} className="outline-none" aria-live="polite">
-        {result?.saved && <Banner tone="success">Saved to the draft. It goes on the site when someone publishes it.</Banner>}
+        {result?.saved && <Banner tone="success">{savedMessage}</Banner>}
         {result?.error && (
           <Banner tone="danger">
             <p>{result.conflict ? result.conflict.message : result.error}</p>

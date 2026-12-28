@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { eq } from "drizzle-orm";
 import { community, member } from "@/db/schema";
 import { defaultTerms } from "./content/placeholders";
-import type { EmailKindId } from "./email/kinds";
+import type { EmailKindId, EmailWording } from "./email/kinds";
 import { DEFAULT_EMAIL_LOOK, renderEmailHtml, type EmailLook, type WrittenBody } from "./email/html";
 import { frameEmail, renderEmail, type EmailFrame } from "./email/render";
 import type { CategoryKey } from "./notifications/catalogue";
@@ -151,7 +151,8 @@ export function isMailConfigured(): boolean {
 }
 
 /**
- * Send one kind of email (community-voice plan §4.1, §3.6): its text from the
+ * Send one kind of email (community-voice plan §4.1, §3.6): the community's own
+ * wording if it has published one (src/lib/voice/emails.ts), else the text in the
  * registry (src/lib/email/kinds.ts), filled in with `values`, with these
  * optional sections on, inside the platform's frame: a greeting by name, the
  * community's sign-off, and the footer. `{community}` is the community's name
@@ -176,13 +177,14 @@ export async function sendEmailOfKind(
     // For a kind that only frames what a person wrote: that text, for the HTML
     // part. `values.message` is the same text merged, for the text part.
     written?: WrittenBody;
+    // A wording to send instead of what is published: a draft's test send.
+    wording?: EmailWording;
   },
 ): Promise<"sent" | "logged"> {
   const voice = await communityVoice();
   const baseUrl = publicAppUrl();
   const allValues = { community: voice.communityName, ...values };
-  const render = { sections: opts.sections, terms: voice.words, baseUrl };
-  const { subject, text: body } = renderEmail(id, allValues, render);
+  const wording = opts.wording ?? (voice.communityId ? await ownWording(voice.communityId, id) : undefined);
   const name = opts.name ?? (opts.memberId ? await memberName(opts.memberId) : null);
   const frame: EmailFrame = {
     communityName: voice.communityName,
@@ -193,13 +195,38 @@ export async function sendEmailOfKind(
     category: opts.category,
     baseUrl,
   };
-  const text = frameEmail(id, body, frame);
-  const html = renderEmailHtml(id, { subject, values: allValues, written: opts.written, frame, look: voice.look, ...render });
+  const compose = (wording?: EmailWording) => {
+    const render = { sections: opts.sections, terms: voice.words, baseUrl, wording };
+    const { subject, text: body } = renderEmail(id, allValues, render);
+    const html = renderEmailHtml(id, { subject, values: allValues, written: opts.written, frame, look: voice.look, ...render });
+    return { subject, text: frameEmail(id, body, frame), html };
+  };
+  let mail;
+  try {
+    mail = compose(wording);
+  } catch (err) {
+    // The community's words can cost it its own wording, never the email (§4.2).
+    if (!wording || opts.wording) throw err;
+    console.error(`[mailer] the community's wording of ${id} couldn't be used`, err);
+    mail = compose();
+  }
   const replyTo = opts.replyTo ?? (voice.replyTo.trim() || voice.contactAddress.trim() || undefined);
-  return deliverEmail(to, { subject, text, html, replyTo }, opts.logFallback);
+  return deliverEmail(to, { ...mail, replyTo }, opts.logFallback);
+}
+
+async function ownWording(communityId: string, id: EmailKindId): Promise<EmailWording | undefined> {
+  try {
+    const { getOwnEmailWording } = await import("./voice/emails");
+    return (await getOwnEmailWording(communityId, id)) ?? undefined;
+  } catch (err) {
+    console.error(`[mailer] couldn't read the community's wording of ${id}`, err);
+    return undefined;
+  }
 }
 
 type EmailVoice = {
+  // Null when it couldn't be read.
+  communityId: string | null;
   communityName: string;
   // Who emails come from (the sender name, or the community's name).
   sender: string;
@@ -207,8 +234,6 @@ type EmailVoice = {
   contactLine: string;
   replyTo: string;
   contactAddress: string;
-  interviewInfoLink: string;
-  interviewInfoNote: string;
   words: Record<string, string>;
   look: EmailLook;
 };
@@ -217,14 +242,13 @@ type EmailVoice = {
 async function communityVoice(): Promise<EmailVoice> {
   const named = parseFrom(process.env.SMTP_FROM || "").name || "Orchard";
   const fallback: EmailVoice = {
+    communityId: null,
     communityName: named,
     sender: named,
     signature: "",
     contactLine: "",
     replyTo: "",
     contactAddress: "",
-    interviewInfoLink: "",
-    interviewInfoNote: "",
     words: defaultTerms(),
     look: DEFAULT_EMAIL_LOOK,
   };
@@ -236,14 +260,13 @@ async function communityVoice(): Promise<EmailVoice> {
     const { emailLook } = await import("./voice/theme");
     const voice = await getLiveVoice(row.id);
     return {
+      communityId: row.id,
       communityName: voice.communityName || fallback.communityName,
       sender: voice.sender || voice.communityName || fallback.sender,
       signature: voice.signature,
       contactLine: voice.contactLine,
       replyTo: voice.replyTo,
       contactAddress: voice.contactAddress,
-      interviewInfoLink: voice.interviewInfoLink,
-      interviewInfoNote: voice.interviewInfoNote,
       words: voice.words,
       look: emailLook(voice, publicAppUrl()),
     };
@@ -267,7 +290,7 @@ async function memberName(memberId: string): Promise<string | null> {
 // email says lives in the registry.
 
 export async function sendMagicLinkEmail(email: string, url: string) {
-  await sendEmailOfKind(email, "login_link", { login_link: url }, { logFallback: `magic link for ${email}:\n${url}` });
+  return sendEmailOfKind(email, "login_link", { login_link: url }, { logFallback: `magic link for ${email}:\n${url}` });
 }
 
 // "[Coordinator] thinks this is a fit for you: [task]. A yes, no, or
@@ -290,7 +313,7 @@ export async function sendTaskNominationEmail(
     notNowUrl: string;
   },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "task_nomination",
     {
@@ -320,7 +343,7 @@ export async function sendNominationReminderEmail(
     memberId?: string;
     nominatorName: string; taskTitle: string; dashboardUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "nomination_reminder",
     { nominator: input.nominatorName, task: input.taskTitle, dashboard_link: input.dashboardUrl },
@@ -338,7 +361,7 @@ export async function sendTaskConfirmationEmail(
     memberId?: string;
     taskTitle: string; dueLabel: string; due: boolean; taskUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     input.due ? "task_confirmation_due" : "task_confirmation_upcoming",
     { task: input.taskTitle, due_date: input.dueLabel, task_link: input.taskUrl },
@@ -352,7 +375,7 @@ export async function sendDutyWaitingEmail(
   email: string,
   input: { memberId?: string; taskTitle: string; waiting: string; listUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "duty_waiting",
     { task: input.taskTitle, waiting: input.waiting, list_link: input.listUrl },
@@ -364,7 +387,7 @@ export async function sendHeldTaskFlaggedEmail(
   email: string,
   input: { memberId?: string; taskTitle: string; reason: string; taskUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "held_task_flagged",
     { task: input.taskTitle, reason: input.reason, task_link: input.taskUrl },
@@ -376,7 +399,7 @@ export async function sendHeldTaskFlaggedEmail(
 // their delivery at it. The token carries the member id, so this points at
 // /profile/contact?verify=…, which consumes the token on arrival.
 export async function sendEmailVerificationEmail(email: string, url: string) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "email_verification",
     { address: email, verify_link: url },
@@ -419,7 +442,7 @@ export async function sendBackstopHardFlagEmail(email: string, input: {
     // The member it is to, for the greeting.
     memberId?: string;
     taskTitle: string; taskUrl: string }) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "backstop_hard_flag",
     { task: input.taskTitle, task_link: input.taskUrl },
@@ -437,7 +460,7 @@ export async function sendSupportRequestEmail(
     memberId?: string;
     askerName: string; communityName: string; supportUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "support_request",
     { asker: input.askerName, community: input.communityName, support_link: input.supportUrl },
@@ -466,7 +489,7 @@ export async function sendMemberInviteEmail(
 // §6), each carrying their private page: the arrival's own token, the one
 // place they can see where they are, and nobody else can.
 export async function sendAdmissionReceivedEmail(email: string, input: { name: string; communityName: string; statusUrl: string }) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "admission_received",
     { name: input.name, community: input.communityName, page_link: input.statusUrl },
@@ -478,7 +501,7 @@ export async function sendAdmissionAcceptedEmail(
   email: string,
   input: { name: string; communityName: string; statusUrl: string; loginUrl: string; signInInvited?: boolean; accompaniment?: boolean },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "admission_accepted",
     { name: input.name, community: input.communityName, page_link: input.statusUrl, login_link: input.loginUrl },
@@ -495,7 +518,7 @@ export async function sendAccompanierNamedEmail(
   email: string,
   input: { name: string; communityName: string; accompanierName: string; dashboardUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "accompanier_named",
     { name: input.name, community: input.communityName, accompanier: input.accompanierName, dashboard_link: input.dashboardUrl },
@@ -512,7 +535,7 @@ export async function sendEventOpenedEmail(
     memberId?: string;
     communityName: string; eventName: string; dates: string | null; url: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "event_opened",
     { community: input.communityName, event: input.eventName, event_dates: input.dates ? ` (${input.dates})` : "", event_link: input.url },
@@ -520,24 +543,34 @@ export async function sendEventOpenedEmail(
   );
 }
 
+/** The community's page for people about to be interviewed. The invitation goes without it rather than not at all. */
+async function interviewInfo() {
+  try {
+    const { communityId } = await communityVoice();
+    if (!communityId) return null;
+    const { getInterviewInfo } = await import("./public-site/info-page");
+    return await getInterviewInfo(communityId);
+  } catch (err) {
+    console.error("[mailer] couldn't read the page for before an interview", err);
+    return null;
+  }
+}
+
 // The interview emails (docs/plans/admission-flow.md §6): the link to choose
 // times, and the confirmed time. Both carry the person's own page.
 export async function sendInterviewInviteEmail(email: string, input: { name: string; communityName: string; statusUrl: string }) {
-  // The community's page for people about to be interviewed, when it has one.
-  const voice = await communityVoice();
-  const link = voice.interviewInfoLink.trim();
-  const interview = voice.words.interview || "interview";
-  await sendEmailOfKind(
+  const info = await interviewInfo();
+  return sendEmailOfKind(
     email,
     "interview_invited",
     {
       name: input.name,
       community: input.communityName,
       page_link: input.statusUrl,
-      info_page_link: link,
-      info_note: voice.interviewInfoNote.trim() || `Before your ${interview}, this may help:`,
+      info_page_link: info?.href ?? "",
+      info_note: info?.note ?? "",
     },
-    { name: input.name, sections: link ? ["before_interview"] : [], logFallback: `interview invitation for ${email}:\n${input.statusUrl}` },
+    { name: input.name, sections: info ? ["before_interview"] : [], logFallback: `interview invitation for ${email}:\n${input.statusUrl}` },
   );
 }
 
@@ -546,7 +579,7 @@ export async function sendInterviewConfirmedEmail(
   input: { name: string; communityName: string; whenText: string; statusUrl: string; companions?: string[] },
 ) {
   const companions = input.companions ?? [];
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "interview_confirmed",
     {
@@ -571,7 +604,7 @@ export async function sendAskedForMoreEmail(
   const interview = (await communityVoice()).words.interview || "interview";
   const anInterview = `${/^[aeiou]/i.test(interview) ? "an" : "a"} ${interview}`;
   const wanted = [input.application && "an application", input.interview && anInterview].filter(Boolean).join(" and ");
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "asked_for_more",
     { name: input.name, community: input.communityName, wanted, page_link: input.statusUrl },

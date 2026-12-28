@@ -2,21 +2,22 @@ import type { CategoryKey } from "../notifications/catalogue";
 
 // Every kind of email the platform writes, declared once
 // (docs/plans/community-voice-plan.md §4.1, step E1). Pure data, so the editor
-// can read it in the browser when E3 lets a community rewrite one.
+// a community rewrites one in (step E3) reads it in the browser.
 //
 // Each kind says:
 // - how it is delivered: a notification category, which decides whether the
 //   member's own switches apply (§4.3), or `transactional`, sent whatever they
 //   say (credentials, and everything to someone not yet a member);
-// - whether it has a push and where the push's words come from: `own` (still
-//   written where it is sent, until E3 brings the push lines here), `from_email`
-//   (the subject and the first paragraph, as the objection notices always did),
-//   or `none`;
+// - whether it has a push and where the push's words come from: a title and
+//   body of its own, rewritten beside the email; `from_email` (the subject and
+//   the first paragraph, as the objection notices always did); `caller` (the
+//   member's message, whose push says who wrote it); or `none`;
 // - whether a community may rewrite it: never the login link or the address
 //   confirmation, whose fixed wording is part of what tells a person they are
 //   genuine;
 // - the placeholders its text may use, the ones a rewrite can't drop, and its
-//   optional sections, switched on per send;
+//   optional sections, switched on per send. A rewrite may reword a section but
+//   not lose it: it carries something only some people need;
 // - how its frame opens and closes (§3.6): whether it greets the person by name,
 //   and why the footer says they got it;
 // - its default subject and body, in the §3.1 syntax. The frame (greeting,
@@ -24,21 +25,38 @@ import type { CategoryKey } from "../notifications/catalogue";
 //   sent (src/lib/email/render.ts); tests/email-kinds.test.ts holds every kind to
 //   tests/fixtures/emails.json, so a change of wording is a reviewable diff.
 //
-// A kind's fields are `email.<id>.subject` and `email.<id>.body`
-// (src/lib/content/fields.ts makes them from this list).
+// A kind's fields are `email.<id>.subject` and `email.<id>.body`, and
+// `email.<id>.push_title` and `email.<id>.push_body` when its push has words of
+// its own (src/lib/content/fields.ts makes them from this list).
 
 export type EmailDelivery = CategoryKey | readonly CategoryKey[] | "transactional";
+
+export type EmailSection = {
+  name: string;
+  // When a send switches it on, as the editor says it: "when they asked…".
+  when: string;
+  // What it is there to carry: the section must still mention it.
+  needs?: string;
+  // Placeholders that are empty while the section is off, so they can't be used
+  // anywhere else in the email.
+  only?: readonly string[];
+  // Left out of a preview until asked for, because another section stands in
+  // for it.
+  offInPreview?: true;
+};
+
+export type EmailPush = { title: string; body: string } | "from_email" | "caller" | "none";
 
 export type EmailKind = {
   id: string;
   // How the kind is named in a list of emails: what it is, to whom.
   label: string;
   delivery: EmailDelivery;
-  push: "own" | "from_email" | "none";
+  push: EmailPush;
   rewritable: boolean;
   placeholders: readonly string[];
   required?: readonly { key: string; why: string }[];
-  sections?: readonly string[];
+  sections?: readonly EmailSection[];
   // Opens "Hello {name},": every email to one person the platform writes to.
   greets: boolean;
   // Who the footer says it is from: the community, or the member who wrote it.
@@ -103,7 +121,7 @@ The link works once and lasts a day. If you didn't ask for this, ignore it — t
     id: "task_nomination",
     label: "Asked to take a task",
     delivery: "task_nomination",
-    push: "own",
+    push: { title: "{nominator} thinks this is a fit for you", body: "{task}" },
     rewritable: true,
     greets: true,
     signs: true,
@@ -114,7 +132,7 @@ The link works once and lasts a day. If you didn't ask for this, ignore it — t
       { key: "decline_link", why: "or they can't say no from the email" },
       { key: "not_now_link", why: "or they can't say not now from the email" },
     ],
-    sections: ["note"],
+    sections: [{ name: "note", when: "when whoever asked wrote something", needs: "note", only: ["note"] }],
     subject: `{nominator} thinks "{task}" is a fit for you`,
     body: `{nominator} thinks this is a fit for you: {task}
 
@@ -135,7 +153,7 @@ No response by the deadline releases it back to Unclaimed automatically — no p
     id: "nomination_reminder",
     label: "Reminder to answer about a task",
     delivery: "nomination_reminder",
-    push: "own",
+    push: { title: "{nominator} is still waiting on your answer", body: "{task}" },
     rewritable: true,
     greets: true,
     signs: true,
@@ -154,7 +172,7 @@ If there is no answer by the deadline it goes back to Unclaimed automatically, n
     id: "task_confirmation_upcoming",
     label: "Still doing this task? (coming up)",
     delivery: "task_confirmation",
-    push: "own",
+    push: { title: "A task needs your confirmation soon", body: "{task}" },
     rewritable: true,
     greets: true,
     signs: true,
@@ -174,7 +192,7 @@ If it isn't confirmed by then you stay on the task, but you stop having what it 
     id: "task_confirmation_due",
     label: "Still doing this task? (due)",
     delivery: "task_confirmation",
-    push: "own",
+    push: { title: "Please confirm you are still doing a task", body: "{task}" },
     rewritable: true,
     greets: true,
     signs: true,
@@ -194,7 +212,7 @@ If it isn't confirmed within a day you stay on the task, but you stop having wha
     id: "duty_waiting",
     label: "Something is waiting on a task you hold",
     delivery: "held_task_waiting",
-    push: "own",
+    push: { title: "Something is waiting on a task you hold", body: "{task}: {waiting}" },
     rewritable: true,
     greets: true,
     signs: true,
@@ -212,7 +230,7 @@ This is one message for the whole list, however many more come in. You'll hear o
     id: "held_task_flagged",
     label: "A task you hold has been flagged",
     delivery: "held_task_waiting",
-    push: "own",
+    push: { title: "A task you hold needs attention", body: "{task}: {reason}" },
     rewritable: true,
     greets: true,
     signs: true,
@@ -232,7 +250,7 @@ The task's page shows what you can do about it. The flag goes away once it's dea
     id: "backstop_hard_flag",
     label: "A critical task has no one on it",
     delivery: "backstop_hard_flag",
-    push: "own",
+    push: { title: "A critical task has no one on it", body: "{task}" },
     rewritable: true,
     greets: true,
     signs: true,
@@ -450,7 +468,7 @@ As this scope's backstop, getting it moving is yours: claim it yourself or find 
     id: "support_request",
     label: "Asked to vouch for someone",
     delivery: "support_request",
-    push: "own",
+    push: { title: "{asker} asked you to vouch for someone", body: "Someone has asked to join {community}. Open this to say if you know them." },
     rewritable: true,
     greets: true,
     signs: true,
@@ -470,7 +488,7 @@ You'll be asked to say how you know them. Nothing about this is broadcast. If yo
     id: "accompanier_named",
     label: "Someone will accompany you",
     delivery: "accompanier_named",
-    push: "own",
+    push: { title: "{accompanier} is accompanying you", body: "They have taken on welcoming you to {community}." },
     rewritable: true,
     greets: true,
     signs: true,
@@ -487,7 +505,7 @@ You can see who they are on your dashboard, ask for someone else if it isn't a g
     id: "event_opened",
     label: "An event is open",
     delivery: "new_event",
-    push: "own",
+    push: { title: "{event} is open", body: "Are you coming{event_dates}? Say so, and pick something to do." },
     rewritable: true,
     greets: true,
     signs: true,
@@ -507,7 +525,7 @@ Let everyone know whether you're coming, and pick something to do while there's 
     id: "member_message",
     label: "A message from a member",
     delivery: ["targeted_message", "community_announcement"],
-    push: "own",
+    push: "caller",
     rewritable: false,
     greets: false,
     signs: false,
@@ -567,7 +585,16 @@ Please keep its link to yourself; anyone who has it can see your progress.`,
     because: "joining",
     placeholders: ["name", "community", "page_link", "login_link"],
     required: keepsPageLink,
-    sections: ["sign_in_service", "login_link", "accompaniment"],
+    sections: [
+      {
+        name: "sign_in_service",
+        when: "when the community has its own sign-in service, which invites them separately",
+        needs: "login_link",
+        offInPreview: true,
+      },
+      { name: "login_link", when: "when they log in with a link sent to their address", needs: "login_link" },
+      { name: "accompaniment", when: "when the community names someone to accompany new members" },
+    ],
     subject: "You're in — welcome to {community}",
     body: `You've been accepted into {community}.
 
@@ -603,7 +630,14 @@ Your progress page, if you want to look back at it: [open your page]({page_link}
     required: keepsPageLink,
     // On when the community has set a page for people about to be interviewed
     // (Settings → Voice → Sender and contact; plan §6, "before your interview").
-    sections: ["before_interview"],
+    sections: [
+      {
+        name: "before_interview",
+        when: "when a page for before the interview is set under Sender and contact",
+        needs: "info_page_link",
+        only: ["info_note", "info_page_link"],
+      },
+    ],
     subject: "Choose times for your {term.interview} with {community}",
     body: `{community} would like to talk with you. Please paint the times you're free on your page — nobody sees anyone else's times until one is confirmed.
 
@@ -629,7 +663,7 @@ Once a time suits you and the people who'll be on the call, we'll confirm it and
     because: "joining",
     placeholders: ["name", "community", "when", "companions", "page_link"],
     required: keepsPageLink,
-    sections: ["companions"],
+    sections: [{ name: "companions", when: "when they asked others to come with them", needs: "companions", only: ["companions"] }],
     subject: "Your {term.interview} with {community} is booked",
     body: `Your {term.interview} with {community} is booked for {when}.
 
@@ -691,7 +725,25 @@ export function getEmailKind(id: EmailKindId): EmailKind {
   return BY_ID.get(id)!;
 }
 
-/** The kind's two fields, as src/lib/content/fields.ts names them. */
+/** The kind's fields, as src/lib/content/fields.ts names them. The push's exist only when it has words of its own. */
 export function emailFieldKeys(id: EmailKindId) {
-  return { subject: `email.${id}.subject`, body: `email.${id}.body` } as const;
+  return {
+    subject: `email.${id}.subject`,
+    body: `email.${id}.body`,
+    pushTitle: `email.${id}.push_title`,
+    pushBody: `email.${id}.push_body`,
+  } as const;
+}
+
+/** What a kind says: the text of its email, and of its push when that has words of its own. */
+export type EmailWording = { subject: string; body: string; pushTitle?: string; pushBody?: string };
+
+/** The platform's own wording of a kind, which is what goes out until a community publishes its own. */
+export function defaultEmailWording(id: EmailKindId): EmailWording {
+  const { subject, body, push } = getEmailKind(id);
+  return { subject, body, ...(typeof push === "object" ? { pushTitle: push.title, pushBody: push.body } : {}) };
+}
+
+export function isEmailKindId(id: string): id is EmailKindId {
+  return BY_ID.has(id);
 }

@@ -23,7 +23,7 @@ export default async function VoiceWordsPage() {
         description="What your community calls these things. Anything written with {term.interview} and the like uses your word, on the public site and in emails."
         back={{ href: VOICE_HREF, label: "Voice" }}
       />
-      <SiteForm action={saveVoiceAction.bind(null, "words")} revision={view.revision} cancelHref={VOICE_HREF} submitLabel="Save to the draft">
+      <SiteForm action={saveVoiceAction.bind(null, "words")} revision={view.revision} cancelHref={VOICE_HREF} submitLabel="Save to the draft" savedMessage="Saved to the draft. It takes effect when someone publishes it.">
         {[...TERMS.values()].map((t) => (
           <Field key={t.key} id={`word.${t.key}`} label={`Your word for ${t.meaning}`} hint={`Written {term.${t.key}}. The standard word is “${t.default}”.`}>
             <input name={`word.${t.key}`} defaultValue={draft.words[t.key] ?? t.default} maxLength={LIMITS.wordChars} required className={INPUT} />

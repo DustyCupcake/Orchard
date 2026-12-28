@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { community, contentDocument, contentVersion, storedFile, type member } from "@/db/schema";
 import { getDocument, getPublishedContent, saveDraft, type DocumentView } from "../content-documents";
 import { AppError } from "../errors";
-import { emptyVoice, storedLogoIds, VOICE_DOCUMENT, type VoiceContent } from "./document";
+import { getSiteDocument } from "../public-site";
+import { chosenPageId, emptyVoice, storedLogoIds, VOICE_DOCUMENT, type VoiceContent } from "./document";
 
 type Member = typeof member.$inferSelect;
 
@@ -24,6 +25,7 @@ export async function getVoiceDocument(actor: Member): Promise<VoiceEditorView> 
 /** Save some of the voice's settings. `baseRevision` is the draft revision the form opened. */
 export async function saveVoiceSettings(actor: Member, changes: Partial<VoiceContent>, baseRevision: number) {
   if (changes.logos) await requireOwnLogos(actor, storedLogoIds({ logos: changes.logos }));
+  if (changes.interviewInfoLink) await requireOwnPage(actor, changes.interviewInfoLink);
   return saveDraft(actor, VOICE_DOCUMENT, { baseRevision, changes: changes as Record<string, unknown> });
 }
 
@@ -35,6 +37,15 @@ async function requireOwnLogos(actor: Member, ids: string[]) {
     .from(storedFile)
     .where(and(inArray(storedFile.id, unique), eq(storedFile.communityId, actor.communityId), eq(storedFile.purpose, "voice")));
   if (rows.length !== unique.length) throw new AppError("One of the logos isn't an image uploaded here. Upload it again.");
+}
+
+/** An extra page must be one the site has. One already chosen stays, or deleting it would block the form's other settings. */
+async function requireOwnPage(actor: Member, link: string) {
+  const pageId = chosenPageId(link);
+  if (!pageId) return;
+  if ((await getSiteDocument(actor)).draft.pages.some((p) => p.id === pageId)) return;
+  if ((await getVoiceDocument(actor)).draft.interviewInfoLink === link) return;
+  throw new AppError("The page for before an interview isn't one of the site's pages any more. Choose another.");
 }
 
 /** Every logo the voice's draft or any version names, so the clean-up job keeps them. */

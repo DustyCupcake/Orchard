@@ -1,5 +1,6 @@
 import { EMAIL_KINDS, type EmailKindId } from "../email/kinds";
 import { PLACEHOLDERS } from "./placeholders";
+import type { EmailSection } from "../email/kinds";
 import { PROFILES, type ProfileKey } from "./profiles";
 
 // Every field anybody writes in, declared once: which profile it uses, which
@@ -27,7 +28,8 @@ export type FieldSpec = {
   profile: ProfileKey;
   placeholders: readonly FieldPlaceholder[];
   required?: readonly FieldRequirement[];
-  sections?: readonly string[];
+  // The optional sections it has. Every one has to be in the text.
+  sections?: readonly EmailSection[];
 };
 
 const SPECS = [
@@ -134,13 +136,18 @@ const SPECS = [
 
 // Each kind of email the platform writes has a subject and a body
 // (src/lib/email/kinds.ts, community-voice plan §4.1), made from its declaration
-// so the two can't disagree. A subject takes no links and no sections.
-export type EmailFieldKey = `email.${EmailKindId}.subject` | `email.${EmailKindId}.body`;
+// so the two can't disagree. A subject takes no links and no sections, and
+// neither do a push's title and text, which show on a lock screen: none of them
+// is offered a link, or a value that only one section has.
+export type EmailFieldKey = `email.${EmailKindId}.${"subject" | "body" | "push_title" | "push_body"}`;
 
 const EMAIL_SPECS: FieldSpec[] = EMAIL_KINDS.flatMap((k) => {
   const placeholders = k.placeholders.map((key) => ({ key }));
+  const sectionOnly = new Set((k.sections ?? []).flatMap((s) => s.only ?? []));
+  const lineWords = placeholders.filter((p) => PLACEHOLDERS.get(p.key)?.type === "text" && !sectionOnly.has(p.key));
+  const line = (part: string, label: string) => ({ key: `email.${k.id}.${part}`, label, profile: "line" as const, placeholders: lineWords });
   return [
-    { key: `email.${k.id}.subject`, label: "the subject", profile: "line" as const, placeholders },
+    line("subject", "the subject"),
     {
       key: `email.${k.id}.body`,
       label: "the email",
@@ -149,6 +156,7 @@ const EMAIL_SPECS: FieldSpec[] = EMAIL_KINDS.flatMap((k) => {
       required: k.required,
       sections: k.sections,
     },
+    ...(typeof k.push === "object" ? [line("push_title", "the notification’s title"), line("push_body", "the notification’s text")] : []),
   ];
 });
 

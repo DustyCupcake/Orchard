@@ -67,7 +67,7 @@ describe("every kind of email as HTML", () => {
 
     it(`${id}: carries the links its text part carries, and no other`, () => {
       const values = { community: "Peach Please", ...sampleValuesFor(field) };
-      const sections = kind.sections ?? [];
+      const sections = (kind.sections ?? []).map((s) => s.name);
       const category = kind.id === "member_message" ? ("community_announcement" as const) : undefined;
       const f = { ...frame, writer: "Sam", category };
       const mail = renderEmail(id, values, { sections, baseUrl: BASE });
@@ -79,7 +79,7 @@ describe("every kind of email as HTML", () => {
 
     it(`${id}: no value can add markup`, () => {
       const values = Object.fromEntries(kind.placeholders.map((k) => [k, EVIL]));
-      const input = { values, sections: kind.sections ?? [], baseUrl: BASE, look };
+      const input = { values, sections: (kind.sections ?? []).map((s) => s.name), baseUrl: BASE, look };
       const clean = renderEmailHtml(id, { ...input, values: sampleValuesFor(field), subject: "S", frame });
       const html = renderEmailHtml(id, { ...input, subject: EVIL, frame: { ...frame, communityName: EVIL, name: EVIL, signature: EVIL, contactLine: EVIL } });
       expect([...tags(html)].filter((t) => !tags(clean).has(t))).toEqual([]);

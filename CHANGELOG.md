@@ -10,9 +10,9 @@ A new entry goes here as the work lands, newest first, and moves under a version
 
 ## Holders are told when something is waiting (task flagging, C)
 
-Slice C, the last of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0161** adds `duty_look.told_at`.
+Slice C, the last of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161_task_flagging`, shared by the three slices, adds `duty_look.told_at`.
 
-- **New notification category `held_task_waiting`**, in "Holding a duty": email on, push off, as that group is. Two emails, `duty_waiting` and `held_task_flagged`.
+- **New notification category `held_task_waiting`**, in "Holding a duty": email on, push off, as that group is. Two emails, `duty_waiting` and `held_task_flagged`, which a community can reword and which are tried again when they fail.
 - **Something starts waiting**: one message when a list gains its first item, then none until somebody has looked or answered (`src/lib/attention/notices.ts`, run by the attention job).
 - **The task is flagged**: one message to its holders at the first flag, none when it turns public.
 - **Not told**: whoever sent the item in, a shadow, and anyone about something from before the upgrade.
@@ -26,7 +26,7 @@ Checked:
 
 ## Ignored duties flag the task they come with (task flagging, B)
 
-Slice B of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0160** adds `duty_look`, `community.duties_counted_from` and `placement.pending_since`.
+Slice B of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161` adds `duty_look`, `community.duties_counted_from` and `placement.pending_since`.
 
 - **What is waiting on a held task** comes from one resolver, `src/lib/attention/duties.ts`: eight kinds, each matched to the granting task in the item's own event. Soft after a week, hard after two.
 - **Looking settles four of them** (programme and budget proposals, kitchen suggestions, layout changes). `recordDutyLook` runs on the page that shows the list and clears the flag at once. It keeps when, not who, and ignores View-as.
@@ -43,7 +43,7 @@ Checked:
 
 ## Tasks are flagged for a reason, not for their age (task flagging, A)
 
-Slice A of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0159** adds `task.attention_reason`.
+Slice A of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161` adds `task.attention_reason`.
 
 - **A held task is flagged only when a date has passed**: its confirmed, unmet deadline, else its phase's end, else its event's end (`src/lib/attention/task-dates.ts`). With no date it is never flagged. The first run after the upgrade clears the old age flags.
 - **Every flag stores its reason**, shown on the board card, the task page, the Dashboard and the Coordination page.
@@ -61,6 +61,46 @@ Checked:
 - `tsc`, ESLint (only earlier warnings), `next build` and the full suite pass, on Node 22 on the host.
 - `tests/attention-compute.test.ts` covers the rules; `tests/attention-job.test.ts` the dates, the event's clock, escalation, privacy, the new date, coming up and last activity.
 - In a browser against a seeded database, as a holder and as a coordinator. **Not yet run against a copy of live data.**
+
+## Picking the page for before an interview (community voice, I1)
+
+Step I1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§6), built on main, and the last step of its build order. No migration.
+
+- **A picker** under Settings → Voice → Sender and contact: one of the public site's extra pages, or another web address. The page is stored by its id, so changing its address or the prefix doesn't break the link.
+- **The applicant's own page** shows the same link as the interview invitation, until the interview has been held.
+- **A page that can't be opened yet** (not published, or the site not live) is left out of both, and the settings say why.
+- Saving a look-and-voice form no longer says that it "goes on the site".
+
+Checked:
+- `tsc` and `next build` clean, the full suite passes; `tests/info-page.test.ts` is new.
+- In a browser: the picker, a refused address, the publish screen, the applicant's page with the site offline and live, and phone width.
+
+## Emails that don't go are tried again (community voice, E4)
+
+Step E4 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.4), built on main. Migration `0160` (`email_delivery`).
+
+- **Retries.** An email that can't be sent is tried again four times over about nine hours, rebuilt each time from ids; its text and links are never stored. Login links, address confirmations, invitations and decline messages are not retried.
+- **Failure notices.** A member hears on their dashboard that an email to them didn't arrive, and can have it sent again under Profile → Contact. For somebody joining, the people looking after joining hear, on the dashboard, the pipeline and `/recruitment/undelivered`.
+- **Two new jobs:** `email-retry` (every five minutes) and `email-delivery-retention` (daily, 30 days).
+- A nomination's email now takes its links from `APP_URL`, as every other email does; `nominateForTask` lost its URL parameter.
+
+Checked:
+- `tsc` and `next build` clean, the full suite passes; `tests/email-delivery.test.ts` is new.
+- In a browser, with the mail server really off and then on: both notices, sending again, phone width, and the scheduled job.
+
+## The community's own wording of its emails (community voice, E3)
+
+Step E3 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.2, §3.10), built on main. Migration `0159` (`content_version.default_content`).
+
+- **Settings → Voice → Emails** lists every email a community may reword. Any member drafts; a holder of "Wording" publishes; versions, restore and "Go back to the standard wording" work as for the joining pages. The login link and address confirmation stay the platform's.
+- **A rewrite can't break an email**: required links and optional sections can't be dropped, and a published wording that stops passing the rules gives way to the standard, with a needs-action item for publishers and administrators.
+- **Notifications** with words of their own are reworded beside their email. The "event is open" push now reads "Are you coming (dates)? Say so, and pick something to do."
+- **When the standard wording changes** in a later release, a community with its own sees both and can keep its own.
+- **The editor** shows the whole email as it will arrive, with each optional part on or off, and sends a test to the writer.
+
+Checked:
+- `tsc` and `next build` clean, the full suite passes; `tests/email-wording.test.ts` is new.
+- In a browser: editing, refusals, a test send to a local mail catcher, publishing, versions, going back, a member who can't publish, phone width.
 
 ## Emails in the community's look (community voice, E2)
 

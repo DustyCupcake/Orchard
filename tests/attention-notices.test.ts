@@ -6,6 +6,7 @@ import {
   community,
   cycle,
   dutyLook,
+  emailDelivery,
   eventProposal,
   member,
   memberIdentity,
@@ -14,6 +15,7 @@ import {
   taskJoinRequest,
 } from "@/db/schema";
 import { recomputeAttentionLevels, recordDutyLook } from "@/lib/attention";
+import { retryOwedEmails } from "@/lib/email/delivery";
 import type { PermissionModuleKey } from "@/lib/permissions";
 import { createFixtures, holdGrantTask, insertMember, insertTask, resetDatabase } from "./helpers";
 
@@ -184,6 +186,39 @@ describe("the task is flagged", () => {
     await Promise.all([recomputeAttentionLevels(), recomputeAttentionLevels()]);
     expect(sendDutyWaitingEmail).toHaveBeenCalledTimes(1);
     expect(sendHeldTaskFlaggedEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an email that didn't go", () => {
+  const later = () => retryOwedEmails(new Date(Date.now() + 60 * 60 * 1000));
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return () => vi.mocked(console.error).mockRestore();
+  });
+
+  it("is tried again while the list still waits, and dropped once somebody looked", async () => {
+    await hold(alice, "event_scheduling_owner");
+    await propose(bob);
+    vi.mocked(sendDutyWaitingEmail).mockRejectedValueOnce(new Error("down"));
+    await run();
+    expect(await later()).toMatchObject({ due: 1, sent: 1 });
+    expect(vi.mocked(sendDutyWaitingEmail).mock.lastCall![1]).toMatchObject({ waiting: "1 programme proposal", listUrl: "/schedule" });
+
+    await db.delete(emailDelivery);
+    await db.delete(dutyLook);
+    vi.mocked(sendDutyWaitingEmail).mockRejectedValueOnce(new Error("down"));
+    await run();
+    await recordDutyLook({ real: alice, viewAs: null }, "programme_proposals", null);
+    expect(await later()).toMatchObject({ due: 1, sent: 0, dropped: 1 });
+  });
+
+  it("isn't sent about a flag that has gone", async () => {
+    const held = await hold(alice, "event_scheduling_owner");
+    await propose(bob, daysAgo(8));
+    vi.mocked(sendHeldTaskFlaggedEmail).mockRejectedValueOnce(new Error("down"));
+    await run();
+    await db.update(task).set({ attentionLevel: "ok", attentionReason: null }).where(eq(task.id, held));
+    expect(await later()).toMatchObject({ due: 1, sent: 0, dropped: 1 });
   });
 });
 

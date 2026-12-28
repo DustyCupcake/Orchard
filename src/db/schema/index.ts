@@ -76,3 +76,4 @@ export * from "./content-document";
 export * from "./stored-file";
 export * from "./public-site";
 export * from "./duty-look";
+export * from "./email-delivery";

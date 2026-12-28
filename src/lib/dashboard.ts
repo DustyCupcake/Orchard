@@ -34,6 +34,7 @@ import { listMySignupsWithOccurrence, listShiftCoordinatorNeedsAction } from "./
 import { listConflictNeedsAction } from "./conflict";
 import { listKitchenNeedsAction } from "./kitchen";
 import { listContentDocumentNeedsAction } from "./content-documents";
+import { listFailedArrivalEmails, listMyFailedEmails } from "./email/failures";
 import { listPrefixNeedsAction } from "./public-site/prefix";
 import { listTierRequestsToConfirm } from "./tier-requests";
 import { listMyExpiredNominations, listMyPendingNominations } from "./tasks";
@@ -320,6 +321,10 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
   // until someone who can publish the site picks another.
   contentDocumentNeedsAction.personal.push(...(await listPrefixNeedsAction(actor)));
 
+  // Emails that didn't arrive (community-voice plan §4.4): the member's own, and
+  // those of people joining, for whoever looks after them.
+  const [myFailedEmails, arrivalEmailsFailed] = await Promise.all([listMyFailedEmails(actor), listFailedArrivalEmails(actor)]);
+
   // Core, not module-gated — task nomination is part of ordinary task
   // coordination, same footing as claim/release itself. See
   // docs/plans/development-plan.md's Phase 51 and src/lib/tasks/nominations.ts.
@@ -411,6 +416,8 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
     tierRequestsToConfirm,
     kitchenNeedsAction,
     contentDocumentNeedsAction,
+    myFailedEmails,
+    arrivalEmailsFailed,
     pendingNominations,
     expiredNominations,
     inboxUnansweredQuestions,

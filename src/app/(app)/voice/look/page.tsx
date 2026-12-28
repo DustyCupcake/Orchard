@@ -53,7 +53,7 @@ export default async function VoiceLookPage() {
         description="Colours and logos are used across the app, and with the font and button shape on the public site and in emails."
         back={{ href: VOICE_HREF, label: "Voice" }}
       />
-      <SiteForm action={saveVoiceAction.bind(null, "look")} revision={view.revision} cancelHref={VOICE_HREF} submitLabel="Save to the draft">
+      <SiteForm action={saveVoiceAction.bind(null, "look")} revision={view.revision} cancelHref={VOICE_HREF} submitLabel="Save to the draft" savedMessage="Saved to the draft. It takes effect when someone publishes it.">
         <fieldset className="flex min-w-0 flex-col gap-6">
           <legend className="sr-only">Colours</legend>
           <div className="grid gap-5 sm:grid-cols-2">

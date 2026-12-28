@@ -358,12 +358,12 @@ export function parseContent(source: string, spec: FieldSpec): ParseResult {
     if (sectionOpen) {
       flush();
       const name = sectionOpen[1];
-      if (!ctx.profile.sections || !(spec.sections ?? []).includes(name)) {
+      if (!ctx.profile.sections || !(spec.sections ?? []).some((s) => s.name === name)) {
         problem(
           ctx,
           line,
           (spec.sections ?? []).length > 0
-            ? `There is no section called "${name}" here. ${capitalise(spec.label)} has ${listWords((spec.sections ?? []).map((n) => `"${n}"`))}`
+            ? `There is no section called "${name}" here. ${capitalise(spec.label)} has ${listWords((spec.sections ?? []).map((s) => `"${s.name}"`))}`
             : `${capitalise(spec.label)} has no optional sections`,
         );
       } else if (stack.length > 1) {
@@ -459,6 +459,20 @@ function checkRequired(ctx: Ctx, blocks: Block[]) {
   const used = usedPlaceholders(blocks.filter((b) => b.kind !== "section"));
   for (const r of ctx.spec.required ?? []) {
     if (!used.has(r.key)) problem(ctx, 0, `${capitalise(ctx.spec.label)} needs {${r.key}} in it, ${r.why}`);
+  }
+  // An optional section carries something only some people need, so it can be
+  // reworded but not lost, emptied, or left without what it is there to say.
+  for (const s of ctx.spec.sections ?? []) {
+    const mine = blocks.flatMap((b) => (b.kind === "section" && b.name === s.name ? b.blocks : []));
+    if (mine.length === 0) {
+      problem(ctx, 0, `${capitalise(ctx.spec.label)} needs the section "${s.name}", sent ${s.when}: put its text between {#section ${s.name}} and {/section}`);
+    } else if (s.needs && !usedPlaceholders(mine).has(s.needs)) {
+      problem(ctx, 0, `The section "${s.name}" needs {${s.needs}} in it`);
+    }
+    const elsewhere = usedPlaceholders(blocks.filter((b) => b.kind !== "section" || b.name !== s.name));
+    for (const key of s.only ?? []) {
+      if (elsewhere.has(key)) problem(ctx, 0, `{${key}} can only be used inside the section "${s.name}": it is empty when that isn't sent`);
+    }
   }
 }
 

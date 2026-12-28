@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { community, member } from "@/db/schema";
+import { member } from "@/db/schema";
 import type { cycle } from "@/db/schema";
+import { pushOfKind } from "../email/push";
 import { notify } from "../notifications/dispatch";
-import { sendEventOpenedEmail } from "../mailer";
-import { publicAppUrl } from "../public-url";
+import { sendOwedEmail } from "../email/delivery";
 import { formatEventDates } from "../event-dates";
 
 type CycleRow = typeof cycle.$inferSelect;
@@ -24,10 +24,7 @@ type CycleRow = typeof cycle.$inferSelect;
 // event's creation over.
 export async function notifyEventOpened(opened: CycleRow, actorId: string | null) {
   try {
-    const [[communityRow], members] = await Promise.all([
-      db.select({ name: community.name }).from(community).where(eq(community.id, opened.communityId)),
-      db.select({ id: member.id }).from(member).where(eq(member.communityId, opened.communityId)),
-    ]);
+    const members = await db.select({ id: member.id }).from(member).where(eq(member.communityId, opened.communityId));
     const path = `/getting-started/event/${opened.id}`;
     const dates = formatEventDates(opened.startDate, opened.endDate);
     return await notify({
@@ -35,19 +32,12 @@ export async function notifyEventOpened(opened: CycleRow, actorId: string | null
       recipientIds: members.map((m) => m.id),
       actorId,
       push: {
-        title: `${opened.name} is open`,
-        body: dates ? `${dates}. Are you coming?` : "Are you coming? Say so, and pick something to do.",
+        ...(await pushOfKind(opened.communityId, "event_opened", { event: opened.name, event_dates: dates ? ` (${dates})` : "" })),
         url: path,
         tag: `event-opened:${opened.id}`,
       },
       email: ({ address, memberId }) =>
-        sendEventOpenedEmail(address, {
-          memberId,
-          communityName: communityRow?.name ?? "your community",
-          eventName: opened.name,
-          dates,
-          url: `${publicAppUrl()}${path}`,
-        }),
+        sendOwedEmail({ communityId: opened.communityId, kind: "event_opened", memberId, address, params: { cycleId: opened.id } }),
     });
   } catch (err) {
     console.error("[notifyEventOpened] could not notify", err);

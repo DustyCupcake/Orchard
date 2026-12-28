@@ -2,31 +2,32 @@ import { checkContent } from "../content";
 import { defaultTerms } from "../content/placeholders";
 import { renderBlocksText } from "../content/render-text";
 import { getCategory, type CategoryKey } from "../notifications/catalogue";
-import { emailFieldKeys, getEmailKind, type EmailKindId } from "./kinds";
+import { defaultEmailWording, emailFieldKeys, getEmailKind, type EmailKindId, type EmailWording } from "./kinds";
 
 // A kind of email as it goes out (community-voice plan §4.2): its text in the
 // §3.1 syntax, parsed first and then filled in, so a value is never read as
-// markup. Until E3 the text is always the kind's default; E3 puts a community's
-// published rewrite first, falling back to the default when it no longer
-// checks out.
+// markup. The text is the kind's default unless the caller has the community's
+// own (`wording`, from src/lib/voice/emails.ts, which only hands over one that
+// still checks out).
 
 export type RenderedEmail = {
   subject: string;
   text: string;
-  // The first paragraph, for a push that says what the email says
-  // (`push: "from_email"`).
-  lead: string;
 };
+
+export type RenderedPush = { title: string; body: string };
 
 export type EmailRenderOptions = {
   sections?: Iterable<string>;
   terms?: Readonly<Record<string, string>>;
   // Where a path such as /tasks/… is turned into an address an email can carry.
   baseUrl?: string;
+  // The community's own wording, in place of the kind's default.
+  wording?: EmailWording;
 };
 
 export function renderEmail(id: EmailKindId, values: Readonly<Record<string, string>>, opts: EmailRenderOptions = {}): RenderedEmail {
-  const kind = getEmailKind(id);
+  const wording = opts.wording ?? defaultEmailWording(id);
   const fields = emailFieldKeys(id);
   const shared = {
     values,
@@ -34,11 +35,33 @@ export function renderEmail(id: EmailKindId, values: Readonly<Record<string, str
     sections: new Set(opts.sections ?? []),
     baseUrl: opts.baseUrl,
   };
-  const subject = renderBlocksText(checkContent(fields.subject, kind.subject), { ...shared, singleLine: true });
-  const blocks = checkContent(fields.body, kind.body);
-  const text = renderBlocksText(blocks, shared);
-  const lead = blocks.length > 0 ? renderBlocksText(blocks.slice(0, 1), shared) : "";
-  return { subject, text, lead };
+  const subject = renderBlocksText(checkContent(fields.subject, wording.subject), { ...shared, singleLine: true });
+  return { subject, text: renderBlocksText(checkContent(fields.body, wording.body), shared) };
+}
+
+/**
+ * What a kind's push says: its own two lines, or the email's subject and first
+ * paragraph for a kind whose push says what the email says. Words only, with no
+ * emphasis marks or addresses. Null for a kind with no push, or whose caller
+ * writes it.
+ */
+export function renderPush(id: EmailKindId, values: Readonly<Record<string, string>>, opts: EmailRenderOptions = {}): RenderedPush | null {
+  const { push } = getEmailKind(id);
+  if (push === "none" || push === "caller") return null;
+  const wording = opts.wording ?? defaultEmailWording(id);
+  const fields = emailFieldKeys(id);
+  const shared = { values, terms: opts.terms ?? defaultTerms(), bare: true, singleLine: true };
+  if (push !== "from_email") {
+    return {
+      title: renderBlocksText(checkContent(fields.pushTitle, wording.pushTitle ?? push.title), shared),
+      body: renderBlocksText(checkContent(fields.pushBody, wording.pushBody ?? push.body), shared),
+    };
+  }
+  const lead = checkContent(fields.body, wording.body).find((b) => b.kind === "paragraph");
+  return {
+    title: renderBlocksText(checkContent(fields.subject, wording.subject), shared),
+    body: lead ? renderBlocksText([lead], shared) : "",
+  };
 }
 
 // ── The frame (§3.6) ──

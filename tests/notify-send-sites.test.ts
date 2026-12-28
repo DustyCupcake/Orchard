@@ -104,7 +104,7 @@ describe("a task nomination", () => {
     const phone = await addDevice(fx.bob);
     await giveEmail(fx.bob.id, "bob@example.com");
 
-    await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id }, "http://localhost:3000");
+    await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id });
 
     expect(sent).toHaveLength(1);
     expect(sent[0].endpoint).toBe(phone);
@@ -119,7 +119,7 @@ describe("a task nomination", () => {
     await giveEmail(fx.bob.id, "bob@example.com");
     await db.insert(notificationPreference).values({ memberId: fx.bob.id, category: "task_nomination", channel: "push", enabled: false });
 
-    await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id }, "http://localhost:3000");
+    await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id });
 
     expect(sent).toEqual([]);
     expect(sendTaskNominationEmail).toHaveBeenCalledTimes(1);
@@ -130,14 +130,14 @@ describe("a task nomination", () => {
     await giveEmail(fx.bob.id, "bob@example.com");
     await db.update(member).set({ emailNotificationsEnabled: false }).where(eq(member.id, fx.bob.id));
 
-    await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id }, "http://localhost:3000");
+    await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id });
 
     expect(sendTaskNominationEmail).toHaveBeenCalledTimes(1);
   });
 
   it("still stands when the nominee can't be reached at all", async () => {
     const { fx, task: t } = await nominate();
-    const result = await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id }, "http://localhost:3000");
+    const result = await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id });
     expect(result.nomination.status).toBe("pending");
     expect(sent).toEqual([]);
     expect(sendTaskNominationEmail).not.toHaveBeenCalled();

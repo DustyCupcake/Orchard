@@ -22,6 +22,7 @@ import {
 } from "@/lib/recruitment";
 import { listPairings, listSharedInterviewOffers } from "@/lib/recruitment/pairs";
 import { listLanes } from "@/lib/recruitment/admission-lanes";
+import { listFailedArrivalEmails } from "@/lib/email/failures";
 import { listDeclined } from "@/lib/recruitment/decline-message";
 import { answerSharedInterviewAction, linkArrivalsAction, setAccompanimentOfferAction } from "./actions";
 import { accompanimentOffer, ACCOMPANIMENT_OFFER_MAX } from "@/db/schema";
@@ -162,9 +163,12 @@ export default async function RecruitmentHubPage({
 
   let pipeline = null;
   let declined: Awaited<ReturnType<typeof listDeclined>> = [];
+  let missedEmail = new Set<string>();
   if (isHolder) {
     pipeline = await getRecruitmentPipeline(viewing);
     declined = await listDeclined(viewing);
+    const failedEmails = await listFailedArrivalEmails(viewing);
+    missedEmail = new Set([...failedEmails.personal, ...failedEmails.shared].map((p) => p.arrivalId));
   }
 
   // §2.6/§5.4's three addition panels, holder-only like the pipeline
@@ -648,6 +652,11 @@ export default async function RecruitmentHubPage({
                           <span className="flex flex-wrap items-center gap-2">
                             {STAGE_LABEL[c.stage] ?? c.stage}
                             {c.needsAction && <Tag tone="warning">{c.actionLabel ?? "needs action"}</Tag>}
+                            {missedEmail.has(c.id) && (
+                              <Link href="/recruitment/undelivered">
+                                <Tag tone="danger">an email didn&rsquo;t arrive</Tag>
+                              </Link>
+                            )}
                           </span>
                         </td>
                         <td className={TD}>{timeSince(c.stageSince)}</td>

@@ -1,6 +1,6 @@
 # Flag a task for a reason, not for its age
 
-**Status:** built 2026-12-28: slices A (migration 0159), B (0160) and C (0161). Replaces the staleness trigger for *held* tasks in
+**Status:** built 2026-12-28: slices A, B and C, one migration (0161). Replaces the staleness trigger for *held* tasks in
 `docs/spec.md`'s "Lifecycle & attention"; the parked-task check-in and the dependency exemption survive.
 
 > "When there is a task with no immediate need for input and no to-dos and no upcoming milestone, I don't

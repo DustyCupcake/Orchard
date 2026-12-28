@@ -22,7 +22,6 @@ import {
 import { updateCommunity } from "@/lib/settings";
 import { createFixtures, grantPermission, resetDatabase } from "./helpers";
 
-const APP_URL = "http://localhost:3000";
 
 async function insertTask(
   communityId: string,
@@ -152,7 +151,7 @@ describe("task_nomination_expired", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t1 = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination: nom1 } = await nominateForTask(fixtures.alice, t1.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination: nom1 } = await nominateForTask(fixtures.alice, t1.id, { memberId: fixtures.bob.id });
     await db
       .update(taskNomination)
       .set({ respondByDeadline: daysAgo(1) })
@@ -163,7 +162,7 @@ describe("task_nomination_expired", () => {
     expect(pattern.openCount).toBe(1);
 
     const t2 = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination: nom2 } = await nominateForTask(fixtures.alice, t2.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination: nom2 } = await nominateForTask(fixtures.alice, t2.id, { memberId: fixtures.bob.id });
     await respondToNomination(fixtures.bob, nom2.id, { response: "declined" });
 
     expect((await computeEngagementPattern(fixtures.bob.id, fixtures.community.id)).openCount).toBe(0);

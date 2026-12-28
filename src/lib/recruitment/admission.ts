@@ -27,7 +27,7 @@ import { findExistingMemberByLoginEmail } from "../member";
 import { seedCycleParticipation } from "../participation";
 import { seedPrimaryContactMethod } from "../contact-methods";
 import { answerProfileQuestion } from "../profile-questions";
-import { sendAdmissionAcceptedEmail, sendAdmissionReceivedEmail } from "../mailer";
+import { sendOwedEmail } from "../email/delivery";
 import { publicAppUrl } from "../public-url";
 import { countCapacityHolds } from "./joining";
 import { closeOpenCheck, getOpenCheck, hasStandingConcern, openCheck } from "./community-check";
@@ -167,11 +167,7 @@ export function admissionLink(token: string): string {
 // land on whether or not the email left.
 async function notifyReceived(arrival: Arrival) {
   try {
-    await sendAdmissionReceivedEmail(arrival.email, {
-      name: arrival.name,
-      communityName: await communityNameOf(arrival.communityId),
-      statusUrl: admissionLink(arrival.token),
-    });
+    await sendOwedEmail({ communityId: arrival.communityId, kind: "admission_received", arrivalId: arrival.id, params: {} });
   } catch (err) {
     console.error("[admission] could not send the received email", err);
   }
@@ -411,13 +407,11 @@ export async function admitArrival(arrivalId: string, opts: AdmitOptions = {}): 
   }
   if (opts.notify !== false && result.arrival.origin === "funnel") {
     try {
-      await sendAdmissionAcceptedEmail(result.arrival.email, {
-        signInInvited,
-        accompaniment: accompanied,
-        name: result.arrival.name,
-        communityName: await communityNameOf(result.arrival.communityId),
-        statusUrl: admissionLink(result.arrival.token),
-        loginUrl: `${publicAppUrl()}/login`,
+      await sendOwedEmail({
+        communityId: result.arrival.communityId,
+        kind: "admission_accepted",
+        arrivalId: result.arrival.id,
+        params: { signInInvited, accompaniment: accompanied },
       });
     } catch (err) {
       console.error("[admission] could not send the accepted email", err);

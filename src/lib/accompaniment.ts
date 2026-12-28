@@ -11,10 +11,10 @@ import { releaseAssignmentInTx } from "./tasks/lifecycle";
 import { listGrantingTaskIds } from "./permissions";
 import { inviterOf } from "./recruitment/community-check";
 import { pickRecruitmentFilingTask } from "./recruitment/access";
-import { sendAccompanierNamedEmail } from "./mailer";
+import { sendOwedEmail } from "./email/delivery";
 import { notify } from "./notifications/dispatch";
-import { publicAppUrl } from "./public-url";
 import { effectiveTimeZone, localDateInZone } from "./dates";
+import { pushOfKind } from "./email/push";
 import { planCheckIns } from "./accompaniment-check-ins";
 import { listOfferersWithRoom, offerEventFor } from "./accompaniment-offers";
 import { effectiveShares, getOpenAccompanimentOf, type Shares } from "./accompaniment-access";
@@ -604,24 +604,23 @@ export async function runAccompaniments(now: Date = new Date()) {
     }
     try {
       const [newcomer] = await db.select({ name: member.name }).from(member).where(eq(member.id, a.memberId));
-      const [communityRow] = await db.select({ name: community.name }).from(community).where(eq(community.id, a.communityId));
       // A notification, not a transaction: it tells a member something that is also on their dashboard, so
       // it follows their own choices (email, push) as an announcement does. (The first version forgot.)
       await notify({
         category: "accompanier_named",
         recipientIds: [a.memberId],
         push: {
-          title: `${holder.name} is accompanying you`,
-          body: `They have taken on welcoming you to ${communityRow?.name ?? "the community"}.`,
+          ...(await pushOfKind(a.communityId, "accompanier_named", { name: newcomer?.name ?? "there", accompanier: holder.name })),
           url: "/dashboard",
           tag: `accompanier:${a.id}`,
         },
-        email: ({ address }) =>
-          sendAccompanierNamedEmail(address, {
-            name: newcomer?.name ?? "there",
-            communityName: communityRow?.name ?? "the community",
-            accompanierName: holder.name,
-            dashboardUrl: `${publicAppUrl()}/dashboard`,
+        email: ({ address, memberId }) =>
+          sendOwedEmail({
+            communityId: a.communityId,
+            kind: "accompanier_named",
+            memberId,
+            address,
+            params: { accompanimentId: a.id, holderId: holder.id },
           }),
       });
     } catch (err) {

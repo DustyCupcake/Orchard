@@ -1,5 +1,5 @@
 {
-  "id": "1edb9301-3971-4bc1-a886-b781c03d70bb",
+  "id": "efb80b09-5473-48e8-b12e-3e68f874090f",
   "prevId": "b7944ae8-c718-48e0-bcc2-0daa583c377b",
   "version": "7",
   "dialect": "postgresql",
@@ -1911,12 +1911,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'ok'"
-        },
-        "attention_reason": {
-          "name": "attention_reason",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -16640,6 +16634,12 @@
         "note": {
           "name": "note",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_content": {
+          "name": "default_content",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         }

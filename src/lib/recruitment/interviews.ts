@@ -1,14 +1,13 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { admission, community, member, schedulingEntry, schedulingPoll } from "@/db/schema";
+import { admission, member, schedulingEntry, schedulingPoll } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { sendInterviewConfirmedEmail, sendInterviewInviteEmail } from "../mailer";
+import { sendOwedEmail } from "../email/delivery";
 import { getEventTimeZone } from "../cycles/time-zone";
 import { formatInstant } from "../dates";
 import { createPoll } from "../scheduling-polls/crud";
 import { computeAggregate, type HolderContext } from "../scheduling-polls/availability";
-import { admissionLink } from "./admission";
 import { getOpenCheck } from "./community-check";
 import { describeRecruitmentAuthority, pickRecruitmentFilingTask, requireRecruitmentScopeForCycle } from "./access";
 import { canScheduleInterview } from "./joining";
@@ -122,12 +121,7 @@ export async function ensureInterviewPoll(arrivalId: string): Promise<Poll | nul
   }
 
   try {
-    const [communityRow] = await db.select({ name: community.name }).from(community).where(eq(community.id, arrival.communityId));
-    await sendInterviewInviteEmail(arrival.email, {
-      name: arrival.name,
-      communityName: communityRow?.name ?? "the community",
-      statusUrl: admissionLink(arrival.token),
-    });
+    await sendOwedEmail({ communityId: arrival.communityId, kind: "interview_invited", arrivalId: arrival.id, params: {} });
   } catch (err) {
     console.error("[interview] could not send the invitation email", err);
   }
@@ -339,26 +333,27 @@ export async function onInterviewConfirmed(pollId: string): Promise<Arrival> {
     const arrival = await syncInterviewFacts(row.id);
     first ??= arrival;
     if (!before && arrival.interviewScheduledAt) {
-      const poll = await getInterviewPoll(arrival);
-      if (poll?.confirmedSlotStart) {
-        try {
-          const [communityRow] = await db.select({ name: community.name }).from(community).where(eq(community.id, arrival.communityId));
-          await sendInterviewConfirmedEmail(arrival.email, {
-            name: arrival.name,
-            communityName: communityRow?.name ?? "the community",
-            // On the event's clock (the community's when it isn't for one), zone named: an
-            // email has no viewer, and "UTC" read as the server's was only right by accident.
-            whenText: formatInstant(poll.confirmedSlotStart, await getEventTimeZone(arrival.communityId, arrival.cycleId), "datetime", { zoneName: true }),
-            statusUrl: admissionLink(arrival.token),
-            companions: (await getInterviewState(arrival)).companionsAttending,
-          });
-        } catch (err) {
-          console.error("[interview] could not send the confirmation email", err);
-        }
+      try {
+        await sendOwedEmail({ communityId: arrival.communityId, kind: "interview_confirmed", arrivalId: arrival.id, params: {} });
+      } catch (err) {
+        console.error("[interview] could not send the confirmation email", err);
       }
     }
   }
   return first!;
+}
+
+/** The confirmed time as the email says it, and who comes along; null while no time is confirmed. */
+export async function interviewAppointment(arrival: Arrival): Promise<{ start: Date; whenText: string; companions: string[] } | null> {
+  const start = (await getInterviewPoll(arrival))?.confirmedSlotStart;
+  if (!start) return null;
+  return {
+    start,
+    // On the event's clock (the community's when it isn't for one), zone named: an
+    // email has no viewer, and "UTC" read as the server's was only right by accident.
+    whenText: formatInstant(start, await getEventTimeZone(arrival.communityId, arrival.cycleId), "datetime", { zoneName: true }),
+    companions: (await getInterviewState(arrival)).companionsAttending,
+  };
 }
 
 /** An interviewer says the call happened, without waiting for the slot to pass. */

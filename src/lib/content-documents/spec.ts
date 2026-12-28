@@ -61,6 +61,12 @@ export type DocumentSpec = {
   defaultContent: () => DocumentContent;
   /** A holder may publish the default as a new version (an email, not the site). */
   resettable: boolean;
+  /**
+   * For a document whose reader goes back to the default when what is published
+   * no longer passes its own rules (an email): what to tell the publishers and
+   * the administrators when that happens.
+   */
+  whenBroken?: { title: string; tag: string };
   /** The page its editor is on, for the "changes waiting" item. */
   href: string;
   /** Who may change the draft; any member if not given. The site needs its module on. */

@@ -22,6 +22,7 @@ import { isCoordinationHolder, listCoordinationScopeIds } from "./coordination";
 import { requireCycleInitiationEligibility, resolveViewScopeCycleForMember } from "./cycles";
 import { branchRosterMemberIds } from "./calendar-events";
 import type { WrittenBody } from "./email/html";
+import { sendOwedEmail } from "./email/delivery";
 import { sendOutboundMessageEmail } from "./mailer";
 import { notify } from "./notifications/dispatch";
 import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "./permissions";
@@ -422,19 +423,11 @@ async function deliverToRecipients(
 ) {
   if (recipientIds.length === 0) return;
   const voice = await messageVoice(writer.communityId);
-  const baseUrl = publicAppUrl();
-  const category = message.scope === "community" ? "community_announcement" : "targeted_message";
-  const names = new Map(
-    (await db.select({ id: member.id, name: member.name }).from(member).where(inArray(member.id, recipientIds))).map(
-      (m) => [m.id, m.name] as const,
-    ),
-  );
-  const replyTo = repliesToWriter ? ((await resolvePrimaryEmail(writer.id)) ?? undefined) : undefined;
   const values = { writer: writer.name, community: voice.community };
-  const { subject } = renderMessageText(message.scope, message, values, { terms: voice.terms, baseUrl });
+  const { subject } = renderMessageText(message.scope, message, values, { terms: voice.terms, baseUrl: publicAppUrl() });
 
   await notify({
-    category,
+    category: messageCategory(message.scope),
     recipientIds,
     push: {
       title: message.scope === "community" ? `Announcement from ${writer.name}` : `Message from ${writer.name}`,
@@ -443,11 +436,41 @@ async function deliverToRecipients(
       url: "/messages",
       tag: `message:${message.id}`,
     },
-    email: ({ address, memberId }) => {
-      const mine = renderMessageText(message.scope, message, { ...values, name: names.get(memberId) }, { terms: voice.terms, baseUrl });
-      return sendOutboundMessageEmail(address, { senderName: writer.name, subject: mine.subject, body: mine.text, written: mine.written, category, replyTo });
-    },
+    email: ({ address, memberId }) =>
+      sendOwedEmail({
+        communityId: writer.communityId,
+        kind: "member_message",
+        memberId,
+        address,
+        params: { messageId: message.id, repliesToWriter },
+      }),
   });
+}
+
+const messageCategory = (scope: OutboundMessageScope) => (scope === "community" ? "community_announcement" : "targeted_message");
+
+/** A sent message as one recipient's email, made from the log (src/lib/email/rebuild.ts). */
+export async function messageEmailFor(message: OutboundMessageRow, memberId: string, repliesToWriter: boolean) {
+  const [voice, people] = await Promise.all([
+    messageVoice(message.communityId),
+    db.select({ id: member.id, name: member.name }).from(member).where(inArray(member.id, [memberId, message.sentBy])),
+  ]);
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name;
+  const senderName = nameOf(message.sentBy) ?? voice.community;
+  const mine = renderMessageText(
+    message.scope,
+    message,
+    { writer: senderName, community: voice.community, name: nameOf(memberId) },
+    { terms: voice.terms, baseUrl: publicAppUrl() },
+  );
+  return {
+    senderName,
+    subject: mine.subject,
+    body: mine.text,
+    written: mine.written,
+    category: messageCategory(message.scope),
+    replyTo: repliesToWriter ? ((await resolvePrimaryEmail(message.sentBy)) ?? undefined) : undefined,
+  } as const;
 }
 
 // "Every send resolves its recipient set live at send time... and

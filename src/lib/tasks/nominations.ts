@@ -1,14 +1,16 @@
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { notInClosedEvent } from "../cycles/open-filter";
-import { community, member, task, taskAssignment, taskNomination } from "@/db/schema";
+import { actionToken, community, member, task, taskAssignment, taskNomination } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isCoordinationHolder } from "../coordination";
 import { taskCarriesSensitiveGrant } from "../permissions";
 import { issueActionToken, consumeActionToken } from "../notifications";
-import { sendNominationReminderEmail, sendTaskNominationEmail } from "../mailer";
+import { pushOfKind } from "../email/push";
+import { sendOwedEmail } from "../email/delivery";
+import { hashToken } from "../token";
 import { publicAppUrl } from "../public-url";
 import { notify } from "../notifications/dispatch";
 import { holdsGrants } from "../grant-pause";
@@ -88,41 +90,55 @@ async function notifyNominee(
   taskTitle: string,
   nomination: TaskNominationRow,
   responseDays: number,
-  appUrl: string,
 ) {
   await notify({
     category: "task_nomination",
     recipientIds: [targetMemberId],
     actorId: nominator.id,
     push: {
-      title: `${nominator.name} thinks this is a fit for you`,
-      body: taskTitle,
+      ...(await pushOfKind(nominator.communityId, "task_nomination", {
+        nominator: nominator.name,
+        task: taskTitle,
+        response_window: `${responseDays} day${responseDays === 1 ? "" : "s"}`,
+      })),
       // Where the pending nomination can be answered, and where the email's
       // buttons end up too.
       url: "/dashboard",
       tag: `nomination:${nomination.id}`,
     },
-    email: async ({ address, memberId }) => {
-      const ttlMs = Math.max(nomination.respondByDeadline.getTime() - Date.now(), 60_000);
-      const payloadFor = (response: NominationResponseKind) => ({ nominationId: nomination.id, response });
-      const [acceptToken, declineToken, notNowToken] = await Promise.all([
-        issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("accepted"), ttlMs),
-        issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("declined"), ttlMs),
-        issueActionToken(RESPONSE_TOKEN_KIND, payloadFor("not_now"), ttlMs),
-      ]);
-
-      await sendTaskNominationEmail(address, {
+    email: ({ address, memberId }) =>
+      sendOwedEmail({
+        communityId: nominator.communityId,
+        kind: "task_nomination",
         memberId,
-        nominatorName: nominator.name,
-        taskTitle,
-        message: nomination.message,
-        responseDays,
-        acceptUrl: buildResponseUrl(appUrl, acceptToken),
-        declineUrl: buildResponseUrl(appUrl, declineToken),
-        notNowUrl: buildResponseUrl(appUrl, notNowToken),
-      });
-    },
+        address,
+        params: { nominationId: nomination.id },
+      }),
   });
+}
+
+/** Fresh answer links for one attempt at the nomination's email (src/lib/email/rebuild.ts). */
+export async function issueNominationLinks(nomination: Pick<TaskNominationRow, "id" | "respondByDeadline">) {
+  const ttlMs = Math.max(nomination.respondByDeadline.getTime() - Date.now(), 60_000);
+  const issue = (response: NominationResponseKind) =>
+    issueActionToken(RESPONSE_TOKEN_KIND, { nominationId: nomination.id, response }, ttlMs);
+  const tokens = await Promise.all([issue("accepted"), issue("declined"), issue("not_now")]);
+  const [acceptUrl, declineUrl, notNowUrl] = tokens.map((t) => buildResponseUrl(publicAppUrl(), t));
+  return { tokens, acceptUrl, declineUrl, notNowUrl };
+}
+
+/** Once an attempt has gone, the links of earlier ones stop working. */
+export async function retireNominationLinks(nominationId: string, keep: string[]) {
+  await db
+    .delete(actionToken)
+    .where(
+      and(
+        eq(actionToken.kind, RESPONSE_TOKEN_KIND),
+        sql`${actionToken.payload}->>'nominationId' = ${nominationId}`,
+        isNull(actionToken.consumedAt),
+        notInArray(actionToken.tokenHash, keep.map(hashToken)),
+      ),
+    );
 }
 
 // "When a coordinator hands someone a task directly... they get:
@@ -140,7 +156,6 @@ export async function nominateForTask(
   actor: Member,
   taskId: string,
   input: NominateForTaskInput,
-  appUrl: string,
 ) {
   const [taskRow] = await db
     .select()
@@ -232,7 +247,6 @@ export async function nominateForTask(
     taskRow.title,
     nomination,
     communityRow.taskNominationResponseDays,
-    appUrl,
   );
 
   return { task: updatedTask, nomination };
@@ -481,7 +495,7 @@ export async function remindPendingNominations() {
     if (!claimed) continue;
 
     const [[taskRow], [nominator]] = await Promise.all([
-      db.select({ title: task.title }).from(task).where(eq(task.id, n.taskId)),
+      db.select({ title: task.title, communityId: task.communityId }).from(task).where(eq(task.id, n.taskId)),
       db.select({ name: member.name }).from(member).where(eq(member.id, n.nominatedBy)),
     ]);
     if (!taskRow) continue;
@@ -491,19 +505,19 @@ export async function remindPendingNominations() {
       category: "nomination_reminder",
       recipientIds: [n.nominatedMemberId],
       push: {
-        title: `${nominatorName} is still waiting on your answer`,
-        body: taskRow.title,
+        ...(await pushOfKind(taskRow.communityId, "nomination_reminder", { nominator: nominatorName, task: taskRow.title })),
         url: "/dashboard",
         // The same tag as the first push, so the reminder replaces it on a
         // device that still shows it instead of stacking beside it.
         tag: `nomination:${n.id}`,
       },
       email: ({ address, memberId }) =>
-        sendNominationReminderEmail(address, {
+        sendOwedEmail({
+          communityId: taskRow.communityId,
+          kind: "nomination_reminder",
           memberId,
-          nominatorName,
-          taskTitle: taskRow.title,
-          dashboardUrl: `${publicAppUrl()}/dashboard`,
+          address,
+          params: { nominationId: n.id },
         }),
     });
     reminded++;

@@ -20,6 +20,9 @@ import {
   setPrimaryContactMethodAction,
   updateContactMethodAction,
 } from "../actions";
+import FailedEmails from "../../recruitment/undelivered/FailedEmails";
+import { listMyFailedEmails } from "@/lib/email/failures";
+import { getViewerClock } from "@/lib/view-clock";
 import { CONTACT_VISIBILITY_LABELS, PROFILE_BACK } from "../labels";
 
 export const dynamic = "force-dynamic";
@@ -41,13 +44,18 @@ function VisibilityOptions() {
 export default async function ProfileContactPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; verify?: string; sent?: string; verified?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; verify?: string; sent?: string; verified?: string }>;
 }) {
-  const { real, viewing } = await getViewingContext();
+  const { real, viewing, viewAs } = await getViewingContext();
   if (!real || !viewing) redirect(await loginUrl());
-  const { error, verify, sent, verified } = await searchParams;
+  const { error, notice, verify, sent, verified } = await searchParams;
 
-  const [ownContactMethods, deliveryAddress] = await Promise.all([listOwnContactMethods(viewing), resolvePrimaryEmail(viewing.id)]);
+  const [ownContactMethods, deliveryAddress, failedEmails, clock] = await Promise.all([
+    listOwnContactMethods(viewing),
+    resolvePrimaryEmail(viewing.id),
+    listMyFailedEmails(viewing),
+    getViewerClock(),
+  ]);
   // Compared against the resolved value rather than "is there a primary
   // row", because a primary that lost its verification falls back too — and
   // such a member is on the login address exactly as a member who never
@@ -71,8 +79,12 @@ export default async function ProfileContactPage({
         />
       }
     >
-      <FlashBanner error={error} notice={sent || verified ? "done" : undefined}>
-        {sent ? "Check that inbox for a link to confirm the address." : "Confirmed. That address is now yours to point your email at."}
+      <FlashBanner error={error} notice={sent || verified ? "done" : notice}>
+        {sent
+          ? "Check that inbox for a link to confirm the address."
+          : verified
+            ? "Confirmed. That address is now yours to point your email at."
+            : undefined}
       </FlashBanner>
 
       {/* The confirmation step, rendered from the ?verify= link in the
@@ -86,6 +98,18 @@ export default async function ProfileContactPage({
           </span>
           <SubmitButton className={BUTTON_PRIMARY}>Confirm this address</SubmitButton>
         </form>
+      )}
+
+      {failedEmails.length > 0 && (
+        <Section
+          id="undelivered"
+          title="Emails that didn't reach you"
+          description="Check that the address above is right and still works, then have them sent again. What they were about is also in the app."
+        >
+          <div className={CARD}>
+            <FailedEmails list="mine" failed={failedEmails} clock={clock} canAct={!viewAs} dealtWith="I don't need them" />
+          </div>
+        </Section>
       )}
 
       <Section

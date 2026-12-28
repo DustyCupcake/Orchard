@@ -4,9 +4,11 @@ import { INPUT } from "@/components/ui/kit";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { isMailConfigured } from "@/lib/mailer";
+import { listInfoPageChoices } from "@/lib/public-site/info-page";
 import { LIMITS } from "@/lib/voice/document";
 import { saveVoiceAction } from "../actions";
 import { loadVoiceEditor, VOICE_HREF } from "../context";
+import { InfoPagePicker } from "./InfoPagePicker";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,8 @@ export const dynamic = "force-dynamic";
 // line, all used as soon as they are published; and the page the interview
 // invitation points to (§6).
 export default async function VoiceSenderPage() {
-  const { community, view, draft } = await loadVoiceEditor();
+  const { viewing, community, view, draft } = await loadVoiceEditor();
+  const infoPages = await listInfoPageChoices(viewing, draft.interviewInfoLink);
   const address = (process.env.SMTP_FROM ?? "").match(/<(.+)>/)?.[1] ?? process.env.SMTP_FROM ?? "the installation's address";
 
   return (
@@ -25,7 +28,7 @@ export default async function VoiceSenderPage() {
         description="Who the community's emails come from, how they sign off, and how to reach a person."
         back={{ href: VOICE_HREF, label: "Voice" }}
       />
-      <SiteForm action={saveVoiceAction.bind(null, "sender")} revision={view.revision} cancelHref={VOICE_HREF} submitLabel="Save to the draft">
+      <SiteForm action={saveVoiceAction.bind(null, "sender")} revision={view.revision} cancelHref={VOICE_HREF} submitLabel="Save to the draft" savedMessage="Saved to the draft. It takes effect when someone publishes it.">
         <Field
           id="senderName"
           label="Emails come from"
@@ -60,9 +63,9 @@ export default async function VoiceSenderPage() {
           id="interviewInfoLink"
           label="Before an interview"
           optional
-          hint="A page for people about to be interviewed, which their invitation links to: one of the site's extra pages, like /info/before-your-interview, or any web address."
+          hint="A page that helps people about to be interviewed. Their invitation and their own page link to it."
         >
-          <input name="interviewInfoLink" defaultValue={draft.interviewInfoLink} maxLength={LIMITS.addressChars * 2} className={INPUT} />
+          <InfoPagePicker choices={infoPages} current={draft.interviewInfoLink} maxLength={LIMITS.addressChars * 2} />
         </Field>
         <Field id="interviewInfoNote" label="The line before that link" optional hint="Empty says “Before your interview, this may help:”.">
           <input name="interviewInfoNote" defaultValue={draft.interviewInfoNote} maxLength={LIMITS.lineChars} className={INPUT} />

@@ -51,7 +51,9 @@ import { describeSitePublishers, getSiteDocument, SITE_DOCUMENT } from "@/lib/pu
 import { describePublishers, getDocument, listVersions } from "@/lib/content-documents";
 import { getSitePrefix } from "@/lib/public-site/prefix";
 import { getPagesWording, PAGES_DOCUMENT, type PagesWording } from "@/lib/voice/pages";
+import { describeInfoLink } from "@/lib/public-site/info-page";
 import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
+import { listEmailWordings } from "@/lib/voice/emails";
 import { getSiteLiveState } from "@/lib/public-site/live";
 import { getViewerClock } from "@/lib/view-clock";
 import { listCommunityAgentTokens } from "@/lib/agents/tokens";
@@ -320,7 +322,7 @@ export default async function SettingsPage({
   const voiceData: VoiceTabData | null =
     activeTab === "voice"
       ? await (async () => {
-          const [lookView, lookVersions, lookPublishers, live, clock, wordingView, wordingVersions, wordingPublishers, wordingInEffect] =
+          const [lookView, lookVersions, lookPublishers, live, clock, wordingView, wordingVersions, wordingPublishers, wordingInEffect, emailRows] =
             await Promise.all([
               getVoiceDocument(viewing),
               listVersions(viewing, VOICE_DOCUMENT),
@@ -331,6 +333,7 @@ export default async function SettingsPage({
               listVersions(viewing, PAGES_DOCUMENT),
               describePublishers(viewing.communityId, PAGES_DOCUMENT),
               getPagesWording(viewing.communityId),
+              listEmailWordings(viewing),
             ]);
           const wording = {
             view: wordingView as typeof wordingView & { draft: PagesWording },
@@ -338,14 +341,16 @@ export default async function SettingsPage({
             versionCount: wordingVersions.length,
             publishers: wordingPublishers,
           };
+          const emails = { rows: emailRows, publishers: wordingPublishers, mayPublish: wordingView.mayPublish };
           const look = {
             view: lookView,
             inEffect: live,
             versionCount: lookVersions.length,
             publishers: lookPublishers,
             communityName: communityRow.name,
+            infoPage: await describeInfoLink(viewing, live.interviewInfoLink),
           };
-          if (!isModuleEnabled(communityRow, "public_site")) return { look, wording, site: { moduleOn: false as const }, clock };
+          if (!isModuleEnabled(communityRow, "public_site")) return { look, wording, emails, site: { moduleOn: false as const }, clock };
           const [view, versions, publishers, liveState, prefix] = await Promise.all([
             getSiteDocument(viewing),
             listVersions(viewing, SITE_DOCUMENT),
@@ -356,6 +361,7 @@ export default async function SettingsPage({
           return {
             look,
             wording,
+            emails,
             site: { moduleOn: true as const, view, versionCount: versions.length, publishers, live: liveState, prefix },
             clock,
           };
@@ -385,7 +391,7 @@ export default async function SettingsPage({
         {authorized
           ? "Everything here is the community's own configuration, and every change is written to the change log. Founding settings are the kind of thing a community might want to decide together — there is an Assembly for that."
           : activeTab === "voice"
-            ? "You can read all of this. Changing it is for Admins, except the public site and the joining pages' wording under Voice, which any member can draft."
+            ? "You can read all of this. Changing it is for Admins, except the public site and the wording of the emails and joining pages under Voice, which any member can draft."
             : communityRow.adminsEverClaimed
             ? "You can read all of this. Changing it is for Admins."
             : "You can read all of this. Changing it is for Admins, who haven't been claimed yet."}

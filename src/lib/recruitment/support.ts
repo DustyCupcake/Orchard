@@ -12,7 +12,8 @@ import {
 } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { sendSupportRequestEmail } from "../mailer";
+import { pushOfKind } from "../email/push";
+import { sendOwedEmail } from "../email/delivery";
 import { notify } from "../notifications/dispatch";
 import { publicAppUrl } from "../public-url";
 import { admitArrival, type AdmitResult } from "./admission";
@@ -235,13 +236,11 @@ export async function pokeForSupport(
   const link = supportLink(arrival.supportToken);
   if (memberIds.length === 0) return { poked: [], undeliverable: [], link };
 
-  const [communityRow] = await db.select({ name: community.name }).from(community).where(eq(community.id, arrival.communityId));
   const recipients = await db
     .select({ id: member.id })
     .from(member)
     .where(and(eq(member.communityId, arrival.communityId), inArray(member.id, memberIds), ne(member.id, actor.id)));
   const recipientIds = recipients.map((r) => r.id);
-  const communityName = communityRow?.name ?? "the community";
 
   // Told by email, by push, or both, as each member has chosen: a member is
   // "poked" if either reached them, and "undeliverable" if neither could (no
@@ -252,13 +251,18 @@ export async function pokeForSupport(
     recipientIds,
     actorId: actor.id,
     push: {
-      title: `${actor.name} asked you to vouch for someone`,
-      body: `Someone has asked to join ${communityName}. Open this to say if you know them.`,
+      ...(await pushOfKind(actor.communityId, "support_request", { asker: actor.name })),
       url: `/support/${arrival.supportToken}`,
       tag: `support:${arrival.id}`,
     },
     email: ({ address, memberId }) =>
-      sendSupportRequestEmail(address, { memberId, askerName: actor.name, communityName, supportUrl: link }),
+      sendOwedEmail({
+        communityId: arrival.communityId,
+        kind: "support_request",
+        memberId,
+        address,
+        params: { aboutArrivalId: arrival.id, askerId: actor.id },
+      }),
   });
   const reached = new Set(reachedIds);
   const poked = recipientIds.filter((id) => reached.has(id));

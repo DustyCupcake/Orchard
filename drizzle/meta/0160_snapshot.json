@@ -1,6 +1,6 @@
 {
-  "id": "370bfb1a-4bf9-4341-a7d5-49b993afffc0",
-  "prevId": "1edb9301-3971-4bc1-a886-b781c03d70bb",
+  "id": "2d19905f-4dd0-4859-a034-c1ab3bf94da6",
+  "prevId": "efb80b09-5473-48e8-b12e-3e68f874090f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -187,13 +187,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 14
-        },
-        "duties_counted_from": {
-          "name": "duties_counted_from",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         },
         "post_cycle_feedback_form_id": {
           "name": "post_cycle_feedback_form_id",
@@ -1918,12 +1911,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'ok'"
-        },
-        "attention_reason": {
-          "name": "attention_reason",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -12034,12 +12021,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "pending_since": {
-          "name": "pending_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -16655,6 +16636,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "default_content": {
+          "name": "default_content",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -16977,37 +16964,174 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.duty_look": {
-      "name": "duty_look",
+    "public.email_delivery": {
+      "name": "email_delivery",
       "schema": "",
       "columns": {
-        "task_id": {
-          "name": "task_id",
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "community_id": {
+          "name": "community_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "duty": {
-          "name": "duty",
+        "kind": {
+          "name": "kind",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "looked_at": {
-          "name": "looked_at",
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "arrival_id": {
+          "name": "arrival_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "params": {
+          "name": "params",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dealt_with_at": {
+          "name": "dealt_with_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "email_delivery_due_idx": {
+          "name": "email_delivery_due_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "email_delivery_member_idx": {
+          "name": "email_delivery_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "email_delivery_arrival_idx": {
+          "name": "email_delivery_arrival_idx",
+          "columns": [
+            {
+              "expression": "arrival_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "duty_look_task_id_task_id_fk": {
-          "name": "duty_look_task_id_task_id_fk",
-          "tableFrom": "duty_look",
-          "tableTo": "task",
+        "email_delivery_community_id_community_id_fk": {
+          "name": "email_delivery_community_id_community_id_fk",
+          "tableFrom": "email_delivery",
+          "tableTo": "community",
           "columnsFrom": [
-            "task_id"
+            "community_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "email_delivery_member_id_member_id_fk": {
+          "name": "email_delivery_member_id_member_id_fk",
+          "tableFrom": "email_delivery",
+          "tableTo": "member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "email_delivery_arrival_id_admission_id_fk": {
+          "name": "email_delivery_arrival_id_admission_id_fk",
+          "tableFrom": "email_delivery",
+          "tableTo": "admission",
+          "columnsFrom": [
+            "arrival_id"
           ],
           "columnsTo": [
             "id"
@@ -17016,15 +17140,7 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "duty_look_task_id_duty_pk": {
-          "name": "duty_look_task_id_duty_pk",
-          "columns": [
-            "task_id",
-            "duty"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

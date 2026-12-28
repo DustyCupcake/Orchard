@@ -69,6 +69,39 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   },
   {
     date: "2026-12-28",
+    title: "A page to read before an interview",
+    summary: "Choose one of the public site's pages for people about to be interviewed, and Orchard links them to it.",
+    points: [
+      "Pick the page under Settings → Voice → Sender and contact. The link keeps working if the page's address changes.",
+      "People joining find it in their interview invitation and on their own page.",
+    ],
+    source: "Picking the page for before an interview (community voice, I1)",
+  },
+  {
+    date: "2026-12-28",
+    title: "Emails that don't get lost",
+    summary: "When an email can't be sent, Orchard tries again over the next hours, and says so if it never goes.",
+    points: [
+      "If an email to you didn't arrive, your dashboard tells you, and you can have it sent again under Profile → Contact.",
+      "If one to someone joining didn't arrive, the people looking after joining are told, so they can reach the person another way.",
+      "You are told which email it was, never what it said.",
+    ],
+    source: "Emails that don't go are tried again (community voice, E4)",
+  },
+  {
+    date: "2026-12-28",
+    title: "Write your own emails",
+    summary: "Your community can reword the emails and notifications Orchard sends, under Settings → Voice → Emails.",
+    points: [
+      "Any member can change a draft; people get the new wording when somebody holding the Wording permission publishes it.",
+      "The preview shows the whole email as it will arrive, and Send me a test sends it to you alone.",
+      "The links people need can't be removed by accident, and you can go back to the standard wording at any time.",
+      "The login link and the address confirmation keep the standard wording, so people can tell they are genuine.",
+    ],
+    source: "The community's own wording of its emails (community voice, E3)",
+  },
+  {
+    date: "2026-12-28",
     title: "Emails look like the community",
     summary: "Every email now arrives with the community's logo, colours and buttons, instead of as plain text.",
     points: [

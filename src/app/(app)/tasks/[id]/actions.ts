@@ -67,7 +67,6 @@ import {
 import { createQuestion, createQuestionInput } from "@/lib/input-rounds";
 import { applyTaskGrantSelection } from "@/lib/grant-attach";
 import { AppError } from "@/lib/errors";
-import { resolveAppUrlFromHeaders } from "@/lib/app-url";
 
 function redirectWithError(taskId: string, err: unknown, returnTo?: string | null): never {
   const base = returnTo ?? `/tasks/${taskId}`;
@@ -644,8 +643,7 @@ export async function nominateForTaskAction(formData: FormData) {
       memberId: String(formData.get("memberId") ?? ""),
       message: String(formData.get("message") ?? "").trim() || null,
     });
-    const appUrl = await resolveAppUrlFromHeaders();
-    await nominateForTask(actor, taskId, input, appUrl);
+    await nominateForTask(actor, taskId, input);
   } catch (err) {
     redirectWithError(taskId, err);
   }

@@ -2,8 +2,9 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { dutyLook, taskAssignment } from "@/db/schema";
 import { formatExactDate } from "../dates";
+import { sendOwedEmail } from "../email/delivery";
+import { pushOfKind } from "../email/push";
 import { holdsGrants } from "../grant-pause";
-import { sendDutyWaitingEmail, sendHeldTaskFlaggedEmail } from "../mailer";
 import { notify } from "../notifications/dispatch";
 import { attentionReasonText, waitingCountText, type AttentionLevel, type AttentionReason, type Duty } from "./compute";
 import type { TaskDuty } from "./duties";
@@ -99,26 +100,48 @@ export async function announceWaitingDuties(
       for (const id of unheard) heard.add(`${id}:${list}`);
 
       const what = waitingCountText(duty, ignored.count);
-      const url = dutyHref(duty, t);
       await notify({
         category: "held_task_waiting",
         recipientIds: unheard,
         push: {
-          title: "Something is waiting on a task you hold",
-          body: `${t.title}: ${what}`,
-          url,
+          ...(await pushOfKind(t.communityId, "duty_waiting", { task: t.title, waiting: what })),
+          url: dutyHref(duty, t),
           tag: `duty:${t.id}:${duty}`,
         },
         email: ({ address, memberId }) =>
-          sendDutyWaitingEmail(address, { memberId, taskTitle: t.title, waiting: what, listUrl: url }),
+          sendOwedEmail({
+            communityId: t.communityId,
+            kind: "duty_waiting",
+            memberId,
+            address,
+            params: { taskId: t.id, duty, count: ignored.count },
+          }),
       });
     }
   }
 }
 
+/** Whether an announced list is still this member's to see to: false once somebody has looked or answered. */
+export async function isStillWaitingOn(memberId: string, taskId: string, duty: Duty): Promise<boolean> {
+  const [row] = await db
+    .select({ taskId: dutyLook.taskId })
+    .from(dutyLook)
+    .innerJoin(taskAssignment, eq(taskAssignment.taskId, dutyLook.taskId))
+    .where(
+      and(
+        eq(dutyLook.taskId, taskId),
+        eq(dutyLook.duty, duty),
+        isNotNull(dutyLook.toldAt),
+        eq(taskAssignment.memberId, memberId),
+        holdsGrants,
+      ),
+    );
+  return Boolean(row);
+}
+
 /** The holders' own step: the task they hold has just been flagged, and this is why. */
 export async function notifyHoldersOfFlag(
-  t: { id: string; title: string },
+  t: { id: string; communityId: string; title: string },
   flag: { level: AttentionLevel; reason: AttentionReason },
 ): Promise<void> {
   const why = attentionReasonText({ attentionLevel: flag.level, attentionReason: flag.reason }, formatExactDate);
@@ -129,17 +152,15 @@ export async function notifyHoldersOfFlag(
     .select({ memberId: taskAssignment.memberId })
     .from(taskAssignment)
     .where(and(eq(taskAssignment.taskId, t.id), isDuty ? holdsGrants : eq(taskAssignment.isShadow, false)));
-  const url = `/tasks/${t.id}`;
   await notify({
     category: "held_task_waiting",
     recipientIds: holders.map((h) => h.memberId),
     push: {
-      title: "A task you hold needs attention",
-      body: `${t.title}: ${why}`,
-      url,
+      ...(await pushOfKind(t.communityId, "held_task_flagged", { task: t.title, reason: why })),
+      url: `/tasks/${t.id}`,
       tag: `held-flag:${t.id}`,
     },
     email: ({ address, memberId }) =>
-      sendHeldTaskFlaggedEmail(address, { memberId, taskTitle: t.title, reason: why, taskUrl: url }),
+      sendOwedEmail({ communityId: t.communityId, kind: "held_task_flagged", memberId, address, params: { taskId: t.id } }),
   });
 }

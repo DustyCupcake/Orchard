@@ -21,8 +21,9 @@ import { isHeldConflictTeamMemberId, listHeldConflictTeamMemberIds } from "../co
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { holdsGrants } from "../grant-pause";
 import type { EmailKindId } from "../email/kinds";
-import { renderEmail } from "../email/render";
-import { sendEmailOfKind } from "../mailer";
+import { pushOfKind } from "../email/push";
+import { sendOwedEmail } from "../email/delivery";
+import type { ObjectionNotice } from "../email/rebuild";
 import { notify } from "../notifications/dispatch";
 import { logPermissionRelease } from "../permissions";
 import { listHeldMediationMembers } from "../recruitment/mediation";
@@ -813,9 +814,7 @@ async function remindHandlersOfExpiry(objectionId: string, expiresAt: Date) {
   if (handlers.length === 0) return;
   const [t] = await db.select({ title: task.title }).from(task).where(eq(task.id, objection.taskId));
   const title = t?.title ?? "a task";
-  await notifyHandlersAboutPause(objection, handlers, title, "objection_pause_expiring", {
-    pause_end: expiresAt.toISOString().slice(0, 10),
-  });
+  await notifyHandlersAboutPause(objection, handlers, title, "objection_pause_expiring", expiresAt.toISOString().slice(0, 10));
 }
 
 // Lifts a pause by hand, without settling the objection (settling does it too).
@@ -1070,7 +1069,7 @@ async function notifyScopeOfRound(
       recipientIds,
       actorId: opener.id,
       taskTitle,
-      url: `/tasks/${taskId}`,
+      taskId,
       tag: `objection-round:${taskId}`,
     });
   } catch (err) {
@@ -1095,24 +1094,36 @@ type HolderNoticeKind = Extract<
 
 async function sendObjectionNotice(input: {
   category: "objection_to_you" | "objection_round_opened" | "objection_to_handle";
-  kind: EmailKindId;
+  kind: ObjectionNotice;
   recipientIds: string[];
   actorId?: string;
   taskTitle: string;
-  // Where the notice leads: the task, or the conflict reports for a concern routed there.
-  url: string;
+  taskId: string;
+  // It leads to the conflict reports, for a concern routed there, rather than to the task.
+  conflictReport?: boolean;
   tag: string;
-  extra?: Record<string, string>;
+  // The day a pause ends.
+  pauseEnd?: string;
 }) {
-  const values = { task: input.taskTitle, task_link: input.url, ...input.extra };
-  const { subject, lead } = renderEmail(input.kind, values);
+  const url = input.conflictReport ? "/conflict-reports" : `/tasks/${input.taskId}`;
+  const values = { task: input.taskTitle, task_link: url, ...(input.pauseEnd ? { pause_end: input.pauseEnd } : {}) };
+  // Every recipient is in the community the task is in.
+  const [recipient] = await db.select({ communityId: member.communityId }).from(member).where(inArray(member.id, input.recipientIds)).limit(1);
+  if (!recipient) return;
+  const push = await pushOfKind(recipient.communityId, input.kind, values);
   await notify({
     category: input.category,
     recipientIds: input.recipientIds,
     actorId: input.actorId,
-    push: { title: subject, body: lead, url: input.url, tag: input.tag },
+    push: { ...push, url, tag: input.tag },
     email: ({ address, memberId }) =>
-      sendEmailOfKind(address, input.kind, values, { memberId, logFallback: `objection notice for ${address} ("${subject}")` }),
+      sendOwedEmail({
+        communityId: recipient.communityId,
+        kind: input.kind,
+        memberId,
+        address,
+        params: { taskId: input.taskId, conflictReport: input.conflictReport, pauseEnd: input.pauseEnd },
+      }),
   });
 }
 
@@ -1123,7 +1134,7 @@ async function notifyHolderOfObjection(taskId: string, taskTitle: string, member
       kind,
       recipientIds: [memberId],
       taskTitle,
-      url: `/tasks/${taskId}`,
+      taskId,
       tag: `objection-holder:${taskId}`,
     });
   } catch (err) {
@@ -1136,7 +1147,7 @@ async function notifyHandlersAboutPause(
   recipientIds: string[],
   taskTitle: string,
   kind: Extract<EmailKindId, "objection_pause_lifted" | "objection_pause_expiring">,
-  extra?: Record<string, string>,
+  pauseEnd?: string,
 ) {
   try {
     await sendObjectionNotice({
@@ -1144,9 +1155,10 @@ async function notifyHandlersAboutPause(
       kind,
       recipientIds,
       taskTitle,
-      url: objection.conflictReportId ? "/conflict-reports" : `/tasks/${objection.taskId}`,
+      taskId: objection.taskId,
+      conflictReport: objection.conflictReportId !== null,
       tag: `objection-pause:${objection.id}`,
-      extra,
+      pauseEnd,
     });
   } catch (err) {
     console.error("[objections] could not tell the handlers about a pause", err);
@@ -1163,7 +1175,8 @@ async function notifyHandlersOfObjection(objection: ObjectionRow, taskTitle: str
       recipientIds,
       actorId: objection.raisedBy,
       taskTitle,
-      url: objection.conflictReportId ? "/conflict-reports" : `/tasks/${objection.taskId}`,
+      taskId: objection.taskId,
+      conflictReport: objection.conflictReportId !== null,
       tag: `objection-handle:${objection.id}`,
     });
   } catch (err) {

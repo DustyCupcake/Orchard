@@ -98,7 +98,7 @@ describe("a nomination reminder", () => {
     await grantPermission(fx.community.id, "branch_coordination", coord.id);
     await claimTask(fx.alice, coord.id);
     const t = await insertTask(fx.community.id, fx.branch.id, fx.alice.id, { title: "Fix the water line" });
-    const { nomination } = await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id }, "http://localhost:3000");
+    const { nomination } = await nominateForTask(fx.alice, t.id, { memberId: fx.bob.id });
     return nomination;
   }
 
@@ -153,7 +153,7 @@ describe("a nomination reminder", () => {
     expect(await remindPendingNominations()).toEqual({ checked: 0, reminded: 0 });
 
     const t2 = await insertTask(fx.community.id, fx.branch.id, fx.alice.id, { title: "Another" });
-    const { nomination: late } = await nominateForTask(fx.alice, t2.id, { memberId: fx.bob.id }, "http://localhost:3000");
+    const { nomination: late } = await nominateForTask(fx.alice, t2.id, { memberId: fx.bob.id });
     await setElapsed(late.id, 1.2);
     sent.length = 0; // the second nomination's own push
     expect(await remindPendingNominations()).toEqual({ checked: 0, reminded: 0 });
