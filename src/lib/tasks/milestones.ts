@@ -1,10 +1,11 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type DbOrTx, type Tx } from "@/db";
-import { cycle, phase, task, taskAssignment, taskMilestone } from "@/db/schema";
+import { community, cycle, phase, task, taskAssignment, taskMilestone } from "@/db/schema";
 import type { member as memberTable, task as taskTable, taskAssignment as taskAssignmentTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { normalizeBoundary, recomputeBoundary, toStoredBoundary, type DayItem, type RelativeBasis, type StoredBoundary } from "../dates";
+import { effectiveTimeZone, localDateInZone, normalizeBoundary, recomputeBoundary, toStoredBoundary, type DayItem, type RelativeBasis, type StoredBoundary } from "../dates";
+import { recomputeAttentionLevels } from "../attention";
 import { refuseAgentGrantEdit } from "../permissions";
 import { getTask } from "./crud";
 
@@ -291,6 +292,8 @@ export async function createTaskMilestone(
     if (isDeadline) await clearOtherDeadlines(tx, taskId, row.id);
     return row;
   });
+  // A caller's own transaction isn't committed yet, so its task waits for the job.
+  if (isDeadline && !options.executor) await recomputeAttentionLevels({ taskIds: [taskId] });
   return { ...created, ...(await resolveMilestone(taskRow, created, executor)) };
 }
 
@@ -342,6 +345,7 @@ export async function updateTaskMilestone(actor: Member, milestoneId: string, ra
     if (input.isDeadline) await clearOtherDeadlines(tx, existing.taskId, row.id);
     return row;
   });
+  if (existing.isDeadline || updated.isDeadline) await recomputeAttentionLevels({ taskIds: [existing.taskId] });
   return { ...updated, ...(await resolveMilestone(taskRow, updated)) };
 }
 
@@ -351,6 +355,47 @@ export async function deleteTaskMilestone(actor: Member, milestoneId: string) {
   const taskRow = await getTask(actor, existing.taskId);
   if (!currentlyHolds(taskRow, actor.id)) throw new ForbiddenError("Only a current holder of this task can remove a milestone");
   await db.delete(taskMilestone).where(eq(taskMilestone.id, milestoneId));
+  if (existing.isDeadline) await recomputeAttentionLevels({ taskIds: [existing.taskId] });
+}
+
+/**
+ * A new date for a task whose own has passed: what a holder answers when the work
+ * carries on (docs/plans/task-flagging-plan.md F11). Kept as the task's deadline
+ * milestone, which a holder may set without curation and which outranks the phase
+ * and the event, so the same date isn't asked about twice. Moves the deadline still
+ * to be met when there is one, else makes one.
+ */
+export async function setTaskDeadline(actor: Member, taskId: string, rawDate: string) {
+  const date = isoDate.parse(rawDate);
+  const taskRow = await getTask(actor, taskId);
+  if (!currentlyHolds(taskRow, actor.id)) throw new ForbiddenError("Only a current holder of this task can set its date");
+  const timeZone = await taskTimeZone(taskRow);
+  if (date < localDateInZone(new Date().toISOString(), timeZone)) {
+    throw new ConflictError("Pick a date that hasn't passed");
+  }
+  const [current] = await db
+    .select({ id: taskMilestone.id })
+    .from(taskMilestone)
+    .where(
+      and(
+        eq(taskMilestone.taskId, taskId),
+        eq(taskMilestone.isDeadline, true),
+        eq(taskMilestone.status, "confirmed"),
+        isNull(taskMilestone.completedAt),
+      ),
+    );
+  return current
+    ? updateTaskMilestone(actor, current.id, { date: { type: "absolute", date } })
+    : createTaskMilestone(actor, taskId, { label: "Deadline", date: { type: "absolute", date }, isDeadline: true });
+}
+
+async function taskTimeZone(taskRow: { communityId: string; cycleId: string | null }): Promise<string> {
+  const [row] = await db
+    .select({ community: community.timeZone, event: cycle.timeZone })
+    .from(community)
+    .leftJoin(cycle, taskRow.cycleId ? eq(cycle.id, taskRow.cycleId) : sql`false`)
+    .where(eq(community.id, taskRow.communityId));
+  return effectiveTimeZone({ timeZone: row.event }, { timeZone: row.community });
 }
 
 export async function confirmTaskMilestone(actor: Member, milestoneId: string) {
@@ -364,14 +409,14 @@ export async function confirmTaskMilestone(actor: Member, milestoneId: string) {
     .set({ status: "confirmed", createdBy: actor.id })
     .where(eq(taskMilestone.id, milestoneId))
     .returning();
+  if (updated.isDeadline) await recomputeAttentionLevels({ taskIds: [existing.taskId] });
   return { ...updated, ...(await resolveMilestone(taskRow, updated)) };
 }
 
 /**
  * Mark a milestone done, or put it back. Only a current holder of the task does either, the
- * same people who may edit it. A milestone has no done state of its own meaning anywhere else,
- * so this changes nothing about attention levels or deadlines: it is for the person doing the
- * thing to say so, and for a check-in to stop being "due".
+ * same people who may edit it. It is for the person doing the thing to say so, and for a check-in
+ * to stop being "due". A deadline marked done has been met, so it no longer flags the task.
  */
 export async function setTaskMilestoneDone(actor: Member, milestoneId: string, done: boolean) {
   const [existing] = await db.select().from(taskMilestone).where(eq(taskMilestone.id, milestoneId));
@@ -383,6 +428,7 @@ export async function setTaskMilestoneDone(actor: Member, milestoneId: string, d
     .set(done ? { completedAt: new Date(), completedBy: actor.id } : { completedAt: null, completedBy: null })
     .where(eq(taskMilestone.id, milestoneId))
     .returning();
+  if (existing.isDeadline) await recomputeAttentionLevels({ taskIds: [existing.taskId] });
   return { ...updated, ...(await resolveMilestone(taskRow, updated)) };
 }
 

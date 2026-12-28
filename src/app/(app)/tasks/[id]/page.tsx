@@ -1,3 +1,5 @@
+import { attentionReasonText } from "@/lib/attention/compute";
+import { dutyHref } from "@/lib/attention/duty-links";
 import { eq } from "drizzle-orm";
 import { getViewerClock } from "@/lib/view-clock";
 import Link from "next/link";
@@ -64,14 +66,14 @@ import { isAuthorizedToWaive, isCoordinationHolder } from "@/lib/coordination";
 import { resolveBackstopHolders } from "@/lib/backstop";
 import { getAccompaniedMemberId, getAccompaniedView } from "@/lib/accompaniment";
 import { computeEngagementPattern } from "@/lib/engagement";
-import { ATTENTION_STYLES, effortSummary } from "@/lib/format";
+import { attentionLabel, effortSummary } from "@/lib/format";
 import { FlagIcon, QuestionIcon } from "@phosphor-icons/react/dist/ssr";
 import { Tag, type Tone, ATTENTION_TONE, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_GHOST, BUTTON_ICON, INPUT } from "@/components/ui/kit";
 import {
   acceptJoinRequestAction,
   addCommentAction,
   addResourceAction,
-  checkInTaskAction,
+  setTaskDeadlineAction,
   claimAction,
   claimAsShadowAction,
   confirmClaimAction,
@@ -397,7 +399,16 @@ export default async function TaskDetailPage({
   const memberNameById = new Map(communityMembers.map((m) => [m.id, m.name]));
 
   const unmetIds = new Set(unmetRequirements.map((r) => r.id));
-  const attention = ATTENTION_STYLES[taskRow.attentionLevel];
+  const attention = attentionLabel(taskRow.attentionLevel, taskRow.status);
+  // The reason is only current while the level is one the job computed.
+  const flagReason = flagged && taskRow.attentionLevel !== "escalated" ? taskRow.attentionReason : null;
+  const waitingDuty =
+    flagReason?.kind === "duty_ignored" || flagReason?.kind === "duty_undecided" ? flagReason.duty : null;
+  const attentionReason = attentionReasonText(
+    taskRow,
+    (date) =>
+      labeler.label(date, { cycleId: taskRow.cycleId, phaseId: taskRow.phaseId }, { cycleId: taskRow.cycleId }).visible,
+  );
 
   // §5.5 — an unclaimed critical names its scope's backstop while
   // staying open and claimable by anyone ("Backstop: {names}" marker,
@@ -601,7 +612,7 @@ export default async function TaskDetailPage({
           <span className="inline-flex flex-wrap items-center gap-2">
             {taskRow.title}
             {taskRow.critical && <Tag tone="danger">critical</Tag>}
-            {attention && <Tag tone={ATTENTION_TONE[taskRow.attentionLevel] ?? "neutral"}>{attention.label}</Tag>}
+            {attention && <Tag tone={ATTENTION_TONE[taskRow.attentionLevel] ?? "neutral"}>{attention}</Tag>}
             {scopeBackstopName && <Tag tone="danger">Backstop: {scopeBackstopName}</Tag>}
           </span>
         }
@@ -943,25 +954,64 @@ export default async function TaskDetailPage({
         </details>
       </div>
 
-      {/* Attention nudge actions — what to do when a task "needs attention" */}
-      {holdsTask && taskRow.status === "claimed" && taskRow.attentionLevel !== "ok" && (
+      {/* Something is waiting that comes with holding this task (task-flagging-plan.md §3).
+          The answer is on its own page, so this only points there. */}
+      {holdsTask && waitingDuty && (
+        <div className="mt-4 rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3">
+          <p className="text-[length:var(--text-body)] font-medium text-[var(--warning)]">{attentionReason}.</p>
+          {taskRow.attentionLevel === "soft" && (
+            <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+              Only the people on this task can see this for now.
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Link href={dutyHref(waitingDuty, taskRow)} className={BUTTON_PRIMARY}>
+              {waitingDuty === "join_requests" ? "See who asked" : "Open the list"}
+            </Link>
+            {/* A parked task has this in its own panel, just below. */}
+            {taskRow.status !== "waiting" && (
+              <form action={releaseAction}>
+                <input type="hidden" name="taskId" value={taskRow.id} />
+                <button type="submit" className={BUTTON_GHOST}>
+                  Release
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* The answers to a passed date (docs/plans/task-flagging-plan.md F11) */}
+      {holdsTask && taskRow.status === "claimed" && flagged && !waitingDuty && (
         <div className="mt-4 rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3">
           <p className="text-[length:var(--text-body)] font-medium text-[var(--warning)]">
-            This task is flagged &ldquo;{ATTENTION_STYLES[taskRow.attentionLevel]?.label ?? taskRow.attentionLevel}&rdquo;
-            {taskRow.attentionLevel === "soft" && " — it hasn't moved recently."}
-            {taskRow.attentionLevel === "hard" && " — it's been stale for a while."}
+            {attentionReason
+              ? `${attentionReason}. Is it finished, or does it carry on?`
+              : `This task is flagged “${attention ?? taskRow.attentionLevel}”.`}
           </p>
+          {taskRow.attentionLevel === "soft" && (
+            <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+              Only the people on this task can see this for now.
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <form action={checkInTaskAction} className="flex items-center gap-2">
+            <form action={finishAction}>
+              <input type="hidden" name="taskId" value={taskRow.id} />
+              <button type="submit" className={BUTTON_PRIMARY}>
+                Mark done
+              </button>
+            </form>
+            <form action={setTaskDeadlineAction} className="flex items-center gap-2">
               <input type="hidden" name="taskId" value={taskRow.id} />
               <input
-                type="text"
-                name="note"
-                placeholder="Quick update (optional)"
+                type="date"
+                name="date"
+                required
+                aria-label="New date"
                 className={`${INPUT} min-w-0 text-[length:var(--text-body)]`}
               />
-              <button type="submit" className={BUTTON_PRIMARY}>
-                Still on it
+              <button type="submit" className={BUTTON_SECONDARY}>
+                Set a new date
               </button>
             </form>
             <form action={parkAction} className="flex items-center gap-2">
@@ -975,12 +1025,6 @@ export default async function TaskDetailPage({
               />
               <button type="submit" className={BUTTON_SECONDARY}>
                 Park
-              </button>
-            </form>
-            <form action={finishAction}>
-              <input type="hidden" name="taskId" value={taskRow.id} />
-              <button type="submit" className={BUTTON_SECONDARY}>
-                Mark done
               </button>
             </form>
             <form action={releaseAction}>
@@ -1842,6 +1886,9 @@ export default async function TaskDetailPage({
           <div className="mt-2">
             <StatusIcon status={taskRow.status} attentionLevel={taskRow.attentionLevel} showLabel />
           </div>
+          {attentionReason && (
+            <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">{attentionReason}.</p>
+          )}
           {realAssignments.length > 0 && (
             <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">
               Held by: {realAssignments.map((a) => memberNameById.get(a.memberId) ?? "—").join(", ")}
@@ -1859,9 +1906,9 @@ export default async function TaskDetailPage({
             </p>
           )}
           {/* Park is a disclosure, not a menu row — it needs inputs.
-              Suppressed while the attention nudge panel is showing (it
+              Suppressed while the passed-date panel is showing (it
               carries its own Park form). */}
-          {holdsTask && taskRow.status === "claimed" && !flagged && (
+          {holdsTask && taskRow.status === "claimed" && (!flagged || waitingDuty) && (
             <details className="mt-3">
               <summary className="cursor-pointer text-[length:var(--text-meta)] font-medium text-[var(--text-muted)] hover:text-[var(--text)]">
                 Park until a check-in date…

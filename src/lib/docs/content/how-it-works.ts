@@ -127,7 +127,7 @@ export const howItWorks: DocSection = {
         },
         {
           kind: "para",
-          text: "Attention level is computed, not set by anyone. Three things feed it: how long it's been sitting, whether anything it depends on is finished, and where the current phase is. A soft flag is a nudge that something's gone quiet; a hard one is louder; escalated means a coordinator has deliberately put it in front of everyone who coordinates anything.",
+          text: "Flags are computed, and each one says why it's there. A task you hold is flagged only when its date has passed: its own deadline, or else the end of its phase or event. You hear about it first, and a week later everyone can see it. It's also flagged when something that comes with it, like proposals or requests to join, has waited a week and nobody has looked. Otherwise it's never flagged, however quiet it is. A task nobody holds is flagged by how long it's been waiting, or as its phase comes near. Escalated is different: it means a coordinator has deliberately put it in front of everyone who coordinates anything.",
         },
         {
           kind: "para",

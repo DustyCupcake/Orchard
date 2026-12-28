@@ -369,6 +369,32 @@ export async function sendTaskConfirmationEmail(
   );
 }
 
+// The two notices to whoever holds a task (docs/plans/task-flagging-plan.md,
+// slice C): something has started waiting, and the task has been flagged.
+export async function sendDutyWaitingEmail(
+  email: string,
+  input: { memberId?: string; taskTitle: string; waiting: string; listUrl: string },
+) {
+  return sendEmailOfKind(
+    email,
+    "duty_waiting",
+    { task: input.taskTitle, waiting: input.waiting, list_link: input.listUrl },
+    { memberId: input.memberId, logFallback: `duty waiting for ${email} ("${input.taskTitle}")` },
+  );
+}
+
+export async function sendHeldTaskFlaggedEmail(
+  email: string,
+  input: { memberId?: string; taskTitle: string; reason: string; taskUrl: string },
+) {
+  return sendEmailOfKind(
+    email,
+    "held_task_flagged",
+    { task: input.taskTitle, reason: input.reason, task_link: input.taskUrl },
+    { memberId: input.memberId, logFallback: `held task flagged for ${email} ("${input.taskTitle}")` },
+  );
+}
+
 // "Confirm this address receives mail" — the last step before a member points
 // their delivery at it. The token carries the member id, so this points at
 // /profile/contact?verify=…, which consumes the token on arrival.

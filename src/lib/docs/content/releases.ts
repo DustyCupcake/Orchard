@@ -30,6 +30,45 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "Told when something is waiting on you",
+    summary: "If you hold a task that proposals or other things come in for, you now hear when something starts waiting.",
+    points: [
+      "One message when the first thing comes in, not one for each. The next comes only after somebody has looked or answered.",
+      "One more if the task is flagged: things were left too long, or its date or check-in passed.",
+      "It comes by email. Turn it off, or have it ring your phone, under Profile → Notifications: \"Something is waiting on a task you hold\".",
+      "Nobody is written to about things that were already waiting before this update.",
+    ],
+    source: "Holders are told when something is waiting (task flagging, C)",
+  },
+  {
+    date: "2026-12-28",
+    title: "A flag when something is waiting on you",
+    summary: "If things that come with a task you hold sit ignored for a week, the task is flagged and says what is waiting.",
+    points: [
+      "For proposals, kitchen suggestions and layout changes, opening the list is enough. You can take your time deciding.",
+      "Requests to join, people joining, budget entries and past shifts wait for an answer.",
+      "Only the people on the task see the flag for the first week, unless the task is critical.",
+      "Nothing that was already waiting before this update counts against anyone.",
+      "Conflict reports never flag a task.",
+    ],
+    source: "Ignored duties flag the task they come with (task flagging, B)",
+  },
+  {
+    date: "2026-12-28",
+    title: "Tasks are flagged for a reason, not for being quiet",
+    summary: "A task you hold is no longer flagged just because time has passed. Every flag now says why it's there.",
+    points: [
+      "A task you hold is flagged when its date has passed: its own deadline, or else the end of its phase or event.",
+      "\"Still on it\" is gone. Mark the task done, or set a new date and you won't be asked about the old one again.",
+      "Only the people on the task see the flag for the first week, unless the task is critical.",
+      "Dates in the next week show under Coming up on your Dashboard.",
+      "A task nobody has taken isn't flagged months before its phase starts.",
+      "Coordinators can sort tasks by last activity.",
+    ],
+    source: "Tasks are flagged for a reason, not for their age (task flagging, A)",
+  },
+  {
+    date: "2026-12-28",
     title: "A page to read before an interview",
     summary: "Choose one of the public site's pages for people about to be interviewed, and Orchard links them to it.",
     points: [

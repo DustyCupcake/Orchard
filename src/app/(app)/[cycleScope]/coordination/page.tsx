@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { attentionReasonText } from "@/lib/attention/compute";
+import { attentionLabel } from "@/lib/format";
 import { getViewerClock } from "@/lib/view-clock";
 import { getDayLabeler } from "@/lib/day-labeler";
 import { redirect } from "next/navigation";
@@ -18,10 +20,11 @@ import {
   listOverdueCheckins,
   listPendingSuggestions,
   needsAnOwner,
+  quietestFirst,
   type CoordinationScopeTask,
 } from "@/lib/tasks/coordination-dashboard";
 import { SUGGESTION_REASON_LABEL, joinReasons, type SuggestedPerson } from "@/lib/tasks/suggestions";
-import { Tag, type Tone, Banner } from "@/components/ui/kit";
+import { Tag, type Tone, ATTENTION_TONE, Banner } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
 import Page from "@/components/ui/Page";
 
@@ -76,8 +79,10 @@ const STATUS_TONE: Record<string, Tone> = {
 // about which tasks are theirs.
 export default async function CycleScopeCoordinationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ cycleScope: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   const { real, viewing } = await getViewingContext();
   const clock = await getViewerClock();
@@ -88,6 +93,7 @@ export default async function CycleScopeCoordinationPage({
   }
 
   const { cycleScope } = await params;
+  const byActivity = (await searchParams).sort === "activity";
   const scope = await resolveViewScopeFromSegment(viewing, cycleScope);
   // The [cycleScope] layout above already 404s an unresolvable segment
   // before this page ever renders — this is just satisfying the type.
@@ -290,7 +296,16 @@ export default async function CycleScopeCoordinationPage({
       {tasks.length > 0 && (
         <section className="mt-8" id="task-status">
           <SectionHeading>All tasks in your scope</SectionHeading>
-          <TaskRows tasks={tasks} />
+          <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+            {byActivity ? "Unfinished ones, the longest without activity first. " : "By title. "}
+            <Link
+              href={`/${cycleScope}/coordination${byActivity ? "" : "?sort=activity"}#task-status`}
+              className="font-medium text-[var(--accent-1)] hover:underline"
+            >
+              {byActivity ? "Show all by title" : "Sort by last activity"}
+            </Link>
+          </p>
+          <TaskRows tasks={byActivity ? quietestFirst(tasks) : tasks} showActivity />
         </section>
       )}
 
@@ -446,7 +461,11 @@ const TONE_TEXT: Record<Tone, string> = {
   success: "bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success-border)]",
 };
 
-function TaskRows({ tasks }: { tasks: CoordinationScopeTask[] }) {
+async function TaskRows({ tasks, showActivity = false }: { tasks: CoordinationScopeTask[]; showActivity?: boolean }) {
+  const labeler = await getDayLabeler();
+  const clock = await getViewerClock();
+  const reason = (t: CoordinationScopeTask) =>
+    attentionReasonText(t, (date) => labeler.label(date, { cycleId: t.cycleId, phaseId: t.phaseId }).visible);
   return (
     <ul className="mt-3">
       {tasks.map((t) => (
@@ -456,12 +475,18 @@ function TaskRows({ tasks }: { tasks: CoordinationScopeTask[] }) {
           </Link>
           <span className="flex shrink-0 flex-wrap items-center gap-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
             <Tag tone={STATUS_TONE[t.status] ?? "neutral"}>{t.status}</Tag>
-            {t.attentionLevel !== "ok" && <Tag tone="danger">{t.attentionLevel}</Tag>}
+            {t.attentionLevel !== "ok" && (
+              <Tag tone={ATTENTION_TONE[t.attentionLevel] ?? "neutral"}>{attentionLabel(t.attentionLevel, t.status)}</Tag>
+            )}
             {t.critical && <Tag tone="danger">critical</Tag>}
             {t.branchName}
             {t.holderNames.length > 0 && ` · ${t.holderNames.join(", ")}`}
             {t.status === "unclaimed" && t.suggested.length > 0 && ` · suggested ${describeSuggested(t.suggested)}`}
+            {showActivity && t.status !== "done" && ` · last activity ${clock.date(t.lastActivityAt)}`}
           </span>
+          {reason(t) && (
+            <span className="w-full text-[length:var(--text-meta)] text-[var(--text-muted)]">{reason(t)}</span>
+          )}
         </li>
       ))}
     </ul>

@@ -1,3 +1,4 @@
+import { isPrivateToHolders } from "./attention/compute";
 import { cache } from "react";
 import { and, desc, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import { db } from "@/db";
@@ -64,6 +65,7 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
       title: task.title,
       status: task.status,
       attentionLevel: task.attentionLevel,
+      attentionReason: task.attentionReason,
       nextCheckinAt: task.nextCheckinAt,
       cycleId: task.cycleId,
       phaseId: task.phaseId,
@@ -116,7 +118,11 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
       id: t.taskId,
       title: t.title,
       branchName: t.branchName,
+      status: t.status,
+      cycleId: t.cycleId,
+      phaseId: t.phaseId,
       attentionLevel: t.attentionLevel,
+      attentionReason: t.attentionReason,
     }));
 
   // "Waiting nudges due, upcoming check-ins" — one ordered list of
@@ -472,7 +478,7 @@ export async function getCommunitySnapshot(actor: Member, viewScope: DashboardVi
   const [composition, activeTasks, isCoordHolder, openCycles] = await Promise.all([
     getCompositionBreakdown(actor, { cycleIds: viewScope.cycleIds, includeClosed }),
     db
-      .select({ branchId: task.branchId, attentionLevel: task.attentionLevel })
+      .select({ branchId: task.branchId, status: task.status, attentionLevel: task.attentionLevel })
       .from(task)
       .where(
         and(
@@ -532,7 +538,8 @@ export async function getCommunitySnapshot(actor: Member, viewScope: DashboardVi
   const branchHealth = composition.branchSpread.map((b) => {
     const inBranch = activeTasks.filter((t) => t.branchId === b.id);
     const counts = {
-      soft: inBranch.filter((t) => t.attentionLevel === "soft").length,
+      // Not the ones only their holders know about yet.
+      soft: inBranch.filter((t) => t.attentionLevel === "soft" && !isPrivateToHolders(t)).length,
       hard: inBranch.filter((t) => t.attentionLevel === "hard").length,
       escalated: inBranch.filter((t) => t.attentionLevel === "escalated").length,
     };

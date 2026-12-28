@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getViewerClock } from "@/lib/view-clock";
 import { getViewingContext } from "@/lib/view-as";
+import { recordDutyLook } from "@/lib/attention";
 import { getCommunity } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
 import {
@@ -100,7 +101,7 @@ export default async function KitchenPage({
     compose?: string;
   }>;
 }) {
-  const { real, viewing } = await getViewingContext();
+  const { real, viewing, viewAs } = await getViewingContext();
   const clock = await getViewerClock();
   if (!real || !viewing) {
     redirect(await loginUrl());
@@ -166,6 +167,10 @@ export default async function KitchenPage({
     ...(isOwner ? ([{ key: "dietary", label: "Dietary" }] as { key: TabKey; label: string }[]) : []),
   ];
 
+  // Only the open tab shows the suggestions; the count on it isn't a look.
+  if (isOwner && draft && tab === "suggestions" && !compose) {
+    await recordDutyLook({ real, viewAs }, "kitchen_ideas", cycleId);
+  }
   // The holder's inbox is needed for the tab's count as well as its body, so
   // it is read whichever tab is showing.
   const inbox: FoodIdeaWithIngredients[] =

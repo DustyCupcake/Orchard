@@ -5,6 +5,7 @@ import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
+import { recordDutyLook } from "@/lib/attention";
 import { getCommunity } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
 import {
@@ -59,7 +60,7 @@ export default async function SchedulePage({
     compose?: string;
   }>;
 }) {
-  const { real, viewing } = await getViewingContext();
+  const { real, viewing, viewAs } = await getViewingContext();
   if (!real || !viewing) {
     redirect(await loginUrl());
   }
@@ -98,6 +99,8 @@ export default async function SchedulePage({
   const cycleId = resolution.kind === "resolved" ? resolution.cycle.id : null;
 
   const isOwner = moduleOn ? await isEventSchedulingOwner(viewing, cycleId) : false;
+  // The review list is on this page, unless the proposal form has taken its place.
+  if (isOwner && !composeOpen) await recordDutyLook({ real, viewAs }, "programme_proposals", cycleId);
 
   // Every slot on this page reads in the scoped event's own wall-clock,
   // falling back to the Community's — see src/lib/dates/timezone.ts.

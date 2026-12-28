@@ -34,7 +34,7 @@ export const EMAIL_GROUPS: readonly { label: string; kinds: readonly EmailKindId
   { label: "Events", kinds: ["event_opened"] },
   {
     label: "Tasks",
-    kinds: ["task_nomination", "nomination_reminder", "task_confirmation_upcoming", "task_confirmation_due", "backstop_hard_flag"],
+    kinds: ["task_nomination", "nomination_reminder", "task_confirmation_upcoming", "task_confirmation_due", "duty_waiting", "held_task_flagged", "backstop_hard_flag"],
   },
   {
     label: "Concerns about someone holding a task",

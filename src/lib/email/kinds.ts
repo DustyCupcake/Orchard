@@ -209,6 +209,44 @@ One click on the task, "Still doing this", is all it takes:
 If it isn't confirmed within a day you stay on the task, but you stop having what it grants and it opens up for others. You can still confirm after that, as long as nobody else has taken your place.`,
   },
   {
+    id: "duty_waiting",
+    label: "Something is waiting on a task you hold",
+    delivery: "held_task_waiting",
+    push: { title: "Something is waiting on a task you hold", body: "{task}: {waiting}" },
+    rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
+    placeholders: ["task", "waiting", "list_link"],
+    required: [{ key: "list_link", why: "or they can't get to what is waiting" }],
+    subject: "{waiting} waiting: {task}",
+    body: `You hold {task}, and something has come in for it: {waiting}.
+
+[button: Open the list]({list_link})
+
+This is one message for the whole list, however many more come in. You'll hear once more if they are left too long.`,
+  },
+  {
+    id: "held_task_flagged",
+    label: "A task you hold has been flagged",
+    delivery: "held_task_waiting",
+    push: { title: "A task you hold needs attention", body: "{task}: {reason}" },
+    rewritable: true,
+    greets: true,
+    signs: true,
+    from: "community",
+    placeholders: ["task", "reason", "task_link"],
+    required: keepsTaskLink,
+    subject: `"{task}" needs attention`,
+    body: `{task}, which you hold, has been flagged:
+
+{reason}.
+
+[button: Open the task]({task_link})
+
+The task's page shows what you can do about it. The flag goes away once it's dealt with.`,
+  },
+  {
     id: "backstop_hard_flag",
     label: "A critical task has no one on it",
     delivery: "backstop_hard_flag",

@@ -313,36 +313,6 @@ export async function resumeTask(actor: Member, taskId: string) {
   });
 }
 
-// "Update progress (resets the clock)" — for a claimed task that's
-// been flagged stale, the owner can say "I'm still on it" which
-// resets statusChangedAt and clears the attention flag. This is the
-// claimed-state equivalent of what resumeTask does for waiting.
-export async function checkInTask(actor: Member, taskId: string, note?: string) {
-  return db.transaction(async (tx) => {
-    const current = await loadTaskForUpdate(tx, taskId, actor.communityId);
-
-    if (current.status !== "claimed") {
-      throw new ConflictError(`Cannot check in a task that is ${current.status}`);
-    }
-    await requireHolds(tx, taskId, actor.id);
-
-    const [updated] = await tx
-      .update(task)
-      .set({
-        statusChangedAt: new Date(),
-        attentionLevel: "ok",
-        // If a note is provided, append it to the waiting note or set it
-        waitingNote: note ? note : current.waitingNote,
-      })
-      .where(eq(task.id, taskId))
-      .returning();
-
-    await resolveEngagementForMember(tx, actor.id);
-
-    return updated;
-  });
-}
-
 // Mark a waiting task as done directly — one of the four nudge-response
 // options spec'd in docs/spec.md's Owner-set nudges. Previously this
 // required resuming first, then finishing; now it's callable directly

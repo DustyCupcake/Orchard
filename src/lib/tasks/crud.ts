@@ -38,6 +38,7 @@ import {
   lockPermissionGrantTask,
   refuseAgentGrantEdit,
 } from "../permissions";
+import { isPrivateToHolders, visibleAttention } from "../attention/compute";
 import { requireAdmins } from "../settings/admins";
 import { describeFieldChange, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
 import { computeRequirementFitScore, getGroupCoverageStatus, getUnmetRequirements } from "./requirements";
@@ -256,11 +257,29 @@ export async function listTasks(
     conditions.push(or(...scopeParts)!);
   }
 
-  return db
+  const rows = await db
     .select()
     .from(task)
     .where(and(...conditions))
     .orderBy(task.title);
+
+  // A flag still private to a task's holders reads as no flag to anyone else
+  // (docs/plans/task-flagging-plan.md F3), so what the board filters, counts
+  // and colours by is already what this member may see.
+  const privateIds = rows.filter(isPrivateToHolders).map((t) => t.id);
+  if (privateIds.length === 0) return rows;
+  const mine = await db
+    .select({ taskId: taskAssignment.taskId })
+    .from(taskAssignment)
+    .where(
+      and(
+        eq(taskAssignment.memberId, actor.id),
+        eq(taskAssignment.isShadow, false),
+        inArray(taskAssignment.taskId, privateIds),
+      ),
+    );
+  const held = new Set(mine.map((a) => a.taskId));
+  return rows.map((t) => visibleAttention(t, held.has(t.id)));
 }
 
 // The distinct tags in use across the community's tasks, for the
@@ -409,7 +428,8 @@ export async function getTask(actor: Member, taskId: string, executor: DbOrTx = 
     .from(taskAssignment)
     .where(eq(taskAssignment.taskId, taskId));
 
-  return { ...row, assignments };
+  const holds = assignments.some((a) => a.memberId === actor.id && !a.isShadow);
+  return { ...visibleAttention(row, holds), assignments };
 }
 
 // The fields only a curator may change (plan §2.1): placement (branch,

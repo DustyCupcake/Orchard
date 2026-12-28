@@ -5,7 +5,8 @@ import type { DayView } from "@/lib/dates";
 import { FlameIcon } from "@phosphor-icons/react/dist/ssr";
 import type { requirement as requirementTable } from "@/db/schema";
 import { describeRequirement, isSelfAssignWorthAskingAbout } from "@/lib/tasks";
-import { ATTENTION_STYLES, effortSummary } from "@/lib/format";
+import { attentionReasonText, type AttentionReason } from "@/lib/attention/compute";
+import { attentionLabel, effortSummary } from "@/lib/format";
 import { Tag, ATTENTION_TONE, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
 import ActionMenu from "@/components/ui/ActionMenu";
 import { TaskSelectionCheckbox } from "@/components/tasks/BulkClaimSelect";
@@ -53,6 +54,7 @@ type Task = {
   waitingNote: string | null;
   critical: boolean;
   attentionLevel: string;
+  attentionReason: AttentionReason | null;
   cycleId: string | null;
   phaseId: string | null;
 };
@@ -150,7 +152,11 @@ export default async function TaskCard({
   // section, right at the top of the main column.
   const canAskSomeone =
     !isCommunityEndorsed && task.status !== "done" && (isCoordinationHolderForTask || holds);
-  const attention = ATTENTION_STYLES[task.attentionLevel];
+  const attention = attentionLabel(task.attentionLevel, task.status);
+  const attentionReason = attentionReasonText(
+    task,
+    (date) => labeler.label(date, { cycleId: task.cycleId, phaseId: task.phaseId }, dayView).visible,
+  );
 
   // Requirements summarization — individual_gate: unmet listed, met
   // counted; group_coverage: one standing status line each;
@@ -286,7 +292,7 @@ export default async function TaskCard({
         <Link href={`/tasks/${task.id}`} className="text-[length:var(--text-body)] font-semibold text-[var(--text)] hover:text-[var(--accent-1)]">
           {task.title}
         </Link>
-        {attention && <Tag tone={ATTENTION_TONE[task.attentionLevel] ?? "neutral"}>{attention.label}</Tag>}
+        {attention && <Tag tone={ATTENTION_TONE[task.attentionLevel] ?? "neutral"}>{attention}</Tag>}
         {/* docs/plans/archive/cycle-scope-remediation-plan.md §5.5 — an unclaimed
             critical in a scope that has a backstop names its accountable
             holder while staying open and claimable by anyone (D5). */}
@@ -304,6 +310,10 @@ export default async function TaskCard({
         <EffortChip summary={effortSummary(task.effort, task.effortMagnitude)} />
         <CapacityChip held={seated} capacity={task.capacity} critical={task.critical} />
       </div>
+
+      {attentionReason && (
+        <p className="mt-1.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">{attentionReason}</p>
+      )}
 
       {task.description && (
         <p className="mt-1.5 line-clamp-2 text-[length:var(--text-body)] text-[var(--text)]">{task.description}</p>

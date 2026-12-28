@@ -12,6 +12,9 @@ import {
   taskAssignment,
   taskNomination,
 } from "@/db/schema";
+import { attentionReasonText, waitingCountText, type Duty } from "../attention/compute";
+import { dutyHref } from "../attention/duty-links";
+import { formatExactDate } from "../dates";
 import { formatEventDates } from "../event-dates";
 import type { CategoryKey } from "../notifications/catalogue";
 import { publicAppUrl } from "../public-url";
@@ -29,6 +32,9 @@ export type EmailParams = {
   // `due`: the day the confirmation falls due.
   task_confirmation_upcoming: { taskId: string; due: string };
   task_confirmation_due: { taskId: string; due: string };
+  // `count`: how many were waiting when it was sent.
+  duty_waiting: { taskId: string; duty: Duty; count: number };
+  held_task_flagged: { taskId: string };
   backstop_hard_flag: { taskId: string };
   support_request: { aboutArrivalId: string; askerId: string };
   accompanier_named: { accompanimentId: string; holderId: string };
@@ -224,6 +230,47 @@ const REBUILDS: { [K in OwedKind]: Rebuild<K> } = {
 
   task_confirmation_upcoming: confirmation(false),
   task_confirmation_due: confirmation(true),
+
+  async duty_waiting(params, to) {
+    const [about] = await db
+      .select({ id: task.id, title: task.title, status: task.status, cycleId: task.cycleId })
+      .from(task)
+      .where(eq(task.id, params.taskId));
+    if (!about || !to.memberId) return null;
+    const memberId = to.memberId;
+    const { isStillWaitingOn } = await import("../attention/notices");
+    return {
+      stale: about.status === "done" || !(await isStillWaitingOn(memberId, about.id, params.duty)),
+      send: async () =>
+        (await mailer()).sendDutyWaitingEmail(to.address, {
+          memberId,
+          taskTitle: about.title,
+          waiting: waitingCountText(params.duty, params.count),
+          listUrl: dutyHref(params.duty, about),
+        }),
+    };
+  },
+
+  // Says why the task is flagged now, which on a later attempt may be a newer reason.
+  async held_task_flagged(params, to) {
+    const [about] = await db
+      .select({ id: task.id, title: task.title, status: task.status, attentionLevel: task.attentionLevel, attentionReason: task.attentionReason })
+      .from(task)
+      .where(eq(task.id, params.taskId));
+    if (!about || !to.memberId) return null;
+    const reason = attentionReasonText(about, formatExactDate);
+    if (!reason) return null;
+    const memberId = to.memberId;
+    const [seat] = await db
+      .select({ memberId: taskAssignment.memberId })
+      .from(taskAssignment)
+      .where(and(eq(taskAssignment.taskId, about.id), eq(taskAssignment.memberId, memberId), eq(taskAssignment.isShadow, false)));
+    return {
+      stale: !seat || about.status === "done" || about.attentionLevel === "ok",
+      send: async () =>
+        (await mailer()).sendHeldTaskFlaggedEmail(to.address, { memberId, taskTitle: about.title, reason, taskUrl: `/tasks/${about.id}` }),
+    };
+  },
 
   async backstop_hard_flag(params, to) {
     const about = await taskRow(params.taskId);

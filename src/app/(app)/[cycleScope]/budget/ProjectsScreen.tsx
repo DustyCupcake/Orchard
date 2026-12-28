@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { recordDutyLook } from "@/lib/attention";
 import { BUTTON_PRIMARY } from "@/components/ui/kit";
 import EmptyState from "@/components/ui/EmptyState";
 import Page from "@/components/ui/Page";
@@ -42,6 +43,7 @@ export default async function ProjectsScreen({ cycleScope, searchParams }: { cyc
   const title = cycleScope === "fund" ? "Proposals" : "Projects";
   const gate = budgetGate(b, title);
   if (gate || b.kind !== "ok") return gate;
+  if (b.isHolder) await recordDutyLook(b.visitor, "budget_proposals", b.cycleId);
   const word = b.isCommunityBudget ? "proposals" : "projects";
 
   return (

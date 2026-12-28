@@ -43,7 +43,7 @@ import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "./paths";
 // `cycleScope` is the URL's scope segment — `active`, a real event id, or
 // COMMUNITY_BUDGET_SCOPE for the community's own budget.
 export async function loadBudget(cycleScope: string) {
-  const { real, viewing } = await getViewingContext();
+  const { real, viewing, viewAs } = await getViewingContext();
   if (!real || !viewing) {
     redirect(await loginUrl());
   }
@@ -178,6 +178,9 @@ export async function loadBudget(cycleScope: string) {
   return {
     kind: "ok" as const,
     viewing,
+    /** Who is really here, for the one thing a View-as session mustn't do: count as the holder looking. */
+    visitor: { real, viewAs },
+    cycleId: resolvedCycleId,
     clock,
     cycleScope,
     backHref,

@@ -25,7 +25,7 @@ import {
   isCoordinationHolder,
 } from "@/lib/coordination";
 import { listBackstopHoldersForScopes, listBackstopScopesForMember } from "@/lib/backstop";
-import { ATTENTION_STYLES } from "@/lib/format";
+import { attentionLabel } from "@/lib/format";
 import { canInitiateCycle, listCycles, resolveDefaultScopeSegment, resolveViewScopeFromSegment } from "@/lib/cycles";
 import { listTaskFitSuggestions } from "@/lib/onboarding";
 import { getCommunityRow } from "@/lib/recruitment";
@@ -505,7 +505,7 @@ export default async function BoardPage({
                 <Tag>{STATUS_LABEL[t.status] ?? t.status}</Tag>
                 {t.attentionLevel !== "ok" && (
                   <Tag tone={ATTENTION_TONE[t.attentionLevel] ?? "neutral"}>
-                    {ATTENTION_STYLES[t.attentionLevel]?.label ?? t.attentionLevel}
+                    {attentionLabel(t.attentionLevel, t.status)}
                   </Tag>
                 )}
                 {t.assignments.length === 0 && (

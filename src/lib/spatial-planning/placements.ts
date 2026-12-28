@@ -285,6 +285,7 @@ export async function proposePlacementMove(actor: Member, placementId: string, r
       status: "pending",
       pendingByMemberId: actor.id,
       pendingPrevGeometry: prevGeometry,
+      pendingSince: existing.status === "pending" ? existing.pendingSince : new Date(),
       updatedAt: new Date(),
     })
     .where(eq(placement.id, placementId))
@@ -303,7 +304,7 @@ export async function approvePendingPlacement(actor: Member, placementId: string
 
   const [updated] = await db
     .update(placement)
-    .set({ status: "confirmed", pendingByMemberId: null, pendingPrevGeometry: null, updatedAt: new Date() })
+    .set({ status: "confirmed", pendingByMemberId: null, pendingPrevGeometry: null, pendingSince: null, updatedAt: new Date() })
     .where(eq(placement.id, placementId))
     .returning();
   return updated;
@@ -330,6 +331,7 @@ export async function revertPendingPlacement(actor: Member, placementId: string,
         status: "confirmed",
         pendingByMemberId: null,
         pendingPrevGeometry: null,
+        pendingSince: null,
         updatedAt: new Date(),
       })
       .where(eq(placement.id, placementId))

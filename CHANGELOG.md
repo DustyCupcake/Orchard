@@ -8,6 +8,60 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Holders are told when something is waiting (task flagging, C)
+
+Slice C, the last of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161_task_flagging`, shared by the three slices, adds `duty_look.told_at`.
+
+- **New notification category `held_task_waiting`**, in "Holding a duty": email on, push off, as that group is. Two emails, `duty_waiting` and `held_task_flagged`, which a community can reword and which are tried again when they fail.
+- **Something starts waiting**: one message when a list gains its first item, then none until somebody has looked or answered (`src/lib/attention/notices.ts`, run by the attention job).
+- **The task is flagged**: one message to its holders at the first flag, none when it turns public.
+- **Not told**: whoever sent the item in, a shadow, and anyone about something from before the upgrade.
+- Requests to join and new applications aren't announced again: they have notifications already. Past shifts are only in the flag's message.
+- The job now writes a level only over the one it read, so two overlapping runs can't both notify.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings), `next build` and the full suite pass, on Node 22 on the host.
+- `tests/attention-notices.test.ts` runs the job with the mailer mocked: one message per list, again after a look or an answer, later holders, shadows, overlapping runs, and silence about the backlog at the upgrade.
+- In a browser on a seeded database: the category and its defaults on Profile → Notifications, and opening the programme resets the marker. **No real email or push was sent, and it hasn't run on a copy of live data.**
+
+## Ignored duties flag the task they come with (task flagging, B)
+
+Slice B of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161` adds `duty_look`, `community.duties_counted_from` and `placement.pending_since`.
+
+- **What is waiting on a held task** comes from one resolver, `src/lib/attention/duties.ts`: eight kinds, each matched to the granting task in the item's own event. Soft after a week, hard after two.
+- **Looking settles four of them** (programme and budget proposals, kitchen suggestions, layout changes). `recordDutyLook` runs on the page that shows the list and clears the flag at once. It keeps when, not who, and ignores View-as.
+- **Seen but undecided** is quiet until the task's date, or the event's start for lists that are no use after it.
+- **The task page** says what is waiting and links to it.
+- **Nothing from before the upgrade counts**: every community's clock starts when the migration runs, so no burst of flags.
+- **Private things stay private**: conflict reports and mediation are never a duty, and candidates and declined people share one count.
+- A parked task flagged for a duty isn't logged as an ignored check-in.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite pass, on Node 22 on the host.
+- `tests/attention-duties.test.ts` covers each kind, whose task it lands on, and who counts as looking.
+- In a browser against a seeded database: opening each of the four lists clears its flag; prefetching, a View-as session, a non-holder and the Kitchen's other tabs don't. **Not yet run against a copy of live data.**
+
+## Tasks are flagged for a reason, not for their age (task flagging, A)
+
+Slice A of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161` adds `task.attention_reason`.
+
+- **A held task is flagged only when a date has passed**: its confirmed, unmet deadline, else its phase's end, else its event's end (`src/lib/attention/task-dates.ts`). With no date it is never flagged. The first run after the upgrade clears the old age flags.
+- **Every flag stores its reason**, shown on the board card, the task page, the Dashboard and the Coordination page.
+- **Soft flags on held tasks are private to the holders.** `listTasks` and `getTask` apply this per reader, so the board, its filters and the agent tools follow; the Coordination page and branch health leave them out. They turn hard, and public, after the soft threshold.
+- **"Still on it" (`checkInTask`) is gone.** The holder marks the task done, sets a new date (`setTaskDeadline`, kept as the deadline milestone), parks or releases it.
+- **An unclaimed task's age runs from when it last became available**, not from when it was made, and a dated phase holds the flag back until 14 days before it starts.
+- **"Coming up"** on the Dashboard, and **last activity** on the Coordination page, sortable.
+
+Bugs fixed:
+- The job overwrote a coordinator's escalation within five minutes. It now leaves escalated tasks alone.
+- A task was overdue from the start of its phase's last day, in UTC. A date is now over when the day ends on the event's clock.
+- The backstop was told "no one is on it" about critical tasks somebody held.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings), `next build` and the full suite pass, on Node 22 on the host.
+- `tests/attention-compute.test.ts` covers the rules; `tests/attention-job.test.ts` the dates, the event's clock, escalation, privacy, the new date, coming up and last activity.
+- In a browser against a seeded database, as a holder and as a coordinator. **Not yet run against a copy of live data.**
+
 ## Picking the page for before an interview (community voice, I1)
 
 Step I1 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§6), built on main, and the last step of its build order. No migration.

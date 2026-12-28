@@ -15,9 +15,15 @@ export function effortSummary(effort: string, magnitude: unknown): string {
 // detail view. "ok" renders nothing (no entry here).
 export const ATTENTION_STYLES: Record<string, { label: string; color: string; borderColor: string }> = {
   soft: { label: "needs attention", color: "#a15c00", borderColor: "#e0a840" },
-  hard: { label: "stale", color: "#b3001b", borderColor: "#b3001b" },
+  hard: { label: "overdue", color: "#b3001b", borderColor: "#b3001b" },
   escalated: { label: "escalated", color: "#b3001b", borderColor: "#b3001b" },
 };
+
+// A task nobody holds isn't late, it's missing a person.
+export function attentionLabel(level: string, status: string): string | null {
+  if (level === "hard" && status === "unclaimed") return "needs someone";
+  return ATTENTION_STYLES[level]?.label ?? null;
+}
 
 // Task UI grammar (docs/design_handoff_conventions/README.md) — UI copy
 // speaks outcomes, not schema values. Never inline these strings in

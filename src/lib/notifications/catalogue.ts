@@ -182,6 +182,15 @@ const DEFINED = defineCategories([
     lockScreen: "specific",
   },
   {
+    key: "held_task_waiting",
+    group: "duty",
+    label: "Something is waiting on a task you hold",
+    description:
+      "When proposals, suggestions, layout changes or budget entries start waiting for you, and once more if a task you hold is flagged: they were left too long, or its date or check-in has passed. One message each time, not one per item.",
+    defaults: { push: false, email: true },
+    lockScreen: "specific",
+  },
+  {
     key: "task_confirmation",
     group: "duty",
     label: "A task you hold needs you to confirm you are still doing it",
