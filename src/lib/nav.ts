@@ -399,6 +399,9 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
     feed.tierRequestsToConfirm.length +
     feed.kitchenNeedsAction.personal.length +
     feed.contentDocumentNeedsAction.personal.length +
+    // One line on the dashboard, however many didn't arrive.
+    (feed.myFailedEmails.length > 0 ? 1 : 0) +
+    feed.arrivalEmailsFailed.personal.length +
     feed.expiredNominations.length;
 
   // A member with no row on an event reads as "unknown", the same default

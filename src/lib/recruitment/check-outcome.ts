@@ -3,8 +3,8 @@ import { db } from "@/db";
 import { admission, communityCheck, communityCheckConcern, recruitmentDecision } from "@/db/schema";
 import type { CommunityCheckEndedAs } from "@/db/schema";
 import { AppError, ConflictError } from "../errors";
-import { sendAskedForMoreEmail } from "../mailer";
-import { admitArrival, admissionLink, communityNameOf, ensureArrivalForApplication } from "./admission";
+import { sendOwedEmail } from "../email/delivery";
+import { admitArrival, ensureArrivalForApplication } from "./admission";
 import { arrivalIsFinished, listChecksFor, listOpenChecks, openCheck } from "./community-check";
 import { settleArrivalDecision } from "./decisions";
 import { DEFAULT_REPORTS_NEEDED } from "./lane-rules";
@@ -264,12 +264,11 @@ async function adoptLegacyDiscussions() {
 
 async function notifyAskedForMore(arrival: Arrival, check: Check) {
   try {
-    await sendAskedForMoreEmail(arrival.email, {
-      name: arrival.name,
-      communityName: await communityNameOf(arrival.communityId),
-      statusUrl: admissionLink(arrival.token),
-      application: check.askedApplication,
-      interview: check.askedInterview,
+    await sendOwedEmail({
+      communityId: arrival.communityId,
+      kind: "asked_for_more",
+      arrivalId: arrival.id,
+      params: { application: check.askedApplication, interview: check.askedInterview },
     });
   } catch (err) {
     console.error("[community check] could not send the asked-for-more email", err);

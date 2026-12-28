@@ -2,7 +2,7 @@
 
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
-**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. **E3 built 2026-12-28** on main (migration 0159): a community rewrites its emails under Settings → Voice → Emails. Started 2026-10-15 as an email plan, while building step 6 of
+**Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. **E3 built 2026-12-28** on main (migration 0159): a community rewrites its emails under Settings → Voice → Emails. **E4 built 2026-12-28** on main (migration 0160): emails that fail are tried again, and the right person hears when one never goes. Left: I1. Started 2026-10-15 as an email plan, while building step 6 of
 [`accompaniment-plan.md`](accompaniment-plan.md); widened on 2026-10-25 to public pages; **revised 2026-12-19**
 after re-reading the code (§0), and the same day **aligned with the public-site plan** so the two share one way of
 authoring: one syntax, one editor, one draft-and-publish model, one theme (§3.9, §3.10, §6). The accompaniment plan's steps 6 to 8 were folded in here; of those, the public
@@ -1015,3 +1015,29 @@ Settings → Voice → Emails lists the twenty-five kinds a community may rewrit
 - **Not rewritable:** the login link and the address confirmation, as §4.1 says. The member's message, the invitation and
   the decline message aren't listed, being written each time.
 - **Not here:** the joining pages' preview in the community's frame, left open by O2.
+
+## E4 as built: the delivery record (2026-12-28)
+
+Migration `0160` adds `email_delivery`. A row is written before the first attempt and holds the kind, who it is to and
+the ids the email is made from: never its text, a link or an address.
+
+- **One way to send.** Every kind but four goes through `sendOwedEmail` (`src/lib/email/delivery.ts`), and each attempt,
+  the first included, makes the email again with that kind's function in `src/lib/email/rebuild.ts`. A new kind doesn't
+  compile until it says how it is rebuilt or that it is never owed.
+- **Never owed:** the login link and the address confirmation (credentials), and the invitation and the decline message,
+  which are sent while somebody waits and whose screens already say whether they went.
+- **Five tries**: at once, then after 5 minutes, 30 minutes, 2 hours and 6 hours. An address the mail server refuses
+  outright fails at once. The job runs every five minutes and claims each row, so two runs can't send one twice. After a
+  crash mid-send the email is sent again: twice is better than never.
+- **Dropped, not failed,** when a later try finds it pointless: the nomination was answered, the request settled, the
+  event closed, the interview is past, or the member turned those emails off. The address is looked up each time.
+- **Nomination links** are new in every attempt. Earlier ones stop working only once a later email has gone, because one
+  that seemed to fail may have arrived.
+- **Who hears of a failure.** A member's own: that member only, on their dashboard and under Profile → Contact.
+  An administrator isn't told, since which emails somebody was owed (a concern about them) is private. An applicant's:
+  whoever looks after joining, on the dashboard, the pipeline row and `/recruitment/undelivered`; administrators while
+  nobody does. That is the only case left of §4.4's "anything else to administrators". Each can send it again or take it
+  off the list, and sees which email it was, never what it said.
+- **"Sent" means the mail provider accepted it.** A bounce that comes later goes to the sender address, which Orchard
+  doesn't read.
+- Rows are deleted after 30 days, dealt with or not. A member who is removed takes theirs along.

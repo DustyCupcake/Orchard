@@ -124,7 +124,7 @@ describe("a closed event's items leave the dashboard", () => {
     await grantPermission(alice.communityId, "branch_coordination", coordTask.id);
     await claimTask(alice, coordTask.id);
     const target = await insertTask(alice.communityId, branch.id, alice.id, { cycleId: event.id });
-    const { nomination } = await nominateForTask(alice, target.id, { memberId: bob.id }, "http://localhost:3000");
+    const { nomination } = await nominateForTask(alice, target.id, { memberId: bob.id });
     expect((await getPersonalFeed(bob)).pendingNominations).toHaveLength(1);
 
     await markClosed(event.id);

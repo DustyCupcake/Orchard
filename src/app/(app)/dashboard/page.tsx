@@ -172,6 +172,19 @@ async function ModuleNeedsActionSections({
         </FeedSection>
       )}
 
+      {pick(feed.arrivalEmailsFailed).length > 0 && (
+        <FeedSection title="Emails to people joining that didn't arrive" shared={shared}>
+          {pick(feed.arrivalEmailsFailed).map((p) => (
+            <FeedRow
+              key={p.arrivalId}
+              href="/recruitment/undelivered"
+              title={`${p.name} — ${p.failed.length === 1 ? "an email" : `${p.failed.length} emails`} didn't arrive`}
+              tag={<Tag tone="warning">Reach them</Tag>}
+            />
+          ))}
+        </FeedSection>
+      )}
+
       {pick(feed.mediationNeedsAction).length > 0 && (
         <FeedSection title="Someone raised a concern about a join — it's yours to talk through" shared={shared}>
           {pick(feed.mediationNeedsAction).map((m) => (
@@ -378,6 +391,7 @@ export default async function DashboardPage({
   const hasSharedModuleNeedsAction =
     feed.recruitmentNeedsAction.shared.length > 0 ||
     feed.declinesToTell.shared.length > 0 ||
+    feed.arrivalEmailsFailed.shared.length > 0 ||
     feed.mediationNeedsAction.shared.length > 0 ||
     feed.budgetNeedsAction.shared.length > 0 ||
     feed.eventSchedulingNeedsAction.shared.length > 0 ||
@@ -394,6 +408,8 @@ export default async function DashboardPage({
     feed.emergencyAccessActivity.length > 0 ||
     feed.recruitmentNeedsAction.personal.length > 0 ||
     feed.declinesToTell.personal.length > 0 ||
+    feed.arrivalEmailsFailed.personal.length > 0 ||
+    feed.myFailedEmails.length > 0 ||
     feed.mediationNeedsAction.personal.length > 0 ||
     feed.placementInvites.length > 0 ||
     feed.myLinkedPendingPlacements.length > 0 ||
@@ -705,6 +721,16 @@ export default async function DashboardPage({
                 meta={`ended ${labeler.instantLabel(s.endsAt, s.timeZone, { cycleId: s.cycleId }).visible}, mark it complete`}
               />
             ))}
+          </FeedSection>
+        )}
+
+        {feed.myFailedEmails.length > 0 && (
+          <FeedSection title="Emails to you">
+            <FeedRow
+              href="/profile/contact#undelivered"
+              title={feed.myFailedEmails.length === 1 ? "An email to you didn't arrive" : `${feed.myFailedEmails.length} emails to you didn't arrive`}
+              tag={<Tag tone="warning">Check your address</Tag>}
+            />
           </FeedSection>
         )}
 

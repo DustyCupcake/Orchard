@@ -8,6 +8,19 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Emails that don't go are tried again (community voice, E4)
+
+Step E4 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.4), built on main. Migration `0160` (`email_delivery`).
+
+- **Retries.** An email that can't be sent is tried again four times over about nine hours, rebuilt each time from ids; its text and links are never stored. Login links, address confirmations, invitations and decline messages are not retried.
+- **Failure notices.** A member hears on their dashboard that an email to them didn't arrive, and can have it sent again under Profile → Contact. For somebody joining, the people looking after joining hear, on the dashboard, the pipeline and `/recruitment/undelivered`.
+- **Two new jobs:** `email-retry` (every five minutes) and `email-delivery-retention` (daily, 30 days).
+- A nomination's email now takes its links from `APP_URL`, as every other email does; `nominateForTask` lost its URL parameter.
+
+Checked:
+- `tsc` and `next build` clean, the full suite passes; `tests/email-delivery.test.ts` is new.
+- In a browser, with the mail server really off and then on: both notices, sending again, phone width, and the scheduled job.
+
 ## The community's own wording of its emails (community voice, E3)
 
 Step E3 of [`docs/plans/community-voice-plan.md`](docs/plans/community-voice-plan.md) (§4.2, §3.10), built on main. Migration `0159` (`content_version.default_content`).

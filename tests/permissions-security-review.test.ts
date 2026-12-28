@@ -285,13 +285,13 @@ describe("H4: waive and nominate cannot walk round endorsement or appoint yourse
       browsePeriodEnd: new Date(Date.now() + 86_400_000),
     });
     await expect(
-      nominateForTask(s.alice, endorsed.id, { memberId: s.bob.id }, "http://localhost:3000"),
+      nominateForTask(s.alice, endorsed.id, { memberId: s.bob.id }),
     ).rejects.toThrow(ConflictError);
 
     const second = await insertTask(s.community.id, s.branch.id, s.carol.id, { title: "Admins 2" });
     await grantPermission(s.community.id, "admin", second.id);
     await expect(
-      nominateForTask(s.alice, second.id, { memberId: s.alice.id }, "http://localhost:3000"),
+      nominateForTask(s.alice, second.id, { memberId: s.alice.id }),
     ).rejects.toThrow(ForbiddenError);
     expect(await db.select().from(taskAssignment).where(eq(taskAssignment.taskId, second.id))).toHaveLength(0);
   });

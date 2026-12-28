@@ -49,6 +49,8 @@ const PERSONAL = new Set([
   // log belong to the member and go with them; both cascade from member.
   "agent_token",
   "mcp_call_log",
+  // An email they were owed (src/lib/email/delivery.ts); it cascades too.
+  "email_delivery",
 ]);
 
 /** Tables whose names would say too much about what a member is involved in. */

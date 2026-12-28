@@ -36,7 +36,7 @@ export type NotifyInput = {
 export type NotifyResult = {
   // Members who had at least one push accepted by a push service.
   pushed: number;
-  // Members whose email send did not throw.
+  // Members whose email went at the first attempt.
   emailed: number;
   // Everyone reached by at least one of the two, for a caller that has to tell
   // its own user who could and couldn't be told (asking people to vouch).
@@ -109,7 +109,9 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
             (async () => {
               const address = await resolvePrimaryEmail(memberId);
               if (!address) return;
-              await sendEmail({ memberId, address });
+              const outcome = await sendEmail({ memberId, address });
+              // Not reached yet: it is tried again (src/lib/email/delivery.ts).
+              if (outcome === "retrying" || outcome === "failed") return;
               result.emailed += 1;
               reached.add(memberId);
             })(),

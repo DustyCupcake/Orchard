@@ -75,3 +75,4 @@ export * from "./agent";
 export * from "./content-document";
 export * from "./stored-file";
 export * from "./public-site";
+export * from "./email-delivery";

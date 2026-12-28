@@ -4,7 +4,7 @@ import { member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ForbiddenError } from "./errors";
 import { pushOfKind } from "./email/push";
-import { sendBackstopHardFlagEmail } from "./mailer";
+import { sendOwedEmail } from "./email/delivery";
 import { notify } from "./notifications/dispatch";
 import { holdsGrants } from "./grant-pause";
 
@@ -196,10 +196,6 @@ export async function notifyBackstopOfHardFlag(input: {
       tag: `backstop:${input.taskId}`,
     },
     email: ({ address, memberId }) =>
-      sendBackstopHardFlagEmail(address, {
-        memberId,
-        taskTitle: input.taskTitle,
-        taskUrl: `/tasks/${input.taskId}`,
-      }),
+      sendOwedEmail({ communityId: input.communityId, kind: "backstop_hard_flag", memberId, address, params: { taskId: input.taskId } }),
   });
 }

@@ -6,7 +6,7 @@ import { notInClosedEvent } from "../cycles/open-filter";
 import { requireCuratorFor } from "../curation";
 import { ConflictError, ForbiddenError } from "../errors";
 import { pushOfKind } from "../email/push";
-import { sendTaskConfirmationEmail } from "../mailer";
+import { sendOwedEmail } from "../email/delivery";
 import { notify } from "../notifications/dispatch";
 import {
   logPermissionClaim,
@@ -14,7 +14,6 @@ import {
   lockPermissionGrantTask,
   taskCarriesSensitiveGrant,
 } from "../permissions";
-import { publicAppUrl } from "../public-url";
 import { requireAdmins } from "../settings/admins";
 import { describeFieldChange, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
 import { loadTaskForUpdate } from "./lifecycle";
@@ -415,7 +414,6 @@ async function notifyHolder(
   due: Date,
   isDue: boolean,
 ) {
-  const taskUrl = `${publicAppUrl()}/tasks/${taskId}`;
   await notify({
     category: "task_confirmation",
     recipientIds: [memberId],
@@ -428,7 +426,13 @@ async function notifyHolder(
       tag: `task-confirmation:${taskId}`,
     },
     email: ({ address, memberId }) =>
-      sendTaskConfirmationEmail(address, { memberId, taskTitle, dueLabel: dueLabel(due), due: isDue, taskUrl }),
+      sendOwedEmail({
+        communityId,
+        kind: isDue ? "task_confirmation_due" : "task_confirmation_upcoming",
+        memberId,
+        address,
+        params: { taskId, due: dueLabel(due) },
+      }),
   });
 }
 

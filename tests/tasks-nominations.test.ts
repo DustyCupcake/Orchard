@@ -22,7 +22,6 @@ import { updateCommunity } from "@/lib/settings";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { createFixtures, grantPermission, resetDatabase } from "./helpers";
 
-const APP_URL = "http://localhost:3000";
 
 async function insertTask(
   communityId: string,
@@ -95,9 +94,7 @@ describe("nominateForTask", () => {
     const { task: updatedTask, nomination } = await nominateForTask(
       fixtures.alice,
       t.id,
-      { memberId: fixtures.bob.id, message: "you'd be great at this" },
-      APP_URL,
-    );
+      { memberId: fixtures.bob.id, message: "you'd be great at this" });
 
     expect(updatedTask.status).toBe("claimed");
     expect(nomination.status).toBe("pending");
@@ -119,7 +116,7 @@ describe("nominateForTask", () => {
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
 
     const before = Date.now();
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
     const daysUntilDeadline = (nomination.respondByDeadline.getTime() - before) / 86_400_000;
 
     expect(daysUntilDeadline).toBeGreaterThan(4.9);
@@ -131,7 +128,7 @@ describe("nominateForTask", () => {
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
 
     await expect(
-      nominateForTask(fixtures.bob, t.id, { memberId: fixtures.bob.id }, APP_URL),
+      nominateForTask(fixtures.bob, t.id, { memberId: fixtures.bob.id }),
     ).rejects.toThrow(ForbiddenError);
   });
 
@@ -145,7 +142,7 @@ describe("nominateForTask", () => {
     });
 
     await expect(
-      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL),
+      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }),
     ).rejects.toThrow(ConflictError);
   });
 
@@ -156,7 +153,7 @@ describe("nominateForTask", () => {
     await createRequirement(fixtures.alice, t.id, { type: "custom", value: { flag: "cert" } });
 
     await expect(
-      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL),
+      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }),
     ).rejects.toThrow(ForbiddenError);
 
     const nominations = await db.select().from(taskNomination).where(eq(taskNomination.taskId, t.id));
@@ -175,9 +172,7 @@ describe("nominateForTask", () => {
     const { task: updatedTask, nomination } = await nominateForTask(
       fixtures.alice,
       t.id,
-      { memberId: fixtures.bob.id },
-      APP_URL,
-    );
+      { memberId: fixtures.bob.id });
 
     expect(updatedTask.capacity).toBe(2);
     expect(updatedTask.status).toBe("claimed");
@@ -192,7 +187,7 @@ describe("nominateForTask", () => {
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id, { capacity: 3 });
     await claimTask(fixtures.alice, t.id);
 
-    const { task: updatedTask } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { task: updatedTask } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     expect(updatedTask.capacity).toBe(3);
   });
@@ -208,9 +203,7 @@ describe("nominateForTask", () => {
     const { task: updatedTask, nomination } = await nominateForTask(
       fixtures.alice,
       t.id,
-      { memberId: fixtures.bob.id },
-      APP_URL,
-    );
+      { memberId: fixtures.bob.id });
 
     // The nominee joins; the parking is the holder's and doesn't change
     // (docs/plans/task-interface-plan.md D5) — the newcomer resumes it
@@ -230,7 +223,7 @@ describe("nominateForTask", () => {
     await claimTask(fixtures.alice, t.id);
     const checkin = new Date(Date.now() + 86_400_000);
     await parkTask(fixtures.alice, t.id, { nextCheckinAt: checkin, waitingNote: "waiting on the venue contract" });
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     await respondToNomination(fixtures.bob, nomination.id, { response: "declined" });
 
@@ -250,7 +243,7 @@ describe("nominateForTask", () => {
     await finishTask(fixtures.alice, t.id);
 
     await expect(
-      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL),
+      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }),
     ).rejects.toThrow(ConflictError);
   });
 
@@ -258,13 +251,13 @@ describe("nominateForTask", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id, { capacity: 2 });
-    await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     // The dedup check fires before performClaimInTx's own "already
     // holds" check would — same ConflictError either way, but this is
     // specifically exercising the dedup path, not a coincidental one.
     await expect(
-      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL),
+      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }),
     ).rejects.toThrow(ConflictError);
   });
 
@@ -274,10 +267,10 @@ describe("nominateForTask", () => {
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
 
     await expect(
-      nominateForTask(fixtures.alice, "00000000-0000-0000-0000-000000000000", { memberId: fixtures.bob.id }, APP_URL),
+      nominateForTask(fixtures.alice, "00000000-0000-0000-0000-000000000000", { memberId: fixtures.bob.id }),
     ).rejects.toThrow(NotFoundError);
     await expect(
-      nominateForTask(fixtures.alice, t.id, { memberId: "00000000-0000-0000-0000-000000000000" }, APP_URL),
+      nominateForTask(fixtures.alice, t.id, { memberId: "00000000-0000-0000-0000-000000000000" }),
     ).rejects.toThrow(NotFoundError);
   });
 });
@@ -291,7 +284,7 @@ describe("respondToNomination", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     const updated = await respondToNomination(fixtures.bob, nomination.id, { response: "accepted" });
     expect(updated.status).toBe("accepted");
@@ -306,7 +299,7 @@ describe("respondToNomination", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     const updated = await respondToNomination(fixtures.bob, nomination.id, { response: "declined" });
     expect(updated.status).toBe("declined");
@@ -321,7 +314,7 @@ describe("respondToNomination", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     const updated = await respondToNomination(fixtures.bob, nomination.id, { response: "not_now" });
     expect(updated.status).toBe("not_now");
@@ -335,7 +328,7 @@ describe("respondToNomination", () => {
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id, { capacity: 2 });
     const [carol] = await db.insert(member).values({ communityId: fixtures.community.id, name: "Carol" }).returning();
     await claimTask(carol, t.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     await respondToNomination(fixtures.bob, nomination.id, { response: "declined" });
 
@@ -349,7 +342,7 @@ describe("respondToNomination", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     await expect(respondToNomination(fixtures.alice, nomination.id, { response: "accepted" })).rejects.toThrow(
       ForbiddenError,
@@ -360,7 +353,7 @@ describe("respondToNomination", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
     await respondToNomination(fixtures.bob, nomination.id, { response: "accepted" });
 
     await expect(respondToNomination(fixtures.bob, nomination.id, { response: "declined" })).rejects.toThrow(
@@ -378,7 +371,7 @@ describe("respondToNominationByToken", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     const token = await issueActionToken(
       RESPONSE_TOKEN_KIND,
@@ -401,7 +394,7 @@ describe("respondToNominationByToken", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     const token = await issueActionToken(
       RESPONSE_TOKEN_KIND,
@@ -427,7 +420,7 @@ describe("respondToNominationByToken", () => {
     // point is just confirming the call path doesn't throw when a real
     // identity exists to look up, covered implicitly by not rejecting.
     await expect(
-      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL),
+      nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }),
     ).resolves.toBeDefined();
   });
 });
@@ -441,7 +434,7 @@ describe("resolveTaskNominationDeadlines", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     await db
       .update(taskNomination)
@@ -461,7 +454,7 @@ describe("resolveTaskNominationDeadlines", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
 
     const result = await resolveTaskNominationDeadlines();
     expect(result.expired).toBe(0);
@@ -474,7 +467,7 @@ describe("resolveTaskNominationDeadlines", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
     await respondToNomination(fixtures.bob, nomination.id, { response: "accepted" });
     await db
       .update(taskNomination)
@@ -497,7 +490,7 @@ describe("listing helpers", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id, message: "great fit" }, APP_URL);
+    await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id, message: "great fit" });
 
     const pending = await listMyPendingNominations(fixtures.bob);
     expect(pending).toHaveLength(1);
@@ -510,7 +503,7 @@ describe("listing helpers", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
     await db
       .update(taskNomination)
       .set({ respondByDeadline: new Date(Date.now() - 1000) })
@@ -530,7 +523,7 @@ describe("listing helpers", () => {
     const fixtures = await createFixtures();
     await makeCoordinationHolder(fixtures, fixtures.alice);
     const t = await insertTask(fixtures.community.id, fixtures.branch.id, fixtures.alice.id);
-    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id }, APP_URL);
+    const { nomination } = await nominateForTask(fixtures.alice, t.id, { memberId: fixtures.bob.id });
     await respondToNomination(fixtures.bob, nomination.id, { response: "declined" });
 
     const list = await listNominationsForTask(fixtures.alice, t.id);

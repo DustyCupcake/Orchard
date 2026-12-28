@@ -296,7 +296,7 @@ async function memberName(memberId: string): Promise<string | null> {
 // email says lives in the registry.
 
 export async function sendMagicLinkEmail(email: string, url: string) {
-  await sendEmailOfKind(email, "login_link", { login_link: url }, { logFallback: `magic link for ${email}:\n${url}` });
+  return sendEmailOfKind(email, "login_link", { login_link: url }, { logFallback: `magic link for ${email}:\n${url}` });
 }
 
 // "[Coordinator] thinks this is a fit for you: [task]. A yes, no, or
@@ -319,7 +319,7 @@ export async function sendTaskNominationEmail(
     notNowUrl: string;
   },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "task_nomination",
     {
@@ -349,7 +349,7 @@ export async function sendNominationReminderEmail(
     memberId?: string;
     nominatorName: string; taskTitle: string; dashboardUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "nomination_reminder",
     { nominator: input.nominatorName, task: input.taskTitle, dashboard_link: input.dashboardUrl },
@@ -367,7 +367,7 @@ export async function sendTaskConfirmationEmail(
     memberId?: string;
     taskTitle: string; dueLabel: string; due: boolean; taskUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     input.due ? "task_confirmation_due" : "task_confirmation_upcoming",
     { task: input.taskTitle, due_date: input.dueLabel, task_link: input.taskUrl },
@@ -379,7 +379,7 @@ export async function sendTaskConfirmationEmail(
 // their delivery at it. The token carries the member id, so this points at
 // /profile/contact?verify=…, which consumes the token on arrival.
 export async function sendEmailVerificationEmail(email: string, url: string) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "email_verification",
     { address: email, verify_link: url },
@@ -422,7 +422,7 @@ export async function sendBackstopHardFlagEmail(email: string, input: {
     // The member it is to, for the greeting.
     memberId?: string;
     taskTitle: string; taskUrl: string }) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "backstop_hard_flag",
     { task: input.taskTitle, task_link: input.taskUrl },
@@ -440,7 +440,7 @@ export async function sendSupportRequestEmail(
     memberId?: string;
     askerName: string; communityName: string; supportUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "support_request",
     { asker: input.askerName, community: input.communityName, support_link: input.supportUrl },
@@ -469,7 +469,7 @@ export async function sendMemberInviteEmail(
 // §6), each carrying their private page: the arrival's own token, the one
 // place they can see where they are, and nobody else can.
 export async function sendAdmissionReceivedEmail(email: string, input: { name: string; communityName: string; statusUrl: string }) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "admission_received",
     { name: input.name, community: input.communityName, page_link: input.statusUrl },
@@ -481,7 +481,7 @@ export async function sendAdmissionAcceptedEmail(
   email: string,
   input: { name: string; communityName: string; statusUrl: string; loginUrl: string; signInInvited?: boolean; accompaniment?: boolean },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "admission_accepted",
     { name: input.name, community: input.communityName, page_link: input.statusUrl, login_link: input.loginUrl },
@@ -498,7 +498,7 @@ export async function sendAccompanierNamedEmail(
   email: string,
   input: { name: string; communityName: string; accompanierName: string; dashboardUrl: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "accompanier_named",
     { name: input.name, community: input.communityName, accompanier: input.accompanierName, dashboard_link: input.dashboardUrl },
@@ -515,7 +515,7 @@ export async function sendEventOpenedEmail(
     memberId?: string;
     communityName: string; eventName: string; dates: string | null; url: string },
 ) {
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "event_opened",
     { community: input.communityName, event: input.eventName, event_dates: input.dates ? ` (${input.dates})` : "", event_link: input.url },
@@ -530,7 +530,7 @@ export async function sendInterviewInviteEmail(email: string, input: { name: str
   const voice = await communityVoice();
   const link = voice.interviewInfoLink.trim();
   const interview = voice.words.interview || "interview";
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "interview_invited",
     {
@@ -549,7 +549,7 @@ export async function sendInterviewConfirmedEmail(
   input: { name: string; communityName: string; whenText: string; statusUrl: string; companions?: string[] },
 ) {
   const companions = input.companions ?? [];
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "interview_confirmed",
     {
@@ -574,7 +574,7 @@ export async function sendAskedForMoreEmail(
   const interview = (await communityVoice()).words.interview || "interview";
   const anInterview = `${/^[aeiou]/i.test(interview) ? "an" : "a"} ${interview}`;
   const wanted = [input.application && "an application", input.interview && anInterview].filter(Boolean).join(" and ");
-  await sendEmailOfKind(
+  return sendEmailOfKind(
     email,
     "asked_for_more",
     { name: input.name, community: input.communityName, wanted, page_link: input.statusUrl },

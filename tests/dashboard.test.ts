@@ -90,6 +90,8 @@ describe("getPersonalFeed", () => {
       // D2/D5) — empty here because this member holds no kitchen grant.
       kitchenNeedsAction: { personal: [], shared: [] },
       contentDocumentNeedsAction: { personal: [], shared: [] },
+      myFailedEmails: [],
+      arrivalEmailsFailed: { personal: [], shared: [] },
       pendingNominations: [],
       expiredNominations: [],
       // The Communication Inbox surfaces, added when the feed became
@@ -674,7 +676,7 @@ describe("getPersonalFeed: Budget/Event scheduling/Shifts/Conflict management ne
     const { alice, bob, branch } = await createFixtures();
     await makeCoordinationHolder(alice.communityId, branch.id, alice);
     const target = await insertOwnerTask(alice.communityId, branch.id, alice.id, "Water the trees");
-    await nominateForTask(alice, target.id, { memberId: bob.id }, "http://localhost:3000");
+    await nominateForTask(alice, target.id, { memberId: bob.id });
 
     const nomineeFeed = await getPersonalFeed(bob);
     expect(nomineeFeed.pendingNominations).toHaveLength(1);
@@ -686,7 +688,7 @@ describe("getPersonalFeed: Budget/Event scheduling/Shifts/Conflict management ne
     const { alice, bob, branch } = await createFixtures();
     await makeCoordinationHolder(alice.communityId, branch.id, alice);
     const target = await insertOwnerTask(alice.communityId, branch.id, alice.id, "Water the trees");
-    const { nomination } = await nominateForTask(alice, target.id, { memberId: bob.id }, "http://localhost:3000");
+    const { nomination } = await nominateForTask(alice, target.id, { memberId: bob.id });
     await db
       .update(taskNomination)
       .set({ respondByDeadline: new Date(Date.now() - 1000) })

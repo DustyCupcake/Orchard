@@ -30,6 +30,17 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "Emails that don't get lost",
+    summary: "When an email can't be sent, Orchard tries again over the next hours, and says so if it never goes.",
+    points: [
+      "If an email to you didn't arrive, your dashboard tells you, and you can have it sent again under Profile → Contact.",
+      "If one to someone joining didn't arrive, the people looking after joining are told, so they can reach the person another way.",
+      "You are told which email it was, never what it said.",
+    ],
+    source: "Emails that don't go are tried again (community voice, E4)",
+  },
+  {
+    date: "2026-12-28",
     title: "Write your own emails",
     summary: "Your community can reword the emails and notifications Orchard sends, under Settings → Voice → Emails.",
     points: [
