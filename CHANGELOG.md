@@ -8,6 +8,23 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Ignored duties flag the task they come with (task flagging, B)
+
+Slice B of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0160** adds `duty_look`, `community.duties_counted_from` and `placement.pending_since`.
+
+- **What is waiting on a held task** comes from one resolver, `src/lib/attention/duties.ts`: eight kinds, each matched to the granting task in the item's own event. Soft after a week, hard after two.
+- **Looking settles four of them** (programme and budget proposals, kitchen suggestions, layout changes). `recordDutyLook` runs on the page that shows the list and clears the flag at once. It keeps when, not who, and ignores View-as.
+- **Seen but undecided** is quiet until the task's date, or the event's start for lists that are no use after it.
+- **The task page** says what is waiting and links to it.
+- **Nothing from before the upgrade counts**: every community's clock starts when the migration runs, so no burst of flags.
+- **Private things stay private**: conflict reports and mediation are never a duty, and candidates and declined people share one count.
+- A parked task flagged for a duty isn't logged as an ignored check-in.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite pass, on Node 22 on the host.
+- `tests/attention-duties.test.ts` covers each kind, whose task it lands on, and who counts as looking.
+- In a browser against a seeded database: opening each of the four lists clears its flag; prefetching, a View-as session, a non-holder and the Kitchen's other tabs don't. **Not yet run against a copy of live data.**
+
 ## Tasks are flagged for a reason, not for their age (task flagging, A)
 
 Slice A of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration **0159** adds `task.attention_reason`.

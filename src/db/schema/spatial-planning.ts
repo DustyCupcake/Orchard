@@ -146,6 +146,9 @@ export const placement = pgTable("placement", {
   status: placementStatusEnum("status").notNull().default("confirmed"),
   pendingByMemberId: uuid("pending_by_member_id").references(() => member.id),
   pendingPrevGeometry: jsonb("pending_prev_geometry"),
+  // When it went to "pending", so its holder's flag knows how long it has
+  // waited. A further move while it waits doesn't restart it.
+  pendingSince: timestamp("pending_since", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

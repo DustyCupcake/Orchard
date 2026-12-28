@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { notInClosedEvent } from "../cycles/open-filter";
 import { community, task, taskAssignment, taskDependency } from "@/db/schema";
 import { computeAttention, type AttentionReason } from "./compute";
+import { loadWaitingDuties } from "./duties";
 import { loadTaskDates } from "./task-dates";
 import { logEngagementEvent } from "../engagement";
 import { notifyBackstopOfHardFlag } from "../backstop";
@@ -68,7 +69,7 @@ export async function recomputeAttentionLevels(
     depRows.filter((d) => d.dependsOnStatus !== "done").map((d) => d.taskId),
   );
 
-  const datesByTask = await loadTaskDates(tasks);
+  const [datesByTask, dutiesByTask] = await Promise.all([loadTaskDates(tasks), loadWaitingDuties(tasks)]);
 
   const now = new Date();
   let updated = 0;
@@ -88,6 +89,9 @@ export async function recomputeAttentionLevels(
         unblocked: !blockedTaskIds.has(t.id),
         due: dates.due,
         phaseStart: dates.phaseStart,
+        eventStart: dates.eventStart,
+        duties: dutiesByTask.get(t.id) ?? [],
+        dutiesCountedFrom: communityRow.dutiesCountedFrom,
       },
       { softDays: communityRow.stalenessSoftDays, hardDays: communityRow.stalenessHardDays },
       now,
@@ -126,12 +130,11 @@ export async function recomputeAttentionLevels(
       // see docs/spec.md's Owner-set nudges and
       // docs/plans/development-plan.md's Phase 52. Only the exact transition
       // into hard for a still-Waiting task counts as "the nudge got
-      // ignored" — a soft→hard flip from a passed
-      // date is a different trigger entirely, not
-      // logged here. nextCheckinAt/waitingNote are task-level, not
+      // ignored" — a flag from a passed date or an ignored duty is a
+      // different trigger entirely, not logged here. nextCheckinAt/waitingNote are task-level, not
       // per-holder, so every current real (non-shadow) co-holder is
       // collectively answerable for it — logged for each.
-      if (t.status === "waiting" && level === "hard") {
+      if (t.status === "waiting" && level === "hard" && reason?.kind === "parked") {
         const holders = await db
           .select({ memberId: taskAssignment.memberId })
           .from(taskAssignment)

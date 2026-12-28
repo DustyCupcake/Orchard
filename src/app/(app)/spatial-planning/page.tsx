@@ -6,6 +6,7 @@ import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
+import { recordDutyLook } from "@/lib/attention";
 import { getCommunity } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
 import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "@/lib/permissions";
@@ -113,6 +114,7 @@ export default async function SpatialPlanningPage({
   const spatialPlanningOpen = await isModuleOpenToEveryone(communityRow.id, "spatial_planning");
 
   const plotRow = moduleOn ? await getPlotForCycle(viewing, cycleId) : null;
+  if (plotRow) await recordDutyLook({ real, viewAs }, "placement_changes", cycleId);
   const [zones, placements, templates, canEdit, cloneCandidates, communityMembers, mySpacePreference] =
     await Promise.all([
       plotRow ? listZones(viewing, plotRow.id) : Promise.resolve([]),

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { community, cycle, phase, taskMilestone } from "@/db/schema";
 import { effectiveTimeZone, instantFromZoned, recomputeBoundary } from "../dates";
-import type { TaskDueDate, TaskPhaseStart } from "./compute";
+import type { TaskDueDate, TaskStart } from "./compute";
 
 // The dates a task's flag is decided by (docs/plans/task-flagging-plan.md F8):
 // its deadline milestone, else its phase's end, else its event's end. Resolved
@@ -13,7 +13,9 @@ const COMING_UP_DAYS = 7;
 
 export type TaskDates = {
   due: TaskDueDate | null;
-  phaseStart: TaskPhaseStart | null;
+  phaseStart: TaskStart | null;
+  /** Its event's start, unless a deadline or its phase's end is there to go by (F9). */
+  eventStart: TaskStart | null;
   /** From when the date is worth showing as "coming up" (F10). Null when there is no date. */
   comingUpFrom: Date | null;
 };
@@ -117,6 +119,10 @@ export async function loadTaskDates(tasks: TaskRef[]): Promise<Map<string, TaskD
           phaseStart: ownPhase?.startDate
             ? { label: ownPhase.name, date: ownPhase.startDate, startsAt: startOfDay(ownPhase.startDate, timeZone) }
             : null,
+          eventStart:
+            event?.startDate && due?.source !== "deadline" && due?.source !== "phase"
+              ? { label: event.name, date: event.startDate, startsAt: startOfDay(event.startDate, timeZone) }
+              : null,
           comingUpFrom: due && startOfDay(addDays(due.date, -leadDays), timeZone),
         },
       ] as const;

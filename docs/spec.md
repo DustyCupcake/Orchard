@@ -1108,12 +1108,24 @@ Attention level is computed on a schedule, and every flag says why it is there.
 
 - **its date has passed**: its deadline milestone (confirmed, and not marked done), else its phase's end (if phases are enabled), else its event's end. A date is over when that day ends on the event's clock. The holder is asked whether the task is finished or carries on, and answers by marking it done, setting a new date, parking it or releasing it. A new date becomes the task's deadline, so the same date is never asked about twice.
 - **it is parked, and its check-in date has passed** (Owner-set nudges, below). While a task is parked this is the only date that counts.
+- **something that comes with holding it is being ignored**: see Duties, below. This holds for a parked or blocked task too, since other people are waiting on it regardless.
 
-**The holders hear first.** A held task's flag starts soft, which only its holders see. If nothing has changed after the community's soft threshold (7 days by default) it turns hard, and everyone sees it, coordination included. Somebody who takes on a task whose date is already past gets the same grace. A `critical` task's passed date goes straight to hard.
+**Duties.** A duty is something waiting for a member because they hold a task. It is flagged on the task that grants it, in the item's own event, and only when somebody holds that task: a module open to everyone puts nobody on the hook.
+
+| Duty | Settled by |
+|---|---|
+| Programme proposals, budget proposals, kitchen suggestions, changes to the site layout | a holder looking at the list |
+| Requests to join, people joining (a report, a decision, or telling somebody who was declined), budget entries to confirm, past shifts to mark | an answer: a person is stuck until then |
+
+Left for the soft threshold (7 days), a duty is a soft flag; for the hard threshold (14), a hard one. The time counts from the oldest item, but never from before the current holders took the task on. "Looked at" is kept per task and list, not per person, and only a real holder opening the page counts: not a shadow, a coordinator, a View-as session or a connected agent. Once looked at, undecided items are quiet until the task's date, or, for the lists only of use beforehand (programme, kitchen, layout) on a task whose only date is its event's, until the event starts.
+
+**Conflict reports and mediation never flag a task**, because the flag alone would show that a report exists. A flag about joining gives one count and doesn't say whether anybody was declined.
+
+**The holders hear first.** A held task's flag starts soft, which only its holders see. If nothing has changed after the community's soft threshold (7 days by default) it turns hard, and everyone sees it, coordination included. Somebody who takes on a task whose date is already past gets the same grace. A `critical` task skips the private step.
 
 **A task nobody holds is flagged by age**, since somebody does have to act on it: soft after 7 days, hard after 14 (thresholds configurable per Community), counted from when it last became available (made, released, or its browse period ended). Two things change that. If its phase has a start date, it is quiet until 14 days before the phase starts, soft from there and hard from 7 days before, and never flagged in its first 7 days. If its own date has passed, it is hard at once. A `critical` one skips soft, and its turning hard is what tells the backstop.
 
-A task blocked by an unfinished dependency is not flagged. An **escalated** task keeps that level until a coordinator de-escalates it or its status changes; the schedule never overwrites it.
+A task blocked by an unfinished dependency is not flagged for its date or its age. An **escalated** task keeps that level until a coordinator de-escalates it or its status changes; the schedule never overwrites it.
 
 **What isn't a flag.** A held task's date shows as *coming up* on the holder's Dashboard for its last week (or the last quarter of its phase, if that is shorter), with nothing to answer. Coordinators see each task's *last activity* (the latest status change, comment, note, resource or completed milestone) and can sort by it: that is how a quiet task with no date is found, without asking its holder anything. An accompaniment's check-ins never flag their task; they are due on the accompanier's own Dashboard only.
 

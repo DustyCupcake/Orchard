@@ -1,6 +1,6 @@
 # Flag a task for a reason, not for its age
 
-**Status:** slice A built 2026-12-28 (migration 0159); B and C not started. Replaces the staleness trigger for *held* tasks in
+**Status:** slices A (migration 0159) and B (0160) built 2026-12-28; C not started. Replaces the staleness trigger for *held* tasks in
 `docs/spec.md`'s "Lifecycle & attention"; the parked-task check-in and the dependency exemption survive.
 
 > "When there is a task with no immediate need for input and no to-dos and no upcoming milestone, I don't
@@ -49,7 +49,7 @@ The 7 and 14 are the community's existing `staleness_soft_days` and `staleness_h
 than the deadline are dates to know about and never flag. That includes check-ins, which an earlier draft had
 flagging: only an accompaniment makes them, and `accompaniment-plan.md` §5 decided they are due on the
 accompanier's own Dashboard with nothing held against anyone. While a task is parked, its check-in date is the
-only date that counts. A task blocked by an unfinished
+only date that counts; its duties still do. A task blocked by an unfinished
 dependency is exempt from the date rule, but not from the duties rule: people are waiting on it regardless.
 
 ## 3. Duties
@@ -92,6 +92,19 @@ same duty in one scope, all are flagged and one look settles all of them.
 the Dashboard. Nobody should be flagged for something they were not told about, so a new notification category
 in the "Holding a duty" group goes out when a list gains its first unseen item, not once per item. The private
 step above is a second and last message.
+
+**Settled while building B.**
+
+- The clock never starts before the current holders took the task on, or before the community had this
+  feature: `duties_counted_from` is the moment of the upgrade, so the first run flags nothing old.
+- Candidates and declined people are one duty, "people joining". A hard flag is public, and "1 declined
+  person not told" would point at somebody.
+- A join request waits on the task whose holder may answer it: the task itself, or for a
+  `coordination_approved` one the coordination covering it.
+- The Programme, Kitchen and Spatial planning pages hide the list outside every event while an event is
+  open, so what is left there isn't counted then. Only the newest menu's suggestions count, for the same
+  reason.
+- Who looked isn't stored, only when.
 
 ## 4. Dates
 
@@ -137,7 +150,9 @@ count as looking.
 
 ## 7. Not checked yet
 
-- Whether every duty list has one page whose opening can honestly count as "looked at".
-- Whether View-as sessions can be told apart at the point where a look is recorded.
+- ~~Whether every duty list has one page whose opening can honestly count as "looked at".~~ Yes: `/schedule`,
+  the budget's projects page, the Kitchen's Suggestions tab (its count on the other tabs isn't a look) and
+  `/spatial-planning`.
+- ~~Whether View-as sessions can be told apart at the point where a look is recorded.~~ Yes, on all four.
 - How the first run behaves on live data: most existing flags on held tasks should clear at once, and no burst
   of messages should go out.

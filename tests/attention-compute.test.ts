@@ -5,6 +5,7 @@ import {
   visibleAttention,
   type TaskAttentionInput,
   type TaskDueDate,
+  type WaitingDuty,
 } from "@/lib/attention/compute";
 
 const NOW = new Date("2026-06-15T12:00:00Z");
@@ -23,6 +24,9 @@ const unclaimed: TaskAttentionInput = {
   unblocked: true,
   due: null,
   phaseStart: null,
+  eventStart: null,
+  duties: [],
+  dutiesCountedFrom: new Date(0),
 };
 const held: TaskAttentionInput = { ...unclaimed, status: "claimed", statusChangedAt: daysAgo(365) };
 
@@ -148,5 +152,64 @@ describe("attentionReasonText", () => {
     expect(text({ kind: "parked" }, "ok")).toBeNull();
     expect(text({ kind: "parked" }, "escalated")).toBeNull();
     expect(text(null)).toBeNull();
+  });
+});
+
+describe("duties", () => {
+  const proposals = (over: Partial<WaitingDuty>): WaitingDuty => ({
+    duty: "programme_proposals",
+    ignored: null,
+    undecided: null,
+    ...over,
+  });
+  const ignoredFor = (days: number, count = 3) => [proposals({ ignored: { count, oldest: daysAgo(days) } })];
+  const text = (input: TaskAttentionInput) => {
+    const flag = computeAttention(input, THRESHOLDS, NOW);
+    return attentionReasonText({ attentionLevel: flag.level, attentionReason: flag.reason }, (d) => d, NOW);
+  };
+
+  it("are the holders' own flag after a week, and everyone's after two", () => {
+    expect(level({ ...held, duties: ignoredFor(6) })).toBe("ok");
+    expect(level({ ...held, duties: ignoredFor(7) })).toBe("soft");
+    expect(level({ ...held, duties: ignoredFor(14) })).toBe("hard");
+    expect(level({ ...held, critical: true, duties: ignoredFor(7) })).toBe("hard");
+    expect(text({ ...held, duties: ignoredFor(9) })).toBe("3 programme proposals not looked at, the oldest for 9 days");
+    expect(text({ ...held, duties: ignoredFor(9, 1) })).toBe("1 programme proposal not looked at, for 9 days");
+  });
+
+  it("count from when the holder took the task on, and from when counting began", () => {
+    expect(level({ ...held, statusChangedAt: daysAgo(3), duties: ignoredFor(90) })).toBe("ok");
+    expect(level({ ...held, dutiesCountedFrom: daysAgo(3), duties: ignoredFor(90) })).toBe("ok");
+    expect(level({ ...held, dutiesCountedFrom: daysAgo(8), duties: ignoredFor(90) })).toBe("soft");
+  });
+
+  it("flag a blocked or parked task too: people are waiting on it regardless", () => {
+    expect(level({ ...held, unblocked: false, duties: ignoredFor(8) })).toBe("soft");
+    const parked = { ...held, status: "waiting" as const, nextCheckinAt: daysAhead(30) };
+    expect(level({ ...parked, duties: ignoredFor(8) })).toBe("soft");
+  });
+
+  it("are quiet once looked at, until the event starts", () => {
+    const undecided = [proposals({ undecided: { count: 2, oldest: daysAgo(90) } })];
+    expect(level({ ...held, duties: undecided })).toBe("ok");
+    expect(level({ ...held, duties: undecided, eventStart: startsAt(daysAhead(1)) })).toBe("ok");
+    expect(level({ ...held, duties: undecided, eventStart: startsAt(daysAgo(1)) })).toBe("soft");
+    expect(level({ ...held, duties: undecided, eventStart: startsAt(daysAgo(7)) })).toBe("hard");
+    expect(text({ ...held, duties: undecided, eventStart: startsAt(daysAgo(1)) })).toBe(
+      "2 programme proposals still undecided, and Build started 2026-06-14",
+    );
+    const budget = [{ ...undecided[0], duty: "budget_proposals" as const }];
+    expect(level({ ...held, duties: budget, eventStart: startsAt(daysAgo(7)) })).toBe("ok");
+  });
+
+  it("give way to a louder reason, and name the longest-ignored duty", () => {
+    const both = { ...held, due: dueOver(daysAgo(8)), duties: ignoredFor(8) };
+    expect(computeAttention(both, THRESHOLDS, NOW)).toMatchObject({ level: "hard", reason: { kind: "date_passed" } });
+    const older: WaitingDuty = { duty: "join_requests", ignored: { count: 1, oldest: daysAgo(10) }, undecided: null };
+    expect(text({ ...held, duties: [...ignoredFor(8), older] })).toBe("1 request to join not answered, for 10 days");
+  });
+
+  it("never flag a task nobody holds", () => {
+    expect(level({ ...unclaimed, duties: ignoredFor(90) })).toBe("ok");
   });
 });

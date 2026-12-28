@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { notInClosedEvent } from "../cycles/open-filter";
 import { admission } from "@/db/schema";
@@ -117,6 +117,33 @@ async function listCandidates(
     )
     .orderBy(desc(admission.createdAt));
   return Promise.all(arrivals.map((arrival) => toCandidate(arrival, communityRow)));
+}
+
+// The arrivals waiting on the community, for the attention job, which has no
+// actor to check (docs/plans/task-flagging-plan.md §3). The same test as the
+// Dashboard's list; the settled ones are skipped before any readout is loaded,
+// since this runs every few minutes.
+export async function listWaitingArrivals(communityId: string): Promise<{ cycleId: string | null; since: Date }[]> {
+  const communityRow = await getCommunityRow(communityId);
+  const arrivals = await db
+    .select()
+    .from(admission)
+    .where(
+      and(
+        eq(admission.communityId, communityId),
+        eq(admission.requiredEvaluation, true),
+        isNull(admission.admittedAt),
+        isNull(admission.declinedAt),
+        isNull(admission.withdrawnAt),
+        notInClosedEvent(admission.cycleId),
+      ),
+    );
+  const candidates = await Promise.all(
+    arrivals.map(async (a) => ({ cycleId: a.cycleId, candidate: await toCandidate(a, communityRow) })),
+  );
+  return candidates
+    .filter((c) => c.candidate.needsAction)
+    .map((c) => ({ cycleId: c.cycleId, since: c.candidate.stageSince }));
 }
 
 // Holder-only — "a list of everyone currently in flight, their

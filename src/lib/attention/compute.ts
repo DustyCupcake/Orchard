@@ -7,6 +7,29 @@ function daysBetween(earlier: Date, later: Date): number {
 }
 
 /**
+ * What can be waiting for somebody because they hold a task
+ * (docs/plans/task-flagging-plan.md §3). For the first four, looking is enough
+ * until the task's date comes; for the rest a person is stuck until they are
+ * answered, so looking changes nothing.
+ *
+ * Conflict reports and mediation are left out on purpose: the flag alone would
+ * tell everyone that a report exists.
+ */
+export const LOOK_DUTIES = ["programme_proposals", "budget_proposals", "kitchen_ideas", "placement_changes"] as const;
+export type LookDuty = (typeof LOOK_DUTIES)[number];
+export const ANSWER_DUTIES = ["join_requests", "joining", "budget_entries", "shift_marks"] as const;
+export type Duty = LookDuty | (typeof ANSWER_DUTIES)[number];
+
+/** What is waiting on one task, of one kind. */
+export type WaitingDuty = {
+  duty: Duty;
+  /** Not looked at, or not answered where looking isn't enough. */
+  ignored: { count: number; oldest: Date } | null;
+  /** Looked at, and still to be decided. */
+  undecided: { count: number; oldest: Date } | null;
+};
+
+/**
  * Why a task is flagged, stored beside the level so every surface can say it
  * (docs/plans/task-flagging-plan.md F2). Only meaningful while the level is
  * "soft" or "hard": lifecycle transitions reset the level alone.
@@ -19,7 +42,11 @@ export type AttentionReason =
   /** Nobody holds it, and it has been available since `since` (an ISO instant). */
   | { kind: "unclaimed"; since: string }
   /** Nobody holds it, and its phase is about to start or has started. */
-  | { kind: "phase_near"; label: string; date: string };
+  | { kind: "phase_near"; label: string; date: string }
+  /** Held, and things are waiting that nobody has looked at (or answered); `since` is the oldest's instant. */
+  | { kind: "duty_ignored"; duty: Duty; count: number; since: string }
+  /** Held, and things only of use before the event are still undecided when it starts. */
+  | { kind: "duty_undecided"; duty: LookDuty; count: number; label: string; date: string };
 
 export type TaskDueDate = {
   source: "deadline" | "phase" | "event";
@@ -30,7 +57,8 @@ export type TaskDueDate = {
   overAt: Date;
 };
 
-export type TaskPhaseStart = { label: string; date: string; startsAt: Date };
+/** The day a phase or an event starts. */
+export type TaskStart = { label: string; date: string; startsAt: Date };
 
 export type TaskAttentionInput = {
   status: "unclaimed" | "claimed" | "waiting" | "done";
@@ -42,7 +70,12 @@ export type TaskAttentionInput = {
   /** false if any dependency isn't done yet. */
   unblocked: boolean;
   due: TaskDueDate | null;
-  phaseStart: TaskPhaseStart | null;
+  phaseStart: TaskStart | null;
+  /** The start of its event, when it has no nearer date of its own (F9). */
+  eventStart: TaskStart | null;
+  duties: WaitingDuty[];
+  /** Nothing counts as having waited since before this. */
+  dutiesCountedFrom: Date;
 };
 
 export type AttentionThresholds = {
@@ -60,7 +93,8 @@ const OK: Attention = { level: "ok", reason: null };
 // to act on it, so age still counts there.
 //
 // A task blocked on an unfinished dependency isn't neglected, it's waiting on
-// something else, so it's held at "ok" until it unblocks.
+// something else, so it's held at "ok" until it unblocks. Its duties are the
+// exception, blocked or parked: other people are waiting on those regardless.
 //
 // "escalated" is never produced here: it is a coordinator's own act, and the job
 // leaves an escalated task alone.
@@ -70,13 +104,79 @@ export function computeAttention(
   now: Date = new Date(),
 ): Attention {
   if (input.status === "done") return OK;
+  if (input.status === "unclaimed") return input.unblocked ? unclaimedAttention(input, thresholds, now) : OK;
   // Parking is one of the answers to a passed date, so while a task is parked
   // the date its holder chose is the only one that counts.
-  if (input.status === "waiting") return waitingAttention(input.nextCheckinAt, thresholds, now);
-  if (!input.unblocked) return OK;
-  return input.status === "claimed"
-    ? heldAttention(input, thresholds, now)
-    : unclaimedAttention(input, thresholds, now);
+  if (input.status === "waiting") {
+    return louder(
+      waitingAttention(input.nextCheckinAt, thresholds, now),
+      ignoredDutyAttention(input, thresholds, now),
+    );
+  }
+  return louder(
+    input.unblocked ? heldAttention(input, thresholds, now) : OK,
+    louder(ignoredDutyAttention(input, thresholds, now), undecidedDutyAttention(input, thresholds, now)),
+  );
+}
+
+const LOUDNESS: Record<AttentionLevel, number> = { ok: 0, soft: 1, hard: 2, escalated: 3 };
+
+/** A task carries one flag: the louder one, or the first of two equals. */
+function louder(first: Attention, second: Attention): Attention {
+  return LOUDNESS[second.level] > LOUDNESS[first.level] ? second : first;
+}
+
+function latest(...dates: Date[]): Date {
+  return new Date(Math.max(...dates.map((d) => d.getTime())));
+}
+
+const BEFORE_EVENT_DUTIES: ReadonlySet<Duty> = new Set<LookDuty>([
+  "programme_proposals",
+  "kitchen_ideas",
+  "placement_changes",
+]);
+
+// The clock runs from the oldest item, but never from before the current
+// holders took the task on: a backlog they inherited is a week old to them on
+// the day they have had it for a week.
+function ignoredDutyAttention(input: TaskAttentionInput, thresholds: AttentionThresholds, now: Date): Attention {
+  let worst = OK;
+  let worstDays = -1;
+  for (const { duty, ignored } of input.duties) {
+    if (!ignored) continue;
+    const days = daysBetween(latest(ignored.oldest, input.statusChangedAt, input.dutiesCountedFrom), now);
+    if (days < thresholds.softDays || days <= worstDays) continue;
+    worstDays = days;
+    worst = {
+      level: input.critical || days >= thresholds.hardDays ? "hard" : "soft",
+      reason: { kind: "duty_ignored", duty, count: ignored.count, since: ignored.oldest.toISOString() },
+    };
+  }
+  return worst;
+}
+
+// Seen but undecided is quiet until the task's date (F4), and heldAttention
+// covers that. The one date it can't is the event's end, which is too late to
+// settle a programme or a menu, so for those it is the event's start (F9).
+function undecidedDutyAttention(input: TaskAttentionInput, thresholds: AttentionThresholds, now: Date): Attention {
+  const { eventStart } = input;
+  if (!eventStart || now < eventStart.startsAt) return OK;
+  for (const { duty, undecided } of input.duties) {
+    if (!undecided || !BEFORE_EVENT_DUTIES.has(duty)) continue;
+    const since = latest(eventStart.startsAt, undecided.oldest, input.statusChangedAt, input.dutiesCountedFrom);
+    const hard = input.critical || daysBetween(since, now) >= thresholds.softDays;
+    return {
+      level: hard ? "hard" : "soft",
+      reason: {
+        kind: "duty_undecided",
+        duty: duty as LookDuty,
+        count: undecided.count,
+        label: eventStart.label,
+        date: eventStart.date,
+      },
+    };
+  }
+  return OK;
 }
 
 function datePassed(due: TaskDueDate): AttentionReason {
@@ -153,6 +253,29 @@ export function visibleAttention<
   return viewerHolds || !isPrivateToHolders(t) ? t : { ...t, attentionLevel: "ok", attentionReason: null };
 }
 
+// What is waiting, for one and for several, and how it is being ignored. Anyone
+// may read these once a flag is hard, so "joining" covers candidates and declined
+// people in one phrase: "1 declined person not told" would point at somebody.
+const DUTY_WORDS: Record<Duty, { one: string; many: string; ignored: string }> = {
+  programme_proposals: { one: "programme proposal", many: "programme proposals", ignored: "not looked at" },
+  budget_proposals: { one: "budget proposal", many: "budget proposals", ignored: "not looked at" },
+  kitchen_ideas: { one: "kitchen suggestion", many: "kitchen suggestions", ignored: "not looked at" },
+  placement_changes: { one: "layout change", many: "layout changes", ignored: "not looked at" },
+  join_requests: { one: "request to join", many: "requests to join", ignored: "not answered" },
+  joining: { one: "person joining", many: "people joining", ignored: "waiting on the community" },
+  budget_entries: { one: "budget entry", many: "budget entries", ignored: "not confirmed" },
+  shift_marks: { one: "past shift", many: "past shifts", ignored: "not marked" },
+};
+
+function dayCount(since: Date, now: Date): string {
+  const days = daysBetween(since, now);
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+function dutyCount(duty: Duty, count: number): string {
+  return `${count} ${count === 1 ? DUTY_WORDS[duty].one : DUTY_WORDS[duty].many}`;
+}
+
 /**
  * The flag's reason as a sentence. `day` writes a date the way the page around it
  * does. Null when there is no computed flag, or none has been given a reason yet.
@@ -171,10 +294,18 @@ export function attentionReasonText(
     case "parked":
       return "Parked, and its check-in date has passed";
     case "unclaimed":
-      return `Nobody has taken it in ${daysBetween(new Date(reason.since), now)} days`;
+      return `Nobody has taken it in ${dayCount(new Date(reason.since), now)}`;
     case "phase_near":
       return `Nobody has it, and its phase, ${reason.label}, ${
         reason.date <= now.toISOString().slice(0, 10) ? "started" : "starts"
       } ${day(reason.date)}`;
+    case "duty_ignored": {
+      const age = dayCount(new Date(reason.since), now);
+      return `${dutyCount(reason.duty, reason.count)} ${DUTY_WORDS[reason.duty].ignored}, ${
+        reason.count === 1 ? "for" : "the oldest for"
+      } ${age}`;
+    }
+    case "duty_undecided":
+      return `${dutyCount(reason.duty, reason.count)} still undecided, and ${reason.label} started ${day(reason.date)}`;
   }
 }

@@ -30,6 +30,19 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-28",
+    title: "A flag when something is waiting on you",
+    summary: "If things that come with a task you hold sit ignored for a week, the task is flagged and says what is waiting.",
+    points: [
+      "For proposals, kitchen suggestions and layout changes, opening the list is enough. You can take your time deciding.",
+      "Requests to join, people joining, budget entries and past shifts wait for an answer.",
+      "Only the people on the task see the flag for the first week, unless the task is critical.",
+      "Nothing that was already waiting before this update counts against anyone.",
+      "Conflict reports never flag a task.",
+    ],
+    source: "Ignored duties flag the task they come with (task flagging, B)",
+  },
+  {
+    date: "2026-12-28",
     title: "Tasks are flagged for a reason, not for being quiet",
     summary: "A task you hold is no longer flagged just because time has passed. Every flag now says why it's there.",
     points: [
