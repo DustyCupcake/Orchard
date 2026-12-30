@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { and, eq, isNull, ne } from "drizzle-orm";
@@ -10,22 +11,25 @@ import {
   communityInviteStatus,
   declarationFromInvite,
   isRecruitmentTaskHolder,
-  laneRuleOf,
   listInquiries,
   listLanes,
   listMyCommunityInvites,
   listMyInviteesInFlight,
-  listOpenLanes,
 } from "@/lib/recruitment";
 import { laneHandles } from "@/lib/recruitment/lane-rules";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag, type Tone } from "@/components/ui/kit";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag, type Tone } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
-import InviteMarkPicker, { type InviteContext } from "./InviteMarkPicker";
+import CopyLinkButton from "@/components/CopyLinkButton";
+import AskMembersToSupport from "@/components/recruitment/AskMembersToSupport";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import EmptyState from "@/components/ui/EmptyState";
+import FlashBanner from "@/components/ui/FlashBanner";
+import Section from "@/components/ui/Section";
+import { loadInviteContexts } from "./contexts";
 import {
   claimInquiryAction,
   askMembersToSupportAction,
-  createCommunityInviteAction,
   resolveInquiryAction,
   revokeCommunityInviteAction,
 } from "./actions";
@@ -53,24 +57,12 @@ const STATUS_TONE: Record<string, Tone> = {
 // low-structure public entry points, plus the authenticated surfaces that
 // manage them.
 //
-// §5.3's change is the marks. They used to be two bare checkboxes with
-// their consequence in a paragraph *below* the event picker, which meant
-// the person about to tick one was reading about capacity holds rather
-// than about their friend. Now the form starts by asking what the two
-// marks mean in this community's own configuration and shows the live
-// consequence sentence for whichever combination is currently selected —
-// the same sentence the settings panel and the applicant both read, from
-// the same function, so the three can never disagree.
 export default async function InvitesPage({
   searchParams,
 }: {
   searchParams: Promise<{
     error?: string;
-    created?: string;
-    revoked?: string;
-    claimed?: string;
-    inquiryResolved?: string;
-    asked?: string;
+    notice?: string;
     invite?: string;
   }>;
 }) {
@@ -80,8 +72,7 @@ export default async function InvitesPage({
     redirect(await loginUrl());
   }
 
-  const { error, created, revoked, claimed, inquiryResolved, asked } =
-    await searchParams;
+  const { error, notice, invite: createdId } = await searchParams;
 
   const communityRow = await getCommunity(viewing);
   const moduleOn = isModuleEnabled(communityRow, "recruitment");
@@ -113,84 +104,54 @@ export default async function InvitesPage({
   const inquiries = moduleOn && isHolder ? await listInquiries(viewing) : [];
   const cycleNames = new Map(cycles.map((c) => [c.id, c.name]));
 
-  // The lanes open in each place an invite can be for — the community in
-  // general, and each open event — because which lane an invite takes
-  // depends on which lanes the event has opened (§2a), and the form below
-  // describes the consequence of the marks live.
-  const inviteContexts: InviteContext[] = moduleOn
-    ? [
-        { id: "", label: "General", lanes: (await listOpenLanes(viewing.communityId, null)).map(laneRuleOf).filter((l) => l.kind === "invite") },
-        ...(await Promise.all(
-          cycles.map(async (c) => ({
-            id: c.id,
-            label: c.name,
-            lanes: (await listOpenLanes(viewing.communityId, c.id)).map(laneRuleOf).filter((l) => l.kind === "invite"),
-          })),
-        )),
-      ]
-    : [];
+  const inviteContexts = moduleOn ? await loadInviteContexts(viewing.communityId, cycles) : [];
   const laneNames = new Map((moduleOn ? await listLanes(viewing.communityId, { includeArchived: true }) : []).map((l) => [l.id, l.name]));
 
+  const justCreated = notice === "created" ? myInvites.find((i) => i.id === createdId) : undefined;
+
   return (
-    <Page width="content">
-      <PageHeader title="Invites" />
+    <Page
+      width="content"
+      header={
+        <PageHeader
+          title="Invites"
+          actions={
+            moduleOn && (
+              <Link href="/invites/new" className={BUTTON_PRIMARY}>
+                New invite link
+              </Link>
+            )
+          }
+        />
+      }
+    >
+      <FlashBanner error={error} notice={notice}>
+        {justCreated && (
+          <span className="flex flex-wrap items-center gap-2">
+            Invite created. Send them this link:
+            <span className="break-all font-medium">
+              {appUrl}/invite/{justCreated.token}
+            </span>
+            <CopyLinkButton path={`/invite/${justCreated.token}`} />
+          </span>
+        )}
+      </FlashBanner>
 
       {!moduleOn && (
-        <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
-          Recruitment isn&rsquo;t turned on for this Community yet — a current Admins holder can
-          enable it under Modules on the Settings screen.
-        </p>
+        <EmptyState>
+          Recruitment isn&rsquo;t turned on for this community yet. An Admins holder can turn it on under Modules in
+          Settings.
+        </EmptyState>
       )}
 
       {moduleOn && (
         <>
-          {error && <Banner tone="danger">{error}</Banner>}
-          {created && <Banner tone="success">Invite created — copy the link below.</Banner>}
-          {revoked && <Banner tone="success">Invite revoked.</Banner>}
-          {claimed && <Banner tone="success">Inquiry claimed.</Banner>}
-          {inquiryResolved && <Banner tone="success">Inquiry marked resolved.</Banner>}
-          {asked && <Banner tone="success">Asked. Each person you named got their own email with the link, and nobody else was told anything.</Banner>}
-          <section className="mt-6">
-            <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Create an invite link</h2>
-            <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-              Always single-use — shows nothing about you or the community&rsquo;s roster to whoever
-              opens it, just a path to become a member.
-            </p>
-
-            <form action={createCommunityInviteAction} className="mt-3 flex max-w-[480px] flex-col gap-3">
-              <label className="flex flex-col gap-1">
-                <span className={LABEL}>Label (optional — so you can tell several links apart)</span>
-                <input type="text" name="label" className={INPUT} />
-              </label>
-              {/* The mark checkboxes themselves live in InviteMarkPicker so
-                  the consequence sentence can be derived from their live
-                  state as they're ticked — and so the awareness box the
-                  consensus lane demands can appear and disappear with the
-                  marks it depends on. It renders *inside* this form, so
-                  there is still one Create button. */}
-              <InviteMarkPicker contexts={inviteContexts} communityName={communityRow.name} />
-              <label className="flex flex-col gap-1">
-                <span className={LABEL}>Expires at (optional)</span>
-                <input type="datetime-local" name="expiresAt" className={INPUT} />
-                <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                  A direct invite into a capacity-capped event holds a place until it&rsquo;s used,
-                  revoked or expired, so one of those needs a real date.
-                </span>
-              </label>
-              <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                Create invite
-              </button>
-            </form>
-          </section>
-
           {invitees.length > 0 && (
-            <section className="mt-8">
-              <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">People you invited, on their way in</h2>
-              <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                Members who know them can vouch for them with the link below. It&rsquo;s optional and never a wait: if nobody does, they just carry on with
-                the process they&rsquo;re already in.
-              </p>
-              <div className="mt-3 space-y-3">
+            <Section
+              title="People you invited, on their way in"
+              description="Members who know them can vouch for them. It's optional and never a wait: if nobody does, they carry on with the process they're already in."
+            >
+              <div className="flex flex-col gap-3">
                 {invitees.map((p) => (
                   <div key={p.id} className={CARD}>
                     <strong className="text-[var(--text)]">{p.name}</strong>
@@ -198,34 +159,18 @@ export default async function InvitesPage({
                       {p.supports.length === 0 ? "Nobody has vouched yet." : `Vouched for by ${p.supports.map((s) => s.name).join(", ")}.`}
                       {p.needed ? ` ${p.needed} would admit them without the rest.` : ""}
                     </p>
-                    <p className="mt-1 break-all text-[length:var(--text-body)] text-[var(--text)]">{p.link}</p>
-                    <form action={askMembersToSupportAction} className="mt-2 flex max-w-[360px] flex-col gap-2">
-                      <input type="hidden" name="arrivalId" value={p.id} />
-                      <label className={LABEL}>Ask members who might know them</label>
-                      <select name="memberId" multiple size={5} className={`${INPUT} h-auto`}>
-                        {askable.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                        Hold ⌘/Ctrl to pick more than one. Each gets their own email with the link; nobody else hears anything.
-                      </span>
-                      <button type="submit" className={`${BUTTON_SECONDARY} w-fit`}>
-                        Ask them
-                      </button>
-                    </form>
+                    <div className="mt-2">
+                      <AskMembersToSupport arrivalId={p.id} link={p.link} members={askable} action={askMembersToSupportAction} />
+                    </div>
                   </div>
                 ))}
               </div>
-            </section>
+            </Section>
           )}
 
-          <section className="mt-8">
-            <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Your invite links</h2>
-            {myInvites.length === 0 && <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">None yet.</p>}
-            <div className="mt-3 space-y-3">
+          <Section title="Your invite links">
+            {myInvites.length === 0 && <EmptyState>The invite links you create will be listed here.</EmptyState>}
+            <div className="flex flex-col gap-3">
               {myInvites.map((invite) => {
                 const status = communityInviteStatus(invite);
                 const laneRule = inviteContexts
@@ -240,9 +185,12 @@ export default async function InvitesPage({
                       {invite.checkState === "declined" && <Tag tone="danger">not admitted after the community check</Tag>}
                     </div>
                     {status === "valid" && (
-                      <p className="mt-1 break-all text-[length:var(--text-body)] text-[var(--text)]">
-                        {appUrl}/invite/{invite.token}
-                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+                        <span className="break-all">
+                          {appUrl}/invite/{invite.token}
+                        </span>
+                        <CopyLinkButton path={`/invite/${invite.token}`} />
+                      </div>
                     )}
                     <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
                       {invite.cycleId && cycleNames.has(invite.cycleId) && (
@@ -252,30 +200,29 @@ export default async function InvitesPage({
                       {invite.expiresAt && ` · expires ${clock.date(invite.expiresAt)}`}
                     </p>
                     {status === "valid" && (
-                      <form action={revokeCommunityInviteAction} className="mt-2">
-                        <input type="hidden" name="inviteId" value={invite.id} />
-                        <button type="submit" className={BUTTON_SECONDARY}>
-                          Revoke
-                        </button>
-                      </form>
+                      <div className="mt-3">
+                        <ConfirmDialog
+                          trigger="Revoke"
+                          triggerClassName={BUTTON_SECONDARY}
+                          title={`Revoke ${invite.label || "this invite"}?`}
+                          confirmLabel="Revoke invite"
+                          action={revokeCommunityInviteAction}
+                          fields={{ inviteId: invite.id }}
+                        >
+                          The link stops working for whoever has it. This can&rsquo;t be undone, but you can create another.
+                        </ConfirmDialog>
+                      </div>
                     )}
                   </div>
                 );
               })}
             </div>
-          </section>
+          </Section>
 
           {isHolder && (
-            <section className="mt-8">
-              <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Inquiry inbox</h2>
-              <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                Visible to you because you hold the recruitment task. Claim one so two people
-                don&rsquo;t unknowingly reach out to the same person.
-              </p>
-              {inquiries.length === 0 && (
-                <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">Nothing pending.</p>
-              )}
-              <div className="mt-3 space-y-3">
+            <Section title="Inquiry inbox" description="Claim one so two people don't reach out to the same person.">
+              {inquiries.length === 0 && <EmptyState>Nothing pending.</EmptyState>}
+              <div className="flex flex-col gap-3">
                 {inquiries.map((inq) => (
                   <div key={inq.id} className={CARD}>
                     <p className="text-[length:var(--text-body)] text-[var(--text)]">{inq.message}</p>
@@ -312,7 +259,7 @@ export default async function InvitesPage({
                   </div>
                 ))}
               </div>
-            </section>
+            </Section>
           )}
         </>
       )}

@@ -30,14 +30,14 @@ import {
   submitEvaluationAction,
   supportApplicationAction,
 } from "./actions";
+import AskMembersToSupport from "@/components/recruitment/AskMembersToSupport";
 import EmptyState from "@/components/ui/EmptyState";
 import FlashBanner from "@/components/ui/FlashBanner";
 import { Field } from "@/components/ui/Form";
-import Modal from "@/components/ui/Modal";
 import Section from "@/components/ui/Section";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag, type Tone } from "@/components/ui/kit";
+import { BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag, type Tone } from "@/components/ui/kit";
 import { getViewerClock } from "@/lib/view-clock";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
@@ -317,34 +317,12 @@ export default async function ApplicationsPage({
                               <SubmitButton className={BUTTON_SECONDARY}>Add my word</SubmitButton>
                             </form>
                           )}
-                          <div className="-ml-2.5">
-                            <Modal
-                              trigger="Ask members who might know them"
-                              triggerClassName={BUTTON_GHOST}
-                              title="Ask members who might know them"
-                              description="Each gets their own email with the link. Nobody else hears anything, and if none answer nothing happens to them."
-                            >
-                              <form action={askMembersToSupportAction} className="flex flex-col gap-4">
-                                <input type="hidden" name="arrivalId" value={arrival.id} />
-                                <Field id={`ask-${arrival.id}`} label="Members" hint="Hold Ctrl or Cmd to pick several.">
-                                  <select name="memberId" multiple size={6} className={INPUT}>
-                                    {askable.map((m) => (
-                                      <option key={m.id} value={m.id}>
-                                        {m.name}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </Field>
-                                <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Ask them</SubmitButton>
-                              </form>
-                              <p className={META}>
-                                Or hand over the link yourself:{" "}
-                                <span className="break-all">
-                                  {appUrl}/support/{arrival.supportToken}
-                                </span>
-                              </p>
-                            </Modal>
-                          </div>
+                          <AskMembersToSupport
+                            arrivalId={arrival.id}
+                            link={`${appUrl}/support/${arrival.supportToken}`}
+                            members={askable}
+                            action={askMembersToSupportAction}
+                          />
                         </div>
                       )}
 

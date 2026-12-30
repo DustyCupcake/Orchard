@@ -8,6 +8,21 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Reports, invites and closing an event get their own screens and dialogs (UI consistency, part of F)
+
+The first part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.
+
+- **`/conflict-reports/new`** is where a report is filed. Resolving, pausing a holder's grants and recusing a teammate are dialogs with their one field; escalating and recusing yourself, neither of which can be undone, ask first. `isConflictManagementSetUp` is the check the page and `fileConflictReport` each had a copy of.
+- **`/invites/new`** creates an invite link, then `/invites` shows it at the top with a copy button. The plan had this as a dialog, but it has up to six fields and a consequence that changes with them. Revoking asks first.
+- **A refusal keeps the form** on both new screens: the actions return errors as state.
+- **Closing an event** is a confirmation dialog. When the event's budget isn't settled, the dialog says so and its button reads "Close event anyway", replacing the checkbox.
+- **`CloseDialogWhenDone`** closes a dialog once its form's action has finished. A native `<dialog>` stays open through a redirect to the same page, covering the banner. `ConfirmDialog` includes it.
+- **`AskMembersToSupport`** is the "Ask members who might know them" dialog, now shared by `/applications` and `/invites`.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: filing, excluding a teammate (who sees nothing), acknowledging, pausing, resolving, escalating and both recusals; creating, refusing and revoking an invite; claiming an inquiry; asking a member from both pages; closing an event with an unsettled budget; the list and new screens at 375px. **An invite whose route needs the "I've told them" tick was not opened in the browser.**
+
 ## Applications and the pack import wear the app's own look (UI consistency, part of G)
 
 The two pages the styling pass missed, from slice G of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.

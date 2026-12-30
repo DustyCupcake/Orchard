@@ -30,6 +30,17 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-30",
+    title: "Clearer screens for reports, invites and closing an event",
+    summary: "Filing a conflict report and creating an invite link each have their own screen, and steps you can't undo ask first.",
+    points: [
+      "Conflict reports: “File a report” opens its own screen, where you can also choose who never sees it.",
+      "Invites: a new link appears at the top of the page with a button to copy it. Revoking one asks first.",
+      "Closing an event asks you to confirm, and tells you if its budget hasn't been settled.",
+    ],
+    source: "Reports, invites and closing an event get their own screens and dialogs (UI consistency, part of F)",
+  },
+  {
+    date: "2026-12-30",
     title: "Applications and pack import, tidied up",
     summary: "The last two pages that looked different from the rest of the app now match it.",
     points: [

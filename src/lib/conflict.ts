@@ -124,19 +124,22 @@ export const fileConflictReportInput = z.object({
 });
 export type FileConflictReportInput = z.infer<typeof fileConflictReportInput>;
 
+// "Is conflict management set up" is a *configured* question, and grant
+// existence was standing in for it. With an open `conflict_team` and no
+// granting task — the most natural way to use the flag, since the whole
+// point is not to need a task — that check refuses and leaves a Community
+// able to *handle* conflicts but unable to *raise* one, which is worse than
+// either state alone. Configured-or-open is the right guard (D7).
+export async function isConflictManagementSetUp(communityId: string): Promise<boolean> {
+  return (
+    (await isModuleOpenToEveryone(communityId, "conflict_team")) ||
+    (await listGrantingTaskIds(communityId, "conflict_team")).length > 0
+  );
+}
+
 export async function fileConflictReport(actor: Member, input: FileConflictReportInput) {
-  // "Is conflict management set up" is a *configured* question, and grant
-  // existence was standing in for it. With an open `conflict_team` and no
-  // granting task — the most natural way to use the flag, since the whole
-  // point is not to need a task — that check refuses and leaves a Community
-  // able to *handle* conflicts but unable to *raise* one, which is worse than
-  // either state alone. Configured-or-open is the right guard (D7).
-  const open = await isModuleOpenToEveryone(actor.communityId, "conflict_team");
-  if (!open) {
-    const grantingTaskIds = await listGrantingTaskIds(actor.communityId, "conflict_team");
-    if (grantingTaskIds.length === 0) {
-      throw new AppError("Conflict management isn't set up for this Community yet");
-    }
+  if (!(await isConflictManagementSetUp(actor.communityId))) {
+    throw new AppError("Conflict management isn't set up for this Community yet");
   }
 
   const [created] = await db
