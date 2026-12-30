@@ -1,6 +1,7 @@
 import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import type { EditableMeal } from "@/lib/kitchen";
 import { BUTTON_PRIMARY, LABEL, SELECT } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import { applyRecipeAction } from "./actions";
 import { TextField } from "./parts";
 
@@ -38,7 +39,7 @@ export default function RecipeApplyForm({
       <input type="hidden" name="returnTo" value={returnTo} />
       <label className="flex flex-col gap-1">
         <span className={LABEL}>Meal</span>
-        <select name="mealId" required className={SELECT} defaultValue="">
+        <SelectField name="mealId" required className={SELECT}>
           <option value="" disabled>
             Choose a draft meal…
           </option>
@@ -47,7 +48,7 @@ export default function RecipeApplyForm({
               {meal.label} · {meal.date}
             </option>
           ))}
-        </select>
+        </SelectField>
       </label>
       <ul className="flex flex-col gap-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">
         {meals.map((meal) => (

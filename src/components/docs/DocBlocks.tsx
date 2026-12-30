@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { DocBlock } from "@/lib/docs/types";
 import { getDocPage } from "@/lib/docs";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
 
 // The one place a DocBlock becomes markup.
 //
@@ -51,17 +52,15 @@ function Block({ block }: { block: DocBlock }) {
     // almost nothing else here is.
     case "table":
       return (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-[length:var(--text-body)]">
+        <DataTable label={block.head.join(", ")}>
             <thead>
               <tr>
                 {block.head.map((h) => (
-                  <th
-                    key={h}
-                    className="border-b border-[var(--border)] pb-1.5 pr-4 text-left text-[length:var(--text-micro)] font-semibold uppercase tracking-wide text-[var(--text-muted)]"
+                  <Th
+                    key={h} className="text-[var(--text-muted)]"
                   >
                     {h}
-                  </th>
+                  </Th>
                 ))}
               </tr>
             </thead>
@@ -69,18 +68,16 @@ function Block({ block }: { block: DocBlock }) {
               {block.rows.map((row) => (
                 <tr key={row.join("|")}>
                   {row.map((cell, ci) => (
-                    <td
+                    <Td
                       key={ci}
-                      className="border-b border-[var(--border)] py-1.5 pr-4 align-top text-[var(--text)] last:pr-0"
                     >
                       {cell}
-                    </td>
+                    </Td>
                   ))}
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </DataTable>
       );
 
     // The one block that carries reasoning. Deliberately not a Banner:

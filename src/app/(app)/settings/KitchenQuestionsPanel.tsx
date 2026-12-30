@@ -1,7 +1,12 @@
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import { Field } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { profileQuestion as profileQuestionTable } from "@/db/schema";
 import { KITCHEN_SIGNALS, type KitchenSignal } from "@/db/schema";
 import { kitchenSignalBlocker } from "@/lib/profile-questions/questions";
-import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, LABEL, SELECT, Tag } from "@/components/ui/kit";
+import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, SELECT, Tag } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import { SettingsPanel } from "./ui";
 import { addKitchenStarterQuestionAction, setKitchenSignalAction } from "./actions";
 import { answerShapeLabel, kitchenPanelSummary } from "./kitchen-copy";
@@ -109,19 +114,18 @@ export default function KitchenQuestionsPanel({ questions }: { questions: Questi
                     </button>
                   </form>
                 )}
-                {(eligible.length > 0 || wired) && (
-                  <details className="text-[length:var(--text-meta)]">
-                    <summary className="cursor-pointer text-[var(--accent-1)]">
-                      {wired ? "Use a different question" : "or use one you already have"}
-                    </summary>
-                    <form
-                      action={setKitchenSignalAction}
-                      className="mt-2 flex flex-wrap items-end gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
-                    >
+                {eligible.length > 0 && (
+                  <Modal
+                    trigger={wired ? "Use a different question" : "Use one you already have"}
+                    triggerClassName={BUTTON_SECONDARY}
+                    title={COPY[signal].title}
+                    description="Choose which question's answers the kitchen reads for this."
+                  >
+                    <form action={setKitchenSignalAction} className="flex flex-col gap-4">
+                      <CloseDialogWhenDone />
                       <input type="hidden" name="signal" value={signal} />
-                      <label className="flex flex-col gap-1">
-                        <span className={LABEL}>Question</span>
-                        <select name="questionId" className={SELECT} defaultValue="" required>
+                      <Field id={`kitchen-${signal}`} label="Question">
+                        <SelectField name="questionId" className={SELECT} required>
                           <option value="" disabled>
                             Choose…
                           </option>
@@ -130,24 +134,11 @@ export default function KitchenQuestionsPanel({ questions }: { questions: Questi
                               {q.label}
                             </option>
                           ))}
-                        </select>
-                      </label>
-                      <button type="submit" className={BUTTON_SECONDARY}>
-                        Use this one
-                      </button>
-                      {eligible.length === 0 && (
-                        <span className="text-[var(--text-muted)]">
-                          Nothing else here can carry it — a{" "}
-                          {signal === "dislike"
-                            ? "pick-any list"
-                            : signal === "diet"
-                              ? "single-choice list"
-                              : "restricted pick-any list or written answer"},
-                          asked once.
-                        </span>
-                      )}
+                        </SelectField>
+                      </Field>
+                      <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Use this one</SubmitButton>
                     </form>
-                  </details>
+                  </Modal>
                 )}
                 {wired && (
                   <form action={setKitchenSignalAction}>

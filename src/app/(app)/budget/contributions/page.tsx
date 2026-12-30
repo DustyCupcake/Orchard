@@ -10,10 +10,10 @@ import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import { formatAmount } from "../../[cycleScope]/budget/format";
 import { budgetPath, COMMUNITY_BUDGET_SCOPE } from "../../[cycleScope]/budget/paths";
+import { LEDGER_ENTRY_TONE } from "@/lib/status-tones";
 
 export const dynamic = "force-dynamic";
 
-const STATUS_TONE = { pending: "warning", confirmed: "success", rejected: "danger" } as const;
 const STATUS_LABEL = { pending: "Waiting", confirmed: "Counted", rejected: "Rejected" } as const;
 
 // "My money" (docs/plans/budget-overhaul-plan.md B12): what the viewer is owed
@@ -85,7 +85,7 @@ export default async function MyMoneyPage() {
                       {entry.kind === "reimbursement" ? (
                         <Tag tone="success">{entry.offsetId ? "Counted as your contribution" : "Paid back to you"}</Tag>
                       ) : (
-                        <Tag tone={STATUS_TONE[entry.status]}>{STATUS_LABEL[entry.status]}</Tag>
+                        <Tag tone={LEDGER_ENTRY_TONE[entry.status]}>{STATUS_LABEL[entry.status]}</Tag>
                       )}
                       {entry.reversesEntryId && <Tag tone="neutral">Reversal</Tag>}
                       <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">{entry.occurredOn}</span>
@@ -134,7 +134,7 @@ export default async function MyMoneyPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-[var(--text)]">{entry.amount < 0 ? `−${formatAmount(-entry.amount)}` : formatAmount(entry.amount)}</span>
                         <span className="text-[var(--text)]">{entry.description}</span>
-                        <Tag tone={STATUS_TONE[entry.status]}>{STATUS_LABEL[entry.status]}</Tag>
+                        <Tag tone={LEDGER_ENTRY_TONE[entry.status]}>{STATUS_LABEL[entry.status]}</Tag>
                         {reversedBy && <Tag tone="neutral">Reversed</Tag>}
                         {entry.reversesEntryId && <Tag tone="neutral">Reversal</Tag>}
                       </div>

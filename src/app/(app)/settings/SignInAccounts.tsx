@@ -16,6 +16,7 @@ import {
   turnAwaySignInAction,
   updateSsoProvisioningAction,
 } from "./actions";
+import { CheckField } from "@/components/ui/kit";
 
 type Community = typeof communityTable.$inferSelect;
 type Member = typeof memberTable.$inferSelect;
@@ -172,9 +173,7 @@ export default async function SignInAccounts({ community, viewer }: { community:
             defaultValue=""
             options={[{ value: "", label: "— choose a member —" }, ...everyone.filter((m) => m.id !== viewer.id).map((m) => ({ value: m.id, label: m.name }))]}
           />
-          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-            <input type="checkbox" name="confirm" required /> I understand this can&rsquo;t be undone
-          </label>
+          <CheckField name="confirm" required label="I understand this can’t be undone" />
           <button type="submit" className={button}>Remove</button>
         </form>
       </SettingsPanel>

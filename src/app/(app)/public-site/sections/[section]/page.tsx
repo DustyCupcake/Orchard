@@ -7,7 +7,7 @@ import { SiteForm } from "@/components/public-site/SiteForm";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FlashBanner from "@/components/ui/FlashBanner";
 import { Field } from "@/components/ui/Form";
-import { BUTTON_DESTRUCTIVE, INPUT } from "@/components/ui/kit";
+import { CheckField, BUTTON_DESTRUCTIVE, INPUT } from "@/components/ui/kit";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import Section from "@/components/ui/Section";
@@ -45,11 +45,15 @@ export default async function EditSiteSectionPage({
 
       <SiteForm key={purged ?? ""} action={saveSectionAction.bind(null, key)} revision={view.revision} cancelHref={VOICE_HREF} submitLabel="Save to the draft">
         <fieldset disabled={!editable} className="flex min-w-0 flex-col gap-5">
-          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-            <input type="checkbox" name="shown" defaultChecked={!value.hidden} />
-            Show this section on the site
+          <CheckField
+            name="shown" defaultChecked={!value.hidden}
+            label={
+              <span>
+                Show this section on the site
             <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">(hiding it keeps what is in it)</span>
-          </label>
+              </span>
+            }
+          />
           <SectionFields section={key} draft={draft} communityName={communityName} terms={terms} />
         </fieldset>
       </SiteForm>

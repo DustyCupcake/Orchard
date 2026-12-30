@@ -20,7 +20,7 @@ import { laneRuleOf } from "@/lib/recruitment/admission-lanes";
 import { NotFoundError } from "@/lib/errors";
 import type { FormField } from "@/lib/forms";
 import FieldPreview, { toPreviewShape } from "@/components/FieldPreview";
-import { Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
 import { submitApplicationAction } from "./actions";
 
 // Public, no login required — "the actual evaluated-admission funnel"
@@ -211,13 +211,15 @@ export default async function ApplyView({
                   </p>
                   {disclosure}
                 </div>
-                <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                  <input type="checkbox" name="consentAccepted" required className="mt-0.5" />
-                  <span>
+                <CheckField
+                  name="consentAccepted" required
+                  label={
+                    <span>
                     I&rsquo;ve read that and understood my arrival would be announced to {communityName},
                     and that someone may raise a concern about it.
                   </span>
-                </label>
+                  }
+                />
               </div>
             )}
 

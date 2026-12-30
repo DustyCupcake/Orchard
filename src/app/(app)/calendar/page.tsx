@@ -8,7 +8,7 @@ import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
-import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag, TONE_CLASSES, type Tone } from "@/components/ui/kit";
+import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag, TONE_CLASSES, type Tone, STATUS_TONE } from "@/components/ui/kit";
 import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FlashBanner from "@/components/ui/FlashBanner";
@@ -19,6 +19,7 @@ import TimeZoneNudge from "./TimeZoneNudge";
 import CalendarLayers from "./CalendarLayers";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import Tabs from "@/components/ui/Tabs";
+import SelectField from "@/components/ui/SelectField";
 import {
   listCalendarEventInvites,
   listMyCalendarEventInvites,
@@ -77,19 +78,19 @@ const KIND_LABEL: Record<CalendarEntry["kind"], string> = {
 // still reads as "settled/confirmed" vs. "deadline" vs. "personal" at
 // a glance, and KIND_LABEL/the entry's own link carry the specifics.
 const KIND_TONE: Record<CalendarEntry["kind"], Tone> = {
-  phase_start: "success",
-  phase_end: "success",
-  poll_confirmed: "success",
-  milestone: "accent",
-  event_confirmed: "accent",
-  calendar_event: "accent2",
-  birthday: "accent2",
-  input_round_cutoff: "warning",
-  budget_deadline: "warning",
-  assembly_agenda_ends: "neutral",
-  assembly_notice_ends: "neutral",
-  assembly_voting_ends: "neutral",
-  shift_occurrence: "neutral",
+  phase_start: STATUS_TONE.settled,
+  phase_end: STATUS_TONE.settled,
+  poll_confirmed: STATUS_TONE.settled,
+  milestone: STATUS_TONE.active,
+  event_confirmed: STATUS_TONE.active,
+  calendar_event: STATUS_TONE.personal,
+  birthday: STATUS_TONE.personal,
+  input_round_cutoff: STATUS_TONE.waiting,
+  budget_deadline: STATUS_TONE.waiting,
+  assembly_agenda_ends: STATUS_TONE.closed,
+  assembly_notice_ends: STATUS_TONE.closed,
+  assembly_voting_ends: STATUS_TONE.closed,
+  shift_occurrence: STATUS_TONE.closed,
 };
 
 const WEEKDAY_LABEL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -415,7 +416,7 @@ export default async function CalendarPage({
                     <CloseDialogWhenDone />
                     <input type="hidden" name="eventId" value={e.id} />
                     <Field id={`invite-member-${e.id}`} label="One person">
-                      <select name="memberId" required defaultValue="" className={INPUT}>
+                      <SelectField name="memberId" required className={INPUT}>
                         <option value="">Pick a member</option>
                         {communityMembers
                           .filter((m) => m.id !== viewing.id)
@@ -424,7 +425,7 @@ export default async function CalendarPage({
                               {m.name}
                             </option>
                           ))}
-                      </select>
+                      </SelectField>
                     </Field>
                     <SubmitButton className={`${BUTTON_SECONDARY} w-fit`}>Invite them</SubmitButton>
                   </form>
@@ -432,14 +433,14 @@ export default async function CalendarPage({
                     <CloseDialogWhenDone />
                     <input type="hidden" name="eventId" value={e.id} />
                     <Field id={`invite-branch-${e.id}`} label="Everyone in a branch" hint="Whoever holds a task in it now.">
-                      <select name="branchId" required defaultValue="" className={INPUT}>
+                      <SelectField name="branchId" required className={INPUT}>
                         <option value="">Pick a branch</option>
                         {branches.map((b) => (
                           <option key={b.id} value={b.id}>
                             {b.name}
                           </option>
                         ))}
-                      </select>
+                      </SelectField>
                     </Field>
                     <SubmitButton className={`${BUTTON_SECONDARY} w-fit`}>Invite the branch</SubmitButton>
                   </form>

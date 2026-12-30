@@ -17,7 +17,6 @@ import {
   Banner,
   CARD,
   Tag,
-  type Tone,
 } from "@/components/ui/kit";
 import AgendaItemForm from "@/components/assemblies/AgendaItemForm";
 import BallotForm, { type BallotValue } from "@/components/assemblies/BallotForm";
@@ -30,6 +29,7 @@ import {
 } from "./actions";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import { ASSEMBLY_PHASE_TONE } from "@/lib/status-tones";
 
 export const dynamic = "force-dynamic";
 
@@ -40,12 +40,6 @@ const PHASE_LABEL: Record<string, string> = {
   closed: "Closed",
 };
 
-const PHASE_TONE: Record<string, Tone> = {
-  agenda: "neutral",
-  notice: "neutral",
-  voting: "warning",
-  closed: "neutral",
-};
 
 
 
@@ -250,7 +244,7 @@ export default async function AssemblyDetailPage({
       <PageHeader title={a.title} back={{ href: "/assemblies", label: "Assemblies" }} />
       {a.description && <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">{a.description}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Tag tone={PHASE_TONE[a.phase]}>{PHASE_LABEL[a.phase] ?? a.phase}</Tag>
+        <Tag tone={ASSEMBLY_PHASE_TONE[a.phase]}>{PHASE_LABEL[a.phase] ?? a.phase}</Tag>
         {templateTitle && <Tag tone="accent2">Prepared agenda</Tag>}
       </div>
 

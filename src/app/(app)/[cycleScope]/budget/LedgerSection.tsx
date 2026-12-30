@@ -20,6 +20,7 @@ import {
 } from "./actions";
 import { moneyInputValue } from "@/lib/money";
 import { formatAmount } from "./format";
+import { LEDGER_ENTRY_TONE } from "@/lib/status-tones";
 
 // What a negative amount looks like: a real minus sign, and money out in words.
 function signed(n: number) {
@@ -285,7 +286,6 @@ export function EntryForm({
   );
 }
 
-const STATUS_TONE = { pending: "warning", confirmed: "success", rejected: "danger" } as const;
 
 // The ledger. The budget's holder sees every entry and gets the controls; anyone
 // else sees only their own, and what became of them (D8).
@@ -323,7 +323,7 @@ export function EntryList({
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[length:var(--text-body)] font-semibold text-[var(--text)]">{signed(entry.amount)}</span>
               <span className="text-[length:var(--text-body)] text-[var(--text)]">{entry.description}</span>
-              <Tag tone={STATUS_TONE[entry.status]}>{entry.status === "pending" ? "Waiting" : entry.status === "confirmed" ? "Counted" : "Rejected"}</Tag>
+              <Tag tone={LEDGER_ENTRY_TONE[entry.status]}>{entry.status === "pending" ? "Waiting" : entry.status === "confirmed" ? "Counted" : "Rejected"}</Tag>
               {reversedBy && <Tag tone="neutral">Reversed</Tag>}
               {entry.reversesEntryId && <Tag tone="neutral">Reversal</Tag>}
               {entry.kind === "reimbursement" && !entry.reversesEntryId && (

@@ -1,6 +1,6 @@
 # Orchard UI/UX guidelines
 
-**Status:** agreed 2026-12-18 (widths and screen rules confirmed by the product owner); not yet applied across the app. Written from a five-part audit of every `(app)` page
+**Status:** agreed 2026-12-18 (widths and screen rules confirmed by the product owner); applied across the app 2026-12-30, except shifts. `tests/ui-rules.test.ts` checks the rules that can be read off the source. Written from a five-part audit of every `(app)` page
 (see [plans/ui-consistency-plan.md](plans/ui-consistency-plan.md) for the findings and the work to get there).
 
 **How this relates to the conventions README.** [`design_handoff_conventions/README.md`](design_handoff_conventions/README.md)
@@ -91,7 +91,7 @@ Decide by what the action needs, not by how big the page is.
 
 `<details>` disclosures are only for *revealing more to read* (history, an explanation, an advanced filter set).
 They are not a container for forms — no per-row edit forms in `<details>`, which is the most common way a page
-turns into a wall of controls today.
+turns into a wall of controls. The one exception is a settings screen, where each group of settings may fold away.
 
 A show-screen links to forms; it does not embed them. The one exception is a single inline control that changes
 one value in place (a Coming/Maybe/Not coming segmented control, a checkbox in a list).
@@ -178,16 +178,16 @@ success notice. Validation failure → back to the form with values kept and the
 
 ## 10. Status and tone vocabulary
 
-One global mapping from status meaning to `Tone`, in `kit.tsx`, used by every page:
+One global mapping from status meaning to `Tone`, `STATUS_TONE` in `kit.tsx`, used by every page:
 
-| Meaning | Tone |
-|---|---|
-| Waiting on someone / pending / proposed | `warning` |
-| Settled, confirmed, done, paid | `success` |
-| Rejected, blocked, overdue, conflict | `danger` |
-| Active, mine, in progress | `accent` |
-| Personal / secondary category | `accent2` |
-| Archived, closed, neutral info | `neutral` |
+| Meaning | `STATUS_TONE` | Tone |
+|---|---|---|
+| Waiting on someone / pending / proposed | `waiting` | `warning` |
+| Settled, confirmed, done, paid | `settled` | `success` |
+| Rejected, blocked, overdue, conflict | `rejected` | `danger` |
+| Active, mine, in progress | `active` | `accent` |
+| Personal / secondary category | `personal` | `accent2` |
+| Archived, closed, neutral info | `closed` | `neutral` |
 
 Per-page `STATUS_TONE` maps translate their statuses into these meanings; they don't pick colours.
 

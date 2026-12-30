@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { laneRuleOf, listEventLaneSets, listLanes } from "@/lib/recruitment/admission-lanes";
 import { describeLaneConsequence, laneRelevance } from "@/lib/recruitment/lane-rules";
 import { listMediationMembers } from "@/lib/recruitment/mediation";
@@ -5,11 +6,11 @@ import type { community as communityTable, form as formTable, tier as tierTable 
 import { policyOf } from "@/lib/recruitment/evaluations";
 import { describeDecisionPolicy } from "@/lib/recruitment/decision-policy";
 import { CHECK_IN_ANCHOR_LABEL, CHECK_IN_ANCHORS } from "@/lib/accompaniment-check-ins";
-import { INPUT } from "@/components/ui/kit";
+import EmptyState from "@/components/ui/EmptyState";
+import { BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
 import { ContentEditor } from "@/components/content/ContentEditor";
-import { SelectField, SettingsGroup, SettingsPanel, SettingsSection, TextField, ToggleField } from "../ui";
+import { SelectField, SettingsGroup, SettingsPanel, SettingsRow, SettingsSection, TextField, ToggleField } from "../ui";
 import {
-  saveAdmissionLanesAction,
   updateRecruitmentApplicationAction,
   updateRecruitmentDecisionPolicyAction,
   updateRecruitmentDoorsAction,
@@ -18,8 +19,8 @@ import {
   updateAccompanimentCheckInsAction,
   updateInterviewSettingsAction,
 } from "../actions";
-import AdmissionLaneEditor from "../AdmissionLaneEditor";
 import DecisionPolicyEditor from "../DecisionPolicyEditor";
+import PlainSelect from "@/components/ui/SelectField";
 
 
 // The tab is ordered as the pipeline runs, and each window sits next to the
@@ -84,42 +85,20 @@ export default async function RecruitmentTab({
         id="admission-lanes"
         title="Admission lanes"
         description="A lane is a way someone arrives, and sets what happens next. You define only the lanes you need: invitations from members who know someone personally, every other invitation, an open application — or only some of those."
+        action={
+          authorized && (
+            <Link href="/settings/lanes" className={BUTTON_SECONDARY}>
+              Edit lanes
+            </Link>
+          )
+        }
       >
-        {authorized ? (
-          <SettingsGroup
-            action={saveAdmissionLanesAction}
-            submitLabel="Save lanes"
-            title="Your lanes"
-            stateLabel="The lanes this community takes people in through"
-            state={
-              laneRules.length === 0 ? (
-                "No lanes — nobody can arrive."
-              ) : (
-                <div className="flex flex-col gap-0.5">
-                  {laneRules.map((lane) => (
-                    <span key={lane.id}>
-                      <span className="text-[var(--text)]">{lane.name}:</span> {describeLaneConsequence(lane)}
-                    </span>
-                  ))}
-                </div>
-              )
-            }
-            description="Each lane says who arrives that way and what they go through. Anyone already in the process keeps the path they entered on when a lane changes."
-          >
-            <AdmissionLaneEditor initial={laneRules} eventSets={eventSets} />
-          </SettingsGroup>
-        ) : (
-          <SettingsPanel title="Your lanes">
-            <div className="flex flex-col gap-3">
-              {laneRules.map((lane) => (
-                <div key={lane.id} className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-                  <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{lane.name}</p>
-                  <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">{describeLaneConsequence(lane)}</p>
-                </div>
-              ))}
-            </div>
-          </SettingsPanel>
-        )}
+        {laneRules.length === 0 && <EmptyState>No lanes, so nobody can arrive.</EmptyState>}
+        {laneRules.map((lane) => (
+          <SettingsRow key={lane.id} title={lane.name} authorized={authorized}>
+            {describeLaneConsequence(lane)}
+          </SettingsRow>
+        ))}
       </SettingsSection>
 
       {!relevance.anyApplication && !relevance.evaluates ? (
@@ -418,13 +397,13 @@ export default async function RecruitmentTab({
               <div key={i} className="flex flex-wrap items-center gap-2">
                 <input name="checkInLabel" defaultValue={c?.label ?? ""} placeholder="A name, like “Say hello”" aria-label="Check-in name" className={`${INPUT} w-56`} />
                 <input name="checkInDays" type="number" min={0} max={365} defaultValue={c?.days ?? ""} placeholder="days" aria-label="Days" className={`${INPUT} w-24`} />
-                <select name="checkInAnchor" defaultValue={c?.anchor ?? "after_joining"} aria-label="From" className={INPUT}>
+                <PlainSelect name="checkInAnchor" defaultValue={c?.anchor ?? "after_joining"} aria-label="From" className={INPUT}>
                   {CHECK_IN_ANCHORS.map((a) => (
                     <option key={a} value={a}>
                       {CHECK_IN_ANCHOR_LABEL[a]}
                     </option>
                   ))}
-                </select>
+                </PlainSelect>
               </div>
             ))}
           </div>

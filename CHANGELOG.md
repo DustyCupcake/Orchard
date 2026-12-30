@@ -8,6 +8,40 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Finishing the shared look, with checks that keep it (UI consistency, G)
+
+Slice G, the last of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md) apart from shift dates. No migration, and no rule or permission changes.
+
+- **The last forms in `<details>`** are out of them. New screens under `/tasks/[id]`: `questions/new`, `subtasks/new`, `edit/milestones/new`, `edit/milestones/[milestoneId]` and `edit/permissions`. Dialogs: park (board and task), signal, questions, nominate, waive, raise a concern, a task's requirements and dependencies, who finds out about an objection, marking a page as a duplicate, and work style in Getting started.
+- **The browser's own `confirm` and `prompt`** are gone: replacing a dish from the recipe box, and deleting, reverting and saving shapes on a site plan. Cancelling a revert used to revert anyway, and a zone that could not be deleted said nothing; both are fixed.
+- **`DataTable`** (`src/components/ui/DataTable.tsx`) is the one table for data; eight pages use it.
+- **`STATUS_TONE`** in `kit.tsx` maps what a status means to its colour, and every page's own map now names a meaning. Maps shown on more than one page are in `src/lib/status-tones.ts`. The two invite lists disagreed; both now show open as active, used as settled, and expired or revoked as closed.
+- **`SelectField` and `CheckField`** replace plain dropdowns with a saved value and most plain tick-boxes. `SettingsForm` became `ScreenForm` in `src/components/ui`.
+- **`tests/ui-rules.test.ts`** reads the source for the old patterns and fails on them, with each exception listed and explained.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host. Seven of the nine new checks fail on the code before this change; the other two guard what earlier slices finished.
+- In a browser on a seeded database: every task screen and dialog above except waive, with a refused milestone keeping what was typed and another member refused the holder-only screens; the site plan, duplicate and work-style dialogs; the budget tables; the task screens, board and budget at 375px.
+- Not opened: waiving a requirement, replacing a dish from the box, and the objection dialog.
+
+## Settings editors have their own screens (UI consistency, last part of F)
+
+The last part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), apart from shift dates. No migration, and no permission changes.
+
+- **Edit screens** under `/settings`: `questions/new`, `questions/starter`, `questions/[id]`, `trait-axes/new`, `trait-axes/[id]`, `consent-purposes/new`, `tiers/new`, `branches/[id]`, `lanes`, `forms/new` and `forms/[id]`. They share `SettingsScreen` (the frame, and read-only for anyone who isn't an Admin) and `SettingsForm` (a refusal keeps what was typed). The tabs list each thing as a `SettingsRow` with an Edit link, which says "View" when it is read-only.
+- **Lanes are one screen**, not one per lane: every kind of invitation belongs to exactly one lane, so they are only valid as a set.
+- **Dialogs**: adding a branch, renaming a tier, choosing a kitchen question, and adding or editing an event type. Deleting a branch, tier or purpose asks first.
+- **A question's audience** picks a task from a list; adding a group used to need the task's ID pasted in.
+
+Three faults found on the way, all older than this:
+
+- **The starter questions could be half-saved.** A restricted row with nobody picked to read it, which is how "Emergency contact" starts, was refused partway through the writes and the review could not be opened again. Without emergency access the same row was created readable by everyone. Both are now refused before anything is written.
+- **"Ask during onboarding" on a trait axis never saved as on**, and **"Requires explicit consent" on a purpose** neither, so a purpose could not gate a question. Both read the toggle's hidden "off". `tests/settings-toggles.test.ts` checks for it.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: every screen and dialog above, with a refusal on the question, starter set, tier, lane and form screens; a non-Admin refused the "new" screens and shown the others read-only; the tabs and new screens at 375px.
+
 ## Budget decisions, event phases and calendar invites get their own screens and dialogs (UI consistency, part of F)
 
 The third part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.

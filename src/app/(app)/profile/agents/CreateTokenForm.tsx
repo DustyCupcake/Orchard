@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import SelectField from "@/components/ui/SelectField";
 import { createAgentTokenAction, type CreateAgentTokenResult } from "./actions";
 
 export type AreaOption = { value: string; label: string; reads: string; writes: string | null };
@@ -78,13 +79,15 @@ export default function CreateTokenForm({
       <fieldset className="flex flex-col gap-2">
         <legend className={LABEL}>What it may read</legend>
         {areas.map((a) => (
-          <label key={a.value} className="flex items-start gap-2 text-[length:var(--text-body)]">
-            <input type="checkbox" name="areas" value={a.value} defaultChecked className="mt-1" />
-            <span>
+          <CheckField
+            key={a.value} name="areas" value={a.value} defaultChecked
+            label={
+              <span>
               {a.label}
               <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">{a.reads}</span>
             </span>
-          </label>
+            }
+          />
         ))}
         <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
           It reads only what you could read yourself.
@@ -97,25 +100,27 @@ export default function CreateTokenForm({
           {areas
             .filter((a) => a.writes)
             .map((a) => (
-              <label key={a.value} className="flex items-start gap-2 text-[length:var(--text-body)]">
-                <input type="checkbox" name="writeAreas" value={a.value} className="mt-1" />
-                <span>
+              <CheckField
+                key={a.value} name="writeAreas" value={a.value}
+                label={
+                  <span>
                   {a.label}: write
                   <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">{a.writes}</span>
                 </span>
-              </label>
+                }
+              />
             ))}
         </fieldset>
       )}
       <label className="flex max-w-[220px] flex-col gap-1">
         <span className={LABEL}>It stops working after</span>
-        <select name="expiresInDays" defaultValue={30} className={INPUT}>
+        <SelectField name="expiresInDays" defaultValue={30} className={INPUT}>
           {EXPIRY_CHOICES.map((c) => (
             <option key={c.days} value={c.days}>
               {c.label}
             </option>
           ))}
-        </select>
+        </SelectField>
       </label>
       <div className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
         <p className={LABEL}>What your community says about this</p>

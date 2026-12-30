@@ -18,7 +18,7 @@ import {
 } from "@/lib/recruitment";
 import { laneHandles } from "@/lib/recruitment/lane-rules";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag, type Tone } from "@/components/ui/kit";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag, type Tone, STATUS_TONE } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import AskMembersToSupport from "@/components/recruitment/AskMembersToSupport";
@@ -45,11 +45,11 @@ const STATUS_LABEL: Record<string, string> = {
   expired: "expired",
 };
 
-const STATUS_TONE: Record<string, Tone> = {
-  valid: "success",
-  redeemed: "neutral",
-  revoked: "danger",
-  expired: "warning",
+const INVITE_TONE: Record<string, Tone> = {
+  valid: STATUS_TONE.active,
+  redeemed: STATUS_TONE.settled,
+  revoked: STATUS_TONE.closed,
+  expired: STATUS_TONE.closed,
 };
 
 // See docs/spec.md's Recruitment "Invite links" and "A public inquiry
@@ -180,7 +180,7 @@ export default async function InvitesPage({
                   <div key={invite.id} className={CARD}>
                     <div className="flex flex-wrap items-center gap-2">
                       <strong className="text-[var(--text)]">{invite.label || "(unlabeled)"}</strong>
-                      <Tag tone={STATUS_TONE[status] ?? "neutral"}>{STATUS_LABEL[status]}</Tag>
+                      <Tag tone={INVITE_TONE[status] ?? "neutral"}>{STATUS_LABEL[status]}</Tag>
                       {invite.checkState === "open" && <Tag tone="warning">community check open</Tag>}
                       {invite.checkState === "declined" && <Tag tone="danger">not admitted after the community check</Tag>}
                     </div>

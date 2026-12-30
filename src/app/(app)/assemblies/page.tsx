@@ -9,10 +9,11 @@ import {
   FOUNDING_SETTINGS_TITLE,
   listAssemblies,
 } from "@/lib/assemblies";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag, type Tone } from "@/components/ui/kit";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag } from "@/components/ui/kit";
 import { relativeTime } from "@/components/assemblies/time";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import { ASSEMBLY_PHASE_TONE } from "@/lib/status-tones";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +24,6 @@ const PHASE_LABEL: Record<string, string> = {
   closed: "Closed",
 };
 
-const PHASE_TONE: Record<string, Tone> = {
-  agenda: "neutral",
-  notice: "neutral",
-  voting: "warning",
-  closed: "neutral",
-};
 
 // Which boundary is actually the next thing that happens, and the copy
 // for it. The old list showed only a phase tag, so "which of these four
@@ -70,7 +65,7 @@ async function AssemblyRow({
         >
           {a.title}
         </Link>
-        <Tag tone={PHASE_TONE[a.phase]}>{PHASE_LABEL[a.phase] ?? a.phase}</Tag>
+        <Tag tone={ASSEMBLY_PHASE_TONE[a.phase]}>{PHASE_LABEL[a.phase] ?? a.phase}</Tag>
         {templateTitle && <Tag tone="accent2">Prepared agenda</Tag>}
       </div>
 

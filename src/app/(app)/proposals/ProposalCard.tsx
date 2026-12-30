@@ -2,7 +2,7 @@ import EffortFields from "@/components/EffortFields";
 import { getViewerClock } from "@/lib/view-clock";
 import AxisScaleField from "@/components/AxisScaleField";
 import Link from "next/link";
-import { Tag, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL } from "@/components/ui/kit";
+import { CheckField, Tag, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL } from "@/components/ui/kit";
 import PermissionGrantFields from "@/components/tasks/PermissionGrantFields";
 import { type PermissionModuleKey } from "@/lib/permissions";
 import { activateProposalAction, declineProposalAction } from "./actions";
@@ -258,18 +258,16 @@ export default async function ProposalCard({
                     className={`${INPUT} w-20`}
                   />
                 </label>
-                <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                  <input type="checkbox" name="critical" defaultChecked={proposal.suggestedCritical ?? false} /> Critical
-                </label>
+                <CheckField name="critical" defaultChecked={proposal.suggestedCritical ?? false} label="Critical" />
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <select name="openness" defaultValue="request" className={INPUT}>
+                <SelectField name="openness" defaultValue="request" className={INPUT}>
                   <option value="open">Open</option>
                   <option value="request">Request</option>
                   <option value="coordination_approved">Coordination-approved</option>
                   <option value="community_endorsed">Community-endorsed</option>
-                </select>
+                </SelectField>
 
                 <input
                   type="number"
@@ -286,28 +284,28 @@ export default async function ProposalCard({
             <details className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
               <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--text)]">Add a requirement (optional)</summary>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <select name="requirementType" defaultValue="" className={INPUT}>
+                <SelectField name="requirementType" className={INPUT}>
                   <option value="">No requirement</option>
                   <option value="tier">Tier</option>
                   <option value="language">Language</option>
                   <option value="completed_task">Completed a specific task</option>
                   <option value="custom">Custom flag</option>
-                </select>
-                <select name="requirementMode" defaultValue="individual_gate" className={INPUT}>
+                </SelectField>
+                <SelectField name="requirementMode" defaultValue="individual_gate" className={INPUT}>
                   <option value="individual_gate">Individual gate (blocks claiming)</option>
                   <option value="group_coverage">Group coverage (flags, doesn&rsquo;t block)</option>
                   <option value="soft_priority">Soft priority (surfacing only)</option>
-                </select>
+                </SelectField>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <select name="requirementTierId" defaultValue="" className={INPUT}>
+                <SelectField name="requirementTierId" className={INPUT}>
                   <option value="">Tier…</option>
                   {tiers.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
                     </option>
                   ))}
-                </select>
+                </SelectField>
                 <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">(if type = tier)</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -315,14 +313,14 @@ export default async function ProposalCard({
                 <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">(if type = language)</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <select name="requirementCompletedTaskId" defaultValue="" className={INPUT}>
+                <SelectField name="requirementCompletedTaskId" className={INPUT}>
                   <option value="">Task…</option>
                   {communityTasks.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.title}
                     </option>
                   ))}
-                </select>
+                </SelectField>
                 <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">(if type = completed task)</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
