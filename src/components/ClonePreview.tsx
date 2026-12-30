@@ -42,7 +42,7 @@ export function ClonePreviewGrid({ preview }: { preview: ClonePreview }) {
   if (months.length === 0) {
     return (
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-        None of its phases or task dates can be placed with these dates.
+        Nothing lands on a date yet. Some phases need both a start and an end date.
       </p>
     );
   }

@@ -30,6 +30,16 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-30",
+    title: "Applications and pack import, tidied up",
+    summary: "The last two pages that looked different from the rest of the app now match it.",
+    points: [
+      "Applications: each one is a card, with its outcome shown as a coloured label. Subscribing to alerts is at the top of the page.",
+      "Starting an event from a saved pack: the preview follows the dates as you type them. They are only for the preview; set the event's dates in its settings.",
+    ],
+    source: "Applications and the pack import wear the app's own look (UI consistency, part of G)",
+  },
+  {
+    date: "2026-12-30",
     title: "A screen of its own for starting an event",
     summary: "Starting an event is now one form, and it shows where the phases and task dates land while you choose the dates.",
     points: [

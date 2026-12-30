@@ -8,6 +8,18 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Applications and the pack import wear the app's own look (UI consistency, part of G)
+
+The two pages the styling pass missed, from slice G of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.
+
+- **`/applications`** uses the shared sections, cards, fields, tags and banners. Subscribing to alerts moves to the header. "Ask members who might know them" is a dialog instead of a `<details>`. The two recommendation forms and the two report lists are one component each.
+- **`/task-packs/import/[packId]`** has the same two panes as `/manage-events/new`. Its date preview follows the dates as they are typed; the separate Preview form reloaded the page, dropping what was typed in the form beside it. The dates still aren't saved, and the page says so. An unknown pack is now "Not found".
+- **`DatePreview`** (`src/components/DatePreview.tsx`) is that pane, taken out of `NewEventForm`, for both.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: subscribe, recommend, support, a refused ask, the pack preview, declining a branch, reassigning in bulk and creating the event; a member without a recruitment task sees no answers; both pages at 375px. **Booking an interview, a standing concern and conversations without an application were not opened in the browser.**
+
 ## Creating an event has its own screen, with a live preview (UI consistency, E)
 
 Slice E of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration. What can be created is unchanged (decision 2 there); the existing options are rearranged.
