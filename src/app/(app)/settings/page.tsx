@@ -18,7 +18,6 @@ import { listTasks } from "@/lib/tasks";
 import { listCycles } from "@/lib/cycles";
 import { resolveViewScopeCycleForMember } from "@/lib/cycles/view-scope";
 import { listProfileQuestions } from "@/lib/profile-questions";
-import { toFieldShape, type TextValidation } from "@/lib/field-shape";
 import { listTraitAxes } from "@/lib/trait-axes";
 import { listSensitiveFieldAccessRules } from "@/lib/sensitive-data";
 import { listForms } from "@/lib/forms";
@@ -28,7 +27,7 @@ import { computeFoundingSetup } from "@/lib/founding-setup";
 import Link from "next/link";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
-import { Banner } from "@/components/ui/kit";
+import FlashBanner from "@/components/ui/FlashBanner";
 import { ReadOnlyNote } from "./ui";
 import { TABS, type TabKey } from "./tabs";
 import SettingsSearch from "./SettingsSearch";
@@ -81,10 +80,6 @@ export const dynamic = "force-dynamic";
 
 function TabBar({ active, tabs }: { active: TabKey; tabs: readonly { key: TabKey; label: string }[] }) {
   return <Tabs tabs={tabs} active={active} hrefFor={(key) => `/settings?tab=${key}`} />;
-}
-
-function questionRuleTargets(questions: { id: string; label: string; archivedAt: Date | null }[]) {
-  return questions.filter((q) => !q.archivedAt).map((q) => ({ id: q.id, label: q.label }));
 }
 
 export default async function SettingsPage({
@@ -162,45 +157,7 @@ export default async function SettingsPage({
   const confirmedBranches = branches.filter((b) => b.status === "confirmed");
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
 
-  // Question-keyed access rules and consent gates need a label, and need
-  // to only offer questions they're allowed to name. ruleCountByQuestion
-  // is what disables the "sensitive" checkbox on a question with no rule
-  // yet — the write side refuses that combination, so a checkbox that
-  // quietly accepts it would be a lie about what the settings do.
-  const sensitiveQuestionOptions = questionRuleTargets(profileQuestions);
   const questionLabelById = new Map(profileQuestions.map((q) => [q.id, q.label]));
-  const ruleCountByQuestion = new Map<string, number>();
-  for (const r of rules) {
-    if (r.questionId) {
-      ruleCountByQuestion.set(r.questionId, (ruleCountByQuestion.get(r.questionId) ?? 0) + 1);
-    }
-  }
-
-  // The Forms tab's "maps to profile question" dropdown
-  // (src/lib/forms.ts's mapsToProfileQuestionId) only ever accepts a
-  // once_ever, non-archived, non-sensitive question — see
-  // requireValidMappedProfileQuestions — so an archived, sensitive or
-  // per_cycle/phase one isn't offered as an option to begin with, rather
-  // than being rejected only after submitting.
-  const onceEverProfileQuestionOptions = profileQuestions
-    .filter((q) => q.scope === "once_ever" && !q.archivedAt && !q.sensitive)
-    // The shape travels with the option: linking a form field copies it, so
-    // the builder can show what the question will look like at once.
-    .map((q) => ({
-      id: q.id,
-      label: q.label,
-      helpText: q.helpText ?? "",
-      shape: toFieldShape({
-        responseType: q.responseType,
-        options: q.options,
-        multiline: q.multiline,
-        validation: q.validation as TextValidation,
-        allowOther: q.allowOther,
-        min: q.min,
-        max: q.max,
-        step: q.step,
-      }),
-    }));
 
   // The permissions tab's derived maps. Only built when that tab is the
   // one being read — four queries that no other tab needs, on a page
@@ -397,9 +354,10 @@ export default async function SettingsPage({
             : "You can read all of this. Changing it is for Admins, who haven't been claimed yet."}
       </p>
 
-      {error && (
+      {/* The Voice tab shows its own notices, next to what they are about. */}
+      {(error || (notice && activeTab !== "voice")) && (
         <div className="mt-4">
-          <Banner tone="danger">{error}</Banner>
+          <FlashBanner error={error} notice={notice} />
         </div>
       )}
 
@@ -467,11 +425,18 @@ export default async function SettingsPage({
 
       <fieldset disabled={!authorized} className="mt-6 min-w-0">
         {activeTab === "general" && (
-          <GeneralTab community={communityRow} tiers={tiers} viewer={viewing} confirmedBranches={confirmedBranches} pendingBranches={pendingBranches} />
+          <GeneralTab
+            community={communityRow}
+            tiers={tiers}
+            viewer={viewing}
+            confirmedBranches={confirmedBranches}
+            pendingBranches={pendingBranches}
+            authorized={authorized}
+          />
         )}
 
         {activeTab === "permissions" && permissionsData && (
-          <PermissionsTab {...permissionsData} tiers={tiers} cycleTypes={cycleTypes} />
+          <PermissionsTab {...permissionsData} tiers={tiers} cycleTypes={cycleTypes} authorized={authorized} />
         )}
 
         {activeTab === "operations" && (
@@ -497,11 +462,9 @@ export default async function SettingsPage({
             traitAxes={traitAxes}
             rules={rules}
             consentPurposes={consentPurposes}
-            tiers={tiers}
-            communityTasks={communityTasks.map((t) => ({ id: t.id, title: t.title }))}
+            authorized={authorized}
             currentPhases={currentPhases}
             kitchenEnabled={isModuleEnabled(communityRow, "kitchen")}
-            sensitiveQuestionOptions={sensitiveQuestionOptions}
             questionLabelById={questionLabelById}
             ruleTaskNameById={ruleTaskNameById}
             tierNameById={tierNameById}
@@ -509,7 +472,7 @@ export default async function SettingsPage({
         )}
 
         {activeTab === "forms" && (
-          <FormsTab forms={forms} profileQuestions={onceEverProfileQuestionOptions} />
+          <FormsTab forms={forms} authorized={authorized} />
         )}
 
         {activeTab === "agents" && <AgentsTab community={communityRow} tokens={agentTokens} authorized={authorized} />}

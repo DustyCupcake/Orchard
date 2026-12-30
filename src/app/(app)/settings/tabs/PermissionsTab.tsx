@@ -1,8 +1,11 @@
 import Link from "next/link";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Modal from "@/components/ui/Modal";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import ChipTypeahead from "@/components/ui/ChipTypeahead";
 import type { cycleType as cycleTypeTable, tier as tierTable } from "@/db/schema";
-import { Banner, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import { LINKABLE_PERMISSION_MODULE_KEYS } from "@/lib/branch-permission-modules";
 import {
   isSensitivePermissionModule,
@@ -18,14 +21,13 @@ import {
 } from "@/lib/permissions";
 import {
   addPermissionGrantAction,
-  createTierAction,
   deleteTierAction,
   removePermissionGrantAction,
   setBranchPermissionLinksAction,
   setModuleOpenAction,
   updateTierAction,
 } from "../actions";
-import { SelectField, SettingsCard, SettingsPanel, SettingsSection, TextField } from "../ui";
+import { SettingsCard, SettingsPanel, SettingsRow, SettingsSection, TextField } from "../ui";
 
 type GrantRow = {
   taskId: string;
@@ -48,6 +50,7 @@ export default function PermissionsTab({
   communityTasksForPicker,
   conflictReportsAtStake,
   branchLinks,
+  authorized,
   tiers,
   cycleTypes,
 }: {
@@ -63,6 +66,7 @@ export default function PermissionsTab({
   // Every confirmed branch with the modules its curators may hand out (plan §2.2).
   branchLinks: { branchId: string; branchName: string; moduleKeys: PermissionModuleKey[] }[];
   tiers: (typeof tierTable.$inferSelect)[];
+  authorized: boolean;
   cycleTypes: (typeof cycleTypeTable.$inferSelect)[];
 }) {
   return (
@@ -147,6 +151,13 @@ export default function PermissionsTab({
         id="tiers"
         title="Tiers"
         description="A bar somebody has to clear. Tiers are what gate things — starting an event, holding a role, seeing a field — and each criterion is either counted by hand or derived from a number of events of one type."
+        action={
+          authorized && (
+            <Link href="/settings/tiers/new" className={BUTTON_SECONDARY}>
+              Add a tier
+            </Link>
+          )
+        }
       >
         {tiers.length === 0 && (
           <SettingsPanel>
@@ -156,73 +167,54 @@ export default function PermissionsTab({
           </SettingsPanel>
         )}
         {tiers.map((t) => (
-          <SettingsCard
+          <SettingsRow
             key={t.id}
-            action={updateTierAction}
-            submitLabel="Save tier"
             title={t.name}
-            stateLabel={`${t.name}, a tier. How it is reached, and what a new one of it is proposed from`}
-            state={
-              t.criterionType === "cycle_type_count" ? (
+            tags={<Tag>{CRITERION_LABEL[t.criterionType] ?? t.criterionType}</Tag>}
+            authorized={authorized}
+            aside={
+              authorized && (
                 <>
-                  Reached automatically at{" "}
-                  {(t.criterionConfig as { minCount?: number } | undefined)?.minCount ?? "?"} events
-                  of type{" "}
-                  {cycleTypes.find((c) => c.id === (t.criterionConfig as { cycleTypeId?: string } | undefined)?.cycleTypeId)
-                    ?.name ?? "a type that no longer exists"}
-                  .
+                  <Modal
+                    trigger="Rename"
+                    triggerClassName={BUTTON_SECONDARY}
+                    title={`Rename ${t.name}`}
+                    description="How a tier is counted can't be changed."
+                  >
+                    <form action={updateTierAction} className="flex flex-col gap-4">
+                      <CloseDialogWhenDone />
+                      <input type="hidden" name="tierId" value={t.id} />
+                      <TextField label="Name" name="name" defaultValue={t.name} required />
+                      <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Save</SubmitButton>
+                    </form>
+                  </Modal>
+                  <ConfirmDialog
+                    trigger="Delete"
+                    triggerClassName={BUTTON_SECONDARY}
+                    title={`Delete ${t.name}?`}
+                    confirmLabel="Delete tier"
+                    action={deleteTierAction}
+                    fields={{ tierId: t.id }}
+                  >
+                    This can&rsquo;t be undone.
+                  </ConfirmDialog>
                 </>
-              ) : (
-                "Counted by hand — nobody is placed in this tier automatically."
               )
             }
-            aside={
-              <>
-                <Tag>{CRITERION_LABEL[t.criterionType] ?? t.criterionType}</Tag>
-                <form action={deleteTierAction} className="ml-2 inline-block">
-                  <input type="hidden" name="tierId" value={t.id} />
-                  <button type="submit" className={BUTTON_SECONDARY}>
-                    Delete
-                  </button>
-                </form>
-              </>
-            }
           >
-            <input type="hidden" name="tierId" value={t.id} />
-            <TextField label="Name" name="name" defaultValue={t.name} required />
-            {/* The criterion itself is stated on the collapsed side now, so
-                it is not repeated here. A tier whose criterion is derived
-                has nothing else to edit, which is why this form is a single
-                name field. */}
-          </SettingsCard>
+            {t.criterionType === "cycle_type_count" ? (
+              <>
+                Reached automatically at{" "}
+                {(t.criterionConfig as { minCount?: number } | undefined)?.minCount ?? "?"} events of type{" "}
+                {cycleTypes.find((c) => c.id === (t.criterionConfig as { cycleTypeId?: string } | undefined)?.cycleTypeId)
+                  ?.name ?? "a type that no longer exists"}
+                .
+              </>
+            ) : (
+              "Counted by hand — nobody is placed in this tier automatically."
+            )}
+          </SettingsRow>
         ))}
-        <SettingsCard
-          action={createTierAction}
-          submitLabel="Create tier"
-          title="Add a tier"
-          affordance="Create"
-        >
-          <TextField label="Name" name="name" required />
-          <label className="flex max-w-[420px] flex-col gap-1">
-            <span className={LABEL}>How is it counted</span>
-            <select name="criterionType" defaultValue="manual" className={INPUT}>
-              <option value="manual">Counted by hand</option>
-              <option value="cycle_type_count">From a number of events of one type</option>
-            </select>
-          </label>
-          <SelectField
-            label="Event type"
-            name="cycleTypeId"
-            defaultValue=""
-            options={[{ value: "", label: "— pick a type —" }, ...cycleTypes.map((c) => ({ value: c.id, label: c.name }))]}
-          />
-          <TextField
-            label="How many of them"
-            name="minCount"
-            type="number"
-            hint="Only used by the automatic kind."
-          />
-        </SettingsCard>
       </SettingsSection>
     </div>
   );
@@ -330,10 +322,12 @@ function PermissionRow({
           <form action={setModuleOpenAction} className="flex flex-col gap-1.5">
             <input type="hidden" name="moduleKey" value={moduleKey} />
             <input type="hidden" name="tab" value="permissions" />
-            <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="open" defaultChecked={open} className="mt-0.5" />
-              <span>Everyone has this permission</span>
-            </label>
+            <CheckField
+              name="open" defaultChecked={open}
+              label={
+                <span>Everyone has this permission</span>
+              }
+            />
             {/* D13's blast radius, and now a confirm step rather than a
                 standing warning. `admin` and `support` are the two that
                 genuinely change what the whole community can do. */}

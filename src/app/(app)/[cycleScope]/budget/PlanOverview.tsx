@@ -3,6 +3,7 @@ import type { BudgetSections, BudgetTodo, ContributionSummary, PublishedAsk } fr
 import { moneyInputValue } from "@/lib/money";
 import { BUTTON_GHOST, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
 import { publishBudgetAskAction, setBudgetPeopleAction } from "./actions";
 import { formatAmount } from "./format";
 import { budgetPath } from "./paths";
@@ -245,8 +246,6 @@ export function SectionsCard({
     { spent: plan.unplannedSpent, done: 0, lines: 0 },
   );
   const hasContingency = plan.sections.some((s) => s.figures.contingency > 0);
-  const th = "pb-1.5 pl-3 font-medium first:pl-0";
-  const td = "border-t border-[var(--border)] py-2 pl-3 align-top first:pl-0";
 
   return (
     <div id="sections" className={`mt-4 ${CARD}`}>
@@ -256,36 +255,35 @@ export function SectionsCard({
       {plan.sections.length === 0 ? (
         <p className={`mt-2 ${BODY}`}>No sections yet{canEdit ? "." : " — the budget holder hasn't set out the costs."}</p>
       ) : (
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[length:var(--text-body)]">
+        <div className="mt-3"><DataTable label="Budget by section">
             <thead>
               <tr className={META}>
-                <th scope="col" className={th}>
+                <Th>
                   Section
-                </th>
-                <th scope="col" className={`${th} hidden sm:table-cell`}>
+                </Th>
+                <Th className="hidden sm:table-cell">
                   Managed by
-                </th>
-                <th scope="col" className={`${th} text-right`}>
+                </Th>
+                <Th numeric>
                   Planned
-                </th>
-                <th scope="col" className={`${th} text-right`}>
+                </Th>
+                <Th numeric>
                   Spent
-                </th>
-                <th scope="col" className={`${th} whitespace-nowrap`}>
+                </Th>
+                <Th className="whitespace-nowrap">
                   Lines known
-                </th>
+                </Th>
                 {canEdit && (
-                  <th scope="col" className={th}>
+                  <Th>
                     <span className="sr-only">Order</span>
-                  </th>
+                  </Th>
                 )}
               </tr>
             </thead>
             <tbody>
               {plan.sections.map((s, i) => (
                 <tr key={s.section.id}>
-                  <td className={td}>
+                  <Td>
                     <Link href={`${base}/${s.section.id}`} className="font-medium text-[var(--accent-1)] underline">
                       {s.section.name}
                     </Link>
@@ -296,26 +294,26 @@ export function SectionsCard({
                           .join(" · ")}
                       </span>
                     )}
-                  </td>
-                  <td className={`${td} hidden sm:table-cell ${META}`}>
+                  </Td>
+                  <Td className={`hidden sm:table-cell ${META}`}>
                     {s.managers.length > 0 ? `${s.managers.join(", ")} · ${s.taskTitle}` : s.taskTitle ? `${s.taskTitle} (nobody yet)` : "Budget holder"}
-                  </td>
-                  <td className={`${td} text-right tabular-nums`}>{formatAmount(s.figures.planned)}</td>
-                  <td className={`${td} text-right tabular-nums`}>{s.figures.spent > 0 ? formatAmount(s.figures.spent) : "–"}</td>
-                  <td className={`${td} ${META}`}>
+                  </Td>
+                  <Td numeric>{formatAmount(s.figures.planned)}</Td>
+                  <Td numeric>{s.figures.spent > 0 ? formatAmount(s.figures.spent) : "–"}</Td>
+                  <Td className={META}>
                     <KnownBar done={s.figures.doneCount} lines={s.figures.lineCount} />
                     {s.figures.overCount > 0 && <span className="block text-[var(--warning)]">{s.figures.overCount} over</span>}
-                  </td>
+                  </Td>
                   {canEdit && (
-                    <td className={`${td} whitespace-nowrap text-right`}>
+                    <Td numeric className="whitespace-nowrap">
                       <MoveButtons cycleScope={cycleScope} sectionId={s.section.id} first={i === 0} last={i === plan.sections.length - 1} />
-                    </td>
+                    </Td>
                   )}
                 </tr>
               ))}
               {(plan.unplannedSpent > 0 || plan.unplannedIncome > 0) && (
                 <tr>
-                  <td className={td}>
+                  <Td>
                     Not on any line
                     <span className={`block ${META}`}>
                       {[
@@ -325,27 +323,26 @@ export function SectionsCard({
                         .filter(Boolean)
                         .join(", ")}
                     </span>
-                  </td>
-                  <td className={`${td} hidden sm:table-cell`} />
-                  <td className={`${td} text-right tabular-nums`}>{formatAmount(plan.unplannedSpent - plan.unplannedIncome)}</td>
-                  <td className={`${td} text-right tabular-nums`}>{plan.unplannedSpent > 0 ? formatAmount(plan.unplannedSpent) : "–"}</td>
-                  <td className={td} />
-                  {canEdit && <td className={td} />}
+                  </Td>
+                  <Td className="hidden sm:table-cell" />
+                  <Td numeric>{formatAmount(plan.unplannedSpent - plan.unplannedIncome)}</Td>
+                  <Td numeric>{plan.unplannedSpent > 0 ? formatAmount(plan.unplannedSpent) : "–"}</Td>
+                  <Td />
+                  {canEdit && <Td />}
                 </tr>
               )}
               <tr className="font-semibold">
-                <td className={td}>Base costs</td>
-                <td className={`${td} hidden sm:table-cell`} />
-                <td className={`${td} text-right tabular-nums`}>{formatAmount(plan.baseTotal)}</td>
-                <td className={`${td} text-right tabular-nums`}>{formatAmount(totals.spent)}</td>
-                <td className={`${td} font-normal ${META}`}>
+                <Td>Base costs</Td>
+                <Td className="hidden sm:table-cell" />
+                <Td numeric>{formatAmount(plan.baseTotal)}</Td>
+                <Td numeric>{formatAmount(totals.spent)}</Td>
+                <Td className={`font-normal ${META}`}>
                   <KnownBar done={totals.done} lines={totals.lines} />
-                </td>
-                {canEdit && <td className={td} />}
+                </Td>
+                {canEdit && <Td />}
               </tr>
             </tbody>
-          </table>
-        </div>
+          </DataTable></div>
       )}
 
       {canEdit && (

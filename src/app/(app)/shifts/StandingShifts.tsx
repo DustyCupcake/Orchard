@@ -62,8 +62,7 @@ export default function StandingShifts({
             return (
               <section
                 key={seriesId}
-                className="rounded-[var(--radius-md)] border p-3"
-                style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+                className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3"
               >
                 <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">
                   {next.title}

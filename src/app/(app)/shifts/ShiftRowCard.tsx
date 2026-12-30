@@ -85,7 +85,7 @@ export default function ShiftRowCard({
 
   if (variant === "modal") return <div>{body}</div>;
   return (
-    <div className="rounded-[var(--radius-md)] border p-3" style={{ borderColor: "var(--border)", background: "var(--surface)" }}>
+    <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
       {body}
     </div>
   );

@@ -13,7 +13,11 @@ import {
 } from "@/lib/recruitment/mediation";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Modal from "@/components/ui/Modal";
+import { CheckField, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import {
   consentPartyToObjectionAction,
   recuseFromObjectionAction,
@@ -244,8 +248,7 @@ export default async function RecruitmentMediationPage({
             {queue.settled.map((item) => (
               <div
                 key={item.id}
-                className="rounded-[var(--radius-md)] border border-[var(--border)] p-3"
-                style={{ opacity: 0.75 }}
+                className="rounded-[var(--radius-md)] border border-[var(--border)] p-3 opacity-75"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[length:var(--text-body)] font-medium text-[var(--text)]">
@@ -311,8 +314,7 @@ async function StandingObjection({
   const iSupport = supporters.some((s) => s.memberId === viewerId);
   return (
     <article
-      className="rounded-[var(--radius-md)] border p-4"
-      style={{ background: "var(--warning-soft)", borderColor: "var(--warning-border)" }}
+      className="rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">
@@ -386,14 +388,10 @@ async function StandingObjection({
               Or ask for more, before anything is decided
             </legend>
             {item.subject.mayAskFor.application && (
-              <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                <input type="checkbox" name="askApplication" /> An application
-              </label>
+              <CheckField name="askApplication" label="An application" />
             )}
             {item.subject.mayAskFor.interview && (
-              <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                <input type="checkbox" name="askInterview" /> A conversation
-              </label>
+              <CheckField name="askInterview" label="A conversation" />
             )}
             <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
               They are taken back to those steps, read about and decided like anyone else; this concern is closed by it.
@@ -433,14 +431,13 @@ function ObjectorControls({
 }) {
   const nameOf = (memberId: string) => body.find((m) => m.memberId === memberId)?.name ?? "Someone";
   return (
-    <details className="mt-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
-      <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--text)]">
-        Your controls over who finds out{" "}
-        <span className="font-normal text-[var(--text-muted)]">
-          ({excluded.length} recused, {consented.length} told)
-        </span>
-      </summary>
-      <div className="mt-3 flex flex-col gap-3">
+    <div className="mt-3">
+      <Modal
+        trigger={`Control who finds out (${excluded.length} recused, ${consented.length} told)`}
+        triggerClassName={BUTTON_SECONDARY}
+        title="Who finds out about your objection"
+      >
+      <div className="flex flex-col gap-3">
         <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
           Nobody is told you raised this, and nobody will be unless you say so. You can take people
           off the list that can see it at all, and name one person to be told — the shield holds
@@ -481,10 +478,11 @@ function ObjectorControls({
           </div>
         )}
         <form action={recuseFromObjectionAction} className="flex items-end gap-2">
+          <CloseDialogWhenDone />
           <input type="hidden" name="objectionId" value={objectionId} />
           <label className="flex flex-1 flex-col gap-1">
             <span className={LABEL}>Recuse someone from seeing this</span>
-            <select name="memberId" required className={INPUT} defaultValue="">
+            <SelectField name="memberId" required className={INPUT}>
               <option value="" disabled>
                 — pick someone —
               </option>
@@ -495,17 +493,18 @@ function ObjectorControls({
                     {m.name}
                   </option>
                 ))}
-            </select>
+            </SelectField>
           </label>
           <button type="submit" className={BUTTON_SECONDARY}>
             Recuse
           </button>
         </form>
         <form action={consentPartyToObjectionAction} className="flex items-end gap-2">
+          <CloseDialogWhenDone />
           <input type="hidden" name="objectionId" value={objectionId} />
           <label className="flex flex-1 flex-col gap-1">
             <span className={LABEL}>Let one person know it was you</span>
-            <select name="memberId" required className={INPUT} defaultValue="">
+            <SelectField name="memberId" required className={INPUT}>
               <option value="" disabled>
                 — pick someone —
               </option>
@@ -514,19 +513,26 @@ function ObjectorControls({
                   {m.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
           <button type="submit" className={BUTTON_SECONDARY}>
             Tell them
           </button>
         </form>
-        <form action={withdrawObjectionAction}>
-          <input type="hidden" name="objectionId" value={objectionId} />
-          <button type="submit" className={BUTTON_SECONDARY}>
-            Withdraw my objection — they join
-          </button>
-        </form>
+        <div>
+          <ConfirmDialog
+            trigger="Withdraw my objection…"
+            triggerClassName={BUTTON_SECONDARY}
+            title="Withdraw your objection?"
+            confirmLabel="Withdraw objection"
+            action={withdrawObjectionAction}
+            fields={{ objectionId }}
+          >
+            If nothing else stands in the way, they join.
+          </ConfirmDialog>
+        </div>
       </div>
-    </details>
+    </Modal>
+    </div>
   );
 }

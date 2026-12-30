@@ -2,6 +2,7 @@ import type { shiftOccurrence as shiftOccurrenceTable, shiftSeries as shiftSerie
 import { BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
+import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import Link from "next/link";
 import { localInputFromInstant } from "@/lib/dates";
@@ -128,14 +129,14 @@ export default function MySeriesSection({
                       </label>
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>Branch (optional)</span>
-                        <select name="branchId" defaultValue={s.branchId ?? ""} className={INPUT}>
+                        <SelectField name="branchId" defaultValue={s.branchId ?? ""} className={INPUT}>
                           <option value="">No branch</option>
                           {branches.map((b) => (
                             <option key={b.id} value={b.id}>
                               {b.name}
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </label>
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>People per shift</span>
@@ -154,7 +155,7 @@ export default function MySeriesSection({
                       {taskOptions && (
                         <label className="flex flex-col gap-1">
                           <span className={LABEL}>Organised by the task (optional)</span>
-                          <select name="sourceTaskId" defaultValue={s.sourceTaskId ?? ""} className={INPUT}>
+                          <SelectField name="sourceTaskId" defaultValue={s.sourceTaskId ?? ""} className={INPUT}>
                             <option value="">No task</option>
                             {organiser && !taskOptions.some((t) => t.id === organiser.taskId) && (
                               <option value={organiser.taskId}>{organiser.title}</option>
@@ -164,7 +165,7 @@ export default function MySeriesSection({
                                 {t.title}
                               </option>
                             ))}
-                          </select>
+                          </SelectField>
                           <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
                             Whoever holds the task can run these shifts too.
                           </span>
@@ -193,13 +194,13 @@ export default function MySeriesSection({
                       <input type="hidden" name="seriesId" value={s.id} />
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>Move to</span>
-                        <select name="cycleId" defaultValue="" className={INPUT}>
+                        <SelectField name="cycleId" defaultValue="" className={INPUT}>
                           {replacementOptions.map((o) => (
                             <option key={o.cycleId ?? "standing"} value={o.cycleId ?? ""}>
                               {o.label}
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </label>
                       <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Moving…">
                         Move series

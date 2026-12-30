@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { branch } from "@/db/schema";
 import ChipTypeahead from "@/components/ui/ChipTypeahead";
 import SelectField from "@/components/ui/SelectField";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
+import { CheckField, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { LINKABLE_PERMISSION_MODULE_KEYS, listBranchPermissionLinks } from "@/lib/branch-permission-modules";
 import { listSetupPresets, SETUP_BROWSE_DAYS, SETUP_ENDORSEMENT_THRESHOLD } from "@/lib/founding-setup";
@@ -96,14 +96,8 @@ export default async function SetupWhoHoldsPage({ searchParams }: { searchParams
                     </label>
                     <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">{p.description}</p>
                     <div className="flex flex-col gap-1.5 pl-6">
-                      <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                        <input type="checkbox" name="endorsed" value={p.key} defaultChecked={p.defaultEndorsed} />
-                        Chosen by endorsement
-                      </label>
-                      <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                        <input type="checkbox" name="confirmation" value={p.key} />
-                        Holders confirm every so often that they are continuing
-                      </label>
+                      <CheckField name="endorsed" value={p.key} defaultChecked={p.defaultEndorsed} label="Chosen by endorsement" />
+                      <CheckField name="confirmation" value={p.key} label="Holders confirm every so often that they are continuing" />
                     </div>
                   </fieldset>
                 </li>

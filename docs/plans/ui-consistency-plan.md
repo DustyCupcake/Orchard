@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30**, F and G started (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30**, **F and G built 2026-12-30** apart from shift dates (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -344,5 +344,26 @@ added in `<details>` in `MySeriesSection`.
 
 The budget still has its own success flags.
 
-**Left in F:** the per-entity editors in settings (questions, tiers, lanes, form builder, event types). Shift
-dates became dialogs, with date and time pickers, when tasks started organising shifts.
+## F, last part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| Questions, axes, purposes, forms: an editor inside every card | `/settings/questions`, `/trait-axes`, `/consent-purposes`, `/forms`: `new` and `[id]` screens (a purpose has no edit) |
+| Lanes edited inside the Recruitment tab | `/settings/lanes`, the whole set at once |
+| Tiers and branches as cards | `/settings/tiers/new`, `/settings/branches/[id]`; rename and add are dialogs |
+| Event types as cards | Dialogs on `/manage-events/types` |
+
+Settings that are one of a kind (`SettingsGroup`) stay on their tab. The branch-links cards do too: each is only a set of
+ticks.
+
+Shift dates came last: adding dates and editing one shift became dialogs, with date and time pickers, when tasks
+started organising shifts. That finishes F.
+
+## G, as built (2026-12-30)
+
+- The survey for G found forms in `<details>` that F had not listed, mostly on the task page and its edit screen. They are
+  screens or dialogs now.
+- `window.confirm` and `prompt`, plain dropdowns with a saved value, tables, status colours and fixed inline styles are
+  all on the shared pieces.
+- `tests/ui-rules.test.ts` holds the rules that can be read off the source. Its exceptions: the
+  site plan's drawing, month grids, two forms laid out as a matrix, and the cards on the settings page.

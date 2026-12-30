@@ -3,6 +3,7 @@ import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, SELECT, Tag } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import {
   adoptIdeaAction,
   declineIdeaAction,
@@ -183,7 +184,7 @@ function AdoptDialog({ idea, meals, by }: { idea: Idea; meals: MealWithDishes[];
           <input type="hidden" name="tab" value="suggestions" />
           <label className="flex flex-col gap-1">
             <span className={LABEL}>Which meal?</span>
-            <select name="mealId" required className={SELECT} defaultValue="">
+            <SelectField name="mealId" required className={SELECT}>
               <option value="" disabled>
                 Choose a meal…
               </option>
@@ -192,7 +193,7 @@ function AdoptDialog({ idea, meals, by }: { idea: Idea; meals: MealWithDishes[];
                   {m.label} — {m.date}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
           <TextField label="Dish name" name="name" defaultValue={idea.title} required />
           <TextField label="Serves" name="serves" type="number" min={1} defaultValue={idea.serves ? String(idea.serves) : ""} />

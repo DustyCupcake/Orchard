@@ -4,7 +4,8 @@ import { startTransition, useActionState } from "react";
 import DateModeField from "@/components/DateModeField";
 import { Field, FormActions } from "@/components/ui/Form";
 import { Banner, BUTTON_PRIMARY, INPUT } from "@/components/ui/kit";
-import type { SettingsFormState } from "../../participation/actions";
+import SelectField from "@/components/ui/SelectField";
+import type { ScreenFormState } from "../../participation/actions";
 
 type Boundary = { type: string | null; date: string | null };
 
@@ -18,7 +19,7 @@ export default function PhaseForm({
   cancelHref,
   submitLabel,
 }: {
-  action: (prev: SettingsFormState, formData: FormData) => Promise<SettingsFormState>;
+  action: (prev: ScreenFormState, formData: FormData) => Promise<ScreenFormState>;
   hidden: Record<string, string>;
   phase?: { start: Boundary; end: Boundary; highlightModuleKey: string | null };
   modules: { key: string; label: string }[];
@@ -76,14 +77,14 @@ export default function PhaseForm({
           optional
           hint="Pinned in the menu for everyone coming, while this phase is current."
         >
-          <select name="highlightModuleKey" defaultValue={phase.highlightModuleKey ?? ""} className={INPUT}>
+          <SelectField name="highlightModuleKey" defaultValue={phase.highlightModuleKey ?? ""} className={INPUT}>
             <option value="">None</option>
             {modules.map((m) => (
               <option key={m.key} value={m.key}>
                 {m.label}
               </option>
             ))}
-          </select>
+          </SelectField>
         </Field>
       )}
 

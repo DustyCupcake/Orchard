@@ -4,7 +4,7 @@ import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
 import { branch, member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
-import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { proposePollAction } from "./actions";
 import SelectField from "@/components/ui/SelectField";
 import { requestTime } from "@/lib/request-time";
@@ -80,9 +80,7 @@ export default async function NewSchedulingPollPage({
           </label>
           <div className="mt-1 flex flex-col gap-0.5 pl-6">
             {members.map((m) => (
-              <label key={m.id} className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                <input type="checkbox" name="requiredParticipantIds" value={m.id} /> {m.name}
-              </label>
+              <CheckField key={m.id} name="requiredParticipantIds" value={m.id} label={m.name} />
             ))}
           </div>
         </fieldset>
@@ -105,27 +103,27 @@ export default async function NewSchedulingPollPage({
           <div className="flex flex-col gap-2">
             <label className="flex items-center justify-between gap-2 text-[length:var(--text-body)] text-[var(--text)]">
               Open agenda
-              <select name="hasAgenda" defaultValue="" className={INPUT}>
+              <SelectField name="hasAgenda" className={INPUT}>
                 <option value="">Inherit default</option>
                 <option value="on">On</option>
                 <option value="off">Off</option>
-              </select>
+              </SelectField>
             </label>
             <label className="flex items-center justify-between gap-2 text-[length:var(--text-body)] text-[var(--text)]">
               Expected summary
-              <select name="needsSummary" defaultValue="" className={INPUT}>
+              <SelectField name="needsSummary" className={INPUT}>
                 <option value="">Inherit default</option>
                 <option value="on">On</option>
                 <option value="off">Off</option>
-              </select>
+              </SelectField>
             </label>
             <label className="flex items-center justify-between gap-2 text-[length:var(--text-body)] text-[var(--text)]">
               Require read-confirmation
-              <select name="requireRead" defaultValue="" className={INPUT}>
+              <SelectField name="requireRead" className={INPUT}>
                 <option value="">Inherit default</option>
                 <option value="on">On</option>
                 <option value="off">Off</option>
-              </select>
+              </SelectField>
             </label>
           </div>
         </fieldset>

@@ -1,5 +1,5 @@
 import FieldPreview, { toPreviewShape } from "@/components/FieldPreview";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, Tag, type Tone } from "./ui/kit";
+import { CheckField, BUTTON_PRIMARY, BUTTON_SECONDARY, Tag, type Tone } from "./ui/kit";
 import type { FieldShape, ResponseType } from "@/lib/field-shape";
 import SelectField from "@/components/ui/SelectField";
 
@@ -205,16 +205,18 @@ export default function ProfileQuestionForm({
            coarser of the two decisions — it decides whether the answer
            exists for anyone else at all, where the share boxes only decide
            which of the configured audiences sees it. */
-        <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-          <input type="checkbox" name={`consent_${gatingPurpose.key}`} className="mt-0.5" />
-          <span>
+        <CheckField
+          name={`consent_${gatingPurpose.key}`}
+          label={
+            <span>
             I agree to this being recorded for &ldquo;{gatingPurpose.label}&rdquo;
             <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">
               {gatingPurpose.noticeText} You can withdraw this at any time from your profile, and the
               answer stops being shown to anyone else straight away.
             </span>
           </span>
-        </label>
+          }
+        />
       )}
 
       {restricted && <AudienceConsent access={access} sharedByDefault={sharedByDefault} />}
@@ -291,16 +293,12 @@ function AudienceConsent({
         <>
           <span className="text-[length:var(--text-body)] text-[var(--text)]">Share my answer with</span>
           {access.audiences.map((a) => (
-            <label key={a.ruleId} className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input
-                type="checkbox"
-                name="shareRuleIds"
-                value={a.ruleId}
-                defaultChecked={sharedByDefault.includes(a.ruleId)}
-                className="mt-0.5"
-              />
-              <span>{a.label}</span>
-            </label>
+            <CheckField
+              key={a.ruleId} name="shareRuleIds" value={a.ruleId} defaultChecked={sharedByDefault.includes(a.ruleId)}
+              label={
+                <span>{a.label}</span>
+              }
+            />
           ))}
         </>
       )}

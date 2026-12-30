@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { Field, FormActions } from "@/components/ui/Form";
+import SelectField from "@/components/ui/SelectField";
 import { Banner, BUTTON_PRIMARY, INPUT } from "@/components/ui/kit";
 import { createShiftSeriesAction } from "../actions";
 import ShiftDatesFields from "../ShiftDatesFields";
@@ -65,14 +66,14 @@ export default function SeriesForm({
         <textarea name="description" rows={3} className={INPUT} />
       </Field>
       <Field id="branchId" label="Branch" optional>
-        <select name="branchId" defaultValue={organisingTask?.branchId ?? ""} className={INPUT}>
+        <SelectField name="branchId" defaultValue={organisingTask?.branchId ?? ""} className={INPUT}>
           <option value="">No branch</option>
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>
           ))}
-        </select>
+        </SelectField>
       </Field>
       <Field id="tags" label="Tags" optional hint="Separated by commas. People can filter the shifts by them.">
         <input type="text" name="tags" placeholder="cooking, tidying, groceries" className={INPUT} />

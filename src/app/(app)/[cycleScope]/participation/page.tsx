@@ -190,8 +190,7 @@ async function EventIndex({ viewing, allCycles }: { viewing: Member; allCycles: 
               <Link
                 key={c.id}
                 href={`/${c.id}/participation`}
-                className="flex flex-wrap items-baseline gap-x-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[length:var(--text-body)] transition-colors hover:border-[var(--accent-1)]"
-                style={{ opacity: 0.75 }}
+                className="flex flex-wrap items-baseline gap-x-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[length:var(--text-body)] transition-colors opacity-75 hover:border-[var(--accent-1)]"
               >
                 <span className="font-medium text-[var(--text)]">{c.name}</span>
                 <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">

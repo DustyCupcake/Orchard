@@ -67,6 +67,7 @@ import {
 import { createQuestion, createQuestionInput } from "@/lib/input-rounds";
 import { applyTaskGrantSelection } from "@/lib/grant-attach";
 import { AppError } from "@/lib/errors";
+import type { ScreenFormState } from "@/components/ui/ScreenForm";
 
 function redirectWithError(taskId: string, err: unknown, returnTo?: string | null): never {
   const base = returnTo ?? `/tasks/${taskId}`;
@@ -76,6 +77,14 @@ function redirectWithError(taskId: string, err: unknown, returnTo?: string | nul
   if (err instanceof AppError) {
     redirect(`${base}?error=${encodeURIComponent(err.message)}`);
   }
+  throw err;
+}
+
+// What this task's own form screens get back on a refusal, so that what was
+// typed stays put (ScreenForm).
+function formState(err: unknown): ScreenFormState {
+  if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+  if (err instanceof AppError) return { error: err.message };
   throw err;
 }
 
@@ -236,10 +245,9 @@ function milestoneDateFromForm(formData: FormData): MilestoneDateInput | undefin
   };
 }
 
-export async function addMilestoneAction(formData: FormData) {
+export async function addMilestoneAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
-  const returnTo = validReturnTo(taskId, formData);
 
   try {
     const date = milestoneDateFromForm(formData);
@@ -250,17 +258,16 @@ export async function addMilestoneAction(formData: FormData) {
       isDeadline: formData.get("isDeadline") === "on",
     });
   } catch (err) {
-    redirectWithError(taskId, err, returnTo);
+    return formState(err);
   }
 
   revalidatePath(`/tasks/${taskId}`);
-  if (returnTo) revalidatePath(returnTo);
+  redirect(`/tasks/${taskId}/edit?notice=milestone_added#milestones`);
 }
 
-export async function updateMilestoneAction(formData: FormData) {
+export async function updateMilestoneAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
-  const returnTo = validReturnTo(taskId, formData);
   const milestoneId = String(formData.get("milestoneId"));
 
   try {
@@ -274,11 +281,11 @@ export async function updateMilestoneAction(formData: FormData) {
       isDeadline: formData.get("isDeadline") === "on",
     });
   } catch (err) {
-    redirectWithError(taskId, err, returnTo);
+    return formState(err);
   }
 
   revalidatePath(`/tasks/${taskId}`);
-  if (returnTo) revalidatePath(returnTo);
+  redirect(`/tasks/${taskId}/edit?notice=updated#milestones`);
 }
 
 // Also how a holder rejects a still-pending proposal — see
@@ -330,7 +337,7 @@ export async function setMilestoneDoneAction(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
-export async function splitSubtaskAction(formData: FormData) {
+export async function splitSubtaskAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
 
@@ -356,7 +363,7 @@ export async function splitSubtaskAction(formData: FormData) {
     });
     created = await splitSubtask(actor, taskId, input);
   } catch (err) {
-    redirectWithError(taskId, err);
+    return formState(err);
   }
 
   revalidatePath(`/tasks/${taskId}`);
@@ -708,7 +715,7 @@ export async function resolvePingAction(formData: FormData) {
   revalidatePath(`/tasks/${taskId}`);
 }
 
-export async function createQuestionAction(formData: FormData) {
+export async function createQuestionAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
 
@@ -723,7 +730,7 @@ export async function createQuestionAction(formData: FormData) {
       text: String(formData.get("text") ?? ""),
       responseType,
       options: options.length > 0 ? options : undefined,
-      // The composer on the task page is a plain one-line form, so it
+      // The question screen is a plain form, so it
       // carries only the long/written flag; the rest default off and are
       // editable through the richer surfaces.
       multiline: formData.get("multiline") === "on",
@@ -732,10 +739,11 @@ export async function createQuestionAction(formData: FormData) {
     });
     await createQuestion(actor, taskId, input);
   } catch (err) {
-    redirectWithError(taskId, err);
+    return formState(err);
   }
 
   revalidatePath(`/tasks/${taskId}`);
+  redirect(`/tasks/${taskId}?notice=question_queued`);
 }
 
 // Shared by add/update — builds the one value key a given type actually
@@ -868,21 +876,20 @@ export async function removeDependencyAction(formData: FormData) {
 // comes from this task's own placement (task.cycleId), so adding a module
 // means exactly "this task now also grants this module" (any other task
 // granting it keeps doing so) and "remove" simply drops this task's row.
-export async function updateTaskPermissionGrantsAction(formData: FormData) {
+export async function updateTaskPermissionGrantsAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const taskId = String(formData.get("taskId"));
-  const returnTo = validReturnTo(taskId, formData);
   const selectedModuleKeys = new Set(formData.getAll("moduleKeys").map(String));
 
   try {
     await applyTaskGrantSelection(actor, taskId, selectedModuleKeys);
   } catch (err) {
-    redirectWithError(taskId, err, returnTo);
+    return formState(err);
   }
 
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/settings");
-  if (returnTo) revalidatePath(returnTo);
+  redirect(`/tasks/${taskId}/edit?notice=updated#permissions`);
 }
 
 export async function escalateTaskAction(formData: FormData) {

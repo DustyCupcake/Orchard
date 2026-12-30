@@ -39,14 +39,7 @@ export default async function CycleScopeLayout({
     <>
       {scope.kind === "single" && scope.cycle.closedAt && (
         <div
-          style={{
-            background: "#fff3cd",
-            borderBottom: "1px solid #ffe69c",
-            padding: "0.6rem 1rem",
-            textAlign: "center",
-            fontSize: "0.85rem",
-            color: "#664d03",
-          }}
+          className="border-b border-[var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2.5 text-center text-[length:var(--text-body)] text-[var(--warning)]"
         >
           This event is closed — read-only. Closed {clock.date(scope.cycle.closedAt)}.
         </div>

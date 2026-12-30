@@ -20,7 +20,6 @@ import { isCuratorFor } from "@/lib/curation";
 import { getCommunity, isAdmin, listBranches } from "@/lib/settings";
 import { resolveGrantAttach } from "@/lib/grant-attach";
 import {
-  listGrantsWithTaskInfo,
   listModuleKeysGrantedByTask,
   PERMISSION_MODULE_KEYS,
   taskCarriesSensitiveGrant,
@@ -30,23 +29,26 @@ import {
 import { getCycle, listCycles } from "@/lib/cycles";
 import PageHeader from "@/components/ui/PageHeader";
 import EffortFields from "@/components/EffortFields";
-import MilestoneDateFields from "@/components/tasks/MilestoneDateFields";
-import PermissionGrantFields from "@/components/tasks/PermissionGrantFields";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_GHOST, INPUT, Tag } from "@/components/ui/kit";
+import { CheckField, BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_GHOST, INPUT, Tag } from "@/components/ui/kit";
 import {
   addDependencyAction,
-  addMilestoneAction,
   addRequirementAction,
   deleteMilestoneAction,
   deleteRequirementAction,
   removeDependencyAction,
-  updateMilestoneAction,
   updateRequirementAction,
   updateTaskAction,
   updateTaskConfirmationAction,
-  updateTaskPermissionGrantsAction,
 } from "../actions";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import FlashBanner from "@/components/ui/FlashBanner";
+import { Field } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import { NewRequirementFields, RequirementValueField } from "./RequirementFields";
 import Page from "@/components/ui/Page";
+import SelectField from "@/components/ui/SelectField";
 import { NotFoundError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -69,7 +71,7 @@ export default async function TaskEditPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const { real, viewing } = await getViewingContext();
   if (!real || !viewing) {
@@ -79,7 +81,7 @@ export default async function TaskEditPage({
   const clock = await getViewerClock();
 
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
 
   let taskRow: Awaited<ReturnType<typeof getTask>>;
   try {
@@ -123,22 +125,15 @@ export default async function TaskEditPage({
     (t) => !dependencies.some((d) => d.dependsOnTaskId === t.id),
   );
 
-  // "Permissions granted by this task" reads/writes the exact same
-  // PermissionGrant rows the settings panel's Access & permissions tab does.
   // Who may attach or remove which module is per module and per task
-  // (resolveGrantAttach, plan §2.2): the field shows to anyone who can change
-  // at least one module here, and the rest render disabled with the reason.
-  // The server re-checks every module regardless (updateTaskPermissionGrantsAction).
+  // (resolveGrantAttach, plan §2.2): the section shows to anyone who can
+  // change at least one module here. Changing them is its own screen.
   const grantDecisions = await resolveGrantAttach(viewing, {
     communityId: taskRow.communityId,
     branchId: taskRow.branchId,
     cycleId: taskRow.cycleId,
   });
   const canGrantPermissions = [...grantDecisions.values()].some((d) => d.allowed);
-  const disabledReasonByModule: Partial<Record<PermissionModuleKey, string>> = {};
-  for (const [moduleKey, d] of grantDecisions) {
-    if (!d.allowed) disabledReasonByModule[moduleKey] = d.reason;
-  }
   // Structure (placement, criticality, requirements, dependencies) is a
   // curation act (docs/plans/permissions-overhaul-plan.md §2.1); the server
   // refuses it for anyone else, so this only decides what the page offers.
@@ -155,24 +150,9 @@ export default async function TaskEditPage({
     event: taskCycle?.name ?? "No event (unscoped)",
     phase: cyclePhases.find((p) => p.id === taskRow.phaseId)?.name ?? "No phase",
   };
-  const [communityGrants, grantedByThisTask] = canGrantPermissions
-    ? await Promise.all([
-        listGrantsWithTaskInfo(taskRow.communityId),
-        listModuleKeysGrantedByTask(taskRow.communityId, taskRow.id),
-      ])
-    : [[], new Set<PermissionModuleKey>()];
-  // Plain heads-up under a module another task in this task's own scope
-  // (taskRow.cycleId — the one scope read) already grants: adding it here
-  // does not move it, both tasks will hold it (plan §2.3).
-  const alsoGrantedBy: Partial<Record<PermissionModuleKey, string[]>> = {};
-  for (const g of communityGrants) {
-    if (g.taskId === taskRow.id || g.cycleId !== taskRow.cycleId) continue;
-    (alsoGrantedBy[g.moduleKey] ??= []).push(g.title);
-  }
-  const noteByModule: Partial<Record<PermissionModuleKey, string>> = {};
-  for (const [moduleKey, titles] of Object.entries(alsoGrantedBy) as [PermissionModuleKey, string[]][]) {
-    noteByModule[moduleKey] = `Already granted by ${titles.map((t) => `\u201c${t}\u201d`).join(", ")}; both tasks will hold it.`;
-  }
+  const grantedByThisTask = canGrantPermissions
+    ? await listModuleKeysGrantedByTask(taskRow.communityId, taskRow.id)
+    : new Set<PermissionModuleKey>();
 
   const taskPath = `/tasks/${taskRow.id}`;
   const editPath = `${taskPath}/edit`;
@@ -200,7 +180,9 @@ export default async function TaskEditPage({
           </>
         }
       />
-      {error && <div className="mt-4"><Banner tone="danger">{error}</Banner></div>}
+      <div className="mt-4 empty:hidden">
+        <FlashBanner error={error} notice={notice} />
+      </div>
 
       {/* Details — the core fields. updateTaskAction redirects back to
           the read page on success. */}
@@ -249,37 +231,37 @@ export default async function TaskEditPage({
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
             <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Branch</span>
-            <select name="branchId" defaultValue={taskRow.branchId} key={taskRow.branchId} className={INPUT}>
+            <SelectField name="branchId" defaultValue={taskRow.branchId} className={INPUT}>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
           {communityRow.cyclesEnabled && (
             <label className="flex flex-col gap-1">
               <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Event</span>
-              <select name="cycleId" defaultValue={taskRow.cycleId ?? ""} key={taskRow.cycleId ?? ""} className={INPUT}>
+              <SelectField name="cycleId" defaultValue={taskRow.cycleId ?? ""} className={INPUT}>
                 <option value="">No event (unscoped)</option>
                 {allCycles.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </label>
           )}
           <label className="flex flex-col gap-1">
             <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Phase</span>
-            <select name="phaseId" defaultValue={taskRow.phaseId ?? ""} key={taskRow.phaseId ?? ""} className={INPUT}>
+            <SelectField name="phaseId" defaultValue={taskRow.phaseId ?? ""} className={INPUT}>
               <option value="">No phase</option>
               {cyclePhases.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
         </div>
         )}
@@ -302,9 +284,7 @@ export default async function TaskEditPage({
             <input type="number" name="capacity" min={1} defaultValue={taskRow.capacity ?? ""} className={`${INPUT} w-24`} />
           </label>
           {canCurate && (
-            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="critical" defaultChecked={taskRow.critical} /> Critical
-            </label>
+            <CheckField name="critical" defaultChecked={taskRow.critical} label="Critical" />
           )}
         </div>
 
@@ -331,10 +311,7 @@ export default async function TaskEditPage({
           <form action={updateTaskConfirmationAction} className="mt-3 flex flex-wrap items-end gap-4">
             <input type="hidden" name="taskId" value={taskRow.id} />
             <input type="hidden" name="returnTo" value={editPath} />
-            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="confirmationRequired" defaultChecked={taskRow.confirmationRequired} />
-              Holders confirm they are continuing
-            </label>
+            <CheckField name="confirmationRequired" defaultChecked={taskRow.confirmationRequired} label="Holders confirm they are continuing" />
             <label className="flex flex-col gap-1">
               <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">
                 Every how many months (blank = the community&rsquo;s {communityRow.defaultConfirmationPeriodMonths})
@@ -375,44 +352,17 @@ export default async function TaskEditPage({
               <li key={r.id} className="flex flex-wrap items-center gap-3 text-[length:var(--text-body)] text-[var(--text)]">
                 <span>{describeRequirement(r, tierNames)}</span>
                 {canCurate && (
-                <details>
-                  <summary className="cursor-pointer text-[length:var(--text-meta)] text-[var(--accent-1)]">Edit</summary>
-                  <form action={updateRequirementAction} className="mt-2 flex flex-wrap items-center gap-2">
+                <Modal trigger="Edit" triggerClassName={BUTTON_GHOST} title="Edit requirement">
+                  <form action={updateRequirementAction} className="flex flex-col gap-4">
+                    <CloseDialogWhenDone />
                     <input type="hidden" name="taskId" value={taskRow.id} />
                     <input type="hidden" name="returnTo" value={editPath} />
                     <input type="hidden" name="requirementId" value={r.id} />
                     <input type="hidden" name="requirementType" value={r.type} />
-                    {r.type === "tier" && (
-                      <select name="requirementTierId" defaultValue={value.tierId ?? ""} key={value.tierId ?? ""} className={INPUT}>
-                        <option value="">Tier…</option>
-                        {tierOptions.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {r.type === "language" && (
-                      <input type="text" name="requirementLanguage" defaultValue={value.language ?? ""} className={INPUT} />
-                    )}
-                    {r.type === "completed_task" && (
-                      <select name="requirementCompletedTaskId" defaultValue={value.taskId ?? ""} key={value.taskId ?? ""} className={INPUT}>
-                        <option value="">Task…</option>
-                        {communityTasks.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.title}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {r.type === "custom" && (
-                      <input type="text" name="requirementFlag" defaultValue={value.flag ?? ""} className={INPUT} />
-                    )}
-                    <button type="submit" className={BUTTON_SECONDARY}>
-                      Update
-                    </button>
+                    <RequirementValueField idPrefix={r.id} type={r.type} value={value} tiers={tierOptions} tasks={communityTasks} />
+                    <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Save changes</SubmitButton>
                   </form>
-                </details>
+                </Modal>
                 )}
                 {canCurate && (
                 <form action={deleteRequirementAction}>
@@ -430,62 +380,17 @@ export default async function TaskEditPage({
         </ul>
 
         {canCurate && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Add a requirement</summary>
-          <form action={addRequirementAction} className="mt-2 flex max-w-[420px] flex-col gap-2">
-            <input type="hidden" name="taskId" value={taskRow.id} />
-            <input type="hidden" name="returnTo" value={editPath} />
-            <div className="flex flex-wrap items-center gap-2">
-              <select name="requirementType" required defaultValue="" className={INPUT}>
-                <option value="" disabled>
-                  Type…
-                </option>
-                <option value="tier">Tier</option>
-                <option value="language">Language</option>
-                <option value="completed_task">Completed a specific task</option>
-                <option value="custom">Custom flag</option>
-              </select>
-              <select name="requirementMode" defaultValue="individual_gate" className={INPUT}>
-                <option value="individual_gate">Individual gate</option>
-                <option value="group_coverage">Group coverage</option>
-                <option value="soft_priority">Soft priority</option>
-              </select>
-            </div>
-            <label className="flex items-center gap-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              <select name="requirementTierId" defaultValue="" className={INPUT}>
-                <option value="">Tier…</option>
-                {tierOptions.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-              (if type = tier)
-            </label>
-            <label className="flex items-center gap-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              <input type="text" name="requirementLanguage" placeholder="language" className={INPUT} />
-              (if type = language)
-            </label>
-            <label className="flex items-center gap-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              <select name="requirementCompletedTaskId" defaultValue="" className={INPUT}>
-                <option value="">Task…</option>
-                {communityTasks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-              </select>
-              (if type = completed task)
-            </label>
-            <label className="flex items-center gap-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              <input type="text" name="requirementFlag" placeholder="custom flag" className={INPUT} />
-              (if type = custom)
-            </label>
-            <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-              Add
-            </button>
-          </form>
-        </details>
+        <div className="mt-3">
+          <Modal trigger="Add a requirement" triggerClassName={BUTTON_SECONDARY} title="Add a requirement">
+            <form action={addRequirementAction} className="flex flex-col gap-4">
+              <CloseDialogWhenDone />
+              <input type="hidden" name="taskId" value={taskRow.id} />
+              <input type="hidden" name="returnTo" value={editPath} />
+              <NewRequirementFields tiers={tierOptions} tasks={communityTasks} />
+              <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Add requirement</SubmitButton>
+            </form>
+          </Modal>
+        </div>
         )}
       </section>
 
@@ -514,27 +419,29 @@ export default async function TaskEditPage({
         </ul>
 
         {canCurate && dependencyOptions.length > 0 && (
-          <details className="mt-2">
-            <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Add dependencies</summary>
-            <form action={addDependencyAction} className="mt-2 flex max-w-[420px] flex-col gap-2">
-              <input type="hidden" name="taskId" value={taskRow.id} />
-              <input type="hidden" name="returnTo" value={editPath} />
-              <select name="dependsOnTaskIds" multiple className={`${INPUT} h-32`}>
-                {dependencyOptions.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                Add
-              </button>
-            </form>
-          </details>
+          <div className="mt-3">
+            <Modal trigger="Add dependencies" triggerClassName={BUTTON_SECONDARY} title="Add dependencies">
+              <form action={addDependencyAction} className="flex flex-col gap-4">
+                <CloseDialogWhenDone />
+                <input type="hidden" name="taskId" value={taskRow.id} />
+                <input type="hidden" name="returnTo" value={editPath} />
+                <Field id="dependencies" label="Tasks that have to be done first" hint="Hold Ctrl or Cmd to pick more than one.">
+                  <select name="dependsOnTaskIds" multiple required className={`${INPUT} h-48`}>
+                    {dependencyOptions.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Add</SubmitButton>
+              </form>
+            </Modal>
+          </div>
         )}
       </section>
 
-      <section className="mt-8">
+      <section id="milestones" className="mt-8 scroll-mt-24">
         <SectionHeading>Milestones</SectionHeading>
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
           Anyone&rsquo;s addition lands pending until a current holder confirms it on the task page (an
@@ -556,81 +463,39 @@ export default async function TaskEditPage({
               </div>
 
               {viewerHolds && (
-              <details className="mt-2">
-                <summary className="cursor-pointer text-[length:var(--text-meta)] text-[var(--accent-1)]">Edit</summary>
-                <form action={updateMilestoneAction} className="mt-2 flex flex-col gap-2">
-                  <input type="hidden" name="taskId" value={taskRow.id} />
-                  <input type="hidden" name="returnTo" value={editPath} />
-                  <input type="hidden" name="milestoneId" value={m.id} />
-                  <input type="text" name="label" required defaultValue={m.label} className={INPUT} />
-                  <MilestoneDateFields
-                    milestone={m}
-                    phases={cyclePhases}
-                    cycleStartDate={taskCycle?.startDate ?? null}
-                    cycleEndDate={taskCycle?.endDate ?? null}
-                    taskPhaseId={taskRow.phaseId}
-                  />
-                  <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                    <input type="checkbox" name="isDeadline" defaultChecked={m.isDeadline} />
-                    This is the deadline
-                  </label>
-                  <div className="flex gap-2">
-                    <button type="submit" className={BUTTON_PRIMARY}>
-                      Save
-                    </button>
-                  </div>
-                </form>
-              </details>
-              )}
-              {viewerHolds && (
-              <form action={deleteMilestoneAction} className="mt-2">
-                <input type="hidden" name="taskId" value={taskRow.id} />
-                <input type="hidden" name="returnTo" value={editPath} />
-                <input type="hidden" name="milestoneId" value={m.id} />
-                <button type="submit" className={BUTTON_SECONDARY}>
-                  Remove
-                </button>
-              </form>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Link href={`${editPath}/milestones/${m.id}`} className={BUTTON_SECONDARY}>
+                    Edit
+                  </Link>
+                  <ConfirmDialog
+                    trigger="Remove"
+                    triggerClassName={BUTTON_SECONDARY}
+                    title={`Remove ${m.label}?`}
+                    confirmLabel="Remove milestone"
+                    action={deleteMilestoneAction}
+                    fields={{ taskId: taskRow.id, returnTo: editPath, milestoneId: m.id }}
+                  >
+                    It goes from the task and from the calendar. This can&rsquo;t be undone.
+                  </ConfirmDialog>
+                </div>
               )}
             </div>
           ))}
         </div>
 
-        <details className="mt-4">
-          <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--accent-1)] hover:underline">
-            Add milestone
-          </summary>
-          <form action={addMilestoneAction} className="mt-2 flex max-w-[420px] flex-col gap-2">
-            <input type="hidden" name="taskId" value={taskRow.id} />
-            <input type="hidden" name="returnTo" value={editPath} />
-            <input type="text" name="label" required placeholder="Label (e.g. Deposit due)" className={INPUT} />
-            <MilestoneDateFields
-              phases={cyclePhases}
-              cycleStartDate={taskCycle?.startDate ?? null}
-              cycleEndDate={taskCycle?.endDate ?? null}
-              taskPhaseId={taskRow.phaseId}
-            />
-            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="isDeadline" />
-              This is the deadline
-            </label>
-            <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-              Add
-            </button>
-          </form>
-        </details>
+        <Link href={`${editPath}/milestones/new`} className={`${BUTTON_SECONDARY} mt-3 inline-block`}>
+          Add a milestone
+        </Link>
       </section>
 
       {canGrantPermissions && (
-        <section className="mt-8">
+        <section id="permissions" className="mt-8 scroll-mt-24">
           <SectionHeading>Permissions granted by this task</SectionHeading>
           <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
             A grant&rsquo;s scope comes from this task&rsquo;s own placement. You can add and remove the
             permissions your role covers; any other the task already grants shows as a locked chip, with why.
             Settings &rarr; Access &amp; permissions lists who holds each one.
           </p>
-          {/* The list below is collapsed, so say what is currently granted
-              up here, including what you cannot change. */}
           <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">
             <span className="text-[var(--text-muted)]">Grants:</span>{" "}
             {grantedByThisTask.size === 0
@@ -639,25 +504,9 @@ export default async function TaskEditPage({
                   .map((k) => PERMISSION_MODULE_LABELS[k])
                   .join(", ")}
           </p>
-          <details className="mt-2">
-            <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">
-              Edit permissions
-            </summary>
-            <form action={updateTaskPermissionGrantsAction} className="mt-3 flex flex-col gap-3">
-              <input type="hidden" name="taskId" value={taskRow.id} />
-              <input type="hidden" name="returnTo" value={editPath} />
-              <PermissionGrantFields
-                name="moduleKeys"
-                grantedModuleKeys={grantedByThisTask}
-                noteByModule={noteByModule}
-                cycle={{ id: taskRow.cycleId, name: taskCycle?.name ?? null }}
-                disabledReasonByModule={disabledReasonByModule}
-              />
-              <button type="submit" className={`${BUTTON_SECONDARY} w-fit`}>
-                Save
-              </button>
-            </form>
-          </details>
+          <Link href={`${editPath}/permissions`} className={`${BUTTON_SECONDARY} mt-3 inline-block`}>
+            Edit permissions
+          </Link>
         </section>
       )}
     </Page>

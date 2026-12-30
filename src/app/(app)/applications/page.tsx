@@ -37,7 +37,7 @@ import { Field } from "@/components/ui/Form";
 import Section from "@/components/ui/Section";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag, type Tone } from "@/components/ui/kit";
+import { BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag, type Tone, STATUS_TONE } from "@/components/ui/kit";
 import { getViewerClock } from "@/lib/view-clock";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
@@ -55,8 +55,8 @@ const RECOMMENDATION_LABEL: Record<string, string> = {
   decline: "Decline",
 };
 
-const OUTCOME_TONE: Record<string, Tone> = { proceed: "success", wider_discussion: "warning", decline: "danger" };
-const RESOLUTION_TONE: Record<string, Tone> = { accepted: "success", declined: "danger" };
+const OUTCOME_TONE: Record<string, Tone> = { proceed: STATUS_TONE.settled, wider_discussion: STATUS_TONE.waiting, decline: STATUS_TONE.rejected };
+const RESOLUTION_TONE: Record<string, Tone> = { accepted: STATUS_TONE.settled, declined: STATUS_TONE.rejected };
 
 const OUTCOME_LABEL: Record<string, string> = {
   proceed: "Proceed",
