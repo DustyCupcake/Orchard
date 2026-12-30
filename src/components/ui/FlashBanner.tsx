@@ -16,6 +16,8 @@ import { Banner } from "./kit";
 export const NOTICE_COPY: Record<string, string> = {
   saved: "Saved.",
   created: "Created.",
+  milestone_added: "Milestone added.",
+  question_queued: "Question added. It goes out with the next Input round.",
   updated: "Changes saved.",
   deleted: "Deleted.",
   archived: "Archived.",

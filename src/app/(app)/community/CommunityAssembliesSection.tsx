@@ -2,7 +2,8 @@ import Link from "next/link";
 import { assemblyTemplateTitle, listOpenAssemblies } from "@/lib/assemblies";
 import type { member as memberTable } from "@/db/schema";
 import { relativeTime } from "@/components/assemblies/time";
-import { CARD, Tag, type Tone } from "@/components/ui/kit";
+import { CARD, Tag } from "@/components/ui/kit";
+import { ASSEMBLY_PHASE_TONE } from "@/lib/status-tones";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -14,11 +15,6 @@ const PHASE_LABEL: Record<string, string> = {
   agenda: "Agenda building",
   notice: "Notice — voting not open yet",
   voting: "Voting open",
-};
-const PHASE_TONE: Record<string, Tone> = {
-  agenda: "neutral",
-  notice: "neutral",
-  voting: "warning",
 };
 
 function nextBoundary(
@@ -93,7 +89,7 @@ export default async function CommunityAssembliesSection({ viewing }: { viewing:
                 >
                   {a.title}
                 </Link>
-                <Tag tone={PHASE_TONE[a.phase]}>{PHASE_LABEL[a.phase] ?? a.phase}</Tag>
+                <Tag tone={ASSEMBLY_PHASE_TONE[a.phase]}>{PHASE_LABEL[a.phase] ?? a.phase}</Tag>
                 {templateTitle && <Tag tone="accent2">Prepared agenda</Tag>}
                 {a.needsMyAnswer && <Tag tone="warning">Waiting on you</Tag>}
               </div>

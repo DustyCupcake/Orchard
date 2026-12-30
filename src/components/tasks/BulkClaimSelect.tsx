@@ -14,6 +14,7 @@ import {
   exportSelectedTasksAsPackAction,
 } from "@/app/(app)/board/actions";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 
 type ExportableTask = {
   id: string;
@@ -329,14 +330,14 @@ function MovePanel({ selection }: { selection: TaskSelectionContextValue }) {
           <input type="hidden" name="returnTo" value={selection.returnTo} />
           <label className="flex flex-col gap-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
             Branch
-            <select name="branchId" defaultValue="" className={INPUT}>
+            <SelectField name="branchId" className={INPUT}>
               <option value="">Keep current branch</option>
               {selection.moveBranches.map((branch) => (
                 <option key={branch.id} value={branch.id}>
                   {branch.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
           <label className="flex flex-col gap-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
             Event

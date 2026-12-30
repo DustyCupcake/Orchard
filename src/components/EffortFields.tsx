@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { INPUT } from "./ui/kit";
+import SelectField from "@/components/ui/SelectField";
 
 // Shared by every form that sets a task's effort (ProposalCard.tsx's
 // activation form, /propose's own advanced section, tasks/[id]/page.tsx's
@@ -24,8 +25,7 @@ export default function EffortFields({
   const [effort, setEffort] = useState(defaultEffort);
   return (
     <>
-      <select
-        key={defaultEffort}
+      <SelectField
         name="effort"
         required
         defaultValue={defaultEffort}
@@ -35,14 +35,14 @@ export default function EffortFields({
         <option value="one_off">One-off</option>
         <option value="ongoing">Ongoing</option>
         <option value="owns_a_thing">Owns-a-thing</option>
-      </select>
+      </SelectField>
       {effort === "one_off" ? (
-        <select key={defaultDuration} name="duration" defaultValue={defaultDuration} className={INPUT}>
+        <SelectField name="duration" defaultValue={defaultDuration} className={INPUT}>
           <option value="under_hour">Under an hour</option>
           <option value="few_hours">A few hours</option>
           <option value="half_day">Half a day</option>
           <option value="multi_day">Multi-day</option>
-        </select>
+        </SelectField>
       ) : (
         <input
           type="number"

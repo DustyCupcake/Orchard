@@ -1,5 +1,5 @@
 import { createTraitAxisAction } from "../../actions";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 import { TextField } from "../../ui";
 import AxisFields from "../AxisFields";
@@ -10,7 +10,7 @@ export default async function NewTraitAxisPage() {
   const { authorized } = await loadSettingsScreen({ adminOnly: true });
   return (
     <SettingsScreen title="Add a trait axis" tab="profile-privacy" anchor="trait-axes" authorized={authorized}>
-      <SettingsForm
+      <ScreenForm
         action={createTraitAxisAction}
         submitLabel="Add trait axis"
         cancelHref={settingsHref("profile-privacy", "trait-axes")}
@@ -23,7 +23,7 @@ export default async function NewTraitAxisPage() {
           hint="A short name answers are stored under. It can't be changed later."
         />
         <AxisFields />
-      </SettingsForm>
+      </ScreenForm>
     </SettingsScreen>
   );
 }

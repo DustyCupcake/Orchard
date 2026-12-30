@@ -8,6 +8,22 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Finishing the shared look, with checks that keep it (UI consistency, G)
+
+Slice G, the last of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md) apart from shift dates. No migration, and no rule or permission changes.
+
+- **The last forms in `<details>`** are out of them. New screens under `/tasks/[id]`: `questions/new`, `subtasks/new`, `edit/milestones/new`, `edit/milestones/[milestoneId]` and `edit/permissions`. Dialogs: park (board and task), signal, questions, nominate, waive, raise a concern, a task's requirements and dependencies, who finds out about an objection, marking a page as a duplicate, and work style in Getting started.
+- **The browser's own `confirm` and `prompt`** are gone: replacing a dish from the recipe box, and deleting, reverting and saving shapes on a site plan. Cancelling a revert used to revert anyway, and a zone that could not be deleted said nothing; both are fixed.
+- **`DataTable`** (`src/components/ui/DataTable.tsx`) is the one table for data; eight pages use it.
+- **`STATUS_TONE`** in `kit.tsx` maps what a status means to its colour, and every page's own map now names a meaning. Maps shown on more than one page are in `src/lib/status-tones.ts`. The two invite lists disagreed; both now show open as active, used as settled, and expired or revoked as closed.
+- **`SelectField` and `CheckField`** replace plain dropdowns with a saved value and most plain tick-boxes. `SettingsForm` became `ScreenForm` in `src/components/ui`.
+- **`tests/ui-rules.test.ts`** reads the source for the old patterns and fails on them, with each exception listed and explained.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host. Seven of the nine new checks fail on the code before this change; the other two guard what earlier slices finished.
+- In a browser on a seeded database: every task screen and dialog above except waive, with a refused milestone keeping what was typed and another member refused the holder-only screens; the site plan, duplicate and work-style dialogs; the budget tables; the task screens, board and budget at 375px.
+- Not opened: waiving a requirement, replacing a dish from the box, and the objection dialog.
+
 ## Settings editors have their own screens (UI consistency, last part of F)
 
 The last part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), apart from shift dates. No migration, and no permission changes.

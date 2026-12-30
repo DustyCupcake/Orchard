@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState, type ComponentProps, type ReactNode } from "react";
 import { Composer } from "@/components/Composer";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 import { sendMessageAction, testMessageAction, type ComposeResult } from "../actions";
 
 // The composer screen's form (docs/plans/community-voice-plan.md §5.1). The audience
@@ -58,9 +58,10 @@ export default function MessageForm({ scope, audience, composer, repliesGoTo, se
 
       <Composer idPrefix={`msg-${scope}`} {...composer} />
 
-      <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-        <input type="checkbox" name="repliesToWriter" className="mt-1" />
-        <span>
+      <CheckField
+        name="repliesToWriter"
+        label={
+          <span>
           Replies come to me
           <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">
             {repliesGoTo
@@ -68,7 +69,8 @@ export default function MessageForm({ scope, audience, composer, repliesGoTo, se
               : "Otherwise the email can't be replied to: the community has no reply address."}
           </span>
         </span>
-      </label>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" name="intent" value="send" disabled={sending || testing} className={BUTTON_PRIMARY}>

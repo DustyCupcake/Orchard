@@ -22,7 +22,7 @@ import {
 import AudiencePickers from "../../AudiencePickers";
 import ProfileQuestionEditor from "../../ProfileQuestionEditor";
 import { EmergencyToggle, IndicatorToggle } from "../../QuestionToggles";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { audienceLine, ruleRoute } from "../../question-audience";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 import { TextField } from "../../ui";
@@ -70,7 +70,7 @@ export default async function EditQuestionPage({
       error={error}
       notice={notice}
     >
-      <SettingsForm
+      <ScreenForm
         action={updateProfileQuestionAction}
         submitLabel="Save question"
         cancelHref={settingsHref("profile-privacy", "profile-questions")}
@@ -128,7 +128,7 @@ export default async function EditQuestionPage({
           <IndicatorToggle question={q} />
           {q.sensitive && <EmergencyToggle question={q} />}
         </Fieldset>
-      </SettingsForm>
+      </ScreenForm>
 
       {q.sensitive && (
         <Section title="Who can read this" description={audienceLine(q, rules, maps)}>

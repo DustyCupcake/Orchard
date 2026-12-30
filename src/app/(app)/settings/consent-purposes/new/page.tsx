@@ -1,6 +1,6 @@
 import { listProfileQuestions } from "@/lib/profile-questions";
 import { createConsentPurposeAction } from "../../actions";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 import { SelectField, TextAreaField, TextField, ToggleField } from "../../ui";
 
@@ -17,7 +17,7 @@ export default async function NewConsentPurposePage() {
       anchor="consent-purposes"
       authorized={authorized}
     >
-      <SettingsForm
+      <ScreenForm
         action={createConsentPurposeAction}
         submitLabel="Add purpose"
         cancelHref={settingsHref("profile-privacy", "consent-purposes")}
@@ -36,7 +36,7 @@ export default async function NewConsentPurposePage() {
           name="requiresExplicit"
           hint="Required when gating a question: a member can't be assumed to have agreed to it."
         />
-      </SettingsForm>
+      </ScreenForm>
     </SettingsScreen>
   );
 }

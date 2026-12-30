@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import type { EntryImportRow, ImportChoices, ImportPreview, LineImportRow } from "@/lib/budget";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
 import { formatMoney } from "@/lib/money";
 import { importAction, previewImportAction } from "./actions";
 
@@ -154,28 +155,27 @@ export default function ImportForm({ budgetCycleId, cycleScope }: { budgetCycleI
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--border)]">
-        <table className="w-full border-collapse text-left text-[length:var(--text-meta)]">
+      <DataTable label="Rows to import" boxed>
           <thead className="bg-[var(--surface-sunken,var(--surface))] text-[var(--text-muted)]">
             {preview.kind === "entries" ? (
               <tr>
-                <th className="p-2">Import</th>
-                <th className="p-2">Row</th>
-                <th className="p-2">Date</th>
-                <th className="p-2">What</th>
-                <th className="p-2 text-right">Amount</th>
-                <th className="p-2">Paid by</th>
-                <th className="p-2">Line</th>
-                <th className="p-2">Notes</th>
+                <Th>Import</Th>
+                <Th>Row</Th>
+                <Th>Date</Th>
+                <Th>What</Th>
+                <Th numeric>Amount</Th>
+                <Th>Paid by</Th>
+                <Th>Line</Th>
+                <Th>Notes</Th>
               </tr>
             ) : (
               <tr>
-                <th className="p-2">Import</th>
-                <th className="p-2">Row</th>
-                <th className="p-2">Section</th>
-                <th className="p-2">Line</th>
-                <th className="p-2 text-right">Estimate</th>
-                <th className="p-2">Notes</th>
+                <Th>Import</Th>
+                <Th>Row</Th>
+                <Th>Section</Th>
+                <Th>Line</Th>
+                <Th numeric>Estimate</Th>
+                <Th>Notes</Th>
               </tr>
             )}
           </thead>
@@ -186,8 +186,7 @@ export default function ImportForm({ budgetCycleId, cycleScope }: { budgetCycleI
                 ))
               : preview.rows.map((r) => <LineRowView key={r.row} r={r} pending={pending} choose={choose} />)}
           </tbody>
-        </table>
-      </div>
+        </DataTable>
     </div>
   );
 }
@@ -245,12 +244,12 @@ function EntryRowView({
   const tone = r.problems.length > 0 ? "bg-[var(--danger-soft)]" : r.warnings.length > 0 ? "bg-[var(--warning-soft)]" : "";
   return (
     <tr className={`border-t border-[var(--border)] align-top ${tone}`}>
-      <td className="p-2">
+      <Td>
         <Include r={r} pending={pending} choose={choose} />
-      </td>
-      <td className="p-2 text-[var(--text-muted)]">{r.row}</td>
-      <td className="whitespace-nowrap p-2">{r.occurredOn ?? "—"}</td>
-      <td className="p-2">
+      </Td>
+      <Td className="text-[var(--text-muted)]">{r.row}</Td>
+      <Td className="whitespace-nowrap">{r.occurredOn ?? "—"}</Td>
+      <Td>
         <div className="text-[var(--text)]">{r.description || "—"}</div>
         <div className="flex flex-wrap gap-1 pt-0.5">
           {r.kind && r.kind !== "expense" && <Tag tone="accent">{KIND_LABEL[r.kind]}</Tag>}
@@ -258,12 +257,12 @@ function EntryRowView({
           {r.asContribution && <Tag>Counts as contribution</Tag>}
           {r.paidBack && <Tag tone="success">Paid back</Tag>}
         </div>
-      </td>
-      <td className="whitespace-nowrap p-2 text-right tabular-nums">{r.amount !== null ? formatMoney(r.amount) : "—"}</td>
-      <td className="p-2">
+      </Td>
+      <Td numeric className="whitespace-nowrap">{r.amount !== null ? formatMoney(r.amount) : "—"}</Td>
+      <Td>
         {r.payer.kind === "member" ? r.payer.name : r.payer.kind === "pot" ? "Event account" : r.payerText || "—"}
-      </td>
-      <td className="p-2">
+      </Td>
+      <Td>
         {direction ? (
           <select
             aria-label={`Line for row ${r.row}`}
@@ -284,10 +283,10 @@ function EntryRowView({
         )}
         {r.category && <div className="pt-0.5 text-[var(--text-muted)]">Sheet: {r.category}</div>}
         {r.lineMatch === "guessed" && <div className="text-[var(--text-muted)]">Guessed</div>}
-      </td>
-      <td className="p-2">
+      </Td>
+      <Td>
         <Notes r={r} />
-      </td>
+      </Td>
     </tr>
   );
 }
@@ -304,21 +303,21 @@ function LineRowView({
   const tone = r.problems.length > 0 ? "bg-[var(--danger-soft)]" : r.warnings.length > 0 ? "bg-[var(--warning-soft)]" : "";
   return (
     <tr className={`border-t border-[var(--border)] align-top ${tone}`}>
-      <td className="p-2">
+      <Td>
         <Include r={r} pending={pending} choose={choose} />
-      </td>
-      <td className="p-2 text-[var(--text-muted)]">{r.row}</td>
-      <td className="p-2">
+      </Td>
+      <Td className="text-[var(--text-muted)]">{r.row}</Td>
+      <Td>
         {r.section || "—"} {!r.sectionId && r.section && <Tag tone="accent">New section</Tag>}
-      </td>
-      <td className="p-2">
+      </Td>
+      <Td>
         {r.label || "—"}
         {r.note && <div className="text-[var(--text-muted)]">{r.note}</div>}
-      </td>
-      <td className="whitespace-nowrap p-2 text-right tabular-nums">{r.amount !== null ? formatMoney(r.amount) : "—"}</td>
-      <td className="p-2">
+      </Td>
+      <Td numeric className="whitespace-nowrap">{r.amount !== null ? formatMoney(r.amount) : "—"}</Td>
+      <Td>
         <Notes r={r} />
-      </td>
+      </Td>
     </tr>
   );
 }

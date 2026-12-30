@@ -47,7 +47,7 @@ import { markSignInSetUp, retrySignInSetup } from "@/lib/sign-in/provision";
 import { removeEmptyMember } from "@/lib/sign-in/remove-member";
 import { linkSignInToMember, turnAwaySignIn } from "@/lib/sign-in/unmatched";
 import type { AdmissionLaneRule } from "@/lib/recruitment/lane-rules";
-import type { SettingsFormState } from "./SettingsForm";
+import type { ScreenFormState } from "@/components/ui/ScreenForm";
 import { checkboxGroup, checkboxOf, defined, number, optionalText, text } from "./form-values";
 import { KITCHEN_SIGNALS } from "@/db/schema";
 import {
@@ -111,8 +111,8 @@ function triState(value: FormDataEntryValue | null): boolean | null | undefined 
 // every action already belongs to exactly one tab statically. Event
 // types moved to /manage-events/types, so those three call sites pass that as
 // the destination and no tab (the page has none).
-// What the settings edit screens get back on a refusal, so that what was typed stays put (./SettingsForm).
-function formState(err: unknown): SettingsFormState {
+// What the settings edit screens get back on a refusal, so that what was typed stays put (ScreenForm).
+function formState(err: unknown): ScreenFormState {
   if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
   if (err instanceof AppError) return { error: err.message };
   throw err;
@@ -625,7 +625,7 @@ const laneInput = z.object({
   openInCommunity: z.boolean(),
 });
 
-export async function saveAdmissionLanesAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function saveAdmissionLanesAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   try {
     await requireAdmins(actor);
@@ -789,7 +789,7 @@ export async function createBranchAction(formData: FormData) {
   revalidatePath("/settings");
 }
 
-export async function updateBranchAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function updateBranchAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const branchId = String(formData.get("branchId"));
 
@@ -869,7 +869,7 @@ function criterionConfigFromForm(formData: FormData): Record<string, unknown> | 
   return { cycleTypeId, minCount: minCountRaw ? Number(minCountRaw) : undefined };
 }
 
-export async function createTierAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function createTierAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -991,7 +991,7 @@ function parseOptionLabels(raw: string): string[] {
     .filter(Boolean);
 }
 
-export async function createTraitAxisAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function createTraitAxisAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -1014,7 +1014,7 @@ export async function createTraitAxisAction(_prev: SettingsFormState, formData: 
   redirect("/settings?tab=profile-privacy&notice=created");
 }
 
-export async function updateTraitAxisAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function updateTraitAxisAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const axisId = String(formData.get("axisId"));
 
@@ -1095,7 +1095,7 @@ function readAudienceFields(formData: FormData) {
   };
 }
 
-export async function createProfileQuestionAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function createProfileQuestionAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   try {
     await requireAdmins(actor);
@@ -1150,7 +1150,7 @@ export async function createProfileQuestionAction(_prev: SettingsFormState, form
   redirect("/settings?tab=profile-privacy&notice=created");
 }
 
-export async function updateProfileQuestionAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function updateProfileQuestionAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const questionId = String(formData.get("questionId"));
 
@@ -1205,7 +1205,7 @@ export async function updateProfileQuestionAction(_prev: SettingsFormState, form
   redirect("/settings?tab=profile-privacy&notice=updated");
 }
 
-export async function seedDefaultProfileQuestionsAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function seedDefaultProfileQuestionsAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -1343,7 +1343,7 @@ export async function deleteSensitiveFieldAccessRuleAction(formData: FormData) {
   revalidatePath("/settings", "layout");
 }
 
-export async function createFormAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function createFormAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -1367,7 +1367,7 @@ export async function createFormAction(_prev: SettingsFormState, formData: FormD
 // New in Phase 58 — Form.fields (and title/description) are now
 // editable post-creation through the same field-builder the create
 // form uses, not just archivable. See src/lib/forms.ts's updateForm.
-export async function updateFormAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function updateFormAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const formId = String(formData.get("formId"));
 
@@ -1419,7 +1419,7 @@ export async function unarchiveFormAction(formData: FormData) {
   redirect("/settings?tab=forms&notice=unarchived");
 }
 
-export async function createConsentPurposeAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function createConsentPurposeAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {

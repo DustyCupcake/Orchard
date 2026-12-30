@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CARD, INPUT, LABEL } from "@/components/ui/kit";
+import { CheckField, CARD, INPUT, LABEL } from "@/components/ui/kit";
 import { Field } from "@/components/ui/Form";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
@@ -227,14 +227,8 @@ function AudienceFields({
           </Field>
           <fieldset className="flex flex-wrap gap-4">
             <legend className={`${LABEL} mb-1`}>Who on the roster</legend>
-            <label className="flex items-center gap-1.5 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="segments" value="coming" defaultChecked />
-              Coming
-            </label>
-            <label className="flex items-center gap-1.5 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="segments" value="maybe" defaultChecked />
-              Maybe
-            </label>
+            <CheckField name="segments" value="coming" defaultChecked label="Coming" />
+            <CheckField name="segments" value="maybe" defaultChecked label="Maybe" />
           </fieldset>
         </>
       );

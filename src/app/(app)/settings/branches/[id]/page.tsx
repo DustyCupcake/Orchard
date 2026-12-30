@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { listBranches } from "@/lib/settings";
 import { updateBranchAction } from "../../actions";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 import { SelectField, TextAreaField, TextField } from "../../ui";
 
@@ -21,7 +21,7 @@ export default async function EditBranchPage({ params }: { params: Promise<{ id:
   if (!branch) notFound();
   return (
     <SettingsScreen title={branch.name} description="A branch of the community." tab="general" anchor="branches" authorized={authorized}>
-      <SettingsForm
+      <ScreenForm
         action={updateBranchAction}
         submitLabel="Save branch"
         cancelHref={settingsHref("general", "branches")}
@@ -48,7 +48,7 @@ export default async function EditBranchPage({ params }: { params: Promise<{ id:
           defaultValue={callSetting(branch.defaultCallRequireRead)}
           options={CALL_OPTIONS}
         />
-      </SettingsForm>
+      </ScreenForm>
     </SettingsScreen>
   );
 }

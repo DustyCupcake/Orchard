@@ -6,6 +6,7 @@ import type { profileQuestion as profileQuestionTable } from "@/db/schema";
 import { KITCHEN_SIGNALS, type KitchenSignal } from "@/db/schema";
 import { kitchenSignalBlocker } from "@/lib/profile-questions/questions";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, SELECT, Tag } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import { SettingsPanel } from "./ui";
 import { addKitchenStarterQuestionAction, setKitchenSignalAction } from "./actions";
 import { answerShapeLabel, kitchenPanelSummary } from "./kitchen-copy";
@@ -124,7 +125,7 @@ export default function KitchenQuestionsPanel({ questions }: { questions: Questi
                       <CloseDialogWhenDone />
                       <input type="hidden" name="signal" value={signal} />
                       <Field id={`kitchen-${signal}`} label="Question">
-                        <select name="questionId" className={SELECT} defaultValue="" required>
+                        <SelectField name="questionId" className={SELECT} required>
                           <option value="" disabled>
                             Choose…
                           </option>
@@ -133,7 +134,7 @@ export default function KitchenQuestionsPanel({ questions }: { questions: Questi
                               {q.label}
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </Field>
                       <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Use this one</SubmitButton>
                     </form>

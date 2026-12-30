@@ -6,7 +6,7 @@ import SegmentedControl from "@/components/ui/SegmentedControl";
 import { FormActions } from "@/components/ui/Form";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
 import FieldShapeEditor from "./FieldShapeEditor";
-import type { SettingsFormState } from "./SettingsForm";
+import type { ScreenFormState } from "@/components/ui/ScreenForm";
 import LinkCombobox, { type LinkOption } from "./LinkCombobox";
 import {
   PERSON_FIELDS,
@@ -79,7 +79,7 @@ export default function FormBuilder({
   cancelHref,
   readOnly,
 }: {
-  action: (prev: SettingsFormState, formData: FormData) => Promise<SettingsFormState>;
+  action: (prev: ScreenFormState, formData: FormData) => Promise<ScreenFormState>;
   formId?: string;
   initialTitle: string;
   initialDescription: string;
@@ -194,7 +194,7 @@ export default function FormBuilder({
     audience === "public" ? (["isNameField", "isEmailField"] as const).filter((t) => !fields.some((f) => f[t])) : [];
 
   return (
-    // Submitted by hand, as in SettingsForm, so a refusal keeps what was typed.
+    // Submitted by hand, as in ScreenForm, so a refusal keeps what was typed.
     <form
       className="flex flex-wrap items-start gap-6"
       onSubmit={(event) => {

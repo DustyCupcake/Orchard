@@ -6,6 +6,7 @@ import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import PlainSelect from "@/components/ui/SelectField";
 import { COMMUNITY_ICON_ACCEPT } from "@/lib/settings/community-icon";
 import SignInAccounts from "../SignInAccounts";
 import {
@@ -296,8 +297,7 @@ export default function GeneralTab({
             {pendingBranches.map((b) => (
               <div
                 key={b.id}
-                className="rounded-[var(--radius-md)] p-3"
-                style={{ background: "var(--warning-soft)", border: "1px solid var(--warning-border)" }}
+                className="rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3"
               >
                 <div className="flex items-center gap-2">
                   <span className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{b.name}</span>
@@ -317,7 +317,7 @@ export default function GeneralTab({
                     <input type="hidden" name="branchId" value={b.id} />
                     <label className="flex flex-col gap-1">
                       <span className={LABEL}>Or reassign its tasks to</span>
-                      <select name="reassignToBranchId" required defaultValue="" className={INPUT}>
+                      <PlainSelect name="reassignToBranchId" required className={INPUT}>
                         <option value="" disabled>
                           — pick a branch —
                         </option>
@@ -326,7 +326,7 @@ export default function GeneralTab({
                             {cb.name}
                           </option>
                         ))}
-                      </select>
+                      </PlainSelect>
                     </label>
                     <button type="submit" className={BUTTON_SECONDARY}>
                       Reject

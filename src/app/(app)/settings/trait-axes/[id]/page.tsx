@@ -4,7 +4,7 @@ import Section from "@/components/ui/Section";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { BUTTON_SECONDARY } from "@/components/ui/kit";
 import { archiveTraitAxisAction, unarchiveTraitAxisAction, updateTraitAxisAction } from "../../actions";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 import { TextField } from "../../ui";
 import AxisFields from "../AxisFields";
@@ -28,7 +28,7 @@ export default async function EditTraitAxisPage({ params }: { params: Promise<{ 
       anchor="trait-axes"
       authorized={authorized}
     >
-      <SettingsForm
+      <ScreenForm
         action={updateTraitAxisAction}
         submitLabel="Save axis"
         cancelHref={settingsHref("profile-privacy", "trait-axes")}
@@ -37,7 +37,7 @@ export default async function EditTraitAxisPage({ params }: { params: Promise<{ 
         <input type="hidden" name="axisId" value={axis.id} />
         <AxisFields axis={axis} />
         <TextField label="Order" name="sortOrder" type="number" defaultValue={axis.sortOrder} hint="Lower numbers come first." />
-      </SettingsForm>
+      </ScreenForm>
       {authorized && (
         <Section
           title={axis.archivedAt ? "Bring it back" : "Archive"}

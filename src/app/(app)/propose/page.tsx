@@ -10,10 +10,11 @@ import { listAllDistinctTags } from "@/lib/tags";
 import { COMMITMENT_PREFERENCE_AXIS_KEY, listTraitAxes } from "@/lib/trait-axes";
 import EffortFields from "@/components/EffortFields";
 import AxisScaleField from "@/components/AxisScaleField";
-import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { submitProposal } from "./actions";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import SelectField from "@/components/ui/SelectField";
 
 export const dynamic = "force-dynamic";
 
@@ -70,20 +71,18 @@ export default async function ProposePage({
           <textarea name="description" rows={4} className={INPUT} />
         </label>
 
-        <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-          <input type="checkbox" name="wantsToClaim" /> I&rsquo;d like to claim this myself
-        </label>
+        <CheckField name="wantsToClaim" label="I’d like to claim this myself" />
 
         <fieldset className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
           <legend className="px-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">I&rsquo;d suggest this person (optional)</legend>
-          <select name="suggestedMemberId" defaultValue="" className={`${INPUT} w-full`}>
+          <SelectField name="suggestedMemberId" className={`${INPUT} w-full`}>
             <option value="">— nobody in particular —</option>
             {communityMembers.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
             ))}
-          </select>
+          </SelectField>
           <input
             type="text"
             name="suggestedMemberNote"
@@ -98,24 +97,24 @@ export default async function ProposePage({
             Still just a suggestion — whoever reviews this can change any of it before activating.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <select name="branchId" defaultValue="" className={INPUT}>
+            <SelectField name="branchId" className={INPUT}>
               <option value="">Branch…</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
 
             {communityRow.cyclesEnabled && (
-              <select name="cycleId" defaultValue={defaultCycleId} className={INPUT}>
+              <SelectField name="cycleId" defaultValue={defaultCycleId} className={INPUT}>
                 <option value="">Community-level (no event)</option>
                 {cycles.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             )}
 
             <EffortFields />
@@ -148,9 +147,7 @@ export default async function ProposePage({
               Capacity:
               <input type="number" name="capacity" placeholder="1" min={1} className={`${INPUT} w-20`} />
             </label>
-            <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="critical" /> Critical
-            </label>
+            <CheckField name="critical" label="Critical" />
           </div>
 
           <label className="mt-2 flex flex-col gap-1">

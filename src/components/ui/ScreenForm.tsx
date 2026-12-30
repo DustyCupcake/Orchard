@@ -4,17 +4,17 @@ import { startTransition, useActionState, type ReactNode } from "react";
 import { FormActions } from "@/components/ui/Form";
 import { Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
 
-export type SettingsFormState = { error?: string };
+export type ScreenFormState = { error?: string };
 
-/** The form on a settings edit screen: a refusal shows above the buttons and leaves what was typed in place. */
-export default function SettingsForm({
+/** The form on a create or edit screen whose action answers with an error: a refusal shows above the buttons and leaves what was typed in place. */
+export default function ScreenForm({
   action,
   submitLabel,
   cancelHref,
   readOnly,
   children,
 }: {
-  action: (prev: SettingsFormState, formData: FormData) => Promise<SettingsFormState>;
+  action: (prev: ScreenFormState, formData: FormData) => Promise<ScreenFormState>;
   submitLabel: string;
   cancelHref: string;
   /** Someone who can read this but not change it gets no buttons. */

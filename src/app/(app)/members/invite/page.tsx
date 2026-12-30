@@ -17,7 +17,7 @@ import {
   memberInviteUrl,
   type MemberInviteStatus,
 } from "@/lib/member-invites";
-import { Banner, BUTTON_SECONDARY, Tag, type Tone } from "@/components/ui/kit";
+import { Banner, BUTTON_SECONDARY, Tag, type Tone, STATUS_TONE } from "@/components/ui/kit";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FlashBanner from "@/components/ui/FlashBanner";
 import Page from "@/components/ui/Page";
@@ -127,7 +127,7 @@ export default async function InviteExistingMembersPage({
                       <span className="text-[length:var(--text-body)] font-medium text-[var(--text)]">
                         {i.name ?? i.email}
                       </span>
-                      <Tag tone={STATUS_TONE[i.status]}>{STATUS_LABEL[i.status]}</Tag>
+                      <Tag tone={INVITE_TONE[i.status]}>{STATUS_LABEL[i.status]}</Tag>
                     </div>
                     {i.name && (
                       <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">{i.email}</p>
@@ -206,9 +206,9 @@ const STATUS_LABEL: Record<MemberInviteStatus, string> = {
   revoked: "Revoked",
 };
 
-const STATUS_TONE: Record<MemberInviteStatus, Tone> = {
-  pending: "accent",
-  redeemed: "success",
-  expired: "warning",
-  revoked: "neutral",
+const INVITE_TONE: Record<MemberInviteStatus, Tone> = {
+  pending: STATUS_TONE.active,
+  redeemed: STATUS_TONE.settled,
+  expired: STATUS_TONE.closed,
+  revoked: STATUS_TONE.closed,
 };

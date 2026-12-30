@@ -6,7 +6,7 @@ import { CheckField } from "@/components/ui/kit";
 import { createProfileQuestionAction } from "../../actions";
 import AudiencePickers from "../../AudiencePickers";
 import ProfileQuestionEditor from "../../ProfileQuestionEditor";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 import { SelectField, TextField } from "../../ui";
 
@@ -24,7 +24,7 @@ export default async function NewQuestionPage() {
       width="content"
       authorized={authorized}
     >
-      <SettingsForm
+      <ScreenForm
         action={createProfileQuestionAction}
         submitLabel="Add question"
         cancelHref={settingsHref("profile-privacy", "profile-questions")}
@@ -71,7 +71,7 @@ export default async function NewQuestionPage() {
             a public, once-ever question with a countable answer type can be one.
           </p>
         </Fieldset>
-      </SettingsForm>
+      </ScreenForm>
     </SettingsScreen>
   );
 }

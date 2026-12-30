@@ -31,7 +31,7 @@ import EventReviewSection from "./EventReviewSection";
 import { loadPaintGrid } from "./paint-grid";
 import OwnerAvailabilityGrid from "./OwnerAvailabilityGrid";
 import { InterestControls, InterestSummary } from "./InterestControls";
-import { isProposalEditable, STATUS_LABEL, STATUS_TONE } from "./status";
+import { isProposalEditable, STATUS_LABEL, PROPOSAL_TONE } from "./status";
 
 export const dynamic = "force-dynamic";
 
@@ -249,7 +249,7 @@ export default async function SchedulePage({
                 const confirmedSlot = p.confirmedSlot as EventSlot | null;
                 return (
                   <div key={p.id} className={CARD}>
-                    <Tag tone={STATUS_TONE[p.status]}>{STATUS_LABEL[p.status] ?? p.status}</Tag>
+                    <Tag tone={PROPOSAL_TONE[p.status]}>{STATUS_LABEL[p.status] ?? p.status}</Tag>
                     <p className="mt-1.5 text-[length:var(--text-body)] font-medium text-[var(--text)]">
                       {p.title} <span className="font-normal text-[var(--text-muted)]">— hosted by {p.host}</span>
                     </p>

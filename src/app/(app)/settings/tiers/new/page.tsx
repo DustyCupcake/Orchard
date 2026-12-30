@@ -1,6 +1,6 @@
 import { listCycleTypes } from "@/lib/settings";
 import { createTierAction } from "../../actions";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 import { SelectField, TextField } from "../../ui";
 
@@ -17,7 +17,7 @@ export default async function NewTierPage() {
       anchor="tiers"
       authorized={authorized}
     >
-      <SettingsForm action={createTierAction} submitLabel="Create tier" cancelHref={settingsHref("permissions", "tiers")}>
+      <ScreenForm action={createTierAction} submitLabel="Create tier" cancelHref={settingsHref("permissions", "tiers")}>
         <TextField label="Name" name="name" required />
         <SelectField
           label="How is it counted?"
@@ -35,7 +35,7 @@ export default async function NewTierPage() {
           hint="Only when it is counted from events."
         />
         <TextField label="How many of them" name="minCount" type="number" hint="Only when it is counted from events." />
-      </SettingsForm>
+      </ScreenForm>
     </SettingsScreen>
   );
 }

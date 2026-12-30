@@ -20,6 +20,7 @@ import {
   updateInterviewSettingsAction,
 } from "../actions";
 import DecisionPolicyEditor from "../DecisionPolicyEditor";
+import PlainSelect from "@/components/ui/SelectField";
 
 
 // The tab is ordered as the pipeline runs, and each window sits next to the
@@ -396,13 +397,13 @@ export default async function RecruitmentTab({
               <div key={i} className="flex flex-wrap items-center gap-2">
                 <input name="checkInLabel" defaultValue={c?.label ?? ""} placeholder="A name, like “Say hello”" aria-label="Check-in name" className={`${INPUT} w-56`} />
                 <input name="checkInDays" type="number" min={0} max={365} defaultValue={c?.days ?? ""} placeholder="days" aria-label="Days" className={`${INPUT} w-24`} />
-                <select name="checkInAnchor" defaultValue={c?.anchor ?? "after_joining"} aria-label="From" className={INPUT}>
+                <PlainSelect name="checkInAnchor" defaultValue={c?.anchor ?? "after_joining"} aria-label="From" className={INPUT}>
                   {CHECK_IN_ANCHORS.map((a) => (
                     <option key={a} value={a}>
                       {CHECK_IN_ANCHOR_LABEL[a]}
                     </option>
                   ))}
-                </select>
+                </PlainSelect>
               </div>
             ))}
           </div>

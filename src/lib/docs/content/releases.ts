@@ -30,6 +30,17 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-30",
+    title: "Tidier task pages, and tables and colours that match",
+    summary: "The last forms that unfolded inside a page now open on their own screen or in a pop-up.",
+    points: [
+      "Tasks: asking a question, splitting off a subtask, and adding or changing a milestone each have their own screen. Parking, nominating and raising a concern open a pop-up.",
+      "A status has the same colour everywhere: yellow is waiting on someone, green is settled, red is refused or late.",
+      "Site plan: cancelling a revert no longer reverts anyway, and a zone that can't be deleted says why.",
+    ],
+    source: "Finishing the shared look, with checks that keep it (UI consistency, G)",
+  },
+  {
+    date: "2026-12-30",
     title: "Community settings are easier to edit",
     summary: "Questions, forms, joining lanes, branches and tiers each open on their own screen instead of unfolding in a long page.",
     points: [

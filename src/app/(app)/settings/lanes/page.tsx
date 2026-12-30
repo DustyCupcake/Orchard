@@ -1,7 +1,7 @@
 import { laneRuleOf, listEventLaneSets, listLanes } from "@/lib/recruitment/admission-lanes";
 import { saveAdmissionLanesAction } from "../actions";
 import AdmissionLaneEditor from "../AdmissionLaneEditor";
-import SettingsForm from "../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../screen";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export default async function LanesPage() {
       width="content"
       authorized={authorized}
     >
-      <SettingsForm
+      <ScreenForm
         action={saveAdmissionLanesAction}
         submitLabel="Save lanes"
         cancelHref={settingsHref("recruitment", "admission-lanes")}
@@ -30,7 +30,7 @@ export default async function LanesPage() {
           initial={lanes.map(laneRuleOf)}
           eventSets={eventSets.map((e) => ({ id: e.id, label: e.name, laneIds: e.laneIds }))}
         />
-      </SettingsForm>
+      </ScreenForm>
     </SettingsScreen>
   );
 }

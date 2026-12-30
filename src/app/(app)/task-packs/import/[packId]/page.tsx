@@ -95,7 +95,7 @@ export default async function ImportTaskPackPage({
           <Fieldset legend="Each task">
             {declinedItems.map((item) => (
               <Field key={item.id} id={`item-branch-${item.id}`} label={item.title} hint={<>Was &ldquo;{item.branchNameHint}&rdquo;</>}>
-                <select name={`itemBranch__${item.id}`} defaultValue="" className={INPUT}>
+                <SelectField name={`itemBranch__${item.id}`} className={INPUT}>
                   <option value="" disabled>
                     Pick a branch
                   </option>
@@ -104,7 +104,7 @@ export default async function ImportTaskPackPage({
                       {b.name}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </Field>
             ))}
           </Fieldset>

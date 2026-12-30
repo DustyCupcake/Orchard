@@ -5,7 +5,7 @@ import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import ChipTypeahead from "@/components/ui/ChipTypeahead";
 import type { cycleType as cycleTypeTable, tier as tierTable } from "@/db/schema";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import { LINKABLE_PERMISSION_MODULE_KEYS } from "@/lib/branch-permission-modules";
 import {
   isSensitivePermissionModule,
@@ -322,10 +322,12 @@ function PermissionRow({
           <form action={setModuleOpenAction} className="flex flex-col gap-1.5">
             <input type="hidden" name="moduleKey" value={moduleKey} />
             <input type="hidden" name="tab" value="permissions" />
-            <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <input type="checkbox" name="open" defaultChecked={open} className="mt-0.5" />
-              <span>Everyone has this permission</span>
-            </label>
+            <CheckField
+              name="open" defaultChecked={open}
+              label={
+                <span>Everyone has this permission</span>
+              }
+            />
             {/* D13's blast radius, and now a confirm step rather than a
                 standing warning. `admin` and `support` are the two that
                 genuinely change what the whole community can do. */}

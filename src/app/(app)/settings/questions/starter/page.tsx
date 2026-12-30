@@ -3,7 +3,7 @@ import { PERMISSION_MODULE_KEYS, PERMISSION_MODULE_LABELS } from "@/lib/permissi
 import { listProfileQuestions } from "@/lib/profile-questions";
 import { listTiers } from "@/lib/settings";
 import { seedDefaultProfileQuestionsAction } from "../../actions";
-import SettingsForm from "../../SettingsForm";
+import ScreenForm from "@/components/ui/ScreenForm";
 import StarterQuestionPicker from "../../StarterQuestionPicker";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../../screen";
 
@@ -30,13 +30,13 @@ export default async function StarterQuestionsPage() {
       width="content"
       authorized={authorized}
     >
-      <SettingsForm action={seedDefaultProfileQuestionsAction} submitLabel="Add the selected questions" cancelHref={back}>
+      <ScreenForm action={seedDefaultProfileQuestionsAction} submitLabel="Add the selected questions" cancelHref={back}>
         <StarterQuestionPicker
           tiers={tiers.map((t) => ({ id: t.id, name: t.name }))}
           permissionModuleKeys={[...PERMISSION_MODULE_KEYS]}
           permissionModuleLabels={PERMISSION_MODULE_LABELS}
         />
-      </SettingsForm>
+      </ScreenForm>
     </SettingsScreen>
   );
 }
