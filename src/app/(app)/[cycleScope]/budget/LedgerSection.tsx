@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { AllocationOutlook, BudgetEntryView, BudgetMoney, CommunityLoans, ContributionSummary, Owed, SettlementState } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import Modal from "@/components/ui/Modal";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Field, FormActions } from "@/components/ui/Form";
@@ -360,77 +362,78 @@ export function EntryList({
                     Confirm
                   </SubmitButton>
                 </form>
-                <form action={rejectEntryAction} className="flex flex-wrap items-end gap-2">
-                  <input type="hidden" name="entryId" value={entry.id} />
-                  <input type="hidden" name="cycleScope" value={cycleScope} />
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Or reject — why? (optional)</span>
-                    <input type="text" name="note" className={`${INPUT} w-64`} />
-                  </label>
-                  <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Rejecting…">
-                    Reject
-                  </SubmitButton>
-                </form>
+                <Modal trigger="Reject" triggerClassName={BUTTON_SECONDARY} title="Reject this entry" description={`${signed(entry.amount)}, ${entry.description}. It won't count.`}>
+                  <form action={rejectEntryAction} className="flex flex-col gap-4">
+                    <CloseDialogWhenDone />
+                    <input type="hidden" name="entryId" value={entry.id} />
+                    <input type="hidden" name="cycleScope" value={cycleScope} />
+                    <Field id={`reject-${entry.id}`} label="Why?" optional>
+                      <input type="text" name="note" className={INPUT} />
+                    </Field>
+                    <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Rejecting…">
+                      Reject
+                    </SubmitButton>
+                  </form>
+                </Modal>
               </div>
             )}
 
             {canEdit && (
-              <details className="mt-2">
-                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Change it</summary>
-                <form action={editEntryAction} className="mt-2 flex flex-wrap items-end gap-2">
-                  <input type="hidden" name="entryId" value={entry.id} />
-                  <input type="hidden" name="cycleScope" value={cycleScope} />
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Amount</span>
-                    <input type="text" inputMode="decimal" name="amount" required defaultValue={moneyInputValue(Math.abs(entry.amount))} className={`${INPUT} w-28`} />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>What was it for?</span>
-                    <input type="text" name="description" required defaultValue={entry.description} className={`${INPUT} w-64`} />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Date</span>
-                    <input type="date" name="occurredOn" required defaultValue={entry.occurredOn} className={`${INPUT} w-fit`} />
-                  </label>
-                  {entry.kind === "expense" && (
-                    <label className="flex flex-col gap-1">
-                      <span className={LABEL}>Receipt</span>
-                      <SelectField name="receipt" defaultValue={entry.receipt ?? "have"} className={INPUT}>
-                        <option value="have">I have it</option>
-                        <option value="missing">It&rsquo;s missing</option>
-                      </SelectField>
-                    </label>
-                  )}
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Reference</span>
-                    <input type="text" name="receiptNote" defaultValue={entry.receiptNote ?? ""} className={`${INPUT} w-56`} />
-                  </label>
-                  <SubmitButton className={BUTTON_SECONDARY} pendingLabel="Saving…">
-                    Save
-                  </SubmitButton>
-                  <span className="basis-full text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    You can change it until the budget&rsquo;s owner decides; what it said before is kept.
-                  </span>
-                </form>
-              </details>
+              <div className="mt-2">
+                <Modal
+                  trigger="Change it"
+                  triggerClassName={BUTTON_SECONDARY}
+                  title="Change this entry"
+                  description="You can change it until the budget's owner decides. What it said before is kept."
+                >
+                  <form action={editEntryAction} className="flex flex-col gap-4">
+                    <CloseDialogWhenDone />
+                    <input type="hidden" name="entryId" value={entry.id} />
+                    <input type="hidden" name="cycleScope" value={cycleScope} />
+                    <Field id={`edit-amount-${entry.id}`} label="Amount">
+                      <input type="text" inputMode="decimal" name="amount" required defaultValue={moneyInputValue(Math.abs(entry.amount))} className={`${INPUT} w-32`} />
+                    </Field>
+                    <Field id={`edit-description-${entry.id}`} label="What was it for?">
+                      <input type="text" name="description" required defaultValue={entry.description} className={INPUT} />
+                    </Field>
+                    <Field id={`edit-date-${entry.id}`} label="Date">
+                      <input type="date" name="occurredOn" required defaultValue={entry.occurredOn} className={`${INPUT} w-fit`} />
+                    </Field>
+                    {entry.kind === "expense" && (
+                      <Field id={`edit-receipt-${entry.id}`} label="Receipt">
+                        <SelectField name="receipt" defaultValue={entry.receipt ?? "have"} className={INPUT}>
+                          <option value="have">I have it</option>
+                          <option value="missing">It&rsquo;s missing</option>
+                        </SelectField>
+                      </Field>
+                    )}
+                    <Field id={`edit-reference-${entry.id}`} label="Reference" optional>
+                      <input type="text" name="receiptNote" defaultValue={entry.receiptNote ?? ""} className={INPUT} />
+                    </Field>
+                    <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Saving…">
+                      Save
+                    </SubmitButton>
+                  </form>
+                </Modal>
+              </div>
             )}
 
             {canFlag && !entry.flaggedAt && (
-              <details className="mt-2">
-                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Flag it to look at again</summary>
-                <form action={flagEntryAction} className="mt-2 flex flex-wrap items-end gap-2">
-                  <input type="hidden" name="entryId" value={entry.id} />
-                  <input type="hidden" name="cycleScope" value={cycleScope} />
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>What needs looking at?</span>
-                    <input type="text" name="note" required className={`${INPUT} w-72`} />
-                  </label>
-                  <SubmitButton className={BUTTON_GHOST} pendingLabel="Flagging…">
-                    Flag it
-                  </SubmitButton>
-                  <span className="basis-full text-[length:var(--text-meta)] text-[var(--text-muted)]">It still counts. Correct it with a reversal if it&rsquo;s wrong.</span>
-                </form>
-              </details>
+              <div className="mt-2">
+                <Modal trigger="Flag it to look at again" triggerClassName={BUTTON_GHOST} title="Flag this entry" description="It still counts. Correct it with a reversal if it turns out to be wrong.">
+                  <form action={flagEntryAction} className="flex flex-col gap-4">
+                    <CloseDialogWhenDone />
+                    <input type="hidden" name="entryId" value={entry.id} />
+                    <input type="hidden" name="cycleScope" value={cycleScope} />
+                    <Field id={`flag-${entry.id}`} label="What needs looking at?">
+                      <input type="text" name="note" required className={INPUT} />
+                    </Field>
+                    <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Flagging…">
+                      Flag it
+                    </SubmitButton>
+                  </form>
+                </Modal>
+              </div>
             )}
             {canFlag && entry.flaggedAt && (
               <form action={flagEntryAction} className="mt-2">
@@ -444,23 +447,21 @@ export function EntryList({
             )}
 
             {canReverse && (
-              <details className="mt-2">
-                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Correct this entry</summary>
-                <form action={reverseEntryAction} className="mt-2 flex flex-wrap items-end gap-2">
-                  <input type="hidden" name="entryId" value={entry.id} />
-                  <input type="hidden" name="cycleScope" value={cycleScope} />
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>What is being corrected?</span>
-                    <input type="text" name="note" required className={`${INPUT} w-72`} />
-                  </label>
-                  <SubmitButton className={BUTTON_GHOST} pendingLabel="Reversing…">
-                    Reverse it
-                  </SubmitButton>
-                  <span className="basis-full text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    Entries are never edited or deleted: this adds an opposite entry that cancels it, and the original stays visible.
-                  </span>
-                </form>
-              </details>
+              <div className="mt-2">
+                <Modal trigger="Correct this entry" triggerClassName={BUTTON_GHOST} title="Correct this entry" description="Entries are never edited or deleted. This adds an opposite entry that cancels it, and the original stays visible.">
+                  <form action={reverseEntryAction} className="flex flex-col gap-4">
+                    <CloseDialogWhenDone />
+                    <input type="hidden" name="entryId" value={entry.id} />
+                    <input type="hidden" name="cycleScope" value={cycleScope} />
+                    <Field id={`reverse-${entry.id}`} label="What is being corrected?">
+                      <input type="text" name="note" required className={INPUT} />
+                    </Field>
+                    <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Reversing…">
+                      Reverse it
+                    </SubmitButton>
+                  </form>
+                </Modal>
+              </div>
             )}
           </li>
         );
