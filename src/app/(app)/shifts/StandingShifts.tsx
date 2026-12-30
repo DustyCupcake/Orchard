@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Tag } from "@/components/ui/kit";
 import {
   DEFAULT_FILTERS,
@@ -68,6 +69,15 @@ export default function StandingShifts({
                   {next.title}
                   {next.branchId && <span className="font-normal text-[var(--text-muted)]"> · {next.branchName}</span>}
                 </p>
+                {next.organiser && (
+                  <p className="mt-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                    Organised by{" "}
+                    <Link href={`/tasks/${next.organiser.taskId}`} className="text-[var(--accent-1)] hover:underline">
+                      {next.organiser.title}
+                    </Link>
+                    {next.organiser.holders && ` (${next.organiser.holders})`}
+                  </p>
+                )}
                 {pattern && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">{pattern}</p>}
                 {next.description && (
                   <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">{next.description}</p>

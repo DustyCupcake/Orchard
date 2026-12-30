@@ -332,4 +332,4 @@ component, the global tone map, and the grep-based checks, which can't pass unti
 added in `<details>` in `MySeriesSection`.
 
 **Left in F:** the per-entity editors in settings; budget proposal editing and approve/decline; lanes, phases and export
-on event settings; inviting people to a calendar entry; shift dates.
+on event settings; inviting people to a calendar entry.

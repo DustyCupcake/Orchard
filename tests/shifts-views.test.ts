@@ -51,6 +51,8 @@ function row(over: Partial<ShiftViewRow> & Pick<ShiftViewRow, "id" | "day">): Sh
     when: "",
     iAmSignedUp: false,
     signupsOpen: true,
+    started: false,
+    organiser: null,
     actions: null,
     ...over,
     startTime,
@@ -207,15 +209,15 @@ describe("groupShiftsByDay", () => {
 describe("availableOnly", () => {
   const free = row({ id: "f", day: "2027-03-06", capacity: 3, signups: 2 });
   const full = row({ id: "g", day: "2027-03-06", capacity: 3, signups: 3 });
-  it("starts on, with every other filter off", () => {
-    expect(DEFAULT_FILTERS).toEqual({ ...NO_FILTERS, availableOnly: true });
+  it("starts off, like every other filter", () => {
+    expect(DEFAULT_FILTERS).toEqual(NO_FILTERS);
   });
   it("keeps a shift with a free slot and hides a full one", () => {
-    expect(shiftMatchesFilters(free, DEFAULT_FILTERS)).toBe(true);
-    expect(shiftMatchesFilters(full, DEFAULT_FILTERS)).toBe(false);
+    expect(shiftMatchesFilters(free, { ...NO_FILTERS, availableOnly: true })).toBe(true);
+    expect(shiftMatchesFilters(full, { ...NO_FILTERS, availableOnly: true })).toBe(false);
   });
   it("keeps a full shift the viewer is signed up for, so they can withdraw", () => {
-    expect(shiftMatchesFilters({ ...full, iAmSignedUp: true }, DEFAULT_FILTERS)).toBe(true);
+    expect(shiftMatchesFilters({ ...full, iAmSignedUp: true }, { ...NO_FILTERS, availableOnly: true })).toBe(true);
   });
   it("shows full shifts when switched off", () => {
     expect(shiftMatchesFilters(full, NO_FILTERS)).toBe(true);

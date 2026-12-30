@@ -14,12 +14,9 @@ export const shiftSignupStatusEnum = pgEnum("shift_signup_status", [
 // Recurring, never-"done" work distinct from a Task's one-shot claim/
 // finish lifecycle — see docs/spec.md's "Shifts / rota" (a single
 // sentence; the real design resolution lives in docs/development-
-// plan.md's Phase 29). A series is its own standing thing, optionally
-// (not necessarily) rotated off an existing Task — see spec's
-// Coordination mechanics: "genuinely unloved tasks ... rotate it (it
-// becomes a recurring shift)" — one of three explicit options for a
-// task nobody wants, never a requirement for creating a series in the
-// first place.
+// plan.md's Phase 29). A series can be organised by a Task (sourceTaskId
+// below): "Set up cooking shifts" is a job somebody holds, and the cooking
+// shifts are what it looks after. The task stays a task.
 export const shiftSeries = pgTable("shift_series", {
   id: uuid("id").primaryKey().defaultRandom(),
   communityId: uuid("community_id")
@@ -41,16 +38,19 @@ export const shiftSeries = pgTable("shift_series", {
   // task.tags.
   tags: text("tags").array().notNull().default([]),
   // null = a pending proposal, hidden from the browse surface and not
-  // claimable until the cycle's shift_management holder confirms it
+  // claimable until the scope's shift_management holder confirms it
   // (§2.6/D11). Set at placement time: instantly during a collecting
   // window (open-to-anyone, the batch opens together), only via a
   // manager's confirm after the roster's one-way open act.
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  // The task that organises this series. Whoever holds it runs the series
+  // alongside the scope's shift manager (src/lib/shifts/organisers.ts). The
+  // name is from when a series could only be copied off a task.
   // Real FK, not the non-FK pointer pattern Community's own task
   // pointers need — shift.ts is a fresh schema file task.ts has no
   // reason to ever import back, same reasoning Phase 22's
   // SensitiveFieldAccessRule and the Budget module already relied on. Null
-  // = created directly, no originating task.
+  // = no organising task: the shift manager's alone.
   sourceTaskId: uuid("source_task_id").references(() => task.id),
   createdBy: uuid("created_by")
     .notNull()

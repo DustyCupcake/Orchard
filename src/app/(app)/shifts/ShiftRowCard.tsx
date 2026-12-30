@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Tag } from "@/components/ui/kit";
 import ShiftSlotVisual from "@/components/shifts/ShiftSlotVisual";
 import type { ShiftViewRow } from "@/lib/shifts/views";
@@ -27,7 +28,11 @@ export default function ShiftRowCard({
         {row.signups}/{row.capacity} signed up
         {row.iAmSignedUp && <Tag tone="success">You&rsquo;re signed up</Tag>}
         {row.signups >= row.capacity && !row.iAmSignedUp && row.capacity > 5 && <Tag tone="warning">full</Tag>}
-        {!row.signupsOpen && <Tag tone="neutral">not open yet</Tag>}
+        {row.started ? (
+          <Tag tone="neutral">on now</Tag>
+        ) : (
+          !row.signupsOpen && <Tag tone="neutral">not open yet</Tag>
+        )}
       </p>
       {row.signedUpNames.length > 0 && (
         <p className="mt-0.5 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -35,6 +40,16 @@ export default function ShiftRowCard({
         </p>
       )}
     </>
+  );
+
+  const organiser = row.organiser && (
+    <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+      Organised by{" "}
+      <Link href={`/tasks/${row.organiser.taskId}`} className="text-[var(--accent-1)] hover:underline">
+        {row.organiser.title}
+      </Link>
+      {row.organiser.holders && ` (${row.organiser.holders})`}
+    </p>
   );
 
   if (variant === "compact") {
@@ -61,6 +76,7 @@ export default function ShiftRowCard({
       {variant === "modal" && row.branchId && (
         <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">{row.branchName}</p>
       )}
+      {organiser}
       {row.description && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">{row.description}</p>}
       <div className="mt-1.5">{slots}</div>
       <div className="mt-2">{row.actions}</div>

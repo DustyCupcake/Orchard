@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { cycle, shiftOccurrence, shiftSeries, shiftSignup } from "@/db/schema";
@@ -6,6 +6,7 @@ import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, NotFoundError } from "../errors";
 import { getEventTimeZone } from "../cycles/time-zone";
 import { instantFromZoned, localInputFromInstant } from "../dates/timezone";
+import { computeShiftSlots, type GenerateShiftOccurrencesInput } from "./slots";
 import {
   getShiftSeries,
   isForeignKeyViolation,
@@ -17,67 +18,6 @@ import {
 type Member = typeof memberTable.$inferSelect;
 type ShiftSeriesRow = typeof shiftSeries.$inferSelect;
 type ShiftOccurrenceRow = typeof shiftOccurrence.$inferSelect;
-
-// Guards against an obvious fat-finger (e.g. an end year typed where an
-// end date was meant) rather than any real design limit — a coordinator
-// who genuinely needs more can just call this more than once.
-const MAX_OCCURRENCES_PER_CALL = 366;
-
-const weeklyPatternInput = z.object({
-  mode: z.literal("weekly"),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
-  daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/, "startTime must be HH:mm"),
-  durationMinutes: z.number().int().positive(),
-});
-
-const explicitSlotInput = z
-  .object({ startsAt: z.string().datetime(), endsAt: z.string().datetime() })
-  .refine((s) => new Date(s.endsAt) > new Date(s.startsAt), {
-    message: "endsAt must be after startsAt",
-    path: ["endsAt"],
-  });
-const explicitListInput = z.object({
-  mode: z.literal("explicit"),
-  slots: z.array(explicitSlotInput).min(1),
-});
-
-export const generateShiftOccurrencesInput = z.discriminatedUnion("mode", [
-  weeklyPatternInput,
-  explicitListInput,
-]);
-export type GenerateShiftOccurrencesInput = z.infer<typeof generateShiftOccurrencesInput>;
-
-// startTime is a wall-clock at the venue, so each date is resolved
-// against the event's zone rather than as UTC. That is what makes a weekly
-// 09:00 shift stay at 09:00 across a clock change: the instants are
-// computed per date, not by adding seven days to the first one. The dates
-// themselves are plain days, so the weekday is read off the date directly
-// and doesn't depend on any zone.
-function computeWeeklySlots(input: z.infer<typeof weeklyPatternInput>, timeZone: string) {
-  const daysSet = new Set(input.daysOfWeek);
-  const slots: { startsAt: Date; endsAt: Date }[] = [];
-
-  const cursor = new Date(`${input.startDate}T00:00:00.000Z`);
-  const end = new Date(`${input.endDate}T00:00:00.000Z`);
-  if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime())) {
-    throw new AppError("Invalid startDate/endDate");
-  }
-  if (cursor > end) {
-    throw new AppError("startDate must be on or before endDate");
-  }
-
-  while (cursor <= end) {
-    if (daysSet.has(cursor.getUTCDay())) {
-      const day = cursor.toISOString().slice(0, 10);
-      const startsAt = instantFromZoned(`${day}T${input.startTime}`, timeZone);
-      slots.push({ startsAt, endsAt: new Date(startsAt.getTime() + input.durationMinutes * 60_000) });
-    }
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
-  return slots;
-}
 
 // "A coordinator picks a date range and either a weekly day-of-week +
 // time, or a plain explicit list of datetimes ... and the system
@@ -91,19 +31,7 @@ export async function generateShiftOccurrences(
   const series = await getShiftSeries(actor, seriesId);
   await requireShiftCoordinator(actor, series);
 
-  const slots =
-    input.mode === "weekly"
-      ? computeWeeklySlots(input, await getEventTimeZone(actor.communityId, series.cycleId))
-      : input.slots.map((s) => ({ startsAt: new Date(s.startsAt), endsAt: new Date(s.endsAt) }));
-
-  if (slots.length === 0) {
-    throw new AppError("That range/pattern produced no occurrences");
-  }
-  if (slots.length > MAX_OCCURRENCES_PER_CALL) {
-    throw new AppError(
-      `That would create ${slots.length} occurrences in one call — narrow the range (max ${MAX_OCCURRENCES_PER_CALL})`,
-    );
-  }
+  const slots = computeShiftSlots(input, await getEventTimeZone(actor.communityId, series.cycleId));
 
   return db
     .insert(shiftOccurrence)
@@ -213,8 +141,8 @@ export async function deleteShiftOccurrence(actor: Member, occurrenceId: string)
   }
 }
 
-// The general browse surface — every future occurrence in the
-// Community whose series isn't archived, for "browse upcoming
+// The general browse surface — every occurrence in the Community that
+// hasn't ended (one that is running stays, so people can see who is on it) whose series isn't archived, for "browse upcoming
 // occurrences grouped by series" on /shifts. Open to any member. D11
 // gating: unconfirmed proposals (cycle-placed, confirmedAt null) are
 // hidden entirely; a confirmed series in a still-collecting cycle shows
@@ -230,7 +158,7 @@ export async function listUpcomingShiftOccurrences(actor: Member) {
         eq(shiftSeries.communityId, actor.communityId),
         isNull(shiftSeries.archivedAt),
         isNotNull(shiftSeries.confirmedAt),
-        gte(shiftOccurrence.startsAt, new Date()),
+        gt(shiftOccurrence.endsAt, new Date()),
       ),
     )
     .orderBy(asc(shiftOccurrence.startsAt));

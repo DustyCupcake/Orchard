@@ -97,7 +97,7 @@ export const using: DocSection = {
         },
         {
           kind: "para",
-          text: "Some tasks just don't appeal to anyone. That gets dealt with out loud rather than left to rot: turned into a shared recurring shift, swapped to someone who'd rather have it, or consciously absorbed or dropped by the people running things.",
+          text: "Some tasks just don't appeal to anyone. That gets dealt with out loud rather than left to rot: split into shifts several people share, swapped to someone who'd rather have it, or consciously absorbed or dropped by the people running things.",
         },
         {
           kind: "para",

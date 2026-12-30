@@ -30,6 +30,20 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-30",
+    title: "Tasks can organise shifts",
+    summary: "If your task is to set up shifts, like the cooking shifts, you can now add and run them yourself.",
+    points: [
+      "Choose \"Add shifts to organise…\" in the menu of a task you hold. The task's page then shows its shifts, which ones still need people, and who has signed up.",
+      "You can change the dates and details of those shifts and mark who didn't turn up. If you hand the task on, the next person takes over.",
+      "Adding shifts is one form that also asks when, with date and time pickers. You no longer add the job first and its dates later.",
+      "The shift manager still opens sign-ups for an event, and confirms shifts added after that.",
+      "The Shifts page now starts with every shift, including full ones and any happening right now, so you can see who is on what. Before, full shifts were hidden until you changed the filter.",
+      "This replaces \"Make this a recurring shift…\", which only copied a task's details.",
+    ],
+    source: "A task can organise shifts, and its holder runs them",
+  },
+  {
+    date: "2026-12-30",
     title: "Easier forms for sessions, shifts and recipes",
     summary: "Proposing a session, adding a shift series and suggesting a recipe each open on their own screen.",
     points: [
