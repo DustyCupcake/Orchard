@@ -11,7 +11,6 @@ import { declareParticipation, declareParticipationInput } from "@/lib/participa
 import {
   addPhase,
   closeCycle,
-  createCycle,
   updateCycleSettings,
   updateCycleSettingsInput,
   updatePhaseBoundary,
@@ -29,16 +28,12 @@ import { AppError, ConfirmationRequiredError } from "@/lib/errors";
 // /participation, which could bounce through the redirect shim to a
 // *different* default scope than the one the member was just looking
 // at. The participation form stays here; the event-management forms
-// now live on /[cycleScope]/settings and /manage-events, so the
-// destination is passed in rather than assumed.
-type ActionPage = "participation" | "settings" | "manage-events";
-
-function actionBasePath(cycleScope: string, page: ActionPage): string {
-  return page === "manage-events" ? "/manage-events" : `/${cycleScope}/${page}`;
-}
+// live on /[cycleScope]/settings, so the destination is passed in rather
+// than assumed. Creating an event is /manage-events/new's own action.
+type ActionPage = "participation" | "settings";
 
 function redirectWithError(cycleScope: string, err: unknown, page: ActionPage = "participation"): never {
-  const base = actionBasePath(cycleScope, page);
+  const base = `/${cycleScope}/${page}`;
   if (err instanceof ZodError) {
     redirect(`${base}?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
   }
@@ -83,46 +78,6 @@ export async function declareParticipationAction(formData: FormData) {
 
   revalidatePath(`/${cycleScope}/participation`);
   redirect(`/${cycleScope}/participation?declared=1`);
-}
-
-// No form anywhere in this app ever called createCycle before Phase 44
-// — see this file's own long-standing comment history. Cycle-
-// initiation-eligibility-gated, enforced inside createCycle itself,
-// which also now (Phase 65) throws ConfirmationRequiredError when a
-// cycle is already open and `confirmed` wasn't passed — the manage
-// events page pre-computes this and shows a real confirm banner,
-// matching the same UX pattern src/app/(app)/tasks/[id]/page.tsx's
-// self-assign confirmation already establishes; the thrown error here
-// is only a defense-in-depth backstop if the two ever drift. The form
-// lives on /manage-events now, so both success and errors land there.
-export async function createCycleAction(formData: FormData) {
-  const actor = await requireMember();
-  const cycleScope = String(formData.get("cycleScope") ?? "active");
-  const source = String(formData.get("source") ?? "blank");
-  const name = String(formData.get("name") ?? "").trim();
-  const cycleTypeId = String(formData.get("cycleTypeId") ?? "").trim() || null;
-  const confirmed = formData.get("confirmed") === "on";
-
-  try {
-    if (source === "clone_previous") {
-      const startDate = String(formData.get("startDate") ?? "").trim() || null;
-      const endDate = String(formData.get("endDate") ?? "").trim() || null;
-      await createCycle(actor, { source: "clone_previous", name, cycleTypeId, startDate, endDate, confirmed });
-    } else {
-      const startDate = String(formData.get("startDate") ?? "").trim() || null;
-      const endDate = String(formData.get("endDate") ?? "").trim() || null;
-      await createCycle(actor, { source: "blank", name, cycleTypeId, startDate, endDate, confirmed });
-    }
-  } catch (err) {
-    if (err instanceof ConfirmationRequiredError) {
-      redirect(`/manage-events?error=${encodeURIComponent(err.message)}`);
-    }
-    redirectWithError(cycleScope, err, "manage-events");
-  }
-
-  revalidatePath(`/${cycleScope}/participation`);
-  revalidatePath("/manage-events");
-  redirect("/manage-events?cycleCreated=1");
 }
 
 // Cycle-initiation-eligibility-gated, enforced inside updateCycleSettings.
@@ -348,5 +303,5 @@ export async function closeCycleAction(formData: FormData) {
   // A closed event has no settings page, so land on the events list.
   revalidatePath(`/${cycleScope}/participation`);
   revalidatePath("/manage-events");
-  redirect("/manage-events?cycleClosed=1");
+  redirect("/manage-events?notice=event_closed");
 }

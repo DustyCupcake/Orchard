@@ -29,6 +29,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-30",
+    title: "A screen of its own for starting an event",
+    summary: "Starting an event is now one form, and it shows where the phases and task dates land while you choose the dates.",
+    points: [
+      "\"New event\" is at the top of Manage events. Copy the most recent event or start blank, as before.",
+      "When you copy an event, the preview follows the dates you type, as a calendar or a list.",
+      "If something needs fixing, what you typed stays in the form. Once the event is created you go straight to its settings.",
+      "Event types have their own page, linked from Manage events.",
+      "Calendar entries are created and edited on their own screens too, and deleting one asks first.",
+    ],
+    source: "Creating an event has its own screen, with a live preview (UI consistency, E)",
+  },
+  {
     date: "2026-12-28",
     title: "Told when something is waiting on you",
     summary: "If you hold a task that proposals or other things come in for, you now hear when something starts waiting.",

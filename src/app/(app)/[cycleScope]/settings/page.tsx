@@ -26,7 +26,10 @@ import { describeLaneConsequence } from "@/lib/recruitment/lane-rules";
 import { listWaitlisted } from "@/lib/recruitment/admission";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import DateModeField, { type DateFieldBase } from "@/components/DateModeField";
+import FlashBanner from "@/components/ui/FlashBanner";
+import { Field, Fieldset, FormActions } from "@/components/ui/Form";
 import PageHeader from "@/components/ui/PageHeader";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { describeBoundaryWindow, formatDateRange, localInputFromInstant } from "@/lib/dates";
 import { HIGHLIGHTABLE_MODULES } from "@/lib/nav";
 import {
@@ -73,6 +76,7 @@ export default async function EventSettingsPage({
   params: Promise<{ cycleScope: string }>;
   searchParams: Promise<{
     error?: string;
+    notice?: string;
     settingsUpdated?: string;
     laneRulesUpdated?: string;
     waitlistAdmitted?: string;
@@ -151,11 +155,7 @@ export default async function EventSettingsPage({
         description={overviewParts.join(" · ")}
         back={{ href: "/manage-events", label: "Manage events" }}
       />
-      {error && (
-        <div className="mt-4">
-          <Banner tone="danger">{error}</Banner>
-        </div>
-      )}
+      <FlashBanner error={error} notice={flags.notice} />
       {Object.entries(SUCCESS_BANNERS)
         .filter(([key]) => Boolean((flags as Record<string, string | undefined>)[key]))
         .map(([key, message]) => (
@@ -195,100 +195,108 @@ export default async function EventSettingsPage({
       )}
       {canConfigure && (
         <section className="mt-6">
-          <SectionHeading>Event settings</SectionHeading>
-          <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            Visible to you because you can start an event for this Community — the same authority
-            configures its capacity, returning-priority window, and joining config (§4.3/8c).
-          </p>
-          <form action={updateCycleSettingsAction} className="mt-3 flex max-w-[400px] flex-col gap-2">
+          <form action={updateCycleSettingsAction} className="max-w-[560px]">
             <input type="hidden" name="cycleId" value={cycleId} />
             <input type="hidden" name="cycleScope" value={cycleScope} />
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Capacity (optional — blank = unlimited)</span>
-              <input type="number" name="capacity" min={1} defaultValue={summary.capacity ?? ""} className={`${INPUT} w-fit`} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Start date (optional)</span>
-              <input type="date" name="startDate" defaultValue={withPhases?.startDate ?? ""} className={`${INPUT} w-fit`} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>End date (optional)</span>
-              <input type="date" name="endDate" defaultValue={withPhases?.endDate ?? ""} className={`${INPUT} w-fit`} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Time zone (optional)</span>
-              <TimeZoneInput defaultValue={withPhases?.timeZone} placeholder={communityRow.timeZone ?? "UTC"} className={`${INPUT} w-fit`} />
-              <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                What clock this event&apos;s times are read in. Leave blank to use the community&apos;s
-                {communityRow.timeZone ? ` (${communityRow.timeZone})` : " default, UTC"}.
-              </span>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Returning-priority window closes at, {eventClock} (optional)</span>
-              <input
-                type="datetime-local"
-                name="returningWindowClosesAt"
-                defaultValue={
-                  summary.returningWindowClosesAt ? toDatetimeLocal(new Date(summary.returningWindowClosesAt), eventClock) : ""
-                }
-                className={`${INPUT} w-fit`}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Application form (optional — blank = community standing form)</span>
-              <SelectField
-                name="recruitmentApplicationFormId"
-                className={`${INPUT} w-fit`}
-                defaultValue={withPhases?.recruitmentApplicationFormId ?? ""}
+            <Fieldset legend="Dates and time zone">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="startDate" label="Start date" optional>
+                  <input type="date" name="startDate" defaultValue={withPhases?.startDate ?? ""} className={INPUT} />
+                </Field>
+                <Field id="endDate" label="End date" optional>
+                  <input type="date" name="endDate" defaultValue={withPhases?.endDate ?? ""} className={INPUT} />
+                </Field>
+              </div>
+              <Field
+                id="timeZone"
+                label="Time zone"
+                optional
+                hint={`The clock this event's times are read in. Leave blank to use the community's${
+                  communityRow.timeZone ? ` (${communityRow.timeZone})` : " default, UTC"
+                }.`}
               >
-                <option value="">— use the community&apos;s form —</option>
-                {forms
-                  .filter((f) => !f.archivedAt && f.audience === "public")
-                  .map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.title}
-                    </option>
-                  ))}
-              </SelectField>
-              <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                The event&rsquo;s joining window runs from the returning-priority close above until the
-                deadline below; both doors are shut outside it and once capacity is reached.
-              </span>
-            </label>
-            <CheckField
-              label="Applications open"
-              name="applicationsOpen"
-              defaultChecked={withPhases?.applicationsOpen ?? true}
-            />
-            <CheckField label="Invites open" name="invitesOpen" defaultChecked={withPhases?.invitesOpen ?? true} />
-            {/* §2.3/J3's third door, on the event. Deliberately not a
-                lane setting: a lane's `interviewRequired` says "an
-                arrival on this lane is interviewed", and this says "no
-                interviews happen in this event right now". They are
-                independent on purpose — an event can interview its
-                invitees with the applications door shut, and can stop
-                interviewing without touching anybody's admission rule. */}
-            <CheckField
-              label="Interviews open"
-              name="interviewsOpen"
-              defaultChecked={withPhases?.interviewsOpen ?? true}
-            />
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Joining window closes at, {eventClock} (optional — blank = until the event closes)</span>
-              <input
-                type="datetime-local"
-                name="joiningWindowClosesAt"
-                defaultValue={
-                  withPhases?.joiningWindowClosesAt
-                    ? toDatetimeLocal(new Date(withPhases.joiningWindowClosesAt), eventClock)
-                    : ""
-                }
-                className={`${INPUT} w-fit`}
-              />
-            </label>
-            <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-              Save settings
-            </button>
+                <TimeZoneInput defaultValue={withPhases?.timeZone} placeholder={communityRow.timeZone ?? "UTC"} />
+              </Field>
+            </Fieldset>
+
+            <Fieldset
+              legend="Joining"
+              description="People can join from when the returning-priority window closes until the joining window does, while there is room."
+            >
+              <Field id="returningWindowClosesAt" label={`Returning-priority window closes (${eventClock})`} optional>
+                <input
+                  type="datetime-local"
+                  name="returningWindowClosesAt"
+                  defaultValue={
+                    summary.returningWindowClosesAt ? toDatetimeLocal(new Date(summary.returningWindowClosesAt), eventClock) : ""
+                  }
+                  className={INPUT}
+                />
+              </Field>
+              <Field
+                id="joiningWindowClosesAt"
+                label={`Joining window closes (${eventClock})`}
+                optional
+                hint="Leave blank to keep it open until the event closes."
+              >
+                <input
+                  type="datetime-local"
+                  name="joiningWindowClosesAt"
+                  defaultValue={
+                    withPhases?.joiningWindowClosesAt
+                      ? toDatetimeLocal(new Date(withPhases.joiningWindowClosesAt), eventClock)
+                      : ""
+                  }
+                  className={INPUT}
+                />
+              </Field>
+              <Field id="recruitmentApplicationFormId" label="Application form">
+                <SelectField
+                  name="recruitmentApplicationFormId"
+                  className={INPUT}
+                  defaultValue={withPhases?.recruitmentApplicationFormId ?? ""}
+                >
+                  <option value="">The community&apos;s form</option>
+                  {forms
+                    .filter((f) => !f.archivedAt && f.audience === "public")
+                    .map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.title}
+                      </option>
+                    ))}
+                </SelectField>
+              </Field>
+              <div className="flex flex-col gap-2">
+                <CheckField
+                  label="Applications open"
+                  name="applicationsOpen"
+                  defaultChecked={withPhases?.applicationsOpen ?? true}
+                />
+                <CheckField label="Invites open" name="invitesOpen" defaultChecked={withPhases?.invitesOpen ?? true} />
+                {/* §2.3/J3's third door, on the event. Deliberately not a
+                    lane setting: a lane's `interviewRequired` says "an
+                    arrival on this lane is interviewed", and this says "no
+                    interviews happen in this event right now". They are
+                    independent on purpose — an event can interview its
+                    invitees with the applications door shut, and can stop
+                    interviewing without touching anybody's admission rule. */}
+                <CheckField
+                  label="Interviews open"
+                  name="interviewsOpen"
+                  defaultChecked={withPhases?.interviewsOpen ?? true}
+                />
+              </div>
+            </Fieldset>
+
+            <Fieldset legend="Capacity">
+              <Field id="capacity" label="Places" optional hint="Leave blank for no limit.">
+                <input type="number" name="capacity" min={1} defaultValue={summary.capacity ?? ""} className={`${INPUT} w-32`} />
+              </Field>
+            </Fieldset>
+
+            <FormActions>
+              <SubmitButton className={BUTTON_PRIMARY}>Save settings</SubmitButton>
+            </FormActions>
           </form>
         </section>
       )}
@@ -301,7 +309,7 @@ export default async function EventSettingsPage({
       <section className="mt-6">
         <div className="flex max-w-[640px] flex-col gap-3">
           <div>
-            <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">How people can join this event</h3>
+            <SectionHeading>How people can join this event</SectionHeading>
             <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
               {ownLaneSet
                 ? "This event has chosen its own lanes. Everything else about a lane is the community's, and its application form is this event's."

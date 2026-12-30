@@ -1,8 +1,7 @@
-import { buildMonthGrid, MONTH_LABEL } from "@/lib/calendar";
+import { buildMonthGrid, MONTH_LABEL } from "@/lib/calendar/grid";
 import type { ClonePreview } from "@/lib/cycles";
 
-// Shared between /participation's own clone-previous-cycle preview
-// (Phase 44) and /task-packs/import's pack-import date preview (Phase
+// Shared between /manage-events/new's live copy preview (Phase 44) and /task-packs/import's pack-import date preview (Phase
 // 55) — both compute the exact same ClonePreview shape (see
 // src/lib/cycles/crud.ts's previewClonePreviousCycle and
 // src/lib/task-packs/import.ts's previewPackImportDates), so this is
@@ -43,7 +42,7 @@ export function ClonePreviewGrid({ preview }: { preview: ClonePreview }) {
   if (months.length === 0) {
     return (
       <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-        Nothing resolves yet — give both a hypothetical start and end above.
+        None of its phases or task dates can be placed with these dates.
       </p>
     );
   }

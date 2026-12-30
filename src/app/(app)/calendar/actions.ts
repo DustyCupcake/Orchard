@@ -19,13 +19,14 @@ import {
 } from "@/lib/calendar-events";
 import type { DateBoundaryInput } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
+import { calendarReturnHref } from "./return-href";
 
 function redirectWithError(err: unknown): never {
   if (err instanceof ZodError) {
-    redirect(`/calendar?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
+    redirect(`/calendar?tab=your-events&error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
   }
   if (err instanceof AppError) {
-    redirect(`/calendar?error=${encodeURIComponent(err.message)}`);
+    redirect(`/calendar?tab=your-events&error=${encodeURIComponent(err.message)}`);
   }
   throw err;
 }
@@ -56,52 +57,54 @@ async function requireMember() {
   return actor;
 }
 
-export async function createCalendarEventAction(formData: FormData) {
-  const actor = await requireMember();
-  const { shareTarget, sharedBranchId } = shareTargetFromForm(formData);
-  const cycleId = String(formData.get("cycleId") ?? "").trim() || null;
+// The two form screens get a refusal back as state rather than a redirect, so
+// what was typed stays in the form.
+export type EntryFormState = { error?: string };
 
+function refusal(err: unknown): EntryFormState {
+  if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+  if (err instanceof AppError) return { error: err.message };
+  throw err;
+}
+
+function entryFromForm(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? "").trim(),
+    description: String(formData.get("description") ?? "").trim() || null,
+    cycleId: String(formData.get("cycleId") ?? "").trim() || null,
+    date: dateFromForm(formData),
+    ...shareTargetFromForm(formData),
+  };
+}
+
+export async function createCalendarEventAction(_prev: EntryFormState, formData: FormData): Promise<EntryFormState> {
+  const actor = await requireMember();
   try {
-    const input = createCalendarEventInput.parse({
-      title: String(formData.get("title") ?? ""),
-      description: String(formData.get("description") ?? "").trim() || null,
-      cycleId,
-      date: dateFromForm(formData),
-      shareTarget,
-      sharedBranchId,
-    });
-    await createCalendarEvent(actor, input);
+    await createCalendarEvent(actor, createCalendarEventInput.parse(entryFromForm(formData)));
   } catch (err) {
-    redirectWithError(err);
+    return refusal(err);
   }
 
   revalidatePath("/calendar");
   revalidatePath("/dashboard");
-  redirect("/calendar?created=1");
+  redirect(calendarReturnHref(String(formData.get("from") ?? ""), { tab: "your-events", notice: "created" }));
 }
 
-export async function updateCalendarEventAction(formData: FormData) {
+export async function updateCalendarEventAction(_prev: EntryFormState, formData: FormData): Promise<EntryFormState> {
   const actor = await requireMember();
-  const eventId = String(formData.get("eventId"));
-  const { shareTarget, sharedBranchId } = shareTargetFromForm(formData);
-  const cycleId = String(formData.get("cycleId") ?? "").trim() || null;
-
   try {
-    const input = updateCalendarEventInput.parse({
-      title: String(formData.get("title") ?? ""),
-      description: String(formData.get("description") ?? "").trim() || null,
-      cycleId,
-      date: dateFromForm(formData),
-      shareTarget,
-      sharedBranchId,
-    });
-    await updateCalendarEvent(actor, eventId, input);
+    await updateCalendarEvent(
+      actor,
+      String(formData.get("eventId")),
+      updateCalendarEventInput.parse(entryFromForm(formData)),
+    );
   } catch (err) {
-    redirectWithError(err);
+    return refusal(err);
   }
 
   revalidatePath("/calendar");
-  redirect("/calendar?updated=1");
+  revalidatePath("/dashboard");
+  redirect(calendarReturnHref(String(formData.get("from") ?? ""), { tab: "your-events", notice: "updated" }));
 }
 
 export async function deleteCalendarEventAction(formData: FormData) {
@@ -116,7 +119,7 @@ export async function deleteCalendarEventAction(formData: FormData) {
 
   revalidatePath("/calendar");
   revalidatePath("/dashboard");
-  redirect("/calendar?deleted=1");
+  redirect("/calendar?tab=your-events&notice=deleted");
 }
 
 export async function inviteMemberAction(formData: FormData) {
@@ -131,7 +134,7 @@ export async function inviteMemberAction(formData: FormData) {
   }
 
   revalidatePath("/calendar");
-  redirect("/calendar?invited=1");
+  redirect("/calendar?tab=your-events&notice=calendar_invites_sent");
 }
 
 export async function inviteBranchAction(formData: FormData) {
@@ -146,7 +149,7 @@ export async function inviteBranchAction(formData: FormData) {
   }
 
   revalidatePath("/calendar");
-  redirect("/calendar?invited=1");
+  redirect("/calendar?tab=your-events&notice=calendar_invites_sent");
 }
 
 export async function inviteCommunityAction(formData: FormData) {
@@ -160,7 +163,7 @@ export async function inviteCommunityAction(formData: FormData) {
   }
 
   revalidatePath("/calendar");
-  redirect("/calendar?invited=1");
+  redirect("/calendar?tab=your-events&notice=calendar_invites_sent");
 }
 
 export async function acceptInviteAction(formData: FormData) {
@@ -175,7 +178,7 @@ export async function acceptInviteAction(formData: FormData) {
 
   revalidatePath("/calendar");
   revalidatePath("/dashboard");
-  redirect("/calendar?responded=1");
+  redirect("/calendar?tab=your-events&notice=response_saved");
 }
 
 export async function declineInviteAction(formData: FormData) {
@@ -190,5 +193,5 @@ export async function declineInviteAction(formData: FormData) {
 
   revalidatePath("/calendar");
   revalidatePath("/dashboard");
-  redirect("/calendar?responded=1");
+  redirect("/calendar?tab=your-events&notice=response_saved");
 }

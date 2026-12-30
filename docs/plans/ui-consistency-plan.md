@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame` (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30** (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -277,3 +277,24 @@ section page at 375px with no horizontal overflow (the section table scrolls in 
 **Left open:** ProposalCard's Edit is still a `<details>` (title, description, branch, line items: wants its own
 `/projects/[id]/edit` screen) and the holder's approve/decline are inline forms — slice F. The shared-mode
 "Record another payment" Modal has four fields, one over §4's guide. Ledger filters (Holder.dc.html) are not built.
+
+## E as built (2026-12-30)
+
+| Route | Width | Was |
+|---|---|---|
+| `/manage-events` | content | Now only the list; header has **New event** and Event types |
+| `/manage-events/new` | wide | The form at the bottom of `/manage-events`, plus the separate "Preview a clone" form |
+| `/manage-events/types` | content | The Event types section of `/manage-events` |
+| `/[cycleScope]/settings` | content | The same fields, grouped: Dates and time zone / Joining / Capacity |
+| `/calendar/new`, `/calendar/[id]/edit` | form | `?compose=1` and the per-row Edit `<details>`; one `CalendarEntryForm` |
+
+- **Preview needs a start date.** `cloneMostRecentCycle` only resolves phases when it is given one, so a preview from
+  an end date alone would show dates the new event doesn't get.
+- **Packs stay a separate route** (decision 2). A type with a default pack offers it under "Start from"; the link
+  carries the name, type and dates, but the import only uses the dates for its own preview.
+- **`Dates and time zone`, not "Dates & place":** an event has no place field.
+- **Refusals are form state, not `?error=`**, on the event and calendar entry forms, so the input survives.
+
+**Left open:** lanes, phases, export and close on event settings still each have their own primary button, and phases
+still edit in `<details>` (F). Event types still use the settings screen's disclosure cards (F, §1.5 item 9). Inviting
+people to a calendar entry is still a `<details>` with three forms (F).
