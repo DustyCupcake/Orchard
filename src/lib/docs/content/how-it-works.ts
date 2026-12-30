@@ -554,6 +554,10 @@ export const howItWorks: DocSection = {
           text: "The recurring stuff that never finishes — cooking, cleaning, safety walks — kept deliberately separate from one-off tasks, because a shift series is a standing commitment and a task is a piece of work with an end.",
         },
         {
+          kind: "para",
+          text: "The two meet when a task's job is to organise shifts, like \"Set up cooking shifts\". Whoever holds it adds those shifts from the task's page and looks after them: the dates, the details and who didn't turn up. The shift manager still opens sign-ups for the whole event, confirms shifts added after that, and can step in anywhere. Everyone can see who has signed up for what.",
+        },
+        {
           kind: "heading",
           text: "Kitchen",
         },

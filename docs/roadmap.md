@@ -13,6 +13,7 @@ These were considered and explicitly set aside, in most cases directly in `spec.
 - **On-site mode's resync/offline-first behavior.** Explicitly out of scope for v1 — "if a request fails, retry it once the connection's back," no offline caching or resync layer. (There is a service worker, `public/sw.js`, but it is push-only: no `fetch` handler and no cache, so it never sits between the app and the network. See `docs/plans/push-notifications-plan.md`.)
 - **Multi-tenancy.** Explicitly decided against — Orchard is single-tenant, self-hosted per Community, and that's a deliberate architectural stance, not a stopgap.
 - **A public cross-deployment Task Pack registry/marketplace**, beyond the JSON-file hand-off Task Packs already support.
+- **Rotating a task nobody wants, as a turn-taking rota.** `spec.md`'s "Genuinely unloved tasks" offers rotating a task as one way out: people take turns at it instead of one person owning it. That mostly suits a community whose work is ongoing rather than built around events, and no community has asked for it. It would also need its own machinery. Today's shifts are claimed at will, first come, first served, which leaves an unwanted job just as unwanted; a rota assigns turns to an agreed group in order, and needs rules for swapping, skipping, and joining or leaving. A task can organise shifts, but its holder looks after them; nobody is assigned a turn.
 
 ## Real, scoped-but-unbuilt work
 

@@ -28,8 +28,6 @@ const matches = (re: RegExp) => (code: string) => [...code.matchAll(re)].map((m)
 
 // Drawn on a plan whose colours are stored with it, not themed.
 const PLAN_DRAWING = "app/(app)/spatial-planning/PlotEditor.tsx";
-// Shifts are being reworked separately.
-const SHIFTS = ["app/(app)/shifts/", "components/shifts/"];
 
 describe("UI rules (docs/ui-guidelines.md)", () => {
   it("§3: leaves <main> to the app shell and widths to Page", () => {
@@ -52,12 +50,12 @@ describe("UI rules (docs/ui-guidelines.md)", () => {
       return found;
     };
     // A community setting's own card folds away, one Save each (§4, settings screens).
-    expect(offenders(files, [...SHIFTS, "app/(app)/settings/ui.tsx"], inDetails)).toEqual([]);
+    expect(offenders(files, ["app/(app)/settings/ui.tsx"], inDetails)).toEqual([]);
   });
 
   it("§5: uses SelectField where a dropdown starts from a saved value", () => {
     const bare = (code: string) => matches(/<select\b(?:(?!<option|<\/select>)[\s\S])*?\bdefaultValue=/g)(code);
-    expect(offenders(files, [...SHIFTS, "components/ui/SelectField.tsx"], bare)).toEqual([]);
+    expect(offenders(files, ["components/ui/SelectField.tsx"], bare)).toEqual([]);
   });
 
   it("§6: uses DataTable for tables of data", () => {
@@ -79,7 +77,7 @@ describe("UI rules (docs/ui-guidelines.md)", () => {
 
   it("§10: picks a status's meaning, not its colour", () => {
     const coloured = matches(/_TONE\b[^=;]*=\s*\{[^}]*:\s*"(?:neutral|accent2?|warning|danger|success)"/g);
-    expect(offenders(files, SHIFTS, coloured).filter((o) => !o.startsWith("components/ui/kit.tsx"))).toEqual([]);
+    expect(offenders(files, [], coloured).filter((o) => !o.startsWith("components/ui/kit.tsx"))).toEqual([]);
   });
 
   it("colours come from the theme's variables", () => {
@@ -89,6 +87,6 @@ describe("UI rules (docs/ui-guidelines.md)", () => {
   it("inline styles are only for values worked out at run time", () => {
     // A property set to a plain string or number belongs in a class.
     const fixed = matches(/style=\{\{(?:(?!\}\})[\s\S])*?\w+:\s*(?:"[^"]*"|[\d.]+)\s*(?:,|\}\})/g);
-    expect(offenders(appFiles, [PLAN_DRAWING, ...SHIFTS], fixed)).toEqual([]);
+    expect(offenders(appFiles, [PLAN_DRAWING], fixed)).toEqual([]);
   });
 });

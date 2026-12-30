@@ -51,7 +51,9 @@ import { isCuratorFor } from "@/lib/curation";
 import { getCycle, resolveCrossCycleContext, scopeLabel } from "@/lib/cycles";
 import { isModuleEnabled } from "@/lib/modules";
 import { getDayLabeler } from "@/lib/day-labeler";
-import { isShiftManagerForScope } from "@/lib/shifts";
+import { canOrganiseShiftsForTask, listShiftsForTask } from "@/lib/shifts";
+import { getEventTimeZone } from "@/lib/cycles/time-zone";
+import TaskShifts from "./TaskShifts";
 import { switchToLinkedScopeAction } from "@/app/(app)/cycles/scope-actions";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import PageHeader from "@/components/ui/PageHeader";
@@ -265,10 +267,13 @@ export default async function TaskDetailPage({
   ]);
   const groupCoverage = await getGroupCoverageStatus(db, id, requirements);
   const shiftsModuleOn = isModuleEnabled(communityRow, "shifts");
-  // D10 (§4.8) — a standing series is the standing scope's shift manager's
-  // act; holding the source task no longer grants it. Show the link to the
-  // pre-filled "add a shift series" form to whoever can actually take it.
-  const isStandingShiftManager = shiftsModuleOn && (await isShiftManagerForScope(viewing, null));
+  // The shifts this task organises. Everyone sees them and who is signed up;
+  // the task's holders and the shift manager also run them, so they see the
+  // ones still waiting to be confirmed and can add more.
+  const runsShifts = shiftsModuleOn && (await canOrganiseShiftsForTask(viewing, taskRow));
+  const taskShifts = shiftsModuleOn ? await listShiftsForTask(viewing, id, { includeUnconfirmed: runsShifts }) : [];
+  const canAddShifts = runsShifts && taskRow.status !== "done" && !taskCycle?.closedAt;
+  const shiftZone = taskShifts.length > 0 ? await getEventTimeZone(viewing.communityId, taskRow.cycleId) : "";
   const myEndorsements = showCandidacy
     ? await listMyEndorsements(
         viewing,
@@ -572,9 +577,10 @@ export default async function TaskDetailPage({
       );
     }
   }
-  if (isStandingShiftManager) {
+  // Once the task has shifts, the button is in their section instead.
+  if (canAddShifts && taskShifts.length === 0) {
     menuItems.push(
-      <Link href={`/shifts/new?fromTask=${taskRow.id}`}>Make this a recurring shift…</Link>,
+      <Link key="shifts" href={`/shifts/new?fromTask=${taskRow.id}`}>Add shifts to organise…</Link>,
     );
   }
   if (canPingCoordinator) {
@@ -1330,6 +1336,18 @@ export default async function TaskDetailPage({
           })}
         </ul>
       </section>
+      )}
+
+      {taskShifts.length > 0 && (
+        <TaskShifts
+          shifts={taskShifts}
+          addHref={canAddShifts ? `/shifts/new?fromTask=${taskRow.id}` : null}
+          canRun={runsShifts}
+          when={(startsAt, endsAt) =>
+            labeler.shiftRange(startsAt, endsAt, shiftZone, { cycleId: taskRow.cycleId }, { cycleId: taskRow.cycleId })
+          }
+          now={new Date(requestTime())}
+        />
       )}
 
       {dependencies.length > 0 && (

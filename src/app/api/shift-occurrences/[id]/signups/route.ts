@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-// Coordinator-only, enforced inside listSignupsForOccurrence.
+// Any member can see who is signed up; `status` is only there for whoever runs
+// the shifts. See listSignupsForOccurrence.
 export async function GET(_request: NextRequest, { params }: Params) {
   try {
     const actor = await requireMember();

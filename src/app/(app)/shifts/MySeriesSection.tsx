@@ -2,8 +2,12 @@ import type { shiftOccurrence as shiftOccurrenceTable, shiftSeries as shiftSerie
 import { BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
+import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import Link from "next/link";
 import { localInputFromInstant } from "@/lib/dates";
+import type { ShiftOrganiser } from "@/lib/shifts";
+import ShiftDatesFields from "./ShiftDatesFields";
 import {
   archiveShiftSeriesAction,
   deleteShiftOccurrenceAction,
@@ -20,15 +24,13 @@ type ShiftSeriesRow = typeof shiftSeriesTable.$inferSelect;
 type ShiftOccurrenceRow = typeof shiftOccurrenceTable.$inferSelect;
 type ShiftSignupRow = typeof shiftSignupTable.$inferSelect;
 
-const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-// A <summary> that looks like a button: a zero-JS disclosure toggle.
-const SUMMARY_BUTTON = "cursor-pointer list-none [&::-webkit-details-marker]:hidden";
 
 // The shift manager's own management view — see docs/spec.md's "Shifts /
 // rota" and docs/plans/development-plan.md's Phase 29 ("a coordinator view
 // ... listing each occurrence's current signups"). Rendered by page.tsx
-// only for series in scopes the current member actually manages (the
-// shift_management grant, D10 — src/lib/shifts/management.ts). Each
+// only for series the current member runs: those in scopes they manage (the
+// shift_management grant, D10 — src/lib/shifts/management.ts) and those a task
+// they hold organises (src/lib/shifts/organisers.ts). Each
 // card shows the series' scope (§5.6: "Cycle N roster" vs "Standing
 // series") and, for a managing member, lets them re-place it into any
 // other scope they manage (destination-manager gated server-side too).
@@ -38,6 +40,8 @@ export default function MySeriesSection({
   cycleNameById,
   placementOptions,
   branches,
+  organisers,
+  organiserOptions,
   shiftZone,
   shiftWhen,
   rosterOpen,
@@ -48,6 +52,10 @@ export default function MySeriesSection({
   cycleNameById: Map<string, { name: string }>;
   placementOptions: { cycleId: string | null; label: string }[];
   branches: { id: string; name: string }[];
+  /** The tasks organising these series, by task id. */
+  organisers: Map<string, ShiftOrganiser>;
+  /** The tasks that could organise a scope's series; null when the viewer doesn't manage that scope. */
+  organiserOptions: (cycleId: string | null) => { id: string; title: string }[] | null;
   /** Whether people can sign up in this scope yet. A standing series always can. Deleting is only offered before. */
   rosterOpen: (cycleId: string | null) => boolean;
   /** A closed event's roster is frozen: its series and shifts can't be edited or deleted. */
@@ -78,16 +86,27 @@ export default function MySeriesSection({
           const replacementOptions = placementOptions.filter((o) => o.cycleId !== s.cycleId);
           const zone = shiftZone(s.cycleId);
           const frozen = rosterClosed(s.cycleId);
+          const organiser = s.sourceTaskId ? organisers.get(s.sourceTaskId) : undefined;
+          const taskOptions = organiserOptions(s.cycleId);
           const deletable = !frozen && !rosterOpen(s.cycleId) && signups.length === 0;
 
           return (
-            <div key={s.id} className={CARD}>
+            <div key={s.id} id={`series-${s.id}`} className={`${CARD} scroll-mt-20`}>
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone={s.archivedAt ? "neutral" : "success"}>{s.archivedAt ? "Archived" : "Active"}</Tag>
+                {!s.confirmedAt && <Tag tone="warning">Waiting to be confirmed</Tag>}
                 <Tag tone="neutral">{scopeLabel}</Tag>
                 <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">{s.defaultCapacity} per shift</span>
               </div>
               <p className="mt-1.5 text-[length:var(--text-body)] font-medium text-[var(--text)]">{s.title}</p>
+              {organiser && (
+                <p className="mt-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                  Organised by{" "}
+                  <Link href={`/tasks/${organiser.taskId}`} className="text-[var(--accent-1)] hover:underline">
+                    {organiser.title}
+                  </Link>
+                </p>
+              )}
               {s.description && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">{s.description}</p>}
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -110,14 +129,14 @@ export default function MySeriesSection({
                       </label>
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>Branch (optional)</span>
-                        <select name="branchId" defaultValue={s.branchId ?? ""} className={INPUT}>
+                        <SelectField name="branchId" defaultValue={s.branchId ?? ""} className={INPUT}>
                           <option value="">No branch</option>
                           {branches.map((b) => (
                             <option key={b.id} value={b.id}>
                               {b.name}
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </label>
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>People per shift</span>
@@ -133,6 +152,25 @@ export default function MySeriesSection({
                           Changes every shift that uses the default. A shift with its own number keeps it.
                         </span>
                       </label>
+                      {taskOptions && (
+                        <label className="flex flex-col gap-1">
+                          <span className={LABEL}>Organised by the task (optional)</span>
+                          <SelectField name="sourceTaskId" defaultValue={s.sourceTaskId ?? ""} className={INPUT}>
+                            <option value="">No task</option>
+                            {organiser && !taskOptions.some((t) => t.id === organiser.taskId) && (
+                              <option value={organiser.taskId}>{organiser.title}</option>
+                            )}
+                            {taskOptions.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.title}
+                              </option>
+                            ))}
+                          </SelectField>
+                          <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+                            Whoever holds the task can run these shifts too.
+                          </span>
+                        </label>
+                      )}
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>Tags (comma-separated)</span>
                         <input type="text" name="tags" defaultValue={s.tags.join(", ")} className={INPUT} />
@@ -156,13 +194,13 @@ export default function MySeriesSection({
                       <input type="hidden" name="seriesId" value={s.id} />
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>Move to</span>
-                        <select name="cycleId" defaultValue="" className={INPUT}>
+                        <SelectField name="cycleId" defaultValue="" className={INPUT}>
                           {replacementOptions.map((o) => (
                             <option key={o.cycleId ?? "standing"} value={o.cycleId ?? ""}>
                               {o.label}
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </label>
                       <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Moving…">
                         Move series
@@ -197,7 +235,7 @@ export default function MySeriesSection({
               </div>
 
               <h4 className="mt-4 text-[length:var(--text-body)] font-medium text-[var(--text)]">Shifts</h4>
-              {occurrences.length === 0 && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">No dates yet — add some below so people can sign up.</p>}
+              {occurrences.length === 0 && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">No dates yet. Add some so people can sign up.</p>}
               <div className="mt-1.5 flex flex-col gap-2">
                 {occurrences.map((o) => {
                   const roster = signupsByOccurrence.get(o.id) ?? [];
@@ -212,11 +250,14 @@ export default function MySeriesSection({
                         {o.capacity !== null && " (its own number)"}
                       </span>
                       {!ended && !frozen && (
-                        <details className="ml-1 inline-block align-baseline open:block">
-                          <summary className={`${BUTTON_GHOST} ${SUMMARY_BUTTON} inline-block px-1.5 py-0`}>
-                            Edit<span className="sr-only"> shift {when}</span>
-                          </summary>
-                          <form action={updateShiftOccurrenceAction} className="mt-1.5 mb-2 flex max-w-[440px] flex-col gap-2">
+                        <Modal
+                          trigger={<>Edit<span className="sr-only"> shift {when}</span></>}
+                          triggerClassName={`${BUTTON_GHOST} ml-1 px-1.5 py-0`}
+                          title="Edit this shift"
+                          description={`${s.title}, ${when}`}
+                        >
+                          <form action={updateShiftOccurrenceAction} className="flex flex-col gap-3">
+                            <CloseDialogWhenDone />
                             <input type="hidden" name="occurrenceId" value={o.id} />
                             <label className="flex flex-col gap-1">
                               <span className={LABEL}>Starts ({zone})</span>
@@ -262,7 +303,7 @@ export default function MySeriesSection({
                               Save shift
                             </SubmitButton>
                           </form>
-                        </details>
+                        </Modal>
                       )}
                       {!frozen && !rosterOpen(s.cycleId) && roster.length === 0 && (
                         <Modal
@@ -284,7 +325,9 @@ export default function MySeriesSection({
                         <ul className="mt-1 flex flex-col gap-0.5">
                           {roster.map((sg) => (
                             <li key={sg.id} className="flex items-center gap-2 text-[var(--text-muted)]">
-                              {memberNameById.get(sg.memberId) ?? "—"} ({sg.status})
+                              {memberNameById.get(sg.memberId) ?? "—"}
+                              {sg.status === "completed" && " (completed)"}
+                              {sg.status === "no_show" && " (no-show)"}
                               {ended && sg.status === "signed_up" && (
                                 <form action={markShiftSignupNoShowAction}>
                                   <input type="hidden" name="signupId" value={sg.id} />
@@ -302,65 +345,23 @@ export default function MySeriesSection({
                 })}
               </div>
 
-              <details className="mt-3">
-                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Add dates</summary>
-
-                <div className="mt-3 flex flex-col gap-4">
-                  <div>
-                    <h5 className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Repeat weekly</h5>
-                    <form action={generateOccurrencesAction} className="mt-1.5 flex max-w-[400px] flex-col gap-2">
-                      <input type="hidden" name="seriesId" value={s.id} />
-                      <input type="hidden" name="mode" value="weekly" />
-                      <label className="flex flex-col gap-1">
-                        <span className={LABEL}>First day</span>
-                        <input type="date" name="startDate" required className={INPUT} />
-                      </label>
-                      <label className="flex flex-col gap-1">
-                        <span className={LABEL}>Last day</span>
-                        <input type="date" name="endDate" required className={INPUT} />
-                      </label>
-                      <div className="flex flex-wrap gap-3 text-[length:var(--text-body)] text-[var(--text)]" role="group" aria-label="Days of the week">
-                        {DAY_LABELS.map((label, i) => (
-                          <label key={i} className="flex items-center gap-1">
-                            <input type="checkbox" name="daysOfWeek" value={i} /> {label}
-                          </label>
-                        ))}
-                      </div>
-                      <label className="flex flex-col gap-1">
-                        <span className={LABEL}>Start time ({zone})</span>
-                        <input type="time" name="startTime" required className={`${INPUT} w-fit`} />
-                      </label>
-                      <label className="flex flex-col gap-1">
-                        <span className={LABEL}>Length of each shift (minutes)</span>
-                        <input type="number" name="durationMinutes" min={1} required className={`${INPUT} w-fit`} />
-                      </label>
-                      <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                        Add weekly shifts
-                      </button>
-                    </form>
-                  </div>
-
-                  <div>
-                    <h5 className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">Pick exact times</h5>
-                    <form action={generateOccurrencesAction} className="mt-1.5 flex max-w-[400px] flex-col gap-2">
-                      <input type="hidden" name="seriesId" value={s.id} />
-                      <input type="hidden" name="mode" value="explicit" />
-                      <label className="flex flex-col gap-1">
-                        <span className={LABEL}>One shift per line, as start|end, in {zone} time</span>
-                        <textarea
-                          name="slotsRaw"
-                          rows={3}
-                          placeholder={"2026-09-10T14:00|2026-09-10T15:00"}
-                          className={`${INPUT} font-mono`}
-                        />
-                      </label>
-                      <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                        Add these shifts
-                      </button>
-                    </form>
-                  </div>
-                </div>
-              </details>
+              <div className="mt-3">
+                <Modal
+                  trigger={<>Add dates<span className="sr-only"> to “{s.title}”</span></>}
+                  triggerClassName={BUTTON_SECONDARY}
+                  title={`Add dates to “${s.title}”`}
+                  dismissOnBackdrop={false}
+                >
+                <form action={generateOccurrencesAction} className="flex flex-col gap-4">
+                  <CloseDialogWhenDone />
+                  <input type="hidden" name="seriesId" value={s.id} />
+                  <ShiftDatesFields zone={zone} defaultMode={s.cycleId ? "explicit" : "weekly"} />
+                  <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Adding…">
+                    Add dates
+                  </SubmitButton>
+                </form>
+                </Modal>
+              </div>
             </div>
           );
         })}

@@ -7,6 +7,7 @@ import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { type NeedsAction } from "../needs-action";
 import { listShiftManagerScopesForMember } from "./management";
+import { listShiftOrganisers } from "./organisers";
 import { isShiftCoordinator, listShiftSeries, requireShiftCoordinator } from "./series";
 import { effectiveCapacity, getShiftOccurrence } from "./occurrences";
 
@@ -23,10 +24,10 @@ export async function signUpForShift(actor: Member, occurrenceId: string) {
   // never claimable; a confirmed series in a still-collecting roster is
   // visible-but-closed until the open act. Standing series stay
   // always-open.
+  if (!series.confirmedAt) {
+    throw new ConflictError("The shift manager hasn't confirmed these shifts yet");
+  }
   if (series.cycleId) {
-    if (!series.confirmedAt) {
-      throw new ConflictError("This series is still an unconfirmed proposal — its event's shift manager hasn't confirmed it for this roster yet");
-    }
     const [cycleRow] = await db
       .select({ shiftSignupsOpenedAt: cycle.shiftSignupsOpenedAt })
       .from(cycle)
@@ -92,16 +93,30 @@ export async function listMySignups(actor: Member) {
     .orderBy(desc(shiftSignup.signedUpAt));
 }
 
-// "A coordinator view ... listing each occurrence's current signups."
+// Who is signed up for one shift, for any member of the community. Whether
+// each person turned up (`status`) is only for whoever runs the shifts: it is
+// what they mark, not something to publish about people.
 export async function listSignupsForOccurrence(actor: Member, occurrenceId: string) {
   const { series } = await getShiftOccurrence(actor, occurrenceId);
-  await requireShiftCoordinator(actor, series);
+  const runsIt = await isShiftCoordinator(actor, series);
+  if (!series.confirmedAt && !runsIt) {
+    throw new NotFoundError("Shift occurrence not found");
+  }
 
-  return db
-    .select()
+  const rows = await db
+    .select({ signup: shiftSignup, memberName: member.name })
     .from(shiftSignup)
+    .innerJoin(member, eq(member.id, shiftSignup.memberId))
     .where(eq(shiftSignup.occurrenceId, occurrenceId))
     .orderBy(asc(shiftSignup.signedUpAt));
+  return rows.map(({ signup, memberName }) => ({
+    id: signup.id,
+    occurrenceId: signup.occurrenceId,
+    memberId: signup.memberId,
+    memberName,
+    signedUpAt: signup.signedUpAt,
+    ...(runsIt && { status: signup.status }),
+  }));
 }
 
 // Who is signed up for each of these occurrences, in sign-up order. Open to
@@ -225,9 +240,9 @@ export interface ShiftCoordinatorNeedsAction {
 }
 
 // Dashboard's own needs-action surface for a shift manager — see
-// docs/plans/development-plan.md's Phase 49. "Coordinates" now means holding
-// the shift_management-granted task in the series' scope (D10 —
-// src/lib/shifts/management.ts), checked per series since no existing
+// docs/plans/development-plan.md's Phase 49. A series somebody organises
+// through its task is that person's to mark up, and the scope's shift
+// manager's otherwise. Checked per series since no existing
 // query already knows "every series I manage" the way
 // isRecruitmentTaskHolder knows a single task pointer. Gracefully
 // returns [] for a member who manages nothing, same posture as this
@@ -236,9 +251,19 @@ export interface ShiftCoordinatorNeedsAction {
 // a per-person dashboard entry.
 export async function listShiftCoordinatorNeedsAction(actor: Member): Promise<NeedsAction<ShiftCoordinatorNeedsAction>> {
   const allSeries = await listShiftSeries(actor);
+  const organisers = await listShiftOrganisers(allSeries.map((s) => s.sourceTaskId));
   const coordinated: string[] = [];
+  const mine = new Set<string>();
   for (const s of allSeries) {
-    if (await isShiftCoordinator(actor, s)) coordinated.push(s.id);
+    const organiser = s.sourceTaskId ? organisers.get(s.sourceTaskId) : undefined;
+    if (organiser?.active) {
+      if (organiser.holders.some((h) => h.id === actor.id)) {
+        coordinated.push(s.id);
+        mine.add(s.id);
+      }
+    } else if (await isShiftCoordinator(actor, s)) {
+      coordinated.push(s.id);
+    }
   }
   if (coordinated.length === 0) return { personal: [], shared: [] };
 
@@ -257,6 +282,7 @@ export async function listShiftCoordinatorNeedsAction(actor: Member): Promise<Ne
     );
 
   const clockFor = await getEventClocks(actor.communityId);
+  const seriesByOccurrence = new Map(rows.map((r) => [r.occurrence.id, r.occurrence.seriesId]));
   const byOccurrence = new Map<string, ShiftCoordinatorNeedsAction>();
   for (const r of rows) {
     const existing = byOccurrence.get(r.occurrence.id);
@@ -283,5 +309,8 @@ export async function listShiftCoordinatorNeedsAction(actor: Member): Promise<Ne
   // resolveShiftManager is a `.limit(1)` among them, so "is this member one
   // of the managers" is the right test, not "is this the picked manager".
   const reallyHolds = (await listShiftManagerScopesForMember(actor)).length > 0;
-  return reallyHolds ? { personal: items, shared: [] } : { personal: [], shared: items };
+  // What the actor organises through a task of their own is always theirs.
+  const isPersonal = (i: ShiftCoordinatorNeedsAction) =>
+    reallyHolds || mine.has(seriesByOccurrence.get(i.occurrenceId)!);
+  return { personal: items.filter(isPersonal), shared: items.filter((i) => !isPersonal(i)) };
 }

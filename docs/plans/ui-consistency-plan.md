@@ -356,7 +356,8 @@ The budget still has its own success flags.
 Settings that are one of a kind (`SettingsGroup`) stay on their tab. The branch-links cards do too: each is only a set of
 ticks.
 
-**Left in F:** shift dates, which wait for a rethink of how shifts are set up.
+Shift dates came last: adding dates and editing one shift became dialogs, with date and time pickers, when tasks
+started organising shifts. That finishes F.
 
 ## G, as built (2026-12-30)
 
@@ -364,5 +365,5 @@ ticks.
   screens or dialogs now.
 - `window.confirm` and `prompt`, plain dropdowns with a saved value, tables, status colours and fixed inline styles are
   all on the shared pieces.
-- `tests/ui-rules.test.ts` holds the rules that can be read off the source. Its exceptions: shifts (being reworked), the
+- `tests/ui-rules.test.ts` holds the rules that can be read off the source. Its exceptions: the
   site plan's drawing, month grids, two forms laid out as a matrix, and the cards on the settings page.

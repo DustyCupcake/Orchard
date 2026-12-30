@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   admission,
@@ -26,6 +26,7 @@ import { touchesAccount } from "../budget/owner";
 import { COORDINATION_MODULE_KEYS } from "../coordination";
 import { notInClosedEvent } from "../cycles/open-filter";
 import { holdsGrants } from "../grant-pause";
+import { listShiftOrganisers } from "../shifts/organisers";
 import { isModuleEnabled } from "../modules";
 import type { PermissionModuleKey } from "../permissions";
 import { listWaitingArrivals } from "../recruitment/pipeline";
@@ -159,24 +160,55 @@ const LOADERS: Record<GrantedDuty, (communityIds: string[]) => Promise<Item[]>> 
   // One per shift that is over, however many people on it are still to be marked.
   shift_marks: async (ids) => {
     const rows = await db
-      .select({ communityId: shiftSeries.communityId, cycleId: shiftSeries.cycleId, since: shiftOccurrence.endsAt })
+      .select({
+        communityId: shiftSeries.communityId,
+        cycleId: shiftSeries.cycleId,
+        taskId: shiftSeries.sourceTaskId,
+        since: shiftOccurrence.endsAt,
+      })
       .from(shiftOccurrence)
       .innerJoin(shiftSeries, eq(shiftSeries.id, shiftOccurrence.seriesId))
-      .where(
-        and(
-          inArray(shiftSeries.communityId, ids),
-          lt(shiftOccurrence.endsAt, new Date()),
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(shiftSignup)
-              .where(and(eq(shiftSignup.occurrenceId, shiftOccurrence.id), eq(shiftSignup.status, "signed_up"))),
-          ),
-        ),
-      );
-    return rows.map((r) => ({ ...r, by: null }));
+      .where(and(inArray(shiftSeries.communityId, ids), shiftWaitsForMarks));
+    // Shifts somebody organises through a task wait on that task instead
+    // (loadOrganisedShiftMarks).
+    const organisers = await listShiftOrganisers(rows.map((r) => r.taskId));
+    return rows
+      .filter((r) => !(r.taskId && organisers.get(r.taskId)?.active))
+      .map(({ communityId, cycleId, since }) => ({ communityId, cycleId, since, by: null }));
   },
 };
+
+// A shift that is over and has someone on it still to be marked.
+const shiftWaitsForMarks = and(
+  sql`${shiftOccurrence.endsAt} < now()`,
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(shiftSignup)
+      .where(and(eq(shiftSignup.occurrenceId, shiftOccurrence.id), eq(shiftSignup.status, "signed_up"))),
+  ),
+);
+
+// The marks waiting on the tasks that organise shifts, by task. Unlike the
+// duties above, this one comes with the shifts rather than a permission.
+async function loadOrganisedShiftMarks(
+  held: HeldTask[],
+  communityById: Map<string, { modulesEnabled: string[] }>,
+): Promise<Map<string, Date[]>> {
+  const ids = held.filter((t) => isModuleEnabled(communityById.get(t.communityId)!, "shifts")).map((t) => t.id);
+  const byTask = new Map<string, Date[]>();
+  if (ids.length === 0) return byTask;
+  const rows = await db
+    .select({ taskId: shiftSeries.sourceTaskId, since: shiftOccurrence.endsAt })
+    .from(shiftOccurrence)
+    .innerJoin(shiftSeries, eq(shiftSeries.id, shiftOccurrence.seriesId))
+    .where(and(inArray(shiftSeries.sourceTaskId, ids), shiftWaitsForMarks));
+  const organisers = await listShiftOrganisers(rows.map((r) => r.taskId));
+  for (const { taskId, since } of rows) {
+    if (taskId && organisers.get(taskId)?.active) byTask.set(taskId, [...(byTask.get(taskId) ?? []), since]);
+  }
+  return byTask;
+}
 
 const scopeKey = (s: { communityId: string; cycleId: string | null }) => `${s.communityId}:${s.cycleId ?? ""}`;
 
@@ -212,6 +244,7 @@ export async function loadWaitingDuties(tasks: HeldTask[]): Promise<Map<string, 
   const communityById = new Map(communities.map((c) => [c.id, c]));
   const lookedAt = new Map(looks.map((l) => [`${l.taskId}:${l.duty}`, l.lookedAt]));
 
+  const organisedMarks = new Map<string, Date[]>();
   await Promise.all([
     ...(Object.keys(GRANTED_DUTIES) as GrantedDuty[]).map(async (duty) => {
       const { grant, module } = GRANTED_DUTIES[duty];
@@ -237,6 +270,9 @@ export async function loadWaitingDuties(tasks: HeldTask[]): Promise<Map<string, 
         });
       }
     }),
+    loadOrganisedShiftMarks(held, communityById).then((byTask) => {
+      for (const [taskId, since] of byTask) organisedMarks.set(taskId, since);
+    }),
     loadJoinRequests(heldById, communityIds).then((byTask) => {
       for (const [taskId, since] of byTask) {
         const waiting = since.map((s) => ({ since: s, by: null }));
@@ -244,6 +280,17 @@ export async function loadWaitingDuties(tasks: HeldTask[]): Promise<Map<string, 
       }
     }),
   ]);
+  // One "past shifts to mark" per task: a shift manager's own task can also
+  // organise shifts.
+  for (const [taskId, since] of organisedMarks) {
+    const duties = found.get(taskId) ?? [];
+    const granted = duties.find((d) => d.duty === "shift_marks");
+    const waiting = [...(granted?.waiting ?? []), ...since.map((s) => ({ since: s, by: null }))];
+    found.set(taskId, [
+      ...duties.filter((d) => d !== granted),
+      { duty: "shift_marks", waiting, ignored: summarize(waiting.map((w) => w.since)), undecided: null },
+    ]);
+  }
   return found;
 }
 

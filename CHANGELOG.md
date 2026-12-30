@@ -8,6 +8,19 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## A task can organise shifts, and its holder runs them
+
+`shift_series.source_task_id` used to record which task a series had been copied from, and nothing read it. It now means the task that organises the series. No migration: the column keeps its name, so a series made earlier with "Make this a recurring shift…" is now run by its task's holders too.
+
+- **Authority** (`src/lib/shifts/organisers.ts`): `isShiftCoordinator` is the scope's shift manager, or a holder of the organising task under the usual `holdsGrants` rule. This partly reverses D10, which made the grant the only route; opening sign-ups, confirming, moving a series and choosing its task stay the manager's alone.
+- **Adding**: linked shifts always go to the task's own event. After an event's sign-ups open they wait for the manager, and so do a year-round task's. A manager's own additions no longer wait for themselves.
+- **One form with dates**: `/shifts/new` asks when, through `ShiftDatesFields`, and creates the series and its shifts in one transaction. The same fields replace the `start|end` textarea in "Add dates", which is a dialog now, like editing one shift. That finishes the shift part of slice F of the UI consistency plan. A proposal lists its dates for the manager.
+- **On the pages**: a Shifts section on the task, "Organised by" on the shifts, and a task picker in the manager's Edit dialog.
+- **Who is signed up**: `GET /api/shift-occurrences/[id]/signups` is open to every member, with `status` only for whoever runs the shift. A running shift stays listed until it ends, and `/shifts` no longer starts filtered to free slots, which hid every full shift along with who was on it.
+- **Past shifts to mark** wait on the organising task while somebody holds it, and on the shift manager otherwise, on the dashboard and in task flagging.
+- **Copying an event** points its shifts at the new copy of the task instead of last year's, and copies their tags, which were being dropped.
+- **Removed**: `rotateTaskIntoShift` and `POST /api/tasks/[id]/rotate-into-shift`. Taking turns at an unwanted task is on the roadmap as its own idea.
+
 ## Finishing the shared look, with checks that keep it (UI consistency, G)
 
 Slice G, the last of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md) apart from shift dates. No migration, and no rule or permission changes.

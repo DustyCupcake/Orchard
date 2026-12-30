@@ -1,10 +1,10 @@
 import Page from "@/components/ui/Page";
-import { eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
-import { member, shiftSignup } from "@/db/schema";
+import { member, shiftOccurrence, shiftSignup, task } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { getCommunity, listBranches } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
@@ -18,6 +18,7 @@ import {
   listSignupNamesForOccurrences,
   listShiftManagerScopesForMember,
   listShiftManagersForScopes,
+  listShiftOrganisers,
   listShiftSeries,
   listUpcomingShiftOccurrences,
   orderScopes,
@@ -148,6 +149,28 @@ export default async function ShiftsPage({
     }),
   );
 
+  const [organisers, tasksToOrganise] = await Promise.all([
+    listShiftOrganisers(allSeries.map((s) => s.sourceTaskId)),
+    // What a manager can pick from when linking their shifts to a task.
+    managedScopes.length > 0
+      ? db
+          .select({ id: task.id, title: task.title, cycleId: task.cycleId })
+          .from(task)
+          .where(and(eq(task.communityId, viewing.communityId), ne(task.status, "done")))
+          .orderBy(asc(task.title))
+      : [],
+  ]);
+
+  // The dates that come with a proposal are what its manager is confirming.
+  const proposalDates =
+    pendingProposals.length > 0
+      ? await db
+          .select()
+          .from(shiftOccurrence)
+          .where(inArray(shiftOccurrence.seriesId, pendingProposals.map((p) => p.series.id)))
+          .orderBy(asc(shiftOccurrence.startsAt))
+      : [];
+
   const rosterMemberIds = [...new Set(myCoordinatedSeriesWithOccurrences.flatMap((s) => s.signups.map((sg) => sg.memberId)))];
   const memberNameById =
     rosterMemberIds.length > 0
@@ -213,6 +236,8 @@ export default async function ShiftsPage({
     const count = signedUpNames.length;
     const capacity = effectiveCapacity(occurrence, series);
     const iAmSignedUp = mySignedUpOccurrenceIds.has(occurrence.id);
+    const started = occurrence.startsAt <= now;
+    const organiser = series.sourceTaskId ? organisers.get(series.sourceTaskId) : undefined;
     return {
       id: occurrence.id,
       seriesId: series.id,
@@ -235,7 +260,11 @@ export default async function ShiftsPage({
       endTime: formatInstant(occurrence.endsAt, scopeZone, "time"),
       iAmSignedUp,
       signupsOpen,
-      actions: (
+      started,
+      organiser: organiser
+        ? { taskId: organiser.taskId, title: organiser.title, holders: organiser.holders.map((h) => h.name).join(", ") }
+        : null,
+      actions: started ? null : (
         <ShiftActions
           occurrenceId={occurrence.id}
           iAmSignedUp={iAmSignedUp}
@@ -269,7 +298,7 @@ export default async function ShiftsPage({
     activeScope?.kind === "standing"
       ? ((await resolveShiftManagers(communityRow.id, null)).map((m) => m.name).join(", ") || null)
       : null;
-  const scopeProposals = activeCycleId ? pendingProposals.filter((p) => p.cycleId === activeCycleId) : [];
+  const scopeProposals = activeScope ? pendingProposals.filter((p) => (p.cycleId ?? null) === activeCycleId) : [];
 
   // Where this manager may re-place one of their own series (D10: the
   // destination scope's manager's act — the selected scope gates it
@@ -288,11 +317,11 @@ export default async function ShiftsPage({
     <Page width="content">
       <PageHeader
         title="Shifts"
-        description="Recurring jobs with set times, signed up for one shift at a time. Unlike a task, a series is never done."
+        description="Jobs with set times that you sign up for one shift at a time."
         actions={
           canCreateSeries ? (
             <Link href="/shifts/new" className={BUTTON_PRIMARY}>
-              Add a shift series
+              Add shifts
             </Link>
           ) : undefined
         }
@@ -341,7 +370,7 @@ export default async function ShiftsPage({
                     Open sign-ups
                   </button>
                   <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    Until then, anyone can add series to this roster. Once opened, sign-ups can&rsquo;t be closed again.
+                    Until then, anyone can add shifts to this event. Once opened, sign-ups can&rsquo;t be closed again.
                   </p>
                 </form>
               )}
@@ -353,7 +382,7 @@ export default async function ShiftsPage({
               Community-wide and always open for sign-ups.
               {standingManagerName
                 ? ` Managed by ${standingManagerName}.`
-                : " No manager yet — nobody can add standing series until one is chosen."}
+                : " No shift manager yet, so new shifts have nobody to add or confirm them."}
             </p>
           )}
 
@@ -361,21 +390,38 @@ export default async function ShiftsPage({
             <section className="mt-6">
               <SectionHeading>Waiting for your confirmation</SectionHeading>
               <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                Series added after this event&rsquo;s sign-ups opened — confirm the ones you want on its roster.
+                {activeCycleId
+                  ? "Added after this event\u2019s sign-ups opened. Nobody else can sign up for them until you confirm."
+                  : "Put forward for the year-round list. Nobody can sign up for them until you confirm."}
               </p>
               <div className="mt-3 flex flex-col gap-2">
-                {scopeProposals.map(({ series }) => (
+                {scopeProposals.map(({ series }) => {
+                  const dates = proposalDates.filter((o) => o.seriesId === series.id);
+                  const organiser = series.sourceTaskId ? organisers.get(series.sourceTaskId) : undefined;
+                  return (
                   <div key={series.id} className={CARD}>
                     <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{series.title}</p>
+                    <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+                      {series.defaultCapacity} per shift
+                      {organiser && ` \u00b7 organised by ${organiser.title}`}
+                      {" \u00b7 "}
+                      {dates.length === 0
+                        ? "no dates yet"
+                        : dates
+                            .slice(0, 5)
+                            .map((o) => shiftWhenInEvent(o.startsAt, o.endsAt, series.cycleId))
+                            .join("; ") + (dates.length > 5 ? `; and ${dates.length - 5} more` : "")}
+                    </p>
                     <form action={confirmShiftProposalAction} className="mt-2">
                       <input type="hidden" name="seriesId" value={series.id} />
-                      <input type="hidden" name="scope" value={activeCycleId ?? ""} />
+                      <input type="hidden" name="scope" value={activeScope?.key ?? ""} />
                       <button type="submit" className={BUTTON_SECONDARY}>
-                        Confirm for this roster
+                        Confirm
                       </button>
                     </form>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -385,7 +431,6 @@ export default async function ShiftsPage({
             {!activeScope && (
               <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
                 No shifts scheduled yet.
-                {canCreateSeries && " Add a series, then a shift manager can set its dates."}
               </p>
             )}
             {activeScope?.kind === "standing" && (
@@ -396,11 +441,6 @@ export default async function ShiftsPage({
             {activeScope?.kind === "event" && (
               <div className="mt-2">
                 <ShiftViews key={activeScope.key} rows={rows} dayLabelByDay={dayLabelByDay} branches={branches} />
-                {rows.length === 0 && canCreateSeries && (
-                  <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                    Add a series, then a shift manager can set its dates.
-                  </p>
-                )}
               </div>
             )}
           </section>
@@ -435,6 +475,10 @@ export default async function ShiftsPage({
               cycleNameById={cycleById}
               placementOptions={placementOptions}
               branches={branches}
+              organisers={organisers}
+              organiserOptions={(cycleId) =>
+                managedScopeSet.has(cycleId) ? tasksToOrganise.filter((t) => t.cycleId === cycleId) : null
+              }
               shiftZone={shiftZone}
               shiftWhen={shiftWhenInEvent}
               rosterOpen={(cycleId) => !cycleId || cycleById.get(cycleId)?.shiftSignupsOpenedAt != null}

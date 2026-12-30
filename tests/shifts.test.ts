@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { ZodError } from "zod";
 import { db } from "@/db";
 import { cycle as cycleTable, meal, menuPlan, shiftOccurrence, shiftSeries, shiftSignup as shiftSignupTable, task } from "@/db/schema";
-import { claimTask } from "@/lib/tasks";
 import { updateCommunity } from "@/lib/settings";
 import {
   archiveShiftSeries,
@@ -25,7 +24,6 @@ import {
   markShiftSignupCompleted,
   markShiftSignupNoShow,
   openCycleShiftSignups,
-  rotateTaskIntoShift,
   signUpForShift,
   unarchiveShiftSeries,
   updateShiftOccurrence,
@@ -320,9 +318,7 @@ describe("Sign up / withdraw", () => {
     await signUpForShift(bob, occurrence.id);
     await signUpForShift(alice, occurrence.id);
 
-    // bob is not a coordinator, so the coordinator-only listing refuses him,
-    // but the names are still his to read.
-    await expect(listSignupsForOccurrence(bob, occurrence.id)).rejects.toThrow(ForbiddenError);
+    // bob runs nothing, and the names are still his to read.
     const names = await listSignupNamesForOccurrences(bob, [occurrence.id, empty.id]);
     expect(names.get(occurrence.id)).toEqual([bob.name, alice.name]);
     expect(names.has(empty.id)).toBe(false);
@@ -397,13 +393,15 @@ describe("Sign up / withdraw", () => {
     expect(upcoming.map((u) => u.occurrence.id)).not.toContain(occurrence.id);
   });
 
-  it("listSignupsForOccurrence is coordinator-only", async () => {
+  it("listSignupsForOccurrence shows everyone who is on a shift, and only whoever runs it who turned up", async () => {
     const { alice, bob, occurrence } = await setUpOccurrence();
     await signUpForShift(bob, occurrence.id);
 
-    await expect(listSignupsForOccurrence(bob, occurrence.id)).rejects.toThrow(ForbiddenError);
+    const seenByBob = await listSignupsForOccurrence(bob, occurrence.id);
+    expect(seenByBob.map((s) => s.memberName)).toEqual([bob.name]);
+    expect(seenByBob[0]).not.toHaveProperty("status");
     const roster = await listSignupsForOccurrence(alice, occurrence.id);
-    expect(roster.map((s) => s.memberId)).toEqual([bob.id]);
+    expect(roster.map((s) => [s.memberId, s.status])).toEqual([[bob.id, "signed_up"]]);
   });
 
   it("getShiftOccurrence is community-scoped", async () => {
@@ -487,54 +485,6 @@ describe("Completion / no-show marking", () => {
     const { alice, signup } = await setUpEndedSignup();
     const updated = await markShiftSignupNoShow(alice, signup.id);
     expect(updated.status).toBe("no_show");
-  });
-});
-
-describe("Rotate a task into a shift", () => {
-  beforeEach(async () => {
-    await resetDatabase();
-  });
-
-  it("is only available to the standing scope's shift manager", async () => {
-    const { alice, bob, branch: testBranch } = await setUpModule();
-    const sourceTask = await insertTask(alice.communityId, testBranch.id, alice.id);
-    await expect(rotateTaskIntoShift(bob, sourceTask.id)).rejects.toThrow(ForbiddenError);
-  });
-
-  it("creates a series pre-filled from the task, leaving the task untouched", async () => {
-    const { alice, branch: testBranch } = await setUpModule();
-    const sourceTask = await insertTask(alice.communityId, testBranch.id, alice.id);
-    await claimTask(alice, sourceTask.id);
-
-    const series = await rotateTaskIntoShift(alice, sourceTask.id);
-    expect(series.title).toBe(sourceTask.title);
-    expect(series.branchId).toBe(sourceTask.branchId);
-    expect(series.sourceTaskId).toBe(sourceTask.id);
-    expect(series.createdBy).toBe(alice.id);
-
-    const stillThere = await db.select().from(task).where(eq(task.id, sourceTask.id));
-    expect(stillThere[0].status).toBe("claimed");
-  });
-
-  it("defaults capacity to 1 when the task has none", async () => {
-    const { alice, branch: testBranch } = await setUpModule();
-    const [openTask] = await db
-      .insert(task)
-      .values({
-        communityId: alice.communityId,
-        branchId: testBranch.id,
-        title: "Uncapped community task",
-        effort: "owns_a_thing",
-        effortMagnitude: { hours_per_week: 1 },
-        createdBy: alice.id,
-        openness: "community_endorsed",
-        capacity: null,
-      })
-      .returning();
-    await claimTask(alice, openTask.id);
-
-    const series = await rotateTaskIntoShift(alice, openTask.id);
-    expect(series.defaultCapacity).toBe(1);
   });
 });
 
