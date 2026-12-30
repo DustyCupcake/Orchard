@@ -8,6 +8,21 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Creating an event has its own screen, with a live preview (UI consistency, E)
+
+Slice E of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration. What can be created is unchanged (decision 2 there); the existing options are rearranged.
+
+- **`/manage-events/new`**, opened by "New event" on `/manage-events`: name and type, dates, then blank or a copy of the most recent event. The preview beside the form reads the form's own dates, replacing the separate "Preview a clone" form with its hypothetical ones. It waits for a start date, because a copy only places its phases once it has one.
+- **A refusal keeps the form.** `createEventAction` returns errors as state; the old action redirected and dropped the input. The already-open notice and its checkbox stay, including when another event was opened after the form loaded.
+- **Creating lands on the new event's settings**, from a pack import too.
+- **`/manage-events/types`** holds the event types; deleting one asks first. `/manage-events` is now only the list.
+- **Event settings** are grouped into Dates and time zone, Joining, and Capacity, still with one Save.
+- **Calendar entries** have `/calendar/new` and `/calendar/[id]/edit`, sharing one form. The branch list shows only when sharing with a branch, and deleting asks first. `/calendar?compose=1` redirects. Every action on an entry or invite returns to "Your calendar entries".
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: a copy's phases landed on the previewed dates; refusals kept the form; settings save, type create and delete, pack import, entry create, edit and delete; another member gets "Not found" on an entry's edit screen; no sideways scroll at 375px.
+
 ## Holders are told when something is waiting (task flagging, C)
 
 Slice C, the last of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161_task_flagging`, shared by the three slices, adds `duty_look.told_at`.

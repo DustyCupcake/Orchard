@@ -127,12 +127,18 @@ export function RadioField({
   name,
   options,
   defaultValue,
+  value,
+  onChange,
   disabled,
 }: {
   legend: ReactNode;
   name: string;
   options: { value: string; label: ReactNode; hint?: ReactNode }[];
   defaultValue?: string;
+  // Controlled instead of `defaultValue`, when the choice changes the rest of
+  // the form. Client Components only, like CheckField's pair.
+  value?: string;
+  onChange?: (value: string) => void;
   disabled?: boolean;
 }) {
   return (
@@ -144,7 +150,9 @@ export function RadioField({
             type="radio"
             name={name}
             value={o.value}
-            defaultChecked={defaultValue === o.value}
+            defaultChecked={value === undefined ? defaultValue === o.value : undefined}
+            checked={value === undefined ? undefined : value === o.value}
+            {...(onChange ? { onChange: () => onChange(o.value) } : {})}
             className="mt-1 accent-[var(--accent-1)]"
           />
           <span>

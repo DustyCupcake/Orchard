@@ -108,7 +108,7 @@ function triState(value: FormDataEntryValue | null): boolean | null | undefined 
 // losing whatever the admin was looking at. Each call site below hard-
 // codes its own tab name rather than reading a hidden form field, since
 // every action already belongs to exactly one tab statically. Event
-// types moved to /manage-events, so those three call sites pass that as
+// types moved to /manage-events/types, so those three call sites pass that as
 // the destination and no tab (the page has none).
 function redirectWithError(err: unknown, tab?: string, path = "/settings"): never {
   const suffix = tab ? `&tab=${tab}` : "";
@@ -923,11 +923,12 @@ export async function createCycleTypeAction(formData: FormData) {
     });
     await createCycleType(actor, input);
   } catch (err) {
-    redirectWithError(err, undefined, "/manage-events");
+    redirectWithError(err, undefined, "/manage-events/types");
   }
 
-  revalidatePath("/manage-events");
+  revalidatePath("/manage-events", "layout");
   revalidatePath("/settings");
+  redirect("/manage-events/types?notice=created");
 }
 
 export async function updateCycleTypeAction(formData: FormData) {
@@ -945,11 +946,12 @@ export async function updateCycleTypeAction(formData: FormData) {
     });
     await updateCycleType(actor, cycleTypeId, input);
   } catch (err) {
-    redirectWithError(err, undefined, "/manage-events");
+    redirectWithError(err, undefined, "/manage-events/types");
   }
 
-  revalidatePath("/manage-events");
+  revalidatePath("/manage-events", "layout");
   revalidatePath("/settings");
+  redirect("/manage-events/types?notice=updated");
 }
 
 export async function deleteCycleTypeAction(formData: FormData) {
@@ -960,11 +962,12 @@ export async function deleteCycleTypeAction(formData: FormData) {
     await requireAdmins(actor);
     await deleteCycleType(actor, cycleTypeId);
   } catch (err) {
-    redirectWithError(err, undefined, "/manage-events");
+    redirectWithError(err, undefined, "/manage-events/types");
   }
 
-  revalidatePath("/manage-events");
+  revalidatePath("/manage-events", "layout");
   revalidatePath("/settings");
+  redirect("/manage-events/types?notice=deleted");
 }
 
 // "|"-delimited rather than comma-split, unlike tags — an axis's

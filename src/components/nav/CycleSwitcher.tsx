@@ -65,7 +65,7 @@ export default function CycleSwitcher({
     return (
       <div className="border-b border-[var(--border)] px-3 py-2.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">
         {ctx.canInitiateCycle ? (
-          <Link href="/manage-events" className="text-[var(--accent-1)] hover:underline">
+          <Link href="/manage-events/new" className="text-[var(--accent-1)] hover:underline">
             Start an event
           </Link>
         ) : (

@@ -8,21 +8,20 @@ import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
-import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag, TONE_CLASSES, type Tone } from "@/components/ui/kit";
-import DateModeField, { type DateFieldBase } from "@/components/DateModeField";
+import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag, TONE_CLASSES, type Tone } from "@/components/ui/kit";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import FlashBanner from "@/components/ui/FlashBanner";
 import PageHeader from "@/components/ui/PageHeader";
 import TimeZoneNudge from "./TimeZoneNudge";
 import CalendarLayers from "./CalendarLayers";
 import Tabs from "@/components/ui/Tabs";
 import {
-  getCalendarEvent,
   listCalendarEventInvites,
   listMyCalendarEventInvites,
   listMyCalendarEvents,
 } from "@/lib/calendar-events";
 import { listBranches } from "@/lib/settings";
 import { getDayLabeler } from "@/lib/day-labeler";
-import { listCycles } from "@/lib/cycles";
 import {
   buildMonthGrid,
   eventLayerKey,
@@ -38,15 +37,12 @@ import {
 } from "@/lib/calendar";
 import {
   acceptInviteAction,
-  createCalendarEventAction,
   declineInviteAction,
   deleteCalendarEventAction,
   inviteBranchAction,
   inviteCommunityAction,
   inviteMemberAction,
-  updateCalendarEventAction,
 } from "./actions";
-import SelectField from "@/components/ui/SelectField";
 
 export const dynamic = "force-dynamic";
 
@@ -101,9 +97,8 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 // The page used to stack Month grid / Upcoming / Invites / Your calendar entries /
 // On your calendar all at once — split into tabs (same zero-JS `?tab=`
 // pattern as settings/page.tsx and tasks/[id]/page.tsx) so it reads as
-// one view at a time. "Create a calendar entry" moves behind the header's "New
-// calendar entry" action (a `?compose=1` link, same technique as the month nav
-// already uses) instead of always rendering at the bottom of the page.
+// one view at a time. Creating and editing an entry are /calendar/new and
+// /calendar/[id]/edit.
 const CAL_TABS = [
   { key: "month", label: "Month" },
   { key: "upcoming", label: "Upcoming" },
@@ -124,11 +119,7 @@ export default async function CalendarPage({
 }: {
   searchParams: Promise<{
     error?: string;
-    created?: string;
-    updated?: string;
-    deleted?: string;
-    invited?: string;
-    responded?: string;
+    notice?: string;
     month?: string;
     tab?: string;
     compose?: string;
@@ -144,25 +135,24 @@ export default async function CalendarPage({
 
   const clock = await getViewerClock();
 
-  const { error, created, updated, deleted, invited, responded, month, tab: tabRaw, compose, on, off } = await searchParams;
+  const { error, notice, month, tab: tabRaw, compose, on, off } = await searchParams;
   const activeTab: CalTabKey = CAL_TAB_KEYS.includes(tabRaw ?? "") ? (tabRaw as CalTabKey) : "month";
-  const composeOpen = compose === "1";
+  // The create form was a ?compose=1 mode of this page.
+  if (compose === "1") redirect("/calendar/new");
 
-  const [view, myEvents, myInvites, branches, cycles, communityMembers] = await Promise.all([
+  const [view, myEvents, myInvites, branches, communityMembers] = await Promise.all([
     getCalendarView(viewing, { overrides: parseOverrides({ on, off }) }),
     listMyCalendarEvents(viewing),
     listMyCalendarEventInvites(viewing),
     listBranches(viewing),
-    listCycles(viewing),
     db.select().from(member).where(eq(member.communityId, viewing.communityId)),
   ]);
 
   // Every link on this page keeps the layer choices (and the month), so moving
   // between tabs or months doesn't quietly reset what the member chose to see.
   const layerQuery = serializeOverrides(view.layers.overrides);
-  const calendarHref = (params: { tab?: string; month?: string; compose?: string }) => {
+  const calendarHref = (params: { tab?: string; month?: string }) => {
     const parts = [
-      params.compose && `compose=${params.compose}`,
       params.tab && `tab=${params.tab}`,
       (params.month ?? month) && `month=${params.month ?? month}`,
       layerQuery.on && `on=${layerQuery.on}`,
@@ -171,8 +161,10 @@ export default async function CalendarPage({
     return parts.length > 0 ? `/calendar?${parts.join("&")}` : "/calendar";
   };
   const tabHref = (key: CalTabKey) => calendarHref({ tab: key });
-  const newEventHref = calendarHref({ compose: "1", tab: "your-events" });
-  const cancelComposeHref = tabHref("your-events");
+  // The create and edit screens come back to this view.
+  const viewQuery = (key: CalTabKey) => tabHref(key).split("?")[1];
+  const fromSuffix = `?from=${encodeURIComponent(viewQuery("your-events"))}`;
+  const newEntryHref = `/calendar/new?from=${encodeURIComponent(viewQuery(activeTab))}`;
 
   // With more than one event showing, an entry says which event it is from.
   const eventNameOf = (e: CalendarEntry) =>
@@ -237,7 +229,7 @@ export default async function CalendarPage({
             <Link href="/scheduling-polls" className={BUTTON_SECONDARY}>
               Scheduling polls
             </Link>
-            <Link href={newEventHref} className={BUTTON_PRIMARY}>
+            <Link href={newEntryHref} className={BUTTON_PRIMARY}>
               New calendar entry
             </Link>
           </>
@@ -245,12 +237,7 @@ export default async function CalendarPage({
         tabs={<Tabs tabs={CAL_TABS} active={activeTab} hrefFor={tabHref} />}
       />
 
-      {error && <div className="mt-4"><Banner tone="danger">{error}</Banner></div>}
-      {created && <div className="mt-4"><Banner tone="success">Calendar entry created.</Banner></div>}
-      {updated && <div className="mt-4"><Banner tone="success">Calendar entry updated.</Banner></div>}
-      {deleted && <div className="mt-4"><Banner tone="success">Calendar entry deleted.</Banner></div>}
-      {invited && <div className="mt-4"><Banner tone="success">Invites sent.</Banner></div>}
-      {responded && <div className="mt-4"><Banner tone="success">Your response is saved.</Banner></div>}
+      <FlashBanner error={error} notice={notice} />
 
       {activeTab !== "your-events" && (
         <CalendarLayers
@@ -360,61 +347,6 @@ export default async function CalendarPage({
 
       {activeTab === "your-events" && (
       <>
-      {composeOpen && (
-        <section className="mt-4">
-          <div className="flex items-center justify-between">
-            <SectionHeading>Create a calendar entry</SectionHeading>
-            <Link href={cancelComposeHref} className={BUTTON_GHOST}>
-              Cancel
-            </Link>
-          </div>
-          <form action={createCalendarEventAction} className={`mt-3 flex max-w-md flex-col gap-2 ${CARD}`}>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Title</span>
-              <input type="text" name="title" required placeholder="Title" className={INPUT} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Description (optional)</span>
-              <textarea name="description" rows={2} placeholder="Description (optional)" className={INPUT} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Event</span>
-              <select name="cycleId" defaultValue="" className={INPUT}>
-                <option value="">Not linked to an event</option>
-                {cycles.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <EventDateFields cycles={cycles} />
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Share with</span>
-              <select name="shareTarget" defaultValue="personal" className={INPUT}>
-                <option value="personal">Personal (just you)</option>
-                <option value="branch">Shared with a Branch</option>
-                <option value="community">Shared with the whole Community</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Branch (used when share target is Branch)</span>
-              <select name="sharedBranchId" defaultValue="" className={INPUT}>
-                <option value="">— pick a Branch if shareTarget is Branch —</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-              Create
-            </button>
-          </form>
-        </section>
-      )}
-
       {myInvites.length > 0 && (
         <section className="mt-4">
           <SectionHeading>Invites waiting on you</SectionHeading>
@@ -466,55 +398,6 @@ export default async function CalendarPage({
               )}
 
               <details className="mt-2">
-                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Edit</summary>
-                <form action={updateCalendarEventAction} className="mt-2 flex max-w-md flex-col gap-2">
-                  <input type="hidden" name="eventId" value={e.id} />
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Title</span>
-                    <input type="text" name="title" required defaultValue={e.title} className={INPUT} />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Description</span>
-                    <textarea name="description" rows={2} defaultValue={e.description ?? ""} className={INPUT} />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Event</span>
-                    <SelectField name="cycleId" defaultValue={e.cycleId ?? ""} className={INPUT}>
-                      <option value="">Not linked to an event</option>
-                      {cycles.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </SelectField>
-                  </label>
-                  <EventDateFields event={e} cycles={cycles} />
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Share with</span>
-                    <SelectField name="shareTarget" defaultValue={e.shareTarget} className={INPUT}>
-                      <option value="personal">Personal (just you)</option>
-                      <option value="branch">Shared with a Branch</option>
-                      <option value="community">Shared with the whole Community</option>
-                    </SelectField>
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className={LABEL}>Branch (used when share target is Branch)</span>
-                    <SelectField name="sharedBranchId" defaultValue={e.sharedBranchId ?? ""} className={INPUT}>
-                      <option value="">— pick a Branch if shareTarget is Branch —</option>
-                      {branches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </SelectField>
-                  </label>
-                  <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                    Save
-                  </button>
-                </form>
-              </details>
-
-              <details className="mt-2">
                 <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Invite people</summary>
                 <div className="mt-2 flex flex-col gap-2">
                   <form action={inviteMemberAction} className="flex gap-2">
@@ -556,12 +439,21 @@ export default async function CalendarPage({
                 </div>
               </details>
 
-              <form action={deleteCalendarEventAction} className="mt-2">
-                <input type="hidden" name="eventId" value={e.id} />
-                <button type="submit" className={BUTTON_GHOST}>
-                  Delete
-                </button>
-              </form>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Link href={`/calendar/${e.id}/edit${fromSuffix}`} className={BUTTON_SECONDARY}>
+                  Edit
+                </Link>
+                <ConfirmDialog
+                  trigger="Delete"
+                  triggerClassName={BUTTON_GHOST}
+                  title={`Delete ${e.title}?`}
+                  confirmLabel="Delete entry"
+                  action={deleteCalendarEventAction}
+                  fields={{ eventId: e.id }}
+                >
+                  It comes off the calendar of everyone invited to it. This can&rsquo;t be undone.
+                </ConfirmDialog>
+              </div>
             </div>
           );
         })}
@@ -585,42 +477,5 @@ export default async function CalendarPage({
       </>
       )}
     </Page>
-  );
-}
-
-type EventRow = Awaited<ReturnType<typeof listMyCalendarEvents>>[number] | Awaited<ReturnType<typeof getCalendarEvent>>;
-
-// A single date, not a start/end pair — see src/app/(app)/participation/
-// page.tsx's PhaseBoundaryFields for the two-boundary sibling of this,
-// and src/lib/dates/resolve.ts's dateBoundaryInput for the shared shape
-// both forms submit. Calendar entries have no phase-anchor concept, so
-// DateModeField never gets a `phases` list here — only Absolute/
-// Cycle-relative are ever offered.
-const EVENT_DATE_FIELD_NAMES: Record<DateFieldBase, string> = {
-  mode: "dateMode",
-  date: "date",
-  parentType: "parentType",
-  phaseId: "phaseId",
-};
-
-function EventDateFields({
-  event,
-  cycles,
-}: {
-  event?: EventRow;
-  cycles: Awaited<ReturnType<typeof listCycles>>;
-}) {
-  const relativeAllowed = event?.cycleId
-    ? true
-    : cycles.some((cycle) => cycle.startDate !== null || cycle.endDate !== null);
-  return (
-    <DateModeField
-      fieldNames={EVENT_DATE_FIELD_NAMES}
-      mode={event ? (event.dateType === "relative" ? "relative" : "absolute") : undefined}
-      date={event?.date}
-      relativeAllowed={relativeAllowed}
-      defaultMode={event ? (event.cycleId ? "relative" : "absolute") : "absolute"}
-      relativeHint="A calendar entry linked to an event moves proportionally with that event; outside dates move by whole days from the nearest edge."
-    />
   );
 }

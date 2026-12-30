@@ -58,12 +58,13 @@ export async function reviewPackImportAction(formData: FormData) {
   }
 
   if (declinedHints.length === 0) {
+    let created: Awaited<ReturnType<typeof commitPackImport>>;
     try {
-      await commitPackImport(actor, { packId, cycleName, cycleTypeId, hintResolutions: resolvedHints });
+      created = await commitPackImport(actor, { packId, cycleName, cycleTypeId, hintResolutions: resolvedHints });
     } catch (err) {
       redirectWithError(packId, err);
     }
-    redirect("/manage-events?cycleCreated=1");
+    redirect(`/${created.id}/settings?notice=event_created`);
   }
 
   const state = encodeImportState({ cycleName, cycleTypeId, resolvedHints, declinedHints });
@@ -108,8 +109,9 @@ export async function finalizePackImportAction(formData: FormData) {
     itemBranchOverrides,
   };
 
+  let created: Awaited<ReturnType<typeof commitPackImport>>;
   try {
-    await commitPackImport(actor, input);
+    created = await commitPackImport(actor, input);
   } catch (err) {
     if (err instanceof AppError) {
       redirectReassignWithError(packId, stateRaw, err.message);
@@ -117,5 +119,5 @@ export async function finalizePackImportAction(formData: FormData) {
     throw err;
   }
 
-  redirect("/manage-events?cycleCreated=1");
+  redirect(`/${created.id}/settings?notice=event_created`);
 }
