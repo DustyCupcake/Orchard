@@ -14,15 +14,16 @@ The notice a member ticks before connecting an agent still began with "[PLACEHOL
 
 The default is now three paragraphs, so `updateAgentSettings` ignores the CRLF line breaks a browser sends; otherwise saving the notice form untouched would have stored the default as the community's own words. Tests in `tests/agent-tokens.test.ts`.
 
-## Connected agents: the daily task limit is per member
+## Connected agents: the daily limits are per member
 
 The cap of 200 tasks in 24 hours was counted per token, so a member with several connections, or one who revoked a connection and made another, could pass it. It is now counted over all of the member's tokens, revoked and expired ones included (`countTasksMadeByAgentsOf`, `src/lib/tasks/agent-authoring.ts`). No migration.
 
-- **The authoring lock is per member too** (`mcp-author:<member id>`), so parallel calls from different connections cannot pass the cap between them. The three calls allowed in flight are counted per member for the same reason. The per-minute and daily call limits stay per token, and so do idempotency keys.
+- **The authoring lock is per member too** (`mcp-author:<member id>`), so parallel calls from different connections cannot pass the cap between them. The three calls allowed in flight are counted per member for the same reason.
+- **The budget of 100 writes in 24 hours had the same gap** and is counted the same way (`reserveCall`, `src/lib/agents/call-log.ts`). A write takes a second lock, `mcp-write:<member id>`, after its token's; reads don't. The per-minute limits stay per token, and so do idempotency keys.
 - **The refusals, tool descriptions and in-app documentation** say the limit is shared.
 - **The status line of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md)** said S3 and S4 were unmerged; they have been on main since 2026-12-16.
 
-Tests, in `tests/mcp-task-authoring.test.ts`: several connections, a revoked and replaced one, another member's tasks, and parallel calls from three connections. `tests/mcp-authoring-hardening.test.ts` holds the member's lock with calls from two connections.
+Tests, in `tests/mcp-task-authoring.test.ts`: several connections, a revoked and replaced one, another member's tasks, and parallel calls from three connections. `tests/mcp-authoring-hardening.test.ts` holds the member's lock with calls from two connections. `tests/mcp-limits.test.ts` covers the write budget the same way.
 
 ## Budget decisions, event phases and calendar invites get their own screens and dialogs (UI consistency, part of F)
 

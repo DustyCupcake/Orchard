@@ -10,7 +10,7 @@ export class RateLimitedError extends AppError {
   constructor(reason: "minute" | "day" | "busy" = "minute") {
     super(
       reason === "day"
-        ? "This token has used its writes for the day. Older writes stop counting 24 hours after they were made; until then, ask the member to do it in Orchard."
+        ? "This member's connections have used their writes for the day, which they share. Older writes stop counting 24 hours after they were made; until then, ask the member to do it in Orchard."
         : reason === "busy"
           ? "This connection has too many calls waiting at once. Wait a moment and try again; nothing was changed."
           : "Too many calls in the last minute. Wait a moment and try again.",

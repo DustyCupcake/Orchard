@@ -1,6 +1,6 @@
 # MCP interface: task authoring and permission-bound module access
 
-**Status:** S1 to S4 (§9) are built and on main. S1 and S2 (the endpoint, tokens, settings, `propose_task` and `add_comment`; migrations 0138–0139) merged on 2026-12-13 (`9036e92`). S3 (the six read-only modules) and S4 (the single-edit task tools and `plan_tasks`; migration 0148) merged together on 2026-12-16 (`0281386`), after the curation gate S4 waited on (D9) landed with the permissions overhaul (`976af99`, 2026-12-14, migrations 0140–0147; plan [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md)). §9 says how each was built. Direct authoring reuses `tasks:write`, with no new scope and no new switch, and existing `tasks:write` holders were not notified, because there were no users yet (§10 Q1, Q7). On 2026-12-30 the daily task cap became per member instead of per token (D12). What is still open is at the end of §10.
+**Status:** S1 to S4 (§9) are built and on main. S1 and S2 (the endpoint, tokens, settings, `propose_task` and `add_comment`; migrations 0138–0139) merged on 2026-12-13 (`9036e92`). S3 (the six read-only modules) and S4 (the single-edit task tools and `plan_tasks`; migration 0148) merged together on 2026-12-16 (`0281386`), after the curation gate S4 waited on (D9) landed with the permissions overhaul (`976af99`, 2026-12-14, migrations 0140–0147; plan [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md)). §9 says how each was built. Direct authoring reuses `tasks:write`, with no new scope and no new switch, and existing `tasks:write` holders were not notified, because there were no users yet (§10 Q1, Q7). On 2026-12-30 the daily task cap and the daily write budget became per member instead of per token (D12). What is still open is at the end of §10.
 
 **S1 and S2 as built (2026-12-13, `feat/mcp-interface`).** S1: migration 0138, personal access tokens, the Connected agents settings tab and profile section, `/api/mcp` with whoami, describe_community, list_tasks, get_task and search_tasks, read-only, and both static guard tests. S2: migration 0139 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two write tools, `propose_task` and `add_comment`, a per-area write choice on the token form, "Written by an agent" marks on the proposal queue and the comment thread, and `needs_human` results with an optional link. Security review fixes (migration-free): batches refused, the limits made atomic with a daily write budget, the meta tools cut to what the token may read, the Origin check made fail-closed, member-written fields marked per field, and a task made from an agent's proposal keeps the mark (D6, D8, D12, D13 below). Open from that review: nothing limits requests that are not tool calls (M4), and the connection's label is shown to the whole community (M6). Design 2026-11-28, revised 2026-12-12 and 2026-12-16.
 
@@ -430,14 +430,15 @@ consumer pays for tokens and a model drowns in a 400-task dump.
 
 ### D12 — Limits (settled in the security review, 2026-12-13; revised 2026-12-16)
 
-Per token: 60 calls a minute, 20 writes a minute, and a **daily write budget of 100** in any rolling
-24 hours. A cap of 100 tasks per `plan_tasks` call comes with that slice. Plain counters in
+Per token: 60 calls a minute and 20 writes a minute. Per member, over all their tokens (per token until
+2026-12-30): a **daily write budget of 100** in any rolling 24 hours. A cap of 100 tasks per `plan_tasks` call comes with that slice. Plain counters in
 Postgres: the limits count `mcp_call_log`, no Redis. A runaway agent loop is the realistic failure,
 not a malicious client, but a parallel client is the loop's likelier form, so the limits are
 **taken, not checked**:
 
 - A call takes a slot before its handler runs (`reserveCall`, `src/lib/agents/call-log.ts`): in one
-  transaction, under a per-token `pg_advisory_xact_lock`, it counts the token's recent rows and
+  transaction, under a per-token `pg_advisory_xact_lock` (and, for a write, then a per-member one,
+  `mcp-write:<member id>`), it counts the token's recent rows and
   inserts its own. A call that arrives while another is mid-flight therefore counts it. The row is
   written as `error` and settled to the real outcome (`ok`, `forbidden`, `invalid`...) when the call
   ends, so a process that dies mid-call leaves an honest row. A plain count followed by an insert
@@ -1030,7 +1031,8 @@ text now in `DEFAULT_AGENT_NOTICE` (`src/lib/agents/notice.ts`), which replaces 
   owner's conflict flags (they show them as the last review left them), the dead
   `sendAgentTaskAuthoringEmail` is gone, and `plan_tasks` reads its grants in one query. Fixed since
   (2026-12-30): the 200-tasks-a-day cap was per token, so ten tokens, or a revoked and replaced one,
-  multiplied it; it is now counted over all of the member's tokens, revoked ones included (D12).
+  multiplied it; it is now counted over all of the member's tokens, revoked ones included, and so is
+  the daily write budget, which had the same gap (D12).
 - **Follow-up, not a decision:** moving the task-pack importer, the event clone and `activateProposal`
   onto the transactional creation functions (§5.3) to end the drift between the ways of making a task.
 

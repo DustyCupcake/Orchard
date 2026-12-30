@@ -1,6 +1,6 @@
-import { and, desc, eq, lt, gte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { mcpCallLog } from "@/db/schema";
+import { agentToken, mcpCallLog } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { isLockTimeout } from "../errors";
 
@@ -84,8 +84,9 @@ export async function purgeOldMcpCalls(now: Date = new Date()) {
 export const READ_CALLS_PER_MINUTE = 60;
 export const WRITE_CALLS_PER_MINUTE = 20;
 /**
- * Writes a token may make in any rolling 24 hours (D12: "a daily write
- * budget per token"). The per-minute limit stops a burst; this stops a slow
+ * Writes a member's tokens may make between them in any rolling 24 hours (D12).
+ * Per member, so that several tokens, or a revoked and replaced one, do not
+ * multiply it; the per-minute limits are each token's own. The per-minute limit stops a burst; this stops a slow
  * runaway, 20 writes a minute for an afternoon, from filling the community's
  * review queue and threads.
  */
@@ -112,7 +113,9 @@ export type CallTracker = { id?: string; refusalLogged?: boolean };
  * moment (parallel requests, or many calls in one): the second to arrive
  * waits for the first's row to exist, then counts it. A plain count followed
  * by an insert after the handler had run lets every call of a burst read the
- * same "N so far".
+ * same "N so far". A write also takes its member's lock, after the token's and
+ * always in that order, because the daily budget is counted over all of the
+ * member's tokens. Reads never wait for it.
  *
  * The slot is a real row in the call log, written as `error`: if the process
  * dies mid-call that is what it was. executeTool settles it to the call's
@@ -121,7 +124,8 @@ export type CallTracker = { id?: string; refusalLogged?: boolean };
  * What counts: for the per-minute limit, every call in the last minute except
  * those that were themselves refused for the limit (or a looping agent would
  * keep itself limited for ever by being limited); writes have their own, lower
- * count. For the daily budget, writes in the last 24 hours that were allowed to
+ * count. For the daily budget, the member's writes in the last 24 hours, through any
+ * token (a revoked one keeps its rows), that were allowed to
  * run (an `ok` or an unfinished one), so a loop of invalid calls does not use
  * up a day.
  */
@@ -146,21 +150,38 @@ async function takeSlot(
     // hashtext is stable for a given string; a collision between two tokens
     // only makes them wait for each other briefly.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mcp-call:${entry.tokenId}`}))`);
+    if (entry.isWrite) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mcp-write:${entry.memberId}`}))`);
 
     const minuteAgo = new Date(now.getTime() - 60_000);
     const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const [row] = await tx
       .select({
         minute: sql<number>`count(*) filter (where ${mcpCallLog.createdAt} >= ${minuteAgo.toISOString()}::timestamptz and ${mcpCallLog.outcome} <> 'rate_limited' and (${mcpCallLog.isWrite} or ${entry.isWrite ? sql`false` : sql`true`}))::int`,
-        day: sql<number>`count(*) filter (where ${mcpCallLog.isWrite} and ${mcpCallLog.outcome} in ('ok', 'error'))::int`,
       })
       .from(mcpCallLog)
-      .where(and(eq(mcpCallLog.tokenId, entry.tokenId), gte(mcpCallLog.createdAt, dayAgo)));
+      .where(and(eq(mcpCallLog.tokenId, entry.tokenId), gte(mcpCallLog.createdAt, minuteAgo)));
+    let writesToday = 0;
+    if (entry.isWrite) {
+      // By the member's tokens rather than member_id: the log is indexed on (token, time).
+      const tokens = tx.select({ id: agentToken.id }).from(agentToken).where(eq(agentToken.memberId, entry.memberId));
+      const [day] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(mcpCallLog)
+        .where(
+          and(
+            inArray(mcpCallLog.tokenId, tokens),
+            gte(mcpCallLog.createdAt, dayAgo),
+            eq(mcpCallLog.isWrite, true),
+            inArray(mcpCallLog.outcome, ["ok", "error"]),
+          ),
+        );
+      writesToday = day?.n ?? 0;
+    }
 
     const reason =
       (row?.minute ?? 0) >= (entry.isWrite ? WRITE_CALLS_PER_MINUTE : READ_CALLS_PER_MINUTE)
         ? ("minute" as const)
-        : entry.isWrite && (row?.day ?? 0) >= DAILY_WRITE_BUDGET
+        : entry.isWrite && writesToday >= DAILY_WRITE_BUDGET
           ? ("day" as const)
           : null;
     if (reason) {
