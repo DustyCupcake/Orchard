@@ -35,6 +35,7 @@ import { Field } from "@/components/ui/Form";
 import Modal from "@/components/ui/Modal";
 import Section from "@/components/ui/Section";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import SelectField from "@/components/ui/SelectField";
 
 export const dynamic = "force-dynamic";
 
@@ -255,7 +256,7 @@ export default async function ConflictReportsPage({
                             <CloseDialogWhenDone />
                             <input type="hidden" name="reportId" value={r.id} />
                             <Field id={`recuse-${r.id}`} label="Teammate">
-                              <select name="memberId" required defaultValue="" className={INPUT}>
+                              <SelectField name="memberId" required className={INPUT}>
                                 <option value="" disabled>
                                   Pick a teammate
                                 </option>
@@ -264,7 +265,7 @@ export default async function ConflictReportsPage({
                                     {m.name}
                                   </option>
                                 ))}
-                              </select>
+                              </SelectField>
                             </Field>
                             <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Recuse them</SubmitButton>
                           </form>

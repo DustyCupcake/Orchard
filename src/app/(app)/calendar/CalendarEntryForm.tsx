@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import DateModeField, { type DateFieldBase } from "@/components/DateModeField";
 import { Field, Fieldset, FormActions } from "@/components/ui/Form";
 import { Banner, BUTTON_PRIMARY, INPUT, RadioField } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import { createCalendarEventAction, updateCalendarEventAction } from "./actions";
 
 type ShareTarget = "personal" | "branch" | "community";
@@ -70,14 +71,14 @@ export default function CalendarEntryForm({
       <Fieldset legend="When">
         {events.length > 0 && (
           <Field id="cycleId" label="Event" optional>
-            <select name="cycleId" defaultValue={entry?.cycleId ?? ""} className={INPUT}>
+            <SelectField name="cycleId" defaultValue={entry?.cycleId ?? ""} className={INPUT}>
               <option value="">Not linked to an event</option>
               {events.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
         )}
         <DateModeField
@@ -109,14 +110,14 @@ export default function CalendarEntryForm({
         />
         {shareTarget === "branch" && (
           <Field id="sharedBranchId" label="Branch">
-            <select name="sharedBranchId" required defaultValue={entry?.sharedBranchId ?? ""} className={INPUT}>
+            <SelectField name="sharedBranchId" required defaultValue={entry?.sharedBranchId ?? ""} className={INPUT}>
               <option value="">Pick a branch</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
         )}
       </div>

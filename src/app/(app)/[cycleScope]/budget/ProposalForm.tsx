@@ -4,6 +4,7 @@ import { startTransition, useActionState } from "react";
 import type { BudgetLineItem } from "@/lib/budget";
 import { Field, FormActions } from "@/components/ui/Form";
 import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import type { ProposalFormState } from "./actions";
 import LineItemsEditor from "./LineItemsEditor";
 
@@ -54,14 +55,14 @@ export default function ProposalForm({
         <textarea name="description" rows={3} defaultValue={initial?.description ?? ""} className={INPUT} />
       </Field>
       <Field id="proposal-branch" label="Branch" optional hint="For the whole proposal. A line below can pick a different one.">
-        <select name="branchId" defaultValue={initial?.branchId ?? ""} className={INPUT}>
+        <SelectField name="branchId" defaultValue={initial?.branchId ?? ""} className={INPUT}>
           <option value="">No branch</option>
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>
           ))}
-        </select>
+        </SelectField>
       </Field>
       <div className="flex flex-col gap-1">
         <span className={LABEL}>What would the money go on?</span>

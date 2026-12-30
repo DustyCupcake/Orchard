@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import FieldPreview, { toPreviewShape } from "@/components/FieldPreview";
 import SegmentedControl from "@/components/ui/SegmentedControl";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
-import { SubmitButton } from "@/components/ui/SubmitButton";
+import { FormActions } from "@/components/ui/Form";
+import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
 import FieldShapeEditor from "./FieldShapeEditor";
+import type { ScreenFormState } from "@/components/ui/ScreenForm";
 import LinkCombobox, { type LinkOption } from "./LinkCombobox";
 import {
   PERSON_FIELDS,
@@ -75,8 +76,10 @@ export default function FormBuilder({
   initialFields,
   profileQuestions,
   submitLabel,
+  cancelHref,
+  readOnly,
 }: {
-  action: (formData: FormData) => void;
+  action: (prev: ScreenFormState, formData: FormData) => Promise<ScreenFormState>;
   formId?: string;
   initialTitle: string;
   initialDescription: string;
@@ -88,7 +91,11 @@ export default function FormBuilder({
   // (src/lib/forms.ts's resolveLinkedFields is the server's half).
   profileQuestions: LinkableQuestion[];
   submitLabel: string;
+  cancelHref: string;
+  /** Someone who can read this but not change it gets no buttons. */
+  readOnly?: boolean;
 }) {
+  const [state, submit, pending] = useActionState(action, {});
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
   const [audience, setAudience] = useState<FormAudience>(initialAudience);
@@ -187,7 +194,15 @@ export default function FormBuilder({
     audience === "public" ? (["isNameField", "isEmailField"] as const).filter((t) => !fields.some((f) => f[t])) : [];
 
   return (
-    <form action={action} className="flex flex-wrap items-start gap-6">
+    // Submitted by hand, as in ScreenForm, so a refusal keeps what was typed.
+    <form
+      className="flex flex-wrap items-start gap-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => submit(data));
+      }}
+    >
       {formId && <input type="hidden" name="formId" value={formId} />}
       <input type="hidden" name="fieldsJson" value={JSON.stringify(fields)} />
       <input type="hidden" name="audience" value={audience} />
@@ -289,9 +304,18 @@ export default function FormBuilder({
           </p>
         )}
 
-        <div>
-          <SubmitButton className={BUTTON_PRIMARY}>{submitLabel}</SubmitButton>
-        </div>
+        {state.error && (
+          <div role="alert">
+            <Banner tone="danger">{state.error}</Banner>
+          </div>
+        )}
+        {!readOnly && (
+          <FormActions cancelHref={cancelHref}>
+            <button type="submit" disabled={pending} className={BUTTON_PRIMARY}>
+              {pending ? "Saving…" : submitLabel}
+            </button>
+          </FormActions>
+        )}
       </div>
 
       <div className="min-w-[18rem] flex-1 rounded-[var(--radius-md)] border border-dashed border-[var(--border)] p-4">

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from "@/components/ui/kit";
+import { CheckField, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { listFoundingRoleStatus } from "@/lib/founding-setup";
 import { founderBootstrapFor } from "@/lib/founder";
@@ -50,10 +50,7 @@ export default async function SetupClaimPage({ searchParams }: { searchParams: P
           <fieldset className="flex flex-col gap-2">
             <legend className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">I will hold</legend>
             {claimable.map((r) => (
-              <label key={r.key} className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                <input type="checkbox" name="claim" value={r.key} defaultChecked={r.holders.length === 0} />
-                {r.title}
-              </label>
+              <CheckField key={r.key} name="claim" value={r.key} defaultChecked={r.holders.length === 0} label={r.title} />
             ))}
           </fieldset>
           <p className="text-[length:var(--text-micro)] text-[var(--text-muted)]">

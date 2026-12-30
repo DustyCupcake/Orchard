@@ -10,6 +10,11 @@ import { db } from "@/db";
 import { branch, member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { getWikiPage, listWikiPages } from "@/lib/wiki-pages";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import { Field } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
+import SelectField from "@/components/ui/SelectField";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag } from "@/components/ui/kit";
 import { editWikiPageAction, markDuplicateAction } from "./actions";
 
@@ -123,27 +128,27 @@ export default async function WikiPageDetail({
       </section>
 
       {page.questionPending && duplicateCandidates.length > 0 && (
-        <details className="mt-6">
-          <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">
-            This already exists elsewhere — mark as a duplicate
-          </summary>
-          <form action={markDuplicateAction} className="mt-2 flex gap-2">
-            <input type="hidden" name="pageId" value={page.id} />
-            <select name="duplicateOfPageId" required defaultValue="" className={INPUT}>
-              <option value="" disabled>
-                Which page already answers this?
-              </option>
-              {duplicateCandidates.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className={BUTTON_SECONDARY}>
-              Mark as duplicate
-            </button>
-          </form>
-        </details>
+        <div className="mt-6">
+          <Modal trigger="Mark as a duplicate…" triggerClassName={BUTTON_SECONDARY} title="This already exists elsewhere">
+            <form action={markDuplicateAction} className="flex flex-col gap-4">
+              <CloseDialogWhenDone />
+              <input type="hidden" name="pageId" value={page.id} />
+              <Field id="duplicate-of" label="Which page already answers this?">
+                <SelectField name="duplicateOfPageId" required className={INPUT}>
+                  <option value="" disabled>
+                    Pick a page
+                  </option>
+                  {duplicateCandidates.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </SelectField>
+              </Field>
+              <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Mark as duplicate</SubmitButton>
+            </form>
+          </Modal>
+        </div>
       )}
     </Page>
   );

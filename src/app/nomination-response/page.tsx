@@ -1,4 +1,4 @@
-import { Banner, type Tone } from "@/components/ui/kit";
+import { Banner, type Tone, STATUS_TONE } from "@/components/ui/kit";
 import { getCommunityFace } from "@/lib/public-site/face";
 
 const STATUS_MESSAGE: Record<string, string> = {
@@ -8,11 +8,11 @@ const STATUS_MESSAGE: Record<string, string> = {
   invalid: "That link isn't valid — it may have already been used, or expired.",
 };
 
-const STATUS_TONE: Record<string, Exclude<Tone, "neutral" | "accent" | "accent2">> = {
-  accepted: "success",
-  declined: "success",
-  not_now: "success",
-  invalid: "danger",
+const ANSWER_TONE: Record<string, Exclude<Tone, "neutral" | "accent" | "accent2">> = {
+  accepted: STATUS_TONE.settled,
+  declined: STATUS_TONE.settled,
+  not_now: STATUS_TONE.settled,
+  invalid: STATUS_TONE.rejected,
 };
 
 // Public, no login — where a one-click nomination-response email link
@@ -32,7 +32,7 @@ export default async function NominationResponsePage({
     <main className="mx-auto max-w-[480px] px-6 py-16">
       <h1 className="text-[length:var(--text-display)] font-semibold leading-tight text-[var(--text)]">{name}</h1>
       <div className="mt-4">
-        <Banner tone={STATUS_TONE[key]}>{STATUS_MESSAGE[key]}</Banner>
+        <Banner tone={ANSWER_TONE[key]}>{STATUS_MESSAGE[key]}</Banner>
       </div>
     </main>
   );

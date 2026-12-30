@@ -22,6 +22,11 @@ import {
   plotToGeoJSONFeatureCollection,
   zoneToGeoJSONFeature,
 } from "@/lib/spatial-planning/export";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { Field } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
 
 // The Plot's own local coordinate space IS the SVG viewBox, 1:1 — the
@@ -477,12 +482,15 @@ export default function PlotEditor({
   }
 
   async function deleteZone(id: string) {
-    if (!confirm("Delete this Zone?")) return;
+    setError(null);
     const res = await fetch(`/api/spatial-planning/zones/${id}`, { method: "DELETE" });
     if (res.ok) {
       setZones(zones.filter((z) => z.id !== id));
       setSelectedZoneId(null);
       setMode("view");
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Failed to delete");
     }
   }
 
@@ -690,8 +698,7 @@ export default function PlotEditor({
     else setError(data.error ?? "Failed to approve");
   }
 
-  async function revertPlacementHandler(id: string) {
-    const note = prompt("Why is this being reverted? (optional, shown to whoever made the change)") ?? undefined;
+  async function revertPlacementHandler(id: string, note: string) {
     const res = await fetch(`/api/spatial-planning/placements/${id}/revert`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -714,17 +721,19 @@ export default function PlotEditor({
   }
 
   async function deletePlacementHandler(id: string) {
-    if (!confirm("Delete this Placement?")) return;
+    setError(null);
     const res = await fetch(`/api/spatial-planning/placements/${id}`, { method: "DELETE" });
     if (res.ok) {
       setPlacements(placements.filter((p) => p.id !== id));
       setSelectedPlacementId(null);
       setMode("view");
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Failed to delete");
     }
   }
 
-  async function saveCurrentAsTemplate(placementId: string) {
-    const name = prompt("Save this shape into the template library as:");
+  async function saveCurrentAsTemplate(placementId: string, name: string) {
     if (!name) return;
     const res = await fetch(`/api/spatial-planning/placements/${placementId}/save-as-template`, {
       method: "POST",
@@ -1499,9 +1508,15 @@ export default function PlotEditor({
               </button>
             )}
             {selectedPlacement && canEdit && (
-              <button type="button" onClick={() => saveCurrentAsTemplate(selectedPlacement.id)} className={BUTTON_SECONDARY}>
-                Save shape as template
-              </button>
+              <Modal trigger="Save shape as template" triggerClassName={BUTTON_SECONDARY} title="Save this shape as a template">
+                <form action={(data) => saveCurrentAsTemplate(selectedPlacement.id, String(data.get("name") ?? "").trim())} className="flex flex-col gap-4">
+                  <CloseDialogWhenDone />
+                  <Field id="template-name" label="Name in the template library">
+                    <input type="text" name="name" required className={INPUT} />
+                  </Field>
+                  <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Save template</SubmitButton>
+                </form>
+              </Modal>
             )}
           </div>
         )}
@@ -1556,9 +1571,15 @@ export default function PlotEditor({
                   <button type="button" onClick={() => startEditingZone(z)} className={BUTTON_SECONDARY}>
                     Edit
                   </button>
-                  <button type="button" onClick={() => deleteZone(z.id)} className={BUTTON_SECONDARY}>
-                    Delete
-                  </button>
+                  <ConfirmDialog
+                    trigger="Delete"
+                    triggerClassName={BUTTON_SECONDARY}
+                    title={`Delete ${z.name}?`}
+                    confirmLabel="Delete zone"
+                    action={() => deleteZone(z.id)}
+                  >
+                    This can&rsquo;t be undone. A zone that still has placements in it can&rsquo;t be deleted.
+                  </ConfirmDialog>
                 </div>
               )}
             </div>
@@ -1596,17 +1617,29 @@ export default function PlotEditor({
                       <button type="button" onClick={() => startEditingPlacement(p)} className={BUTTON_SECONDARY}>
                         Edit
                       </button>
-                      <button type="button" onClick={() => deletePlacementHandler(p.id)} className={BUTTON_SECONDARY}>
-                        Delete
-                      </button>
+                      <ConfirmDialog
+                        trigger="Delete"
+                        triggerClassName={BUTTON_SECONDARY}
+                        title={`Delete ${p.label}?`}
+                        confirmLabel="Delete placement"
+                        action={() => deletePlacementHandler(p.id)}
+                      >
+                        It comes off the plan for everyone. This can&rsquo;t be undone.
+                      </ConfirmDialog>
                       {p.status === "pending" && (
                         <>
                           <button type="button" onClick={() => approvePlacementHandler(p.id)} className={BUTTON_PRIMARY}>
                             Approve
                           </button>
-                          <button type="button" onClick={() => revertPlacementHandler(p.id)} className={BUTTON_SECONDARY}>
-                            Revert
-                          </button>
+                          <Modal trigger="Revert…" triggerClassName={BUTTON_SECONDARY} title={`Revert the change to ${p.label}?`}>
+                            <form action={(data) => revertPlacementHandler(p.id, String(data.get("note") ?? ""))} className="flex flex-col gap-4">
+                              <CloseDialogWhenDone />
+                              <Field id={`revert-note-${p.id}`} label="Why" optional hint="Shown to whoever made the change.">
+                                <input type="text" name="note" className={INPUT} />
+                              </Field>
+                              <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Revert</SubmitButton>
+                            </form>
+                          </Modal>
                         </>
                       )}
                     </>

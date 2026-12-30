@@ -132,7 +132,7 @@ export default function AdmissionLaneEditor({
       </div>
 
       {problems.length > 0 && (
-        <div role="alert" className="rounded-[var(--radius-md)] border border-[var(--warning-border)] p-3" style={{ background: "var(--warning-soft)" }}>
+        <div role="alert" className="rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3">
           <p className="text-[length:var(--text-meta)] font-medium text-[var(--text)]">This can&rsquo;t be saved yet</p>
           <ul className="mt-1 list-disc pl-5 text-[length:var(--text-body)] text-[var(--text)]">
             {problems.map((p) => (

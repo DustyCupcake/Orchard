@@ -32,10 +32,10 @@ import { AppError, ConfirmationRequiredError } from "@/lib/errors";
 // than assumed. Creating an event is /manage-events/new's own action.
 type ActionPage = "participation" | "settings";
 
-export type SettingsFormState = { error?: string };
+export type ScreenFormState = { error?: string };
 
 // The lane and phase screens show their own errors, so what was typed stays put.
-function formState(err: unknown): SettingsFormState {
+function formState(err: unknown): ScreenFormState {
   if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
   if (err instanceof AppError) return { error: err.message };
   throw err;
@@ -146,7 +146,7 @@ export async function updateCycleSettingsAction(formData: FormData) {
 // capacity you just set. "The same as the community" removes the event's own
 // set rather than copying the community's into it, so the event keeps
 // following the community if it changes its lanes later.
-export async function updateEventLanesAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function updateEventLanesAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const cycleId = String(formData.get("cycleId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -223,7 +223,7 @@ function boundaryFromForm(formData: FormData, prefix: "start" | "end"): DateBoun
 // Cycle-initiation-eligibility-gated, enforced inside both calls
 // — same authority as Cycle settings above. See docs/plans/development-plan.md's
 // Phase 39.
-export async function updatePhaseAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function updatePhaseAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const phaseId = String(formData.get("phaseId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -247,7 +247,7 @@ export async function updatePhaseAction(_prev: SettingsFormState, formData: Form
 // Cycle-initiation-eligibility-gated, enforced inside addPhase — same
 // authority as the other event-settings forms. `order` isn't read from
 // formData at all — addPhase always appends.
-export async function addPhaseAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+export async function addPhaseAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const cycleId = String(formData.get("cycleId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
