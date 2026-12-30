@@ -155,8 +155,25 @@ describe("the community's settings for agents", () => {
     expect(await getAgentSettings(f.bob)).toMatchObject({ access: "off", areas: [], noticeIsDefault: true, notice: DEFAULT_AGENT_NOTICE });
   });
 
-  it("the default notice is plainly marked as placeholder wording for the product owner", () => {
-    expect(DEFAULT_AGENT_NOTICE).toMatch(/PLACEHOLDER/);
+  it("the default notice is finished wording that says what leaves Orchard, what writing covers and how to stop it", () => {
+    expect(DEFAULT_AGENT_NOTICE).not.toMatch(/PLACEHOLDER|TODO/i);
+    expect(DEFAULT_AGENT_NOTICE).toMatch(/leaves Orchard/);
+    expect(DEFAULT_AGENT_NOTICE).toMatch(/propose, create and change tasks/);
+    expect(DEFAULT_AGENT_NOTICE).toMatch(/revoke/);
+  });
+
+  it("saving the default, or the saved notice, back with a browser's line breaks changes nothing", async () => {
+    const f = await agentFixtures({});
+    const asSent = (text: string) => text.replace(/\n/g, "\r\n");
+    await updateAgentSettings(f.alice, { agentNotice: asSent(DEFAULT_AGENT_NOTICE) });
+    const untouched = await getAgentSettings(f.alice);
+    expect(untouched).toMatchObject({ noticeIsDefault: true, notice: DEFAULT_AGENT_NOTICE });
+
+    await updateAgentSettings(f.alice, { agentNotice: "Ours.\n\nTwo paragraphs." });
+    const own = await getAgentSettings(f.alice);
+    expect(own.noticeVersion).toBe(untouched.noticeVersion + 1);
+    await updateAgentSettings(f.alice, { agentNotice: asSent("Ours.\n\nTwo paragraphs.") });
+    expect((await getAgentSettings(f.alice)).noticeVersion).toBe(own.noticeVersion);
   });
 
   it("are for Admins only", async () => {

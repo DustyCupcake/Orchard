@@ -1010,12 +1010,13 @@ curation gate is scheduled", and makes S4 the next slice that needs a build brie
 
 **Q7. Do existing token holders hear that their write tokens now author? No notification (decided 2026-12-16).** Every `tasks:write` token issued before S4 gains task creation and editing. Originally recommended: one notice, no re-confirm. The product owner decided against building any notification: nobody uses agent tokens yet, so it would be code that nothing reads. The changelog, the release note and `using.ts` say plainly that write tokens widen, and nothing pauses the token (the community ceiling and the member's own curation bound it). S4a built the notice; S4b removed it.
 
+**Answered 2026-12-30:** the notice's default wording (D13 choice (c)). The product owner approved the
+text now in `DEFAULT_AGENT_NOTICE` (`src/lib/agents/notice.ts`), which replaces the placeholder.
+
 **Still open (carried):**
 
 - **Personal access tokens versus OAuth (D2).** Not discussed; this plan proceeds on tokens, with
   OAuth deferred behind the same resolver.
-- **The notice's default wording (D13 choice (c)).** It is consent copy and wants the product owner's
-  words, not mine: `DEFAULT_AGENT_NOTICE` in `src/lib/agents/notice.ts` is a marked placeholder.
 - **From the security review:** requests that are not tool calls (a bad token, `initialize`,
   `tools/list`) are not rate-limited (M4), and a connection's label is shown to the whole community
   (M6). Also `get_task` does not return comments.

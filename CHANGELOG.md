@@ -8,6 +8,12 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Connected agents: the default notice has its real wording
+
+The notice a member ticks before connecting an agent still began with "[PLACEHOLDER WORDING...]". `DEFAULT_AGENT_NOTICE` is now the wording the product owner approved: what leaves Orchard, what an agent can see and write, and what revoking does and doesn't undo. Communities with their own notice are unaffected, and nobody is asked to confirm again. No migration.
+
+The default is now three paragraphs, so `updateAgentSettings` ignores the CRLF line breaks a browser sends; otherwise saving the notice form untouched would have stored the default as the community's own words. Tests in `tests/agent-tokens.test.ts`.
+
 ## Connected agents: the daily task limit is per member
 
 The cap of 200 tasks in 24 hours was counted per token, so a member with several connections, or one who revoked a connection and made another, could pass it. It is now counted over all of the member's tokens, revoked and expired ones included (`countTasksMadeByAgentsOf`, `src/lib/tasks/agent-authoring.ts`). No migration.

@@ -123,7 +123,7 @@ export default function AgentsTab({
           title="The community's notice"
           stateLabel="The notice shown when a member connects an agent"
           state={settings.noticeIsDefault ? "Using the default wording" : "Using the community's own wording"}
-          description="The default says the one thing the software can't change: anything an agent reads leaves Orchard. Add the community's own position to it, or replace it."
+          description="The default says that anything an agent reads leaves Orchard, what an agent can do, and how to stop it. Add the community's own position to it, or replace it."
         >
           <TextAreaField
             label="Notice"
@@ -139,7 +139,7 @@ export default function AgentsTab({
             hint="Only if you change the wording above. Each member's tokens pause until they read the new notice and confirm, on their profile. Left unticked, existing tokens carry on."
           />
           {settings.noticeIsDefault && (
-            <p className="max-w-[560px] text-[length:var(--text-meta)] text-[var(--text-muted)]">
+            <p className="max-w-[560px] whitespace-pre-line text-[length:var(--text-meta)] text-[var(--text-muted)]">
               The default wording, for reference: {DEFAULT_AGENT_NOTICE}
             </p>
           )}
