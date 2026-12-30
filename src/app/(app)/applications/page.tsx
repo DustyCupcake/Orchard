@@ -30,12 +30,33 @@ import {
   submitEvaluationAction,
   supportApplicationAction,
 } from "./actions";
+import EmptyState from "@/components/ui/EmptyState";
+import FlashBanner from "@/components/ui/FlashBanner";
+import { Field } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
+import Section from "@/components/ui/Section";
 import SelectField from "@/components/ui/SelectField";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag, type Tone } from "@/components/ui/kit";
 import { getViewerClock } from "@/lib/view-clock";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 
 export const dynamic = "force-dynamic";
+
+const LINK = "font-medium text-[var(--accent-1)] hover:underline";
+const META = "text-[length:var(--text-meta)] text-[var(--text-muted)]";
+// One subject inside an application's card (reports, vouching, interview, decision).
+const BLOCK = "flex flex-col gap-2 border-t border-[var(--border)] pt-4";
+
+const RECOMMENDATION_LABEL: Record<string, string> = {
+  proceed: "Proceed",
+  unsure: "Unsure",
+  decline: "Decline",
+};
+
+const OUTCOME_TONE: Record<string, Tone> = { proceed: "success", wider_discussion: "warning", decline: "danger" };
+const RESOLUTION_TONE: Record<string, Tone> = { accepted: "success", declined: "danger" };
 
 const OUTCOME_LABEL: Record<string, string> = {
   proceed: "Proceed",
@@ -72,13 +93,7 @@ export default async function ApplicationsPage({
 }: {
   searchParams: Promise<{
     error?: string;
-    subscribed?: string;
-    unsubscribed?: string;
-    evaluated?: string;
-    supported?: string;
-    asked?: string;
-    interviewConfirmed?: string;
-    interviewHeld?: string;
+    notice?: string;
   }>;
 }) {
   const clock = await getViewerClock();
@@ -87,7 +102,7 @@ export default async function ApplicationsPage({
     redirect(await loginUrl());
   }
 
-  const { error, subscribed, unsubscribed, evaluated, supported, asked, interviewConfirmed, interviewHeld } = await searchParams;
+  const { error, notice } = await searchParams;
 
   const communityRow = await getCommunity(viewing);
   const moduleOn = isModuleEnabled(communityRow, "recruitment");
@@ -140,366 +155,392 @@ export default async function ApplicationsPage({
       : [];
 
   return (
-    <Page width="content">
-      <PageHeader title="Applications" />
+    <Page
+      width="content"
+      header={
+        <PageHeader
+          title="Applications"
+          description={moduleOn && isHolder ? coverageLine : undefined}
+          actions={
+            moduleOn && (
+              <form action={setRecruitmentSubscriptionAction}>
+                <input type="hidden" name="active" value={(!subscription?.active).toString()} />
+                <SubmitButton className={BUTTON_SECONDARY}>
+                  {subscription?.active ? "Unsubscribe from alerts" : "Subscribe to alerts"}
+                </SubmitButton>
+              </form>
+            )
+          }
+        />
+      }
+    >
+      <FlashBanner error={error} notice={notice} />
 
       {!moduleOn && (
-        <p style={{ color: "#666" }}>
-          Recruitment isn&rsquo;t turned on for this Community yet — a current Admins holder can
-          enable it under Modules on the Settings screen.
-        </p>
+        <EmptyState>
+          Recruitment isn&rsquo;t turned on for this community yet. An Admins holder can turn it on under Modules in
+          Settings.
+        </EmptyState>
       )}
 
       {moduleOn && (
         <>
-          {error && <p style={{ color: "crimson" }}>{error}</p>}
-          {subscribed && <p style={{ color: "#2a7a2a" }}>You&rsquo;re subscribed to application alerts.</p>}
-          {supported && <p style={{ color: "#2a7a2a" }}>Thank you — your word is recorded.</p>}
-          {asked && <p style={{ color: "#2a7a2a" }}>Asked. Each person you named got their own email with the link.</p>}
-          {interviewConfirmed && <p style={{ color: "#2a7a2a" }}>Booked. The person has been told the time.</p>}
-          {interviewHeld && <p style={{ color: "#2a7a2a" }}>Noted that the interview happened — reports can be filed now.</p>}
-          {unsubscribed && <p style={{ color: "#2a7a2a" }}>Unsubscribed.</p>}
-          {evaluated && <p style={{ color: "#2a7a2a" }}>Your recommendation was saved.</p>}
-
-          <section style={{ marginTop: "1rem" }}>
-            <form action={setRecruitmentSubscriptionAction}>
-              <input type="hidden" name="active" value={(!subscription?.active).toString()} />
-              <button type="submit" style={{ padding: "0.4rem 1rem" }}>
-                {subscription?.active ? "Unsubscribe from alerts" : "Subscribe to application alerts"}
-              </button>
-              {subscription?.active && (
-                <span style={{ marginLeft: "0.5rem", fontSize: "0.85rem", color: "#666" }}>
-                  You&rsquo;ll see new applications below.
-                </span>
-              )}
-            </form>
-
-            {subscription?.active && openInterviews.length > 0 && (
-              <div style={{ marginTop: "0.6rem" }}>
-                <p style={{ fontSize: "0.85rem", margin: "0 0 0.3rem" }}>
-                  Interview{openInterviews.length > 1 ? "s" : ""} still gathering availability:
-                </p>
-                <ul style={{ margin: 0, fontSize: "0.85rem" }}>
-                  {openInterviews.map((c) => (
-                    <li key={c.pollId}>
-                      <Link href={`/scheduling-polls/${c.pollId}`}>
-                        {c.submittedByMe ? "Update your availability" : "Submit your availability"}
-                      </Link>
-                      {c.submittedByMe && <span style={{ color: "#2a7a2a" }}> — submitted</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </section>
+          {subscription?.active && openInterviews.length > 0 && (
+            <Section title="Interviews gathering availability">
+              <ul className="flex flex-col gap-1 text-[length:var(--text-body)]">
+                {openInterviews.map((c) => (
+                  <li key={c.pollId} className="flex flex-wrap items-center gap-2">
+                    <Link href={`/scheduling-polls/${c.pollId}`} className={LINK}>
+                      {c.submittedByMe ? "Update your availability" : "Submit your availability"}
+                    </Link>
+                    {c.submittedByMe && <Tag tone="success">Submitted</Tag>}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
 
           {!form && (
-            <p style={{ color: "#666", marginTop: "1rem" }}>
-              No application form configured yet — a current Admins holder can pick one under
-              Recruitment on the Settings screen.
-            </p>
+            <div className="mt-8 first:mt-0">
+              <EmptyState>
+                There is no application form yet. An Admins holder can pick one under Recruitment in Settings.
+              </EmptyState>
+            </div>
           )}
 
           {form && !isHolder && (
-            <section style={{ marginTop: "1.5rem" }}>
-              <h2>Pending applications</h2>
-              <p style={{ color: "#666", fontSize: "0.85rem" }}>
-                You&rsquo;re not a current recruitment-task holder, so you see that something&rsquo;s
-                pending, not the applicant&rsquo;s own answers.
-              </p>
-              {!subscription?.active && alerts.length === 0 && (
-                <p style={{ color: "#666" }}>Subscribe above to see this list.</p>
+            <Section
+              title="Pending applications"
+              description="You see that something is pending. Only recruitment-task holders see the answers."
+            >
+              {alerts.length === 0 && (
+                <EmptyState>
+                  {subscription?.active ? "Nothing pending." : "Subscribe to alerts to see pending applications here."}
+                </EmptyState>
               )}
-              {subscription?.active && alerts.length === 0 && <p style={{ color: "#666" }}>Nothing pending.</p>}
-              {alerts.map((a) => (
-                <div
-                  key={a.id}
-                  style={{ border: "1px solid #ccc", borderRadius: 6, padding: "0.6rem", marginBottom: "0.5rem" }}
-                >
-                  <p style={{ margin: 0, fontSize: "0.85rem" }}>
-                    Submitted {clock.dateTime(a.submittedAt)} — {a.evaluationsFiled}/
-                    {a.evaluatorsNeeded} evaluations filed
-                    {a.outcome && (
-                      <>
-                        {" "}
-                        · <strong>{OUTCOME_LABEL[a.outcome] ?? a.outcome}</strong>
-                      </>
-                    )}
-                    {a.resolution && (
-                      <>
-                        {" "}
-                        · <strong>{RESOLUTION_LABEL[a.resolution] ?? a.resolution}</strong>
-                      </>
-                    )}
-                    {a.widerDiscussionStatus && <> · window {a.widerDiscussionStatus}</>}
-                  </p>
-                  {a.widerDiscussionStatus === "open" && (
-                    <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem" }}>
-                      Anyone can raise a concern while the window is open —{" "}
-                      <Link href="/community-check" style={{ color: "var(--accent-1)" }}>
-                        see who&rsquo;s waiting on the community
-                      </Link>
-                      .
+              <div className="flex flex-col gap-3">
+                {alerts.map((a) => (
+                  <div key={a.id} className={CARD}>
+                    <div className="flex flex-wrap items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
+                      <span>Submitted {clock.dateTime(a.submittedAt)}</span>
+                      <DecisionTags outcome={a.outcome} resolution={a.resolution} />
+                    </div>
+                    <p className={`mt-1 ${META}`}>
+                      {a.evaluationsFiled}/{a.evaluatorsNeeded} evaluations filed
+                      {a.widerDiscussionStatus && <> · window {a.widerDiscussionStatus}</>}
                     </p>
-                  )}
-                </div>
-              ))}
-            </section>
+                    {a.widerDiscussionStatus === "open" && (
+                      <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">
+                        Anyone can raise a concern while the window is open:{" "}
+                        <Link href="/community-check" className={LINK}>
+                          see who&rsquo;s waiting on the community
+                        </Link>
+                        .
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Section>
           )}
 
           {form && isHolder && (
-            <section style={{ marginTop: "1.5rem" }}>
+            <>
               {referralInvites.length > 0 && (
-                <div style={{ marginBottom: "1.25rem" }}>
-                  <h2>Outstanding referral invites ({referralInvites.length})</h2>
-                  <p style={{ color: "#666", fontSize: "0.85rem" }}>
-                    Event invites in referral mode route through the evaluated application here — they hold
-                    no capacity slot, but their applicants may be on their way in (§4.3/8d).
-                  </p>
-                  {referralInvites.map((r) => (
-                    <div
-                      key={`${r.cycleId}:${r.createdAt.toISOString()}`}
-                      style={{ border: "1px solid #ccc", borderRadius: 6, padding: "0.6rem", marginBottom: "0.5rem" }}
-                    >
-                      <p style={{ margin: 0, fontSize: "0.85rem" }}>
-                        <strong>{r.label || "(unlabeled)"}</strong> — for {r.cycleName}, created{" "}
-                        {clock.date(r.createdAt)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <h2>Applications ({full.length})</h2>
-              <p style={{ color: "#666", fontSize: "0.85rem" }}>{coverageLine}</p>
-              {full.length === 0 && <p style={{ color: "#666" }}>Nothing pending.</p>}
-              {full.map(({ response, evaluations, outcome, evaluationsFiled, evaluatorsNeeded, decision, widerDiscussionStatus, widerDiscussionDeadline, objections, convertedMember, arrival, supports, interview, interviewerIds }) => {
-                const myEvaluation = evaluations.find((e) => e.evaluatorId === viewing.id);
-                return (
-                  <div
-                    key={response.id}
-                    style={{ border: "1px solid #ccc", borderRadius: 6, padding: "0.75rem", marginBottom: "0.75rem" }}
-                  >
-                    <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: "#666" }}>
-                      Submitted {clock.dateTime(response.submittedAt)}
-                      {response.cycleId
-                        ? ` — for ${cycleNameById.get(response.cycleId) ?? "that event"}`
-                        : " — not tied to an event"}
-                    </p>
-                    <ul style={{ margin: "0 0 0.5rem" }}>
-                      {fields.map((f) => {
-                        const v = (response.values as Record<string, unknown>)[f.key];
-                        const display = Array.isArray(v) ? v.join(", ") : String(v ?? "");
-                        return (
-                          <li key={f.key}>
-                            <strong>{f.label}:</strong> {display || "—"}
-                          </li>
-                        );
-                      })}
-                    </ul>
-
-                    <p style={{ margin: "0 0 0.4rem", fontSize: "0.85rem" }}>
-                      {evaluationsFiled}/{evaluatorsNeeded} evaluations filed
-                      {outcome && (
-                        <>
-                          {" "}
-                          · outcome: <strong>{OUTCOME_LABEL[outcome] ?? outcome}</strong>
-                        </>
-                      )}
-                    </p>
-                    {evaluations.length > 0 && (
-                      <ul style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
-                        {evaluations.map((e) => (
-                          <li key={e.id}>
-                            {e.evaluatorId === viewing.id ? "You" : "Another evaluator"}:{" "}
-                            {e.recommendation}
-                            {e.notes ? ` — ${e.notes}` : ""}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    {arrival && (
-                      <div style={{ margin: "0 0 0.6rem", fontSize: "0.85rem" }}>
-                        <p style={{ margin: "0 0 0.3rem" }}>
-                          <strong>Vouched for by</strong>{" "}
-                          {supports.length === 0
-                            ? "nobody yet"
-                            : supports.map((sp) => `${sp.name} (${sp.knowsPersonally ? "knows them" : "thinks they'd fit"}${sp.knowsPersonally && sp.thinksGoodFit ? ", and thinks they'd fit" : ""})`).join("; ")}
-                          {arrival.supportShortcutCount
-                            ? ` — ${supports.length} of the ${arrival.supportShortcutCount} that would admit them without the rest`
-                            : ""}
+                <Section
+                  title={`Outstanding referral invites (${referralInvites.length})`}
+                  description="Whoever uses one applies here. They hold no place in the event until then."
+                >
+                  <ul className="flex flex-col gap-2">
+                    {referralInvites.map((r) => (
+                      <li key={`${r.cycleId}:${r.createdAt.toISOString()}`} className={CARD}>
+                        <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{r.label || "(unlabeled)"}</p>
+                        <p className={`mt-0.5 ${META}`}>
+                          For {r.cycleName}, created {clock.date(r.createdAt)}
                         </p>
-                        {!supports.some((sp) => sp.memberId === viewing.id) && (
-                          <form action={supportApplicationAction} style={{ display: "flex", gap: "0.8rem", alignItems: "center", flexWrap: "wrap" }}>
-                            <input type="hidden" name="arrivalId" value={arrival.id} />
-                            <span>I support them:</span>
-                            <label><input type="checkbox" name="knowsPersonally" /> I know them</label>
-                            <label><input type="checkbox" name="thinksGoodFit" /> I think they&rsquo;d fit</label>
-                            <button type="submit" style={{ padding: "0.2rem 0.6rem" }}>Add my word</button>
-                          </form>
-                        )}
-                        <details style={{ marginTop: "0.4rem" }}>
-                          <summary style={{ cursor: "pointer" }}>Ask members who might know them</summary>
-                          <p style={{ margin: "0.3rem 0", color: "#666" }}>
-                            Their link to hand over by hand: <span style={{ wordBreak: "break-all" }}>{appUrl}/support/{arrival.supportToken}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              )}
+
+              <Section title={`Applications (${full.length})`}>
+                {full.length === 0 && <EmptyState>Nothing pending.</EmptyState>}
+                <div className="flex flex-col gap-4">
+                  {full.map(({ response, evaluations, outcome, evaluationsFiled, evaluatorsNeeded, decision, widerDiscussionStatus, widerDiscussionDeadline, objections, convertedMember, arrival, supports, interview, interviewerIds }) => (
+                    <article key={response.id} className={`${CARD} flex flex-col gap-4 text-[length:var(--text-body)] text-[var(--text)]`}>
+                      <p className={META}>
+                        Submitted {clock.dateTime(response.submittedAt)}
+                        {response.cycleId
+                          ? `, for ${cycleNameById.get(response.cycleId) ?? "that event"}`
+                          : ", not tied to an event"}
+                      </p>
+
+                      <dl className="flex flex-col gap-2">
+                        {fields.map((f) => {
+                          const v = (response.values as Record<string, unknown>)[f.key];
+                          const display = Array.isArray(v) ? v.join(", ") : String(v ?? "");
+                          return (
+                            <div key={f.key}>
+                              <dt className={LABEL}>{f.label}</dt>
+                              <dd className="whitespace-pre-wrap break-words">{display || "—"}</dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+
+                      <Reports
+                        filed={`${evaluationsFiled}/${evaluatorsNeeded} evaluations filed`}
+                        outcome={outcome}
+                        evaluations={evaluations}
+                        viewingId={viewing.id}
+                        otherLabel="Another evaluator"
+                      />
+
+                      {arrival && (
+                        <div className={BLOCK}>
+                          <p>
+                            <strong className="font-medium">Vouched for by</strong>{" "}
+                            {supports.length === 0
+                              ? "nobody yet"
+                              : supports.map((sp) => `${sp.name} (${sp.knowsPersonally ? "knows them" : "thinks they'd fit"}${sp.knowsPersonally && sp.thinksGoodFit ? ", and thinks they'd fit" : ""})`).join("; ")}
+                            {arrival.supportShortcutCount
+                              ? ` — ${supports.length} of the ${arrival.supportShortcutCount} that would admit them without the rest`
+                              : ""}
                           </p>
-                          <form action={askMembersToSupportAction} style={{ display: "flex", flexDirection: "column", gap: "0.3rem", maxWidth: 360 }}>
-                            <input type="hidden" name="arrivalId" value={arrival.id} />
-                            <select name="memberId" multiple size={5} style={{ padding: "0.3rem" }}>
-                              {askable.map((m) => (
-                                <option key={m.id} value={m.id}>{m.name}</option>
-                              ))}
-                            </select>
-                            <span style={{ color: "#666" }}>Each gets their own email with the link, nobody else hears anything, and if none answer nothing happens to them.</span>
-                            <button type="submit" style={{ padding: "0.2rem 0.6rem", width: "fit-content" }}>Ask them</button>
-                          </form>
-                        </details>
-                      </div>
-                    )}
+                          {!supports.some((sp) => sp.memberId === viewing.id) && (
+                            <form action={supportApplicationAction} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                              <input type="hidden" name="arrivalId" value={arrival.id} />
+                              <span>I support them:</span>
+                              <CheckField name="knowsPersonally" label="I know them" />
+                              <CheckField name="thinksGoodFit" label="I think they’d fit" />
+                              <SubmitButton className={BUTTON_SECONDARY}>Add my word</SubmitButton>
+                            </form>
+                          )}
+                          <div className="-ml-2.5">
+                            <Modal
+                              trigger="Ask members who might know them"
+                              triggerClassName={BUTTON_GHOST}
+                              title="Ask members who might know them"
+                              description="Each gets their own email with the link. Nobody else hears anything, and if none answer nothing happens to them."
+                            >
+                              <form action={askMembersToSupportAction} className="flex flex-col gap-4">
+                                <input type="hidden" name="arrivalId" value={arrival.id} />
+                                <Field id={`ask-${arrival.id}`} label="Members" hint="Hold Ctrl or Cmd to pick several.">
+                                  <select name="memberId" multiple size={6} className={INPUT}>
+                                    {askable.map((m) => (
+                                      <option key={m.id} value={m.id}>
+                                        {m.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </Field>
+                                <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Ask them</SubmitButton>
+                              </form>
+                              <p className={META}>
+                                Or hand over the link yourself:{" "}
+                                <span className="break-all">
+                                  {appUrl}/support/{arrival.supportToken}
+                                </span>
+                              </p>
+                            </Modal>
+                          </div>
+                        </div>
+                      )}
 
-                    {interview && arrival && (
-                      <InterviewBlock interview={interview} arrivalId={arrival.id} interviewerIds={interviewerIds} viewingId={viewing.id} />
-                    )}
+                      {interview && arrival && (
+                        <InterviewBlock interview={interview} arrivalId={arrival.id} interviewerIds={interviewerIds} viewingId={viewing.id} />
+                      )}
 
-                    <form
-                      action={submitEvaluationAction}
-                      style={{ display: "flex", flexDirection: "column", gap: "0.4rem", maxWidth: 400 }}
-                    >
-                      <input type="hidden" name="formResponseId" value={response.id} />
-                      <label style={{ fontSize: "0.85rem" }}>
-                        Your recommendation
-                        <br />
-                        <SelectField
-                          name="recommendation"
-                          defaultValue={myEvaluation?.recommendation ?? "unsure"}
-                          style={{ padding: "0.3rem" }}
-                        >
-                          <option value="proceed">Proceed</option>
-                          <option value="unsure">Unsure</option>
-                          <option value="decline">Decline</option>
-                        </SelectField>
-                      </label>
-                      <label style={{ fontSize: "0.85rem" }}>
-                        Notes (optional)
-                        <br />
-                        <textarea
-                          name="notes"
-                          rows={2}
-                          defaultValue={myEvaluation?.notes ?? ""}
-                          style={{ padding: "0.3rem", width: "100%" }}
-                        />
-                      </label>
-                      <button type="submit" style={{ padding: "0.3rem 0.6rem", width: "fit-content" }}>
-                        {myEvaluation ? "Update recommendation" : "File recommendation"}
-                      </button>
-                    </form>
+                      <RecommendationForm
+                        action={submitEvaluationAction}
+                        subject={{ name: "formResponseId", id: response.id }}
+                        mine={evaluations.find((e) => e.evaluatorId === viewing.id)}
+                      />
 
-                    {decision && (
-                      <div style={{ marginTop: "0.6rem", paddingTop: "0.6rem", borderTop: "1px solid #eee" }}>
-                        <p style={{ margin: "0 0 0.3rem", fontSize: "0.85rem" }}>
-                          Decision: <strong>{OUTCOME_LABEL[decision.ruleOutcome] ?? decision.ruleOutcome}</strong>
-                          {decision.resolution && (
+                      {decision && (
+                        <div className={BLOCK}>
+                          <DecisionLine decision={decision} />
+
+                          {widerDiscussionStatus && (
                             <>
-                              {" "}
-                              → <strong>{RESOLUTION_LABEL[decision.resolution] ?? decision.resolution}</strong>
+                              <p>
+                                Wider-discussion window: <strong className="font-medium">{widerDiscussionStatus}</strong>
+                                {widerDiscussionDeadline &&
+                                  ` (${widerDiscussionStatus === "open" ? "closes" : "closed"} ${clock.dateTime(widerDiscussionDeadline)})`}
+                                . It belongs to the community, not to the holders: it ends when nobody has raised a
+                                concern by its deadline, or when the mediation body has settled the ones that were.
+                              </p>
+                              {objections.length > 0 && (
+                                <ul className="ml-5 list-disc">
+                                  {objections.map((o) => (
+                                    <li key={o.id}>
+                                      {o.note}{" "}
+                                      <span className="text-[var(--text-muted)]">
+                                        ({clock.date(o.raisedAt)} · {OBJECTION_STATE_LABEL[o.resolution] ?? o.resolution}
+                                        {o.resolutionNote ? ` — ${o.resolutionNote}` : ""})
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                              {/* §5/J7: while a concern is standing the arrival is the mediation body's.
+                                  There is no button here at all — nobody on the recruitment team can wave
+                                  a concern through, and a window ends by itself or by mediation. */}
+                              {objections.some((o) => o.resolution === "standing") && (
+                                <p>
+                                  Someone has raised a concern and it <strong className="font-medium">stands</strong> until
+                                  the mediation body talks it through. It is not resolved by waiting, and it isn&rsquo;t
+                                  yours to resolve.{" "}
+                                  <Link href="/recruitment/mediation" className={LINK}>
+                                    Open the mediation queue
+                                  </Link>
+                                  .
+                                </p>
+                              )}
                             </>
                           )}
-                        </p>
 
-                        {widerDiscussionStatus && (
-                          <>
-                            <p style={{ margin: "0 0 0.3rem", fontSize: "0.85rem" }}>
-                              Wider-discussion window: <strong>{widerDiscussionStatus}</strong>
-                              {widerDiscussionDeadline &&
-                                ` (${widerDiscussionStatus === "open" ? "closes" : "closed"} ${clock.dateTime(widerDiscussionDeadline)})`}
-                              . It belongs to the community, not to the holders: it ends when nobody has raised a
-                              concern by its deadline, or when the mediation body has settled the ones that were.
+                          {decision.resolution === "declined" && arrival && (
+                            <p>
+                              <Link href={`/recruitment/declined/${arrival.id}`} className={LINK}>
+                                {arrival.declineToldAt ? "They have been told — see how" : "Tell them, as the community"}
+                              </Link>
                             </p>
-                            {objections.length > 0 && (
-                              <ul style={{ margin: "0 0 0.3rem", fontSize: "0.85rem" }}>
-                                {objections.map((o) => (
-                                  <li key={o.id}>
-                                    {o.note}{" "}
-                                    <span style={{ color: "#666" }}>
-                                      ({clock.date(o.raisedAt)} ·{" "}
-                                      {OBJECTION_STATE_LABEL[o.resolution] ?? o.resolution}
-                                      {o.resolutionNote ? ` — ${o.resolutionNote}` : ""})
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                            {/* §5/J7: while a concern is standing the arrival is the mediation body's.
-                                There is no button here at all — nobody on the recruitment team can wave
-                                a concern through, and a window ends by itself or by mediation. */}
-                            {objections.some((o) => o.resolution === "standing") && (
-                              <p style={{ margin: "0 0 0.3rem", fontSize: "0.85rem" }}>
-                                Someone has raised a concern and it <strong>stands</strong> until the mediation
-                                body talks it through — it is not resolved by waiting, and it isn&rsquo;t yours to
-                                resolve.{" "}
-                                <Link href="/recruitment/mediation" style={{ color: "var(--accent-1)" }}>
-                                  Open the mediation queue
-                                </Link>
-                                .
+                          )}
+
+                          {decision.resolution === "accepted" &&
+                            (convertedMember ? (
+                              <p>
+                                New member created: <strong className="font-medium">{convertedMember.name}</strong>.
                               </p>
-                            )}
-                          </>
-                        )}
-
-                        {decision.resolution === "declined" && arrival && (
-                          <p style={{ margin: "0.3rem 0 0", fontSize: "0.85rem" }}>
-                            <Link href={`/recruitment/declined/${arrival.id}`}>
-                              {arrival.declineToldAt ? "They have been told — see how" : "Tell them, as the community"}
-                            </Link>
-                          </p>
-                        )}
-
-                        {decision.resolution === "accepted" && (
-                          <p style={{ margin: "0.3rem 0 0", fontSize: "0.85rem" }}>
-                            {convertedMember ? (
-                              <>New member created: <strong>{convertedMember.name}</strong>.</>
                             ) : (
-                              <span style={{ color: "#b45309" }}>
-                                No member was created automatically — this application&rsquo;s form
-                                isn&rsquo;t tagged with a name/email field.
-                              </span>
-                            )}
-                          </p>
-                        )}
+                              <p className="text-[var(--warning)]">
+                                No member was created automatically: this application&rsquo;s form isn&rsquo;t tagged with a
+                                name or email field.
+                              </p>
+                            ))}
 
-                        {decision.accompanimentTaskId && (
-                          <p style={{ margin: "0.3rem 0 0", fontSize: "0.85rem" }}>
-                            <Link href={`/tasks/${decision.accompanimentTaskId}`}>Accompaniment task</Link> created.
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                          {decision.accompanimentTaskId && (
+                            <p>
+                              <Link href={`/tasks/${decision.accompanimentTaskId}`} className={LINK}>
+                                Accompaniment task
+                              </Link>{" "}
+                              created.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </Section>
 
               {conversations.length > 0 && (
-                <>
-                  <h2>Conversations without an application ({conversations.length})</h2>
-                  <p style={{ color: "#666", fontSize: "0.85rem" }}>
-                    People whose lane asks only for a conversation. There is nothing to read: you meet them, and the people who took part
-                    report.
-                  </p>
-                  {conversations.map((item) => (
-                    <ConversationCard
-                      key={item.arrival.id}
-                      item={item}
-                      viewingId={viewing.id}
-                      cycleName={item.arrival.cycleId ? (cycleNameById.get(item.arrival.cycleId) ?? "that event") : null}
-                    />
-                  ))}
-                </>
+                <Section
+                  title={`Conversations without an application (${conversations.length})`}
+                  description="People whose lane asks only for a conversation. There is nothing to read: you meet them, and the people who took part report."
+                >
+                  <div className="flex flex-col gap-4">
+                    {conversations.map((item) => (
+                      <ConversationCard
+                        key={item.arrival.id}
+                        item={item}
+                        viewingId={viewing.id}
+                        cycleName={item.arrival.cycleId ? (cycleNameById.get(item.arrival.cycleId) ?? "that event") : null}
+                      />
+                    ))}
+                  </div>
+                </Section>
               )}
-            </section>
+            </>
           )}
         </>
       )}
     </Page>
+  );
+}
+
+function DecisionTags({ outcome, resolution }: { outcome: string | null; resolution: string | null }) {
+  return (
+    <>
+      {outcome && <Tag tone={OUTCOME_TONE[outcome]}>{OUTCOME_LABEL[outcome] ?? outcome}</Tag>}
+      {resolution && <Tag tone={RESOLUTION_TONE[resolution]}>{RESOLUTION_LABEL[resolution] ?? resolution}</Tag>}
+    </>
+  );
+}
+
+function DecisionLine({ decision }: { decision: { ruleOutcome: string; resolution: string | null } }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2">
+      <strong className="font-medium">Decision</strong>
+      <DecisionTags outcome={decision.ruleOutcome} resolution={decision.resolution} />
+    </p>
+  );
+}
+
+type Evaluation = Awaited<ReturnType<typeof listConversationsForEvaluation>>[number]["evaluations"][number];
+
+function Reports({
+  filed,
+  outcome,
+  evaluations,
+  viewingId,
+  otherLabel,
+}: {
+  filed: string;
+  outcome: string | null;
+  evaluations: Pick<Evaluation, "id" | "evaluatorId" | "recommendation" | "notes">[];
+  viewingId: string;
+  otherLabel: string;
+}) {
+  return (
+    <div className={BLOCK}>
+      <p className="flex flex-wrap items-center gap-2">
+        {filed}
+        <DecisionTags outcome={outcome} resolution={null} />
+      </p>
+      {evaluations.length > 0 && (
+        <ul className="ml-5 list-disc">
+          {evaluations.map((e) => (
+            <li key={e.id}>
+              {e.evaluatorId === viewingId ? "You" : otherLabel}: {RECOMMENDATION_LABEL[e.recommendation] ?? e.recommendation}
+              {e.notes ? ` — ${e.notes}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function RecommendationForm({
+  action,
+  subject,
+  mine,
+}: {
+  action: (formData: FormData) => Promise<void>;
+  /** The hidden field naming what the report is about: an application, or an arrival without one. */
+  subject: { name: "formResponseId" | "arrivalId"; id: string };
+  mine: Pick<Evaluation, "recommendation" | "notes"> | undefined;
+}) {
+  return (
+    <form action={action} className={BLOCK}>
+      <input type="hidden" name={subject.name} value={subject.id} />
+      <Field id={`recommendation-${subject.id}`} label="Your recommendation">
+        <SelectField name="recommendation" defaultValue={mine?.recommendation ?? "unsure"} className={`${INPUT} w-fit`}>
+          {Object.entries(RECOMMENDATION_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </SelectField>
+      </Field>
+      <Field id={`notes-${subject.id}`} label="Notes" optional>
+        <textarea name="notes" rows={2} defaultValue={mine?.notes ?? ""} className={`${INPUT} max-w-[480px]`} />
+      </Field>
+      <SubmitButton className={`${BUTTON_SECONDARY} w-fit`}>{mine ? "Update recommendation" : "File recommendation"}</SubmitButton>
+    </form>
   );
 }
 
@@ -520,54 +561,62 @@ async function InterviewBlock({
 }) {
   const clock = await getViewerClock();
   return (
-    <div style={{ margin: "0 0 0.6rem", fontSize: "0.85rem" }}>
-        <p style={{ margin: "0 0 0.3rem" }}>
-          <strong>Interview:</strong>{" "}
-          {interview.confirmed
-            ? `booked for ${clock.dateTime(interview.confirmed.start)}${interview.held ? " — it has happened; the people who took part file the reports" : ""}`
-            : !interview.poll
-              ? "not made yet — conversations are closed, or no recruitment task has been created to file it under"
-              : !interview.personHasOffered
-                ? "waiting for them to say when they're free"
-                : interview.qualifyingSlots.length === 0
-                  ? "waiting for enough of you to offer a time they're free"
-                  : `${interview.qualifyingSlots.length} time${interview.qualifyingSlots.length === 1 ? "" : "s"} suit them and enough of you — pick one to book`}
+    <div className={BLOCK}>
+      <p>
+        <strong className="font-medium">Interview:</strong>{" "}
+        {interview.confirmed
+          ? `booked for ${clock.dateTime(interview.confirmed.start)}${interview.held ? " — it has happened; the people who took part file the reports" : ""}`
+          : !interview.poll
+            ? "not made yet — conversations are closed, or no recruitment task has been created to file it under"
+            : !interview.personHasOffered
+              ? "waiting for them to say when they're free"
+              : interview.qualifyingSlots.length === 0
+                ? "waiting for enough of you to offer a time they're free"
+                : `${interview.qualifyingSlots.length} time${interview.qualifyingSlots.length === 1 ? "" : "s"} suit them and enough of you — pick one to book`}
+      </p>
+      {interview.companions.some((c) => c.status !== "declined") && (
+        <p className="text-[var(--text-muted)]">
+          {interview.companions
+            .filter((c) => c.status !== "declined")
+            .map((c) => (c.status === "accepted" ? `${c.name}, who invited them, would like to be there` : `${c.name}, who invited them, has been asked to be there`))
+            .join("; ")}
+          . They are company, not an interviewer, and never stop a time being booked.
+          {interview.confirmed && interview.companionsAttending.length > 0 && ` ${interview.companionsAttending.join(" and ")} will be at this one.`}
         </p>
-        {interview.companions.some((c) => c.status !== "declined") && (
-          <p style={{ margin: "0 0 0.3rem", color: "#666" }}>
-            {interview.companions
-              .filter((c) => c.status !== "declined")
-              .map((c) => (c.status === "accepted" ? `${c.name}, who invited them, would like to be there` : `${c.name}, who invited them, has been asked to be there`))
-              .join("; ")}
-            . They are company, not an interviewer, and never stop a time being booked.
-            {interview.confirmed && interview.companionsAttending.length > 0 && ` ${interview.companionsAttending.join(" and ")} will be at this one.`}
-          </p>
-        )}
-        {interview.poll && !interview.confirmed && (
-          <p style={{ margin: "0 0 0.3rem", color: "#666" }}>
-            <Link href="/recruitment/availability" style={{ textDecoration: "underline" }}>Your standing availability</Link> counts here
-            automatically, or offer times for just this one on{" "}
-            <Link href={`/scheduling-polls/${interview.poll.id}`} style={{ textDecoration: "underline" }}>its poll</Link>.
-          </p>
-        )}
-        {!interview.confirmed && interview.qualifyingSlots.length > 0 && (
-          <form action={confirmInterviewAction} style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-            <input type="hidden" name="arrivalId" value={arrivalId} />
-            <SelectField name="slot" defaultValue={interview.qualifyingSlots[0]} style={{ padding: "0.3rem" }}>
-              {interview.qualifyingSlots.map((slot) => (
-                <option key={slot} value={slot}>{clock.dateTime(slot)}{interview.slotNotes[slot] ? ` — ${interview.slotNotes[slot]}` : ""}</option>
-              ))}
-            </SelectField>
-            <button type="submit" style={{ padding: "0.2rem 0.6rem" }}>Book this time</button>
-          </form>
-        )}
-        {interview.confirmed && !interview.held && interviewerIds.includes(viewingId) && (
-          <form action={markInterviewHeldAction}>
-            <input type="hidden" name="arrivalId" value={arrivalId} />
-            <button type="submit" style={{ padding: "0.2rem 0.6rem" }}>It happened</button>
-          </form>
-        )}
-      </div>
+      )}
+      {interview.poll && !interview.confirmed && (
+        <p className="text-[var(--text-muted)]">
+          <Link href="/recruitment/availability" className={LINK}>
+            Your standing availability
+          </Link>{" "}
+          counts here automatically, or offer times for just this one on{" "}
+          <Link href={`/scheduling-polls/${interview.poll.id}`} className={LINK}>
+            its poll
+          </Link>
+          .
+        </p>
+      )}
+      {!interview.confirmed && interview.qualifyingSlots.length > 0 && (
+        <form action={confirmInterviewAction} className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="arrivalId" value={arrivalId} />
+          <SelectField name="slot" aria-label="Interview time" defaultValue={interview.qualifyingSlots[0]} className={`${INPUT} max-w-full`}>
+            {interview.qualifyingSlots.map((slot) => (
+              <option key={slot} value={slot}>
+                {clock.dateTime(slot)}
+                {interview.slotNotes[slot] ? ` — ${interview.slotNotes[slot]}` : ""}
+              </option>
+            ))}
+          </SelectField>
+          <SubmitButton className={BUTTON_SECONDARY}>Book this time</SubmitButton>
+        </form>
+      )}
+      {interview.confirmed && !interview.held && interviewerIds.includes(viewingId) && (
+        <form action={markInterviewHeldAction}>
+          <input type="hidden" name="arrivalId" value={arrivalId} />
+          <SubmitButton className={BUTTON_SECONDARY}>It happened</SubmitButton>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -577,77 +626,43 @@ type Conversation = Awaited<ReturnType<typeof listConversationsForEvaluation>>[n
 async function ConversationCard({ item, viewingId, cycleName }: { item: Conversation; viewingId: string; cycleName: string | null }) {
   const clock = await getViewerClock();
   const { arrival, evaluations, outcome, evaluationsFiled, evaluatorsNeeded, decision, supports, interview, interviewerIds, concerns, windowDeadline } = item;
-  const mine = evaluations.find((e) => e.evaluatorId === viewingId);
   return (
-    <div style={{ border: "1px solid #ccc", borderRadius: 6, padding: "0.75rem", marginBottom: "0.75rem" }}>
-      <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: "#666" }}>
-        Arrived {clock.dateTime(arrival.createdAt)}
-        {cycleName ? ` — for ${cycleName}` : " — not tied to an event"} — no application: their lane asks for a conversation
-      </p>
-      <p style={{ margin: "0 0 0.4rem" }}>
-        <strong>{arrival.name}</strong> <span style={{ color: "#666" }}>({arrival.email})</span>
-      </p>
-      <p style={{ margin: "0 0 0.4rem", fontSize: "0.85rem" }}>
-        {evaluationsFiled}/{evaluatorsNeeded} reports filed
-        {outcome && (
-          <>
-            {" "}
-            · outcome: <strong>{OUTCOME_LABEL[outcome] ?? outcome}</strong>
-          </>
-        )}
-        {supports.length > 0 && <> · vouched for by {supports.map((sp) => sp.name).join(", ")}</>}
-      </p>
-      {evaluations.length > 0 && (
-        <ul style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
-          {evaluations.map((e) => (
-            <li key={e.id}>
-              {e.evaluatorId === viewingId ? "You" : "Another interviewer"}: {e.recommendation}
-              {e.notes ? ` — ${e.notes}` : ""}
-            </li>
-          ))}
-        </ul>
+    <article className={`${CARD} flex flex-col gap-4 text-[length:var(--text-body)] text-[var(--text)]`}>
+      <div>
+        <h3 className="text-[length:var(--text-heading)] font-medium">{arrival.name}</h3>
+        <p className={`mt-0.5 break-words ${META}`}>
+          {arrival.email} · arrived {clock.dateTime(arrival.createdAt)}
+          {cycleName ? `, for ${cycleName}` : ", not tied to an event"}
+        </p>
+      </div>
+      <Reports
+        filed={`${evaluationsFiled}/${evaluatorsNeeded} reports filed`}
+        outcome={outcome}
+        evaluations={evaluations}
+        viewingId={viewingId}
+        otherLabel="Another interviewer"
+      />
+      {supports.length > 0 && (
+        <p>
+          <strong className="font-medium">Vouched for by</strong> {supports.map((sp) => sp.name).join(", ")}
+        </p>
       )}
       {interview && <InterviewBlock interview={interview} arrivalId={arrival.id} interviewerIds={interviewerIds} viewingId={viewingId} />}
       {interview?.held && (
-        <form action={submitArrivalEvaluationAction} style={{ display: "flex", flexDirection: "column", gap: "0.4rem", maxWidth: 400 }}>
-          <input type="hidden" name="arrivalId" value={arrival.id} />
-          <label style={{ fontSize: "0.85rem" }}>
-            Your recommendation
-            <br />
-            <SelectField name="recommendation" defaultValue={mine?.recommendation ?? "unsure"} style={{ padding: "0.3rem" }}>
-              <option value="proceed">Proceed</option>
-              <option value="unsure">Unsure</option>
-              <option value="decline">Decline</option>
-            </SelectField>
-          </label>
-          <label style={{ fontSize: "0.85rem" }}>
-            Notes (optional)
-            <br />
-            <textarea name="notes" rows={2} defaultValue={mine?.notes ?? ""} style={{ padding: "0.3rem", width: "100%" }} />
-          </label>
-          <button type="submit" style={{ padding: "0.3rem 0.6rem", width: "fit-content" }}>
-            {mine ? "Update recommendation" : "File recommendation"}
-          </button>
-        </form>
+        <RecommendationForm
+          action={submitArrivalEvaluationAction}
+          subject={{ name: "arrivalId", id: arrival.id }}
+          mine={evaluations.find((e) => e.evaluatorId === viewingId)}
+        />
       )}
-      {decision && (
-        <p style={{ margin: "0.6rem 0 0", fontSize: "0.85rem" }}>
-          Decision: <strong>{OUTCOME_LABEL[decision.ruleOutcome] ?? decision.ruleOutcome}</strong>
-          {decision.resolution && (
-            <>
-              {" "}
-              → <strong>{RESOLUTION_LABEL[decision.resolution] ?? decision.resolution}</strong>
-            </>
-          )}
-        </p>
-      )}
+      {decision && <DecisionLine decision={decision} />}
       {windowDeadline && (
-        <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem" }}>
+        <p>
           Community check open until {clock.dateTime(windowDeadline)}.{" "}
           {concerns.some((c) => c.resolution === "standing") ? (
             <>
               A concern stands until the{" "}
-              <Link href="/recruitment/mediation" style={{ color: "var(--accent-1)" }}>
+              <Link href="/recruitment/mediation" className={LINK}>
                 mediation body
               </Link>{" "}
               has talked it through; it isn&rsquo;t yours to resolve.
@@ -657,6 +672,6 @@ async function ConversationCard({ item, viewingId, cycleName }: { item: Conversa
           )}
         </p>
       )}
-    </div>
+    </article>
   );
 }

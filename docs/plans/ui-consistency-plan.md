@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30** (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30**, G started (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -298,3 +298,11 @@ section page at 375px with no horizontal overflow (the section table scrolls in 
 **Left open:** lanes, phases, export and close on event settings still each have their own primary button, and phases
 still edit in `<details>` (F). Event types still use the settings screen's disclosure cards (F, §1.5 item 9). Inviting
 people to a calendar entry is still a `<details>` with three forms (F).
+
+## G, first part, as built (2026-12-30)
+
+`/applications` and `/task-packs/import/[packId]` are restyled. The pack import's preview is live too, through
+`DatePreview`, the pane taken out of `NewEventForm`.
+
+**Left in G:** `window.confirm` (PlotEditor ×2, DishRecipePanel), the bare `<select>`/checkbox pass, one table
+component, the global tone map, and the grep-based checks, which can't pass until F is done.

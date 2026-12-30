@@ -2,8 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { requireMember as requireRealMember } from "@/lib/api";
-import { assertNotViewingAs } from "@/lib/view-as";
-import { commitPackImport, type CommitPackImportInput } from "@/lib/task-packs";
+import type { DatePreviewResult } from "@/components/DatePreview";
+import { assertNotViewingAs, getViewingContext } from "@/lib/view-as";
+import { commitPackImport, previewPackImportDates, type CommitPackImportInput } from "@/lib/task-packs";
 import { AppError } from "@/lib/errors";
 import { resolveReassignmentBranches } from "./reassignment";
 import { encodeImportState, decodeImportState, type StagedImportState } from "./state";
@@ -120,4 +121,15 @@ export async function finalizePackImportAction(formData: FormData) {
   }
 
   redirect(`/${created.id}/settings?notice=event_created`);
+}
+
+export async function previewPackAction(packId: string, startDate: string, endDate: string): Promise<DatePreviewResult> {
+  const { viewing } = await getViewingContext();
+  if (!viewing) return { error: "Log in again to see the preview." };
+  try {
+    return { preview: await previewPackImportDates(viewing, packId, startDate || null, endDate || null) };
+  } catch (err) {
+    if (err instanceof AppError) return { error: err.message };
+    throw err;
+  }
 }

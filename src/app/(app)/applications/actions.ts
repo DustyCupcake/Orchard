@@ -51,7 +51,7 @@ export async function setRecruitmentSubscriptionAction(formData: FormData) {
   }
 
   revalidatePath("/applications");
-  redirect(active ? "/applications?subscribed=1" : "/applications?unsubscribed=1");
+  redirect(active ? "/applications?notice=alerts_on" : "/applications?notice=alerts_off");
 }
 
 // Holder-gated, enforced inside submitEvaluation. recordDecisionIfReached
@@ -74,7 +74,7 @@ export async function submitEvaluationAction(formData: FormData) {
   }
 
   revalidatePath("/applications");
-  redirect("/applications?evaluated=1");
+  redirect("/applications?notice=recommendation_saved");
 }
 
 // The same for an arrival that has no application (a lane that asks only for a
@@ -93,7 +93,7 @@ export async function submitArrivalEvaluationAction(formData: FormData) {
     redirectWithError(err);
   }
   revalidatePath("/applications");
-  redirect("/applications?evaluated=1");
+  redirect("/applications?notice=recommendation_saved");
 }
 
 // A holder who can already see an application supports it from here with one
@@ -110,7 +110,7 @@ export async function supportApplicationAction(formData: FormData) {
     redirectWithError(err);
   }
   revalidatePath("/applications");
-  redirect("/applications?supported=1");
+  redirect("/applications?notice=support_recorded");
 }
 
 // Ask named members to look at somebody's support link: one message each, never
@@ -128,7 +128,7 @@ export async function askMembersToSupportAction(formData: FormData) {
     redirectWithError(err);
   }
   revalidatePath("/applications");
-  redirect("/applications?asked=1");
+  redirect("/applications?notice=support_asked");
 }
 
 // A holder confirms one of the interview times that suit the person and enough of
@@ -142,7 +142,7 @@ export async function confirmInterviewAction(formData: FormData) {
     redirectWithError(err);
   }
   revalidatePath("/applications");
-  redirect("/applications?interviewConfirmed=1");
+  redirect("/applications?notice=interview_booked");
 }
 
 // An interviewer says the call happened, without waiting for the slot to pass, so
@@ -155,5 +155,5 @@ export async function markInterviewHeldAction(formData: FormData) {
     redirectWithError(err);
   }
   revalidatePath("/applications");
-  redirect("/applications?interviewHeld=1");
+  redirect("/applications?notice=interview_held");
 }

@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireMember } from "@/lib/api";
 import { assertNotViewingAs, getViewingContext } from "@/lib/view-as";
-import { createCycle, previewClonePreviousCycle, type ClonePreview } from "@/lib/cycles";
+import type { DatePreviewResult } from "@/components/DatePreview";
+import { createCycle, previewClonePreviousCycle } from "@/lib/cycles";
 import { AppError, ConfirmationRequiredError } from "@/lib/errors";
 
 // Refusals come back as state instead of a redirect, so the form keeps what
@@ -43,9 +44,7 @@ export async function createEventAction(_prev: NewEventState, formData: FormData
   redirect(`/${created.id}/settings?notice=event_created`);
 }
 
-export type PreviewResult = { preview: ClonePreview | null } | { error: string };
-
-export async function previewCopyAction(startDate: string, endDate: string): Promise<PreviewResult> {
+export async function previewCopyAction(startDate: string, endDate: string): Promise<DatePreviewResult> {
   const { viewing } = await getViewingContext();
   if (!viewing) return { error: "Log in again to see the preview." };
   try {

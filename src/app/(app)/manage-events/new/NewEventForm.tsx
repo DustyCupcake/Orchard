@@ -1,17 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useState } from "react";
-import { ClonePreviewGrid, ClonePreviewList } from "@/components/ClonePreview";
+import { startTransition, useActionState, useState } from "react";
+import DatePreview from "@/components/DatePreview";
 import { Field, Fieldset, FormActions } from "@/components/ui/Form";
-import SegmentedControl from "@/components/ui/SegmentedControl";
-import { Banner, BUTTON_PRIMARY, CARD, CheckField, INPUT, RadioField } from "@/components/ui/kit";
-import { createEventAction, previewCopyAction, type NewEventState, type PreviewResult } from "./actions";
+import { Banner, BUTTON_PRIMARY, CheckField, INPUT, RadioField } from "@/components/ui/kit";
+import { createEventAction, previewCopyAction, type NewEventState } from "./actions";
 
 type Source = "clone_previous" | "blank";
 type EventTypeOption = { id: string; name: string; pack: { id: string; name: string } | null };
-
-const PREVIEW_DELAY_MS = 300;
 
 export default function NewEventForm({
   previousEventName,
@@ -148,103 +145,23 @@ export default function NewEventForm({
       </form>
 
       {previousEventName && (
-        <CopyPreview copying={source === "clone_previous"} startDate={startDate} endDate={endDate} endBeforeStart={endBeforeStart} />
+        <DatePreview
+          load={previewCopyAction}
+          startDate={startDate}
+          endDate={endDate}
+          // A copy only places its phases once it has a start date, so there
+          // is nothing true to show before then.
+          blocked={
+            source === "blank"
+              ? "A blank event has no dates to show yet."
+              : !startDate
+                ? "Add a start date to see where the phases and task dates land."
+                : endBeforeStart
+                  ? "Fix the dates to see the preview."
+                  : null
+          }
+        />
       )}
     </div>
   );
-}
-
-function CopyPreview({
-  copying,
-  startDate,
-  endDate,
-  endBeforeStart,
-}: {
-  copying: boolean;
-  startDate: string;
-  endDate: string;
-  endBeforeStart: boolean;
-}) {
-  const [view, setView] = useState<"grid" | "list">("grid");
-  const [loaded, setLoaded] = useState<{ key: string; result: PreviewResult } | null>(null);
-
-  // A copy only places its phases once it has a start date, so there is
-  // nothing true to show before then.
-  const wanted = copying && startDate && !endBeforeStart ? `${startDate}/${endDate}` : null;
-
-  useEffect(() => {
-    if (!wanted) return;
-    let current = true;
-    const timer = setTimeout(async () => {
-      let result: PreviewResult;
-      try {
-        result = await previewCopyAction(startDate, endDate);
-      } catch {
-        result = { error: "The preview didn't load. You can still create the event." };
-      }
-      if (current) setLoaded({ key: wanted, result });
-    }, PREVIEW_DELAY_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [wanted, startDate, endDate]);
-
-  let body: React.ReactNode;
-  if (!copying) {
-    body = <PreviewNote>A blank event has no dates to show yet.</PreviewNote>;
-  } else if (!wanted) {
-    body = (
-      <PreviewNote>
-        {endBeforeStart ? "Fix the dates to see the preview." : "Add a start date to see where the phases and task dates land."}
-      </PreviewNote>
-    );
-  } else if (!loaded) {
-    body = <PreviewNote>Loading the preview…</PreviewNote>;
-  } else if ("error" in loaded.result) {
-    body = <PreviewNote>{loaded.result.error}</PreviewNote>;
-  } else if (loaded.result.preview) {
-    const preview = loaded.result.preview;
-    body = (
-      <div aria-busy={loaded.key !== wanted} className={loaded.key !== wanted ? "opacity-60" : undefined}>
-        {view === "list" ? <ClonePreviewList preview={preview} /> : <ClonePreviewGrid preview={preview} />}
-      </div>
-    );
-  }
-
-  const content = (
-    <>
-      {copying && (
-        <SegmentedControl
-          size="sm"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "grid", label: "Calendar" },
-            { value: "list", label: "List" },
-          ]}
-        />
-      )}
-      {body}
-    </>
-  );
-
-  return (
-    <>
-      <details className={`${CARD} lg:hidden`}>
-        <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--accent-1)]">Preview</summary>
-        <div className="mt-3">{content}</div>
-      </details>
-      <section aria-label="Preview" className="hidden lg:block">
-        <div className={`${CARD} sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto`}>
-          <h2 className="mb-3 text-[length:var(--text-heading)] font-semibold text-[var(--text)]">Preview</h2>
-          {content}
-        </div>
-      </section>
-    </>
-  );
-}
-
-function PreviewNote({ children }: { children: React.ReactNode }) {
-  return <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">{children}</p>;
 }
