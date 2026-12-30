@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BUTTON_GHOST, BUTTON_SECONDARY, INPUT, LABEL } from "@/components/ui/kit";
 
 // "When?" for a set of shifts: certain days, every week, or not decided yet.
@@ -10,6 +10,8 @@ import { BUTTON_GHOST, BUTTON_SECONDARY, INPUT, LABEL } from "@/components/ui/ki
 
 type Mode = "explicit" | "weekly" | "later";
 type Row = { key: number; day: string; start: string; end: string };
+
+const NO_ROWS: Row[] = [{ key: 0, day: "", start: "", end: "" }];
 
 const DAYS = [
   { value: 1, label: "Mon" },
@@ -39,9 +41,21 @@ export default function ShiftDatesFields({
   allowLater?: boolean;
   defaultMode?: "explicit" | "weekly";
 }) {
-  const id = useId();
+  const ref = useRef<HTMLFieldSetElement>(null);
   const [mode, setMode] = useState<Mode>(defaultMode);
-  const [rows, setRows] = useState<Row[]>([{ key: 0, day: "", start: "", end: "" }]);
+  const [rows, setRows] = useState<Row[]>(NO_ROWS);
+  // React resets a form once its action is done. These rows live in state, so
+  // they have to follow, or a dialog opened again would offer to add the same
+  // dates twice.
+  useEffect(() => {
+    const form = ref.current?.form;
+    const reset = () => {
+      setRows(NO_ROWS);
+      setMode(defaultMode);
+    };
+    form?.addEventListener("reset", reset);
+    return () => form?.removeEventListener("reset", reset);
+  }, [defaultMode]);
   const setRow = (key: number, patch: Partial<Row>) =>
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -52,7 +66,7 @@ export default function ShiftDatesFields({
   ];
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3">
+    <fieldset ref={ref} className="flex min-w-0 flex-col gap-3">
       <legend className="mb-1.5 text-[length:var(--text-body)] font-medium text-[var(--text)]">When?</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[length:var(--text-body)] text-[var(--text)]">
         {modes.map((m) => (
@@ -133,7 +147,7 @@ export default function ShiftDatesFields({
         </div>
       )}
 
-      <p id={`${id}-hint`} className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
+      <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
         {mode === "later"
           ? "Nobody can see or sign up for these until dates are added."
           : `Times are in ${zone}. A shift that ends earlier than it starts runs past midnight.`}

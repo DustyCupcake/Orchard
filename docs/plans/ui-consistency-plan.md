@@ -344,5 +344,5 @@ added in `<details>` in `MySeriesSection`.
 
 The budget still has its own success flags.
 
-**Left in F:** the per-entity editors in settings (questions, tiers, lanes, form builder, event types). Adding
-shift dates was redone when tasks started organising shifts; editing one shift is still a `<details>`.
+**Left in F:** the per-entity editors in settings (questions, tiers, lanes, form builder, event types). Shift
+dates became dialogs, with date and time pickers, when tasks started organising shifts.

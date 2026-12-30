@@ -23,8 +23,6 @@ type ShiftSeriesRow = typeof shiftSeriesTable.$inferSelect;
 type ShiftOccurrenceRow = typeof shiftOccurrenceTable.$inferSelect;
 type ShiftSignupRow = typeof shiftSignupTable.$inferSelect;
 
-// A <summary> that looks like a button: a zero-JS disclosure toggle.
-const SUMMARY_BUTTON = "cursor-pointer list-none [&::-webkit-details-marker]:hidden";
 
 // The shift manager's own management view — see docs/spec.md's "Shifts /
 // rota" and docs/plans/development-plan.md's Phase 29 ("a coordinator view
@@ -236,7 +234,7 @@ export default function MySeriesSection({
               </div>
 
               <h4 className="mt-4 text-[length:var(--text-body)] font-medium text-[var(--text)]">Shifts</h4>
-              {occurrences.length === 0 && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">No dates yet — add some below so people can sign up.</p>}
+              {occurrences.length === 0 && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">No dates yet. Add some so people can sign up.</p>}
               <div className="mt-1.5 flex flex-col gap-2">
                 {occurrences.map((o) => {
                   const roster = signupsByOccurrence.get(o.id) ?? [];
@@ -251,11 +249,14 @@ export default function MySeriesSection({
                         {o.capacity !== null && " (its own number)"}
                       </span>
                       {!ended && !frozen && (
-                        <details className="ml-1 inline-block align-baseline open:block">
-                          <summary className={`${BUTTON_GHOST} ${SUMMARY_BUTTON} inline-block px-1.5 py-0`}>
-                            Edit<span className="sr-only"> shift {when}</span>
-                          </summary>
-                          <form action={updateShiftOccurrenceAction} className="mt-1.5 mb-2 flex max-w-[440px] flex-col gap-2">
+                        <Modal
+                          trigger={<>Edit<span className="sr-only"> shift {when}</span></>}
+                          triggerClassName={`${BUTTON_GHOST} ml-1 px-1.5 py-0`}
+                          title="Edit this shift"
+                          description={`${s.title}, ${when}`}
+                        >
+                          <form action={updateShiftOccurrenceAction} className="flex flex-col gap-3">
+                            <CloseDialogWhenDone />
                             <input type="hidden" name="occurrenceId" value={o.id} />
                             <label className="flex flex-col gap-1">
                               <span className={LABEL}>Starts ({zone})</span>
@@ -301,7 +302,7 @@ export default function MySeriesSection({
                               Save shift
                             </SubmitButton>
                           </form>
-                        </details>
+                        </Modal>
                       )}
                       {!frozen && !rosterOpen(s.cycleId) && roster.length === 0 && (
                         <Modal
@@ -343,17 +344,23 @@ export default function MySeriesSection({
                 })}
               </div>
 
-              <details className="mt-3">
-                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Add dates</summary>
-
-                <form action={generateOccurrencesAction} className="mt-3 flex flex-col gap-3">
+              <div className="mt-3">
+                <Modal
+                  trigger={<>Add dates<span className="sr-only"> to “{s.title}”</span></>}
+                  triggerClassName={BUTTON_SECONDARY}
+                  title={`Add dates to “${s.title}”`}
+                  dismissOnBackdrop={false}
+                >
+                <form action={generateOccurrencesAction} className="flex flex-col gap-4">
+                  <CloseDialogWhenDone />
                   <input type="hidden" name="seriesId" value={s.id} />
                   <ShiftDatesFields zone={zone} defaultMode={s.cycleId ? "explicit" : "weekly"} />
                   <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Adding…">
                     Add dates
                   </SubmitButton>
                 </form>
-              </details>
+                </Modal>
+              </div>
             </div>
           );
         })}
