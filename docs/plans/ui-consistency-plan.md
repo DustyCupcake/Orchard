@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30**, G started (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30**, F and G started (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -306,3 +306,18 @@ people to a calendar entry is still a `<details>` with three forms (F).
 
 **Left in G:** `window.confirm` (PlotEditor ×2, DishRecipePanel), the bare `<select>`/checkbox pass, one table
 component, the global tone map, and the grep-based checks, which can't pass until F is done.
+
+## F, first part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| Inline "File a report" on `/conflict-reports` | `/conflict-reports/new` |
+| Inline resolve, pause and recuse inputs on each report | One dialog each; escalating and recusing yourself confirm |
+| Inline "Create an invite link" on `/invites` | `/invites/new`, not the Modal of §1.5 item 7: it has up to six fields |
+| "Close this event" form with an override checkbox | `ConfirmDialog` that states the unsettled budget |
+
+- **A dialog has to be closed after its form's action.** Put `CloseDialogWhenDone` in the form; `ConfirmDialog` has it.
+  Older dialogs that post back to their own page (kitchen, budget, permissions, shifts) don't use it yet.
+
+**Left in F:** `/schedule/new`, `/shifts/new` and the kitchen's `?compose=` modes; the per-entity editors in settings;
+budget proposal editing and approve/decline; lanes, phases and export on event settings; inviting people to a calendar entry.

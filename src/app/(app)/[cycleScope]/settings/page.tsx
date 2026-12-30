@@ -26,6 +26,7 @@ import { describeLaneConsequence } from "@/lib/recruitment/lane-rules";
 import { listWaitlisted } from "@/lib/recruitment/admission";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import DateModeField, { type DateFieldBase } from "@/components/DateModeField";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FlashBanner from "@/components/ui/FlashBanner";
 import { Field, Fieldset, FormActions } from "@/components/ui/Form";
 import PageHeader from "@/components/ui/PageHeader";
@@ -416,25 +417,25 @@ export default async function EventSettingsPage({
       {isAdminNow && (
         <section id="close-event" className="mt-6 scroll-mt-6 border-t border-[var(--border)] pt-6">
           <SectionHeading>Close this event</SectionHeading>
-          <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            Locks everything about this event — no exception. Reaching a closed event afterward is
-            a normal, read-only state, not an error.
+          <p className="mb-3 mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+            Everything about a closed event becomes read-only.
           </p>
-          {needsBudgetDoneWarning && (
-            <div className="mt-3">
+          <ConfirmDialog
+            trigger="Close event"
+            triggerClassName={BUTTON_SECONDARY}
+            title={`Close ${cycleName}?`}
+            confirmLabel={needsBudgetDoneWarning ? "Close event anyway" : "Close event"}
+            action={closeCycleAction}
+            fields={{ cycleId, cycleScope, ...(needsBudgetDoneWarning ? { overrideBudgetWarning: "on" } : {}) }}
+          >
+            {needsBudgetDoneWarning && (
               <Banner tone="warning">
-                &ldquo;{budgetCycleRow!.title}&rdquo; hasn&rsquo;t been settled yet — settling it closes its books and returns any surplus to the community&rsquo;s budget.
+                &ldquo;{budgetCycleRow!.title}&rdquo; hasn&rsquo;t been settled yet. Settling it closes its books and returns
+                any surplus to the community&rsquo;s budget.
               </Banner>
-            </div>
-          )}
-          <form action={closeCycleAction} className="mt-3 flex flex-col gap-2">
-            <input type="hidden" name="cycleId" value={cycleId} />
-            <input type="hidden" name="cycleScope" value={cycleScope} />
-            {needsBudgetDoneWarning && <CheckField label="Close anyway" name="overrideBudgetWarning" />}
-            <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-              Close event
-            </button>
-          </form>
+            )}
+            Everyone can still read it, but nobody can change anything in it. This can&rsquo;t be undone.
+          </ConfirmDialog>
         </section>
       )}
     </Page>

@@ -280,7 +280,7 @@ export async function updatePhaseHighlightAction(formData: FormData) {
 
 // Admin-gated inside closeCycle itself (src/lib/cycles/lifecycle.ts —
 // docs/plans/development-plan.md's Phase 65). The page pre-computes whether
-// the Budget-owner warning applies and requires a real checkbox before
+// the Budget-owner warning applies and its confirmation dialog states it before
 // this ever submits with overrideBudgetWarning=on, matching the
 // self-assign confirmation UX pattern elsewhere in this codebase — the
 // ConfirmationRequiredError catch below is only a defense-in-depth

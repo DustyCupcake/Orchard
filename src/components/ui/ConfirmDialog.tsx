@@ -2,6 +2,7 @@
 
 import { useId, useRef, type ReactNode } from "react";
 import { useBackdropDismiss } from "./useBackdropDismiss";
+import CloseDialogWhenDone from "./CloseDialogWhenDone";
 import { SubmitButton } from "./SubmitButton";
 import { BUTTON_DESTRUCTIVE, BUTTON_SECONDARY } from "./kit";
 
@@ -64,6 +65,7 @@ export default function ConfirmDialog({
             Cancel
           </button>
           <form action={action}>
+            <CloseDialogWhenDone />
             {fields &&
               Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
             <SubmitButton className={BUTTON_DESTRUCTIVE}>{confirmLabel}</SubmitButton>

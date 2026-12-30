@@ -6,18 +6,17 @@ import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { getCommunity } from "@/lib/settings";
-import { isModuleOpenToEveryone, listGrantingTaskIds } from "@/lib/permissions";
 import {
+  isConflictManagementSetUp,
   isConflictTeamMember,
   listConflictReportExclusions,
   listConflictReports,
   listConflictTeamMemberIds,
 } from "@/lib/conflict";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag } from "@/components/ui/kit";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag } from "@/components/ui/kit";
 import {
   acknowledgeConflictReportAction,
   escalateConflictReportAction,
-  fileConflictReportAction,
   recusePeerAction,
   recuseSelfAction,
   resolveConflictReportAction,
@@ -28,17 +27,21 @@ import { pauseHolderGrantsAction, resumeHolderGrantsAction } from "@/app/(app)/t
 import Link from "next/link";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import EmptyState from "@/components/ui/EmptyState";
+import FlashBanner from "@/components/ui/FlashBanner";
+import { Field } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
+import Section from "@/components/ui/Section";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 
 export const dynamic = "force-dynamic";
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">{children}</h2>;
-}
 
 export default async function ConflictReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const { real, viewing } = await getViewingContext();
   if (!real || !viewing) {
@@ -47,16 +50,10 @@ export default async function ConflictReportsPage({
 
   const clock = await getViewerClock();
 
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
 
   const communityRow = await getCommunity(viewing);
-  // "Set up" means configured *or* open (D7) — the same predicate
-  // fileConflictReport now uses. Deriving it from grant existence alone would
-  // show an open Community "Conflict management isn't set up yet" while its
-  // members can in fact review, acknowledge, recuse and resolve.
-  const moduleOn =
-    (await isModuleOpenToEveryone(communityRow.id, "conflict_team")) ||
-    (await listGrantingTaskIds(communityRow.id, "conflict_team")).length > 0;
+  const moduleOn = await isConflictManagementSetUp(communityRow.id);
 
   const [isTeamMember, teamMemberIds, reports, communityMembers] = await Promise.all([
     moduleOn ? isConflictTeamMember(viewing) : false,
@@ -87,65 +84,44 @@ export default async function ConflictReportsPage({
   );
 
   return (
-    <Page width="content">
-      <PageHeader title="Conflict management" />
+    <Page
+      width="content"
+      header={
+        <PageHeader
+          title="Conflict management"
+          description={
+            moduleOn
+              ? "Only you and whoever handles it can see a report, unless you choose to escalate it."
+              : undefined
+          }
+          actions={
+            moduleOn && (
+              <Link href="/conflict-reports/new" className={BUTTON_PRIMARY}>
+                File a report
+              </Link>
+            )
+          }
+        />
+      }
+    >
+      <FlashBanner error={error} notice={notice} />
 
       {!moduleOn && (
-        <p className="mt-4 text-[length:var(--text-body)] text-[var(--text-muted)]">
-          Not set up for this Community yet — a current Admins holder can designate the conflict
-          team task on the Settings screen.
-        </p>
+        <EmptyState>
+          Conflict management isn&rsquo;t set up for this community yet. An Admins holder can choose the conflict team&rsquo;s
+          task in Settings.
+        </EmptyState>
       )}
 
       {moduleOn && (
         <>
-          <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            Reports are visible only to you and whoever&rsquo;s handling it, unless you choose to
-            escalate. Filing one takes nothing but wanting to talk to someone.
-          </p>
+          <Section title="Reports">
+            {reports.length === 0 && <EmptyState>Nothing visible to you right now.</EmptyState>}
 
-          {error && (
-            <div className="mt-4">
-              <Banner tone="danger">{error}</Banner>
-            </div>
-          )}
-
-          <section className="mt-6">
-            <SectionHeading>File a report</SectionHeading>
-            <form action={fileConflictReportAction} className="mt-3 flex max-w-[480px] flex-col gap-2">
-              <textarea
-                name="description"
-                rows={3}
-                placeholder="Optional — detail can come later, in the actual conversation"
-                className={INPUT}
-              />
-              {excludableMembers.length > 0 && (
-                <fieldset className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-                  <legend className="px-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    Exclude specific current team members from seeing this (optional)
-                  </legend>
-                  <div className="flex flex-col gap-1">
-                    {excludableMembers.map((m) => (
-                      <label key={m.id} className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                        <input type="checkbox" name="excludeMemberIds" value={m.id} /> {m.name}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-              <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                File report
-              </button>
-            </form>
-          </section>
-
-          <section className="mt-8">
-            <SectionHeading>Reports</SectionHeading>
-            {reports.length === 0 && <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">Nothing visible to you right now.</p>}
-
-            <div className="mt-3 flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               {reports.map((r) => {
                 const exclusions = exclusionsByReport.get(r.id) ?? [];
+                const recusable = excludableMembers.filter((m) => !exclusions.some((e) => e.memberId === m.id));
                 const isReporter = r.reportedBy === viewing.id;
                 const isPointOfContact = r.acknowledgedBy === viewing.id;
                 const overdue =
@@ -182,12 +158,24 @@ export default async function ConflictReportsPage({
                               <button type="submit" className={BUTTON_SECONDARY}>Resume their grants</button>
                             </form>
                           ) : (
-                            <form action={pauseHolderGrantsAction} className="mt-2 flex flex-wrap gap-2">
-                              <input type="hidden" name="taskId" value={o.taskId} />
-                              <input type="hidden" name="objectionId" value={o.id} />
-                              <input type="text" name="reason" required placeholder="Why pause" className={INPUT} />
-                              <button type="submit" className={BUTTON_PRIMARY}>Pause {o.holderName}&rsquo;s grants</button>
-                            </form>
+                            <div className="mt-2">
+                              <Modal
+                                trigger={<>Pause {o.holderName}&rsquo;s grants</>}
+                                triggerClassName={BUTTON_SECONDARY}
+                                title={`Pause ${o.holderName}'s grants?`}
+                                description="They keep the task. What it lets them do stops until the report is resolved or you resume it."
+                              >
+                                <form action={pauseHolderGrantsAction} className="flex flex-col gap-4">
+                                  <CloseDialogWhenDone />
+                                  <input type="hidden" name="taskId" value={o.taskId} />
+                                  <input type="hidden" name="objectionId" value={o.id} />
+                                  <Field id={`pause-${r.id}`} label="Why">
+                                    <input type="text" name="reason" required className={INPUT} />
+                                  </Field>
+                                  <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Pause grants</SubmitButton>
+                                </form>
+                              </Modal>
+                            </div>
                           )}
                         </div>
                       );
@@ -213,66 +201,81 @@ export default async function ConflictReportsPage({
                       {isTeamMember && !r.acknowledgedAt && (
                         <form action={acknowledgeConflictReportAction}>
                           <input type="hidden" name="reportId" value={r.id} />
-                          <button type="submit" className={BUTTON_PRIMARY}>
-                            Acknowledge — I&rsquo;ll take this
-                          </button>
+                          <SubmitButton className={BUTTON_SECONDARY}>Acknowledge — I&rsquo;ll take this</SubmitButton>
                         </form>
                       )}
 
                       {isPointOfContact && !r.resolvedAt && (
-                        <form action={resolveConflictReportAction} className="flex gap-2">
-                          <input type="hidden" name="reportId" value={r.id} />
-                          <input type="text" name="resolutionNote" required placeholder="Resolution note" className={INPUT} />
-                          <button type="submit" className={BUTTON_PRIMARY}>
-                            Mark resolved
-                          </button>
-                        </form>
+                        <Modal trigger="Mark resolved" triggerClassName={BUTTON_SECONDARY} title="Mark this report resolved">
+                          <form action={resolveConflictReportAction} className="flex flex-col gap-4">
+                            <CloseDialogWhenDone />
+                            <input type="hidden" name="reportId" value={r.id} />
+                            <Field id={`resolution-${r.id}`} label="Resolution note" hint="Shown on the report to everyone who can see it.">
+                              <textarea name="resolutionNote" rows={3} required className={INPUT} />
+                            </Field>
+                            <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Mark resolved</SubmitButton>
+                          </form>
+                        </Modal>
                       )}
 
                       {isReporter && !r.escalated && (
-                        <form action={escalateConflictReportAction}>
-                          <input type="hidden" name="reportId" value={r.id} />
-                          <button type="submit" className={BUTTON_SECONDARY}>
-                            Escalate to the whole team
-                          </button>
-                        </form>
+                        <ConfirmDialog
+                          trigger="Escalate to the whole team"
+                          triggerClassName={BUTTON_SECONDARY}
+                          title="Escalate this report?"
+                          confirmLabel="Escalate"
+                          action={escalateConflictReportAction}
+                          fields={{ reportId: r.id }}
+                        >
+                          Everyone on the conflict team will see it, except anyone left out. This can&rsquo;t be undone.
+                        </ConfirmDialog>
                       )}
 
                       {isTeamMember && (
-                        <form action={recuseSelfAction}>
-                          <input type="hidden" name="reportId" value={r.id} />
-                          <button type="submit" className={BUTTON_SECONDARY}>
-                            Recuse myself
-                          </button>
-                        </form>
+                        <ConfirmDialog
+                          trigger="Recuse myself"
+                          triggerClassName={BUTTON_SECONDARY}
+                          title="Recuse yourself?"
+                          confirmLabel="Recuse myself"
+                          action={recuseSelfAction}
+                          fields={{ reportId: r.id }}
+                        >
+                          You will no longer see this report. This can&rsquo;t be undone.
+                        </ConfirmDialog>
                       )}
 
-                      {isTeamMember && excludableMembers.length > 0 && (
-                        <form action={recusePeerAction} className="flex gap-2">
-                          <input type="hidden" name="reportId" value={r.id} />
-                          <select name="memberId" required defaultValue="" className={INPUT}>
-                            <option value="" disabled>
-                              Recuse a teammate…
-                            </option>
-                            {excludableMembers
-                              .filter((m) => !exclusions.some((e) => e.memberId === m.id))
-                              .map((m) => (
-                                <option key={m.id} value={m.id}>
-                                  {m.name}
+                      {isTeamMember && recusable.length > 0 && (
+                        <Modal
+                          trigger="Recuse a teammate"
+                          triggerClassName={BUTTON_SECONDARY}
+                          title="Recuse a teammate"
+                          description="They will no longer see this report. This can't be undone."
+                        >
+                          <form action={recusePeerAction} className="flex flex-col gap-4">
+                            <CloseDialogWhenDone />
+                            <input type="hidden" name="reportId" value={r.id} />
+                            <Field id={`recuse-${r.id}`} label="Teammate">
+                              <select name="memberId" required defaultValue="" className={INPUT}>
+                                <option value="" disabled>
+                                  Pick a teammate
                                 </option>
-                              ))}
-                          </select>
-                          <button type="submit" className={BUTTON_SECONDARY}>
-                            Recuse
-                          </button>
-                        </form>
+                                {recusable.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </Field>
+                            <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Recuse them</SubmitButton>
+                          </form>
+                        </Modal>
                       )}
                     </div>
                   </div>
                 );
               })}
             </div>
-          </section>
+          </Section>
         </>
       )}
     </Page>
