@@ -1,14 +1,10 @@
 import { notFound } from "next/navigation";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
-import { Field, FormActions } from "@/components/ui/Form";
-import { SubmitButton } from "@/components/ui/SubmitButton";
-import SelectField from "@/components/ui/SelectField";
-import { BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { submitBudgetProposalAction } from "./actions";
 import { BudgetNotice, budgetGate, type BudgetSearchParams } from "./chrome";
-import LineItemsEditor from "./LineItemsEditor";
 import { loadBudget } from "./load";
+import ProposalForm from "./ProposalForm";
 
 export const dynamic = "force-dynamic";
 
@@ -46,48 +42,21 @@ export default async function ProposalFormScreen({ cycleScope, searchParams }: {
       }
     >
       <BudgetNotice searchParams={searchParams} />
-      <form action={submitBudgetProposalAction} className="flex flex-col gap-5">
-        <input type="hidden" name="budgetCycleId" value={b.currentCycle?.id ?? ""} />
-        <input type="hidden" name="cycleScope" value={cycleScope} />
-        <Field id="proposal-title" label="Title">
-          <input type="text" name="title" required className={INPUT} />
-        </Field>
-        <Field id="proposal-description" label="Description" optional>
-          <textarea name="description" rows={3} className={INPUT} />
-        </Field>
-        <Field id="proposal-branch" label="Branch" optional hint="The default for the whole proposal — a line item below can pick a different one.">
-          <SelectField name="branchId" defaultValue="" className={INPUT}>
-            <option value="">No branch</option>
-            {b.branches.map((br) => (
-              <option key={br.id} value={br.id}>
-                {br.name}
-              </option>
-            ))}
-          </SelectField>
-        </Field>
-        <div className="flex flex-col gap-1">
-          <span className={LABEL}>What would the money go on?</span>
-          {fromKitchen && (
-            <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              These labels came from the kitchen shopping list. Kitchen records quantities, not prices, so each line starts at{" "}
-              <span className="font-medium">1</span> — replace it with what you expect to pay.
-            </p>
-          )}
-          <LineItemsEditor
-            name="lineItemsJson"
-            initialItems={fromKitchen ? b.kitchenLineItems : []}
-            branches={b.branches}
-            minItems={1}
-            allowPerAttendee={!b.isCommunityBudget}
-            attendeeCount={b.attendeeCount}
-          />
-        </div>
-        <FormActions cancelHref={projects}>
-          <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Submitting…">
-            Submit proposal
-          </SubmitButton>
-        </FormActions>
-      </form>
+      <ProposalForm
+        action={submitBudgetProposalAction}
+        hidden={{ budgetCycleId: b.currentCycle?.id ?? "", cycleScope }}
+        items={fromKitchen ? b.kitchenLineItems : []}
+        itemsNote={
+          fromKitchen
+            ? "These labels came from the kitchen shopping list. Kitchen records quantities, not prices, so each line starts at 1. Replace it with what you expect to pay."
+            : undefined
+        }
+        branches={b.branches}
+        allowPerAttendee={!b.isCommunityBudget}
+        attendeeCount={b.attendeeCount}
+        cancelHref={projects}
+        submitLabel="Submit proposal"
+      />
     </Page>
   );
 }

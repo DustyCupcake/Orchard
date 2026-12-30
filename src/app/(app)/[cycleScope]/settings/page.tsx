@@ -24,24 +24,22 @@ import { listForms } from "@/lib/forms";
 import { laneRuleOf, listLanes, listOpenLanes } from "@/lib/recruitment/admission-lanes";
 import { describeLaneConsequence } from "@/lib/recruitment/lane-rules";
 import { listWaitlisted } from "@/lib/recruitment/admission";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag } from "@/components/ui/kit";
-import DateModeField, { type DateFieldBase } from "@/components/DateModeField";
+import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, CheckField, INPUT, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import EmptyState from "@/components/ui/EmptyState";
 import FlashBanner from "@/components/ui/FlashBanner";
 import { Field, Fieldset, FormActions } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
 import PageHeader from "@/components/ui/PageHeader";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { describeBoundaryWindow, formatDateRange, localInputFromInstant } from "@/lib/dates";
 import { HIGHLIGHTABLE_MODULES } from "@/lib/nav";
 import {
   admitWaitlistedAction,
-  addPhaseAction,
   closeCycleAction,
   exportCycleAsTaskPackAction,
   updateCycleSettingsAction,
-  updateEventLanesAction,
-  updatePhaseBoundaryAction,
-  updatePhaseHighlightAction,
 } from "../participation/actions";
 import SelectField from "@/components/ui/SelectField";
 
@@ -50,18 +48,6 @@ export const dynamic = "force-dynamic";
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">{children}</h2>;
 }
-
-// The event-management forms all post to actions in ../participation/actions,
-// which used to redirect to banners on the participation page. They land back
-// here now, each with its own flag so a save says what was saved.
-const SUCCESS_BANNERS: Record<string, string> = {
-  settingsUpdated: "Event settings saved.",
-  laneRulesUpdated: "This event's lanes saved.",
-  waitlistAdmitted: "The waitlisted arrival has been admitted.",
-  phaseUpdated: "Phase dates saved.",
-  phaseAdded: "Phase added.",
-  highlightUpdated: "Module highlight saved.",
-};
 
 // See the participation page's helper of the same name — the event's clock
 // (the venue's), not the viewer's, and it feeds the event settings'
@@ -78,19 +64,12 @@ export default async function EventSettingsPage({
   searchParams: Promise<{
     error?: string;
     notice?: string;
-    settingsUpdated?: string;
-    laneRulesUpdated?: string;
-    waitlistAdmitted?: string;
-    phaseUpdated?: string;
-    phaseAdded?: string;
-    highlightUpdated?: string;
   }>;
 }) {
   const { real, viewing } = await getViewingContext();
   if (!real || !viewing) redirect(await loginUrl());
   const { cycleScope } = await params;
-  const flags = await searchParams;
-  const { error } = flags;
+  const { error, notice } = await searchParams;
 
   const scope = await resolveViewScopeFromSegment(viewing, cycleScope);
   if (!scope || scope.kind === "aggregate") redirect(`/${cycleScope}/participation`);
@@ -156,14 +135,7 @@ export default async function EventSettingsPage({
         description={overviewParts.join(" · ")}
         back={{ href: "/manage-events", label: "Manage events" }}
       />
-      <FlashBanner error={error} notice={flags.notice} />
-      {Object.entries(SUCCESS_BANNERS)
-        .filter(([key]) => Boolean((flags as Record<string, string | undefined>)[key]))
-        .map(([key, message]) => (
-          <div className="mt-4" key={key}>
-            <Banner tone="success">{message}</Banner>
-          </div>
-        ))}
+      <FlashBanner error={error} notice={notice} />
 
       {canConfigure && waitlisted.length > 0 && (
         <section className="mt-6">
@@ -308,82 +280,36 @@ export default async function EventSettingsPage({
           these lanes is being measured against it, so the lanes are stated to
           everyone and only the controls that change them are restricted. */}
       <section className="mt-6">
-        <div className="flex max-w-[640px] flex-col gap-3">
-          <div>
-            <SectionHeading>How people can join this event</SectionHeading>
-            <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-              {ownLaneSet
-                ? "This event has chosen its own lanes. Everything else about a lane is the community's, and its application form is this event's."
-                : "This event opens the same lanes as the community does, and follows the community if it changes them."}
-            </p>
-          </div>
-          {!canConfigure ? (
-            <ul className="flex flex-col gap-2">
-              {allLanes
-                .filter((l) => l.id && openLaneIds.has(l.id))
-                .map((lane) => (
-                  <li key={lane.id} className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-                    <span className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{lane.name}</span>
-                    <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">{describeLaneConsequence(lane)}</p>
-                  </li>
-                ))}
-              {openLaneIds.size === 0 && (
-                <li className="text-[length:var(--text-body)] text-[var(--text-muted)]">No lane is open for this event.</li>
-              )}
-            </ul>
-          ) : (
-            <form action={updateEventLanesAction} className="flex flex-col gap-3">
-              <input type="hidden" name="cycleId" value={cycleId} />
-              <input type="hidden" name="cycleScope" value={cycleScope} />
-              <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                <input type="radio" name="laneMode" value="community" defaultChecked={!ownLaneSet} className="mt-1" />
-                <span>The same lanes as the community</span>
-              </label>
-              <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                <input type="radio" name="laneMode" value="own" defaultChecked={ownLaneSet} className="mt-1" />
-                <span>Choose which lanes this event opens</span>
-              </label>
-              <ul className="flex flex-col gap-2 pl-6">
-                {allLanes.map((lane) => (
-                  <li key={lane.id} className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-                    <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                      <input
-                        type="checkbox"
-                        name="laneId"
-                        value={lane.id}
-                        defaultChecked={Boolean(lane.id && openLaneIds.has(lane.id))}
-                        className="mt-1"
-                      />
-                      <span>
-                        <strong>{lane.name}</strong>
-                        <span className="block text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                          {describeLaneConsequence(lane)}
-                        </span>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                Each kind of invitation has to belong to exactly one of the lanes you open. A different process for
-                just this event is a different lane — add one under Settings → Recruitment, and open it only here.
-              </p>
-              <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                Save this event&rsquo;s lanes
-              </button>
-            </form>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <SectionHeading>How people can join this event</SectionHeading>
+          {canConfigure && (
+            <Link href={`/${cycleScope}/settings/lanes`} className={BUTTON_SECONDARY}>
+              Change lanes
+            </Link>
           )}
         </div>
+        <p className="mt-1 max-w-[640px] text-[length:var(--text-body)] text-[var(--text-muted)]">
+          {ownLaneSet
+            ? "This event has chosen its own lanes. Everything else about a lane is the community's, and its application form is this event's."
+            : "This event opens the same lanes as the community does, and follows the community if it changes them."}
+        </p>
+        <ul className="mt-3 flex max-w-[640px] flex-col gap-2">
+          {allLanes
+            .filter((l) => l.id && openLaneIds.has(l.id))
+            .map((lane) => (
+              <li key={lane.id} className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
+                <span className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{lane.name}</span>
+                <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">{describeLaneConsequence(lane)}</p>
+              </li>
+            ))}
+          {openLaneIds.size === 0 && (
+            <li className="text-[length:var(--text-body)] text-[var(--text-muted)]">No lane is open for this event.</li>
+          )}
+        </ul>
       </section>
 
       {canConfigure && withPhases && (
-        <PhaseDatesSection
-          phases={withPhases.phases}
-          cycleId={cycleId}
-          cycleScope={cycleScope}
-          cycleStartDate={withPhases.startDate}
-          cycleEndDate={withPhases.endDate}
-        />
+        <PhasesSection phases={withPhases.phases} cycleScope={cycleScope} />
       )}
 
       {canConfigure && (
@@ -397,21 +323,27 @@ export default async function EventSettingsPage({
             </Link>{" "}
             to manage what&rsquo;s saved, share one as a file, or import one into a new event.
           </p>
-          <form action={exportCycleAsTaskPackAction} className="mt-3 flex max-w-[400px] flex-col gap-2">
-            <input type="hidden" name="cycleId" value={cycleId} />
-            <input type="hidden" name="cycleScope" value={cycleScope} />
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Pack name</span>
-              <input type="text" name="name" required defaultValue={cycleName} className={INPUT} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Description (optional)</span>
-              <textarea name="description" rows={2} className={INPUT} />
-            </label>
-            <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-              Export whole event
-            </button>
-          </form>
+          <div className="mt-3">
+            <Modal
+              trigger="Export whole event"
+              triggerClassName={BUTTON_SECONDARY}
+              title="Export as a Task Pack"
+              description="Saves a copy of every task in this event. The event itself doesn't change."
+            >
+              <form action={exportCycleAsTaskPackAction} className="flex flex-col gap-4">
+                <CloseDialogWhenDone />
+                <input type="hidden" name="cycleId" value={cycleId} />
+                <input type="hidden" name="cycleScope" value={cycleScope} />
+                <Field id="pack-name" label="Pack name">
+                  <input type="text" name="name" required defaultValue={cycleName} className={INPUT} />
+                </Field>
+                <Field id="pack-description" label="Description" optional>
+                  <textarea name="description" rows={2} className={INPUT} />
+                </Field>
+                <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Export</SubmitButton>
+              </form>
+            </Modal>
+          </div>
         </section>
       )}
       {isAdminNow && (
@@ -446,190 +378,51 @@ type CycleWithPhases = Awaited<ReturnType<typeof getCycle>>;
 type PhaseRow = CycleWithPhases["phases"][number];
 
 // See docs/plans/development-plan.md's Phase 39 — a phase spine an existing
-// Cycle's own dates resolve against. No rename/reorder here (phases,
-// once added, keep whatever name/order they were given) — this is for
-// editing an existing phase's dates plus (below) adding a new one.
-function PhaseDatesSection({
-  phases,
-  cycleId,
-  cycleScope,
-  cycleStartDate,
-  cycleEndDate,
-}: {
-  phases: PhaseRow[];
-  cycleId: string;
-  cycleScope: string;
-  cycleStartDate: string | null;
-  cycleEndDate: string | null;
-}) {
+// Cycle's own dates resolve against. Each phase reads as a sentence ("4 days
+// before the event starts"); its dates and pinned module are changed on its
+// own screen. A phase keeps the name and order it was given.
+function PhasesSection({ phases, cycleScope }: { phases: PhaseRow[]; cycleScope: string }) {
   return (
     <section className="mt-6">
-      <SectionHeading>Phase dates</SectionHeading>
-      <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-        A phase&rsquo;s dates are either set outright or placed against the event&rsquo;s own start and
-        end, so moving the event moves them along with it. Each phase says where it sits in words;
-        open its edit to change the dates.
-      </p>
-      {phases.length === 0 && <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">None yet.</p>}
-      <div className="mt-3 flex flex-col gap-2">
-        {phases.map((p) => (
-          <PhaseRowCard
-            key={p.id}
-            p={p}
-            cycleScope={cycleScope}
-            cycleStartDate={cycleStartDate}
-            cycleEndDate={cycleEndDate}
-          />
-        ))}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <SectionHeading>Phases</SectionHeading>
+        <Link href={`/${cycleScope}/settings/phases/new`} className={BUTTON_SECONDARY}>
+          Add a phase
+        </Link>
       </div>
-
-      <details className="mt-4 max-w-[500px] rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-        <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--text)]">Add a phase</summary>
-        <form action={addPhaseAction} className="mt-3 flex flex-col gap-2">
-          <input type="hidden" name="cycleId" value={cycleId} />
-          <input type="hidden" name="cycleScope" value={cycleScope} />
-          <label className="flex flex-col gap-1">
-            <span className={LABEL}>Name</span>
-            <input type="text" name="name" required className={INPUT} />
-          </label>
-          <PhaseBoundaryFields
-            prefix="start"
-            cycleStartDate={cycleStartDate}
-            cycleEndDate={cycleEndDate}
-          />
-          <PhaseBoundaryFields
-            prefix="end"
-            cycleStartDate={cycleStartDate}
-            cycleEndDate={cycleEndDate}
-          />
-          <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-            Add
-          </button>
-        </form>
-      </details>
+      <p className="mt-1 max-w-[640px] text-[length:var(--text-body)] text-[var(--text-muted)]">
+        A phase&rsquo;s dates are either set outright or placed against the event&rsquo;s own start and end, so moving the
+        event moves them along with it.
+      </p>
+      <div className="mt-3 flex max-w-[640px] flex-col gap-2">
+        {phases.length === 0 && <EmptyState>No phases yet.</EmptyState>}
+        {phases.map((p) => {
+          const pinned = HIGHLIGHTABLE_MODULES.find((m) => m.key === p.highlightModuleKey);
+          return (
+            <div key={p.id} className={`flex items-start justify-between gap-3 ${CARD}`}>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">{p.name}</h3>
+                  {pinned && <Tag tone="accent">{pinned.label} pinned</Tag>}
+                </div>
+                <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+                  {p.startDate || p.endDate
+                    ? `${formatDateRange(p.startDate, p.endDate)} — ${describeBoundaryWindow(startBoundaryOf(p), endBoundaryOf(p))}`
+                    : "No dates set"}
+                </p>
+                {p.flags.orderInvalid && (
+                  <p className="mt-1 text-[length:var(--text-body)] text-[var(--danger)]">
+                    This phase&rsquo;s end resolves before its own start.
+                  </p>
+                )}
+              </div>
+              <Link href={`/${cycleScope}/settings/phases/${p.id}`} className={BUTTON_SECONDARY}>
+                Edit<span className="sr-only"> {p.name}</span>
+              </Link>
+            </div>
+          );
+        })}
+      </div>
     </section>
-  );
-}
-
-/**
- * One phase as two lines of prose plus its edit disclosure.
- *
- * This used to render its whole authoring form inline, so a handful of
- * phases stacked two bordered fieldsets, a button and a select apiece —
- * the form was the thing you saw, and the phase was the thing you had to
- * look for. The recipe is now the summary: `describeBoundaryWindow` says
- * the same relationship the form was editing ("4 days before the event
- * starts") without anyone reading a signed number, and the controls only
- * mount when asked for. That is the `<details>`-for-edit rule the design
- * conventions already set for every other form on the app.
- */
-function PhaseRowCard({
-  p,
-  cycleScope,
-  cycleStartDate,
-  cycleEndDate,
-}: {
-  p: PhaseRow;
-  cycleScope: string;
-  cycleStartDate: string | null;
-  cycleEndDate: string | null;
-}) {
-  const pinned = HIGHLIGHTABLE_MODULES.find((m) => m.key === p.highlightModuleKey);
-
-  return (
-    <div className={`max-w-[500px] ${CARD}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[length:var(--text-heading)] font-medium text-[var(--text)]">{p.name}</h3>
-        {pinned && <Tag tone="accent">{pinned.label} pinned</Tag>}
-      </div>
-      <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-        {formatDateRange(p.startDate, p.endDate)}
-        {" — "}
-        {describeBoundaryWindow(startBoundaryOf(p), endBoundaryOf(p))}
-      </p>
-      {p.flags.orderInvalid && (
-        <p className="mt-1 text-[length:var(--text-body)] text-[var(--danger)]">This phase&rsquo;s end resolves before its own start.</p>
-      )}
-
-      <details className="mt-1">
-        <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Edit</summary>
-        <form action={updatePhaseBoundaryAction} className="mt-2 flex flex-col gap-2">
-          <input type="hidden" name="phaseId" value={p.id} />
-          <input type="hidden" name="cycleScope" value={cycleScope} />
-          <PhaseBoundaryFields
-            prefix="start"
-            p={p}
-            cycleStartDate={cycleStartDate}
-            cycleEndDate={cycleEndDate}
-          />
-          <PhaseBoundaryFields
-            prefix="end"
-            p={p}
-            cycleStartDate={cycleStartDate}
-            cycleEndDate={cycleEndDate}
-          />
-          <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-            Save dates
-          </button>
-        </form>
-        <form action={updatePhaseHighlightAction} className="mt-3 flex items-end gap-2">
-          <input type="hidden" name="phaseId" value={p.id} />
-          <input type="hidden" name="cycleScope" value={cycleScope} />
-          <label className="flex flex-col gap-1">
-            <span className={LABEL}>Pin a module for everyone coming while this phase is current</span>
-            <SelectField name="highlightModuleKey" defaultValue={p.highlightModuleKey ?? ""} className={INPUT}>
-              <option value="">None</option>
-              {HIGHLIGHTABLE_MODULES.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.label}
-                </option>
-              ))}
-            </SelectField>
-          </label>
-          <button type="submit" className={BUTTON_SECONDARY}>
-            Save
-          </button>
-        </form>
-      </details>
-    </div>
-  );
-}
-
-// `p` is omitted entirely for the "Add a phase" form below (a brand-new
-// phase has no existing row to default from) — mirrors how
-// tasks/[id]/page.tsx's MilestoneDateFields handles its own optional
-// `milestone` prop for the identical add-vs-edit dual use.
-function PhaseBoundaryFields({
-  prefix,
-  p,
-  cycleStartDate,
-  cycleEndDate,
-}: {
-  prefix: "start" | "end";
-  p?: PhaseRow;
-  cycleStartDate: string | null;
-  cycleEndDate: string | null;
-}) {
-  const dateType = prefix === "start" ? p?.startDateType : p?.endDateType;
-  const date = prefix === "start" ? p?.startDate : p?.endDate;
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const fieldNames: Record<DateFieldBase, string> = {
-    mode: `${prefix}${cap("mode")}`,
-    date: `${prefix}${cap("date")}`,
-    parentType: `${prefix}${cap("parentType")}`,
-    phaseId: `${prefix}${cap("phaseId")}`,
-  };
-  const relativeAllowed = Boolean(cycleStartDate || cycleEndDate);
-
-  return (
-    <DateModeField
-      legend={prefix === "start" ? "Start" : "End"}
-      fieldNames={fieldNames}
-      mode={p ? (dateType === "relative" ? "relative" : "absolute") : undefined}
-      date={date}
-      relativeAllowed={relativeAllowed}
-      defaultMode={relativeAllowed ? "relative" : "absolute"}
-      relativeHint="Dates inside the event move proportionally; dates outside move by whole days from the nearest edge."
-    />
   );
 }

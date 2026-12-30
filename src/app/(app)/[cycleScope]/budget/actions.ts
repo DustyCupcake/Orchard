@@ -236,7 +236,16 @@ export async function setBudgetPeopleAction(formData: FormData) {
 
 // Open to any member — "any member submits an itemized proposal". An empty
 // `budgetCycleId` is the community's own budget.
-export async function submitBudgetProposalAction(formData: FormData) {
+export type ProposalFormState = { error?: string };
+
+// The two proposal forms show their own errors, so what was typed stays put.
+function proposalFormState(err: unknown): ProposalFormState {
+  if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+  if (err instanceof AppError) return { error: err.message };
+  throw err;
+}
+
+export async function submitBudgetProposalAction(_prev: ProposalFormState, formData: FormData): Promise<ProposalFormState> {
   const actor = await requireMember();
   const budgetCycleId = String(formData.get("budgetCycleId") ?? "").trim() || null;
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -250,7 +259,7 @@ export async function submitBudgetProposalAction(formData: FormData) {
     });
     await submitBudgetProposal(actor, budgetCycleId, input);
   } catch (err) {
-    await redirectWithError(cycleScope, err);
+    return proposalFormState(err);
   }
 
   revalidatePath(budgetPath(cycleScope), "layout");
@@ -258,7 +267,7 @@ export async function submitBudgetProposalAction(formData: FormData) {
 }
 
 // Submitter-only, enforced inside updateBudgetProposal.
-export async function updateBudgetProposalAction(formData: FormData) {
+export async function updateBudgetProposalAction(_prev: ProposalFormState, formData: FormData): Promise<ProposalFormState> {
   const actor = await requireMember();
   const proposalId = String(formData.get("proposalId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -272,7 +281,7 @@ export async function updateBudgetProposalAction(formData: FormData) {
     });
     await updateBudgetProposal(actor, proposalId, input);
   } catch (err) {
-    await redirectWithError(cycleScope, err);
+    return proposalFormState(err);
   }
 
   revalidatePath(budgetPath(cycleScope), "layout");

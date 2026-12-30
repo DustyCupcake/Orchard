@@ -32,6 +32,15 @@ import { AppError, ConfirmationRequiredError } from "@/lib/errors";
 // than assumed. Creating an event is /manage-events/new's own action.
 type ActionPage = "participation" | "settings";
 
+export type SettingsFormState = { error?: string };
+
+// The lane and phase screens show their own errors, so what was typed stays put.
+function formState(err: unknown): SettingsFormState {
+  if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+  if (err instanceof AppError) return { error: err.message };
+  throw err;
+}
+
 function redirectWithError(cycleScope: string, err: unknown, page: ActionPage = "participation"): never {
   const base = `/${cycleScope}/${page}`;
   if (err instanceof ZodError) {
@@ -127,7 +136,7 @@ export async function updateCycleSettingsAction(formData: FormData) {
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?settingsUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=event_settings_saved`);
 }
 
 // docs/plans/admission-flow.md §2a — which lanes an event opens. Its own action, its
@@ -137,7 +146,7 @@ export async function updateCycleSettingsAction(formData: FormData) {
 // capacity you just set. "The same as the community" removes the event's own
 // set rather than copying the community's into it, so the event keeps
 // following the community if it changes its lanes later.
-export async function updateEventLanesAction(formData: FormData) {
+export async function updateEventLanesAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
   const actor = await requireMember();
   const cycleId = String(formData.get("cycleId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -147,13 +156,13 @@ export async function updateEventLanesAction(formData: FormData) {
     const laneIds = formData.getAll("laneId").map(String).filter(Boolean);
     await setEventLanes(actor, cycleId, own ? laneIds : null);
   } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
+    return formState(err);
   }
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
   revalidatePath("/invites");
-  redirect(`/${cycleScope}/settings?laneRulesUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=event_lanes_saved`);
 }
 
 // docs/plans/admission-flow.md §6 — somebody was approved but the event had no room,
@@ -172,7 +181,7 @@ export async function admitWaitlistedAction(formData: FormData) {
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?waitlistAdmitted=1`);
+  redirect(`/${cycleScope}/settings?notice=waitlist_admitted`);
 }
 
 // Cycle-initiation-eligibility-gated, enforced inside
@@ -211,10 +220,10 @@ function boundaryFromForm(formData: FormData, prefix: "start" | "end"): DateBoun
   return { type: "absolute", date: date || null };
 }
 
-// Cycle-initiation-eligibility-gated, enforced inside updatePhaseBoundary
+// Cycle-initiation-eligibility-gated, enforced inside both calls
 // — same authority as Cycle settings above. See docs/plans/development-plan.md's
 // Phase 39.
-export async function updatePhaseBoundaryAction(formData: FormData) {
+export async function updatePhaseAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
   const actor = await requireMember();
   const phaseId = String(formData.get("phaseId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -224,19 +233,21 @@ export async function updatePhaseBoundaryAction(formData: FormData) {
       start: boundaryFromForm(formData, "start"),
       end: boundaryFromForm(formData, "end"),
     });
+    // See src/lib/nav.ts's HIGHLIGHTABLE_MODULES for what the select offers.
+    await updatePhaseHighlight(actor, phaseId, String(formData.get("highlightModuleKey") ?? "").trim() || null);
   } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
+    return formState(err);
   }
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?phaseUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=phase_saved`);
 }
 
 // Cycle-initiation-eligibility-gated, enforced inside addPhase — same
 // authority as the other event-settings forms. `order` isn't read from
 // formData at all — addPhase always appends.
-export async function addPhaseAction(formData: FormData) {
+export async function addPhaseAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
   const actor = await requireMember();
   const cycleId = String(formData.get("cycleId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -250,32 +261,12 @@ export async function addPhaseAction(formData: FormData) {
       end: boundaryFromForm(formData, "end"),
     });
   } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
+    return formState(err);
   }
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?phaseAdded=1`);
-}
-
-// Cycle-initiation-eligibility-gated, enforced inside updatePhaseHighlight
-// — same authority as the other event-settings forms. See src/lib/nav.ts's
-// HIGHLIGHTABLE_MODULES for the option set this form's select renders.
-export async function updatePhaseHighlightAction(formData: FormData) {
-  const actor = await requireMember();
-  const phaseId = String(formData.get("phaseId"));
-  const cycleScope = String(formData.get("cycleScope") ?? "active");
-  const highlightModuleKey = String(formData.get("highlightModuleKey") ?? "").trim() || null;
-
-  try {
-    await updatePhaseHighlight(actor, phaseId, highlightModuleKey);
-  } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
-  }
-
-  revalidatePath(`/${cycleScope}/settings`);
-  revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?highlightUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=phase_added`);
 }
 
 // Admin-gated inside closeCycle itself (src/lib/cycles/lifecycle.ts —
