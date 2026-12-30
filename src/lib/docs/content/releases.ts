@@ -44,6 +44,17 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   },
   {
     date: "2026-12-30",
+    title: "Clearer budget decisions, event phases and calendar invites",
+    summary: "Forms that used to unfold inside a page now open on their own screen or in a pop-up.",
+    points: [
+      "Budget: editing your proposal has its own screen, and approving, declining or correcting something opens a pop-up. Withdrawing asks first.",
+      "Event settings: phases and the ways people can join each have their own screen.",
+      "Calendar: “Invite people” is a button on each of your entries.",
+    ],
+    source: "Budget decisions, event phases and calendar invites get their own screens and dialogs (UI consistency, part of F)",
+  },
+  {
+    date: "2026-12-30",
     title: "Easier forms for sessions, shifts and recipes",
     summary: "Proposing a session, adding a shift series and suggesting a recipe each open on their own screen.",
     points: [

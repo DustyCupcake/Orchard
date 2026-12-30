@@ -317,7 +317,7 @@ component, the global tone map, and the grep-based checks, which can't pass unti
 | "Close this event" form with an override checkbox | `ConfirmDialog` that states the unsettled budget |
 
 - **A dialog has to be closed after its form's action.** Put `CloseDialogWhenDone` in the form; `ConfirmDialog` has it.
-  Older dialogs that post back to their own page in budget and permissions don't use it yet.
+  Older dialogs that post back to their own page in permissions don't use it yet.
 
 ## F, second part, as built (2026-12-30)
 
@@ -331,5 +331,18 @@ component, the global tone map, and the grep-based checks, which can't pass unti
 `/schedule` and `/shifts` use `FlashBanner`. The kitchen still has its own flags, and shift dates are still edited and
 added in `<details>` in `MySeriesSection`.
 
-**Left in F:** the per-entity editors in settings; budget proposal editing and approve/decline; lanes, phases and export
-on event settings; inviting people to a calendar entry.
+## F, third part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| Edit in a `<details>` on a budget proposal | `budget/projects/[id]/edit`, for events and the community fund; one `ProposalForm` |
+| Approve and decline fields on every proposal card | Two dialogs; withdraw and close ask first |
+| Change, reject, flag and correct in `<details>` on a budget entry | Dialogs |
+| Lanes, and both phase forms, inline on event settings | `settings/lanes`, `settings/phases/new`, `settings/phases/[phaseId]` |
+| Export fields on event settings | A dialog |
+| Three invite forms in a `<details>` on a calendar entry | One dialog |
+
+The budget still has its own success flags.
+
+**Left in F:** the per-entity editors in settings (questions, tiers, lanes, form builder, event types). Adding
+shift dates was redone when tasks started organising shifts; editing one shift is still a `<details>`.

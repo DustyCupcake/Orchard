@@ -21,6 +21,21 @@ A new entry goes here as the work lands, newest first, and moves under a version
 - **Copying an event** points its shifts at the new copy of the task instead of last year's, and copies their tags, which were being dropped.
 - **Removed**: `rotateTaskIntoShift` and `POST /api/tasks/[id]/rotate-into-shift`. Taking turns at an unwanted task is on the roadmap as its own idea.
 
+## Budget decisions, event phases and calendar invites get their own screens and dialogs (UI consistency, part of F)
+
+The third part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.
+
+- **Budget proposals**: editing is a screen at `budget/projects/[id]/edit`, for events and the community fund, sharing `ProposalForm` with the new-proposal screen. It is "Not found" for anyone but the submitter, and a decided proposal goes back to the list with a message. Approving and declining are dialogs; withdrawing and closing ask first.
+- **Budget entries**: changing, rejecting, flagging and correcting an entry are dialogs.
+- **Event settings**: `settings/lanes`, `settings/phases/new` and `settings/phases/[phaseId]` are screens, and exporting is a dialog. A phase's dates and pinned module now save together, through one `updatePhaseAction`. The settings page itself has one main button, "Save settings".
+- **Calendar entries**: the three ways to invite people are one dialog.
+- **A refusal keeps the form** on the proposal, phase and lane screens.
+- **Success messages** on event settings are `?notice=` keys, replacing six flags.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: a refused new proposal, an edited one, and another member refused its edit screen; approving, declining, a loan share, closing and withdrawing; changing, rejecting, confirming, flagging and correcting an entry; a refused, added and edited phase; lanes set to none and back to the community's; saving settings and exporting; inviting a person and the whole community; the changed screens at 375px. **The community fund's edit screen, a request for event funding, recording a payment and inviting a branch were not opened in the browser.**
+
 ## Proposing a session, adding shifts and suggesting food have their own screens (UI consistency, part of F)
 
 The second part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), and the last of the `?compose=` modes. No migration, and no rule or permission changes.
