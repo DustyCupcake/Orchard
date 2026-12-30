@@ -91,10 +91,13 @@ export async function updateAgentSettings(actor: Member, input: UpdateAgentSetti
   const changes: Record<string, unknown> = { ...next };
 
   if (input.agentNotice !== undefined) {
-    const trimmed = input.agentNotice?.trim() ?? "";
+    // A browser sends a textarea's line breaks as CRLF, which would make the
+    // default, or the notice already saved, look like new words.
+    const plain = (text: string | null | undefined) => (text ?? "").replace(/\r\n/g, "\n").trim();
+    const trimmed = plain(input.agentNotice);
     // Saving the default wording back unchanged is "no notice of our own".
     const wanted = trimmed === "" || trimmed === DEFAULT_AGENT_NOTICE ? null : trimmed;
-    if ((wanted ?? "") !== (current.agentNotice?.trim() ?? "")) {
+    if ((wanted ?? "") !== plain(current.agentNotice)) {
       const version = current.agentNoticeVersion + 1;
       next.agentNotice = wanted;
       next.agentNoticeVersion = version;

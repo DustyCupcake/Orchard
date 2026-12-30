@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, like } from "drizzle-orm";
 import { db } from "@/db";
 import { branch, community, cycle, phase, taskAssignment, mcpCallLog, openPermissionGrant, requirement, settingsChange, task, taskDependency, taskMilestone } from "@/db/schema";
 import { updateAgentSettings } from "@/lib/agents/settings";
-import { createAgentToken } from "@/lib/agents/tokens";
+import { createAgentToken, revokeOwnAgentToken } from "@/lib/agents/tokens";
 import { DAILY_TASK_CAP } from "@/lib/tasks/agent-authoring";
 import { listTaskChanges } from "@/lib/task-change-notice";
 import { holdGrantTask, insertTask, resetDatabase } from "./helpers";
@@ -220,7 +220,7 @@ describe("what is refused", () => {
 describe("the daily cap and retries", () => {
   beforeEach(resetDatabase);
 
-  it("a token may create 200 tasks in 24 hours, counted from the tasks themselves", async () => {
+  it("a member's agents may create 200 tasks in 24 hours, counted from the tasks themselves", async () => {
     const f = await agentFixtures(READ_WRITE);
     const { raw, token } = await writer(f);
     await db.insert(task).values(
@@ -245,6 +245,70 @@ describe("the daily cap and retries", () => {
     // Tasks made more than a day ago stop counting.
     await db.update(task).set({ createdAt: new Date(Date.now() - 25 * 3600_000) }).where(eq(task.title, "bulk 0"));
     expect((await callTool(raw, "create_task", { ...NEW_TASK, title: "after a day" })).isError).toBe(false);
+  });
+
+  /** `n` tasks already made through a token, as if by earlier calls. */
+  const madeThrough = (f: Fixtures, tokenId: string, n: number, createdBy = f.alice.id) =>
+    db.insert(task).values(
+      Array.from({ length: n }, (_, i) => ({
+        communityId: f.community.id,
+        branchId: f.branch.id,
+        title: `bulk ${i}`,
+        effort: "one_off" as const,
+        effortMagnitude: { duration: "few_hours" },
+        createdBy,
+        createdViaTokenId: tokenId,
+      })),
+    );
+
+  it("the cap is the member's: tasks made through all their connections count together", async () => {
+    const f = await agentFixtures(READ_WRITE);
+    const [a, b, c] = [await writer(f), await writer(f), await writer(f)];
+    await madeThrough(f, a.token.id, 100);
+    await madeThrough(f, b.token.id, DAILY_TASK_CAP - 101);
+    expect((await callTool(c.raw, "create_task", NEW_TASK)).isError).toBe(false); // the 200th
+    for (const { raw } of [a, b, c]) {
+      const over = await callTool(raw, "create_task", { ...NEW_TASK, title: "201st" });
+      expect(over.isError).toBe(true);
+      expect(over.data.code).toBe("rate_limited");
+      expect(over.data.error).toMatch(/limit is 200/);
+    }
+    const plan = { tasks: [{ ref: "a", title: "201st", branch: "Fruit", effort: "one_off" }] };
+    const dry = await callTool(c.raw, "plan_tasks", plan);
+    expect(dry.data.valid).toBe(false);
+    expect(dry.data.errors.join(" ")).toMatch(/limit is 200/);
+    expect((await callTool(c.raw, "plan_tasks", { ...plan, dry_run: false })).isError).toBe(true);
+    expect(await db.select().from(task).where(eq(task.title, "201st"))).toHaveLength(0);
+  });
+
+  it("revoking a connection and making a new one does not start the count again", async () => {
+    const f = await agentFixtures(READ_WRITE);
+    const old = await writer(f);
+    await madeThrough(f, old.token.id, DAILY_TASK_CAP);
+    await revokeOwnAgentToken(f.alice, old.token.id);
+    const fresh = await writer(f);
+    const over = await callTool(fresh.raw, "create_task", { ...NEW_TASK, title: "201st" });
+    expect(over.isError).toBe(true);
+    expect(over.data.error).toMatch(/limit is 200/);
+  });
+
+  it("one member's tasks do not use up another's, and tasks made in the app do not count", async () => {
+    const f = await agentFixtures(READ_WRITE);
+    const bobs = await writer(f, f.bob);
+    await madeThrough(f, bobs.token.id, DAILY_TASK_CAP, f.bob.id);
+    await insertTask(f.community.id, f.branch.id, f.alice.id, { title: "By hand" });
+    const alices = await writer(f);
+    await madeThrough(f, alices.token.id, DAILY_TASK_CAP - 1);
+    expect((await callTool(alices.raw, "create_task", NEW_TASK)).isError).toBe(false); // Alice's 200th
+  });
+
+  it("parallel calls from different connections cannot pass the cap between them", async () => {
+    const f = await agentFixtures(READ_WRITE);
+    const [a, b, c] = [await writer(f), await writer(f), await writer(f)];
+    await madeThrough(f, a.token.id, DAILY_TASK_CAP - 1);
+    const results = await Promise.all([a, b, c].map(({ raw }, i) => callTool(raw, "create_task", { ...NEW_TASK, title: `race ${i}` })));
+    expect(results.filter((r) => !r.isError)).toHaveLength(1);
+    expect(await db.select().from(task).where(like(task.title, "race %"))).toHaveLength(1);
   });
 
   it("a repeated idempotency_key returns the first task, and a different tool cannot reuse it", async () => {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { and, count, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { community, mcpCallLog, taskComment, taskProposal } from "@/db/schema";
-import { createAgentToken } from "@/lib/agents/tokens";
+import { createAgentToken, revokeOwnAgentToken } from "@/lib/agents/tokens";
 import {
   DAILY_WRITE_BUDGET,
   READ_CALLS_PER_MINUTE,
@@ -184,7 +184,36 @@ describe("the daily write budget", () => {
     expect((await callTool(raw, "propose_task", { title: "still allowed" })).isError).toBe(false);
   });
 
-  it("is per token", async () => {
+  it("is the member's: writes through all their connections count together, a revoked one's included", async () => {
+    const f = await agentFixtures(READ_WRITE);
+    const [old, b, c] = [await writer(f), await writer(f), await writer(f)];
+    await seedWrites(f, old.token.id, 60);
+    await seedWrites(f, b.token.id, DAILY_WRITE_BUDGET - 61);
+    await revokeOwnAgentToken(f.bob, old.token.id);
+    const fresh = await writer(f);
+
+    expect((await callTool(c.raw, "propose_task", { title: "the last one" })).isError).toBe(false);
+    for (const { raw } of [b, c, fresh]) {
+      const refused = await callTool(raw, "propose_task", { title: "one over" });
+      expect(refused.isError).toBe(true);
+      expect(refused.data.error).toMatch(/for the day/);
+      expect((await callTool(raw, "list_tasks")).isError).toBe(false);
+    }
+    expect(await proposals()).toBe(1);
+  });
+
+  it("holds when calls from different connections arrive together", async () => {
+    const f = await agentFixtures(READ_WRITE);
+    const tokens = [await writer(f), await writer(f), await writer(f)];
+    await seedWrites(f, tokens[0].token.id, DAILY_WRITE_BUDGET - 2);
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => callTool(tokens[i % 3].raw, "propose_task", { title: `race ${i}` })),
+    );
+    expect(results.filter((r) => !r.isError)).toHaveLength(2);
+    expect(await proposals()).toBe(2);
+  });
+
+  it("does not count another member's writes", async () => {
     const f = await agentFixtures(READ_WRITE);
     const { token } = await writer(f);
     const other = await createAgentToken(f.alice, {
