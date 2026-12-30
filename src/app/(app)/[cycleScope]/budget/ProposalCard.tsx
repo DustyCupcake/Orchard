@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { BudgetLineItem, BudgetProposalView } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { Field } from "@/components/ui/Form";
 import Modal from "@/components/ui/Modal";
-import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
   approveBudgetProposalAction,
@@ -10,12 +12,11 @@ import {
   declineBudgetProposalAction,
   setLoanShareAction,
   supportBudgetProposalAction,
-  updateBudgetProposalAction,
   withdrawBudgetProposalAction,
 } from "./actions";
 import { formatAmount, formatLineItemDetail } from "./format";
 import { moneyInputValue } from "@/lib/money";
-import LineItemsEditor from "./LineItemsEditor";
+import { budgetPath } from "./paths";
 
 // One proposal (an event's are projects, B6), whatever its state: who made it
 // and what it asks for, how many would like it, its loan share (B7), and the
@@ -137,6 +138,7 @@ export default function ProposalCard({
             description="For a big project, so its cost is spread over two years: only the rest counts towards the ask, and the next event pays the loan back."
           >
             <form action={setLoanShareAction} className="flex flex-wrap items-end gap-2">
+              <CloseDialogWhenDone />
               <input type="hidden" name="proposalId" value={proposal.id} />
               <input type="hidden" name="cycleScope" value={cycleScope} />
               <label className="flex flex-col gap-1">
@@ -159,13 +161,18 @@ export default function ProposalCard({
         </div>
       )}
       {proposal.status === "approved" && isHolder && !isEventKind && (
-        <form action={closeBudgetProposalAction} className="mt-2">
-          <input type="hidden" name="proposalId" value={proposal.id} />
-          <input type="hidden" name="cycleScope" value={cycleScope} />
-          <button type="submit" className={BUTTON_SECONDARY}>
-            Close this proposal — it has been spent, or won&rsquo;t be
-          </button>
-        </form>
+        <div className="mt-2">
+          <ConfirmDialog
+            trigger="Close this proposal"
+            triggerClassName={BUTTON_SECONDARY}
+            title={`Close “${proposal.title}”?`}
+            confirmLabel="Close proposal"
+            action={closeBudgetProposalAction}
+            fields={{ proposalId: proposal.id, cycleScope }}
+          >
+            For when it has been spent, or won&rsquo;t be. Whatever is left of what was approved is free again.
+          </ConfirmDialog>
+        </div>
       )}
       {proposal.status === "declined" && proposal.decisionNote && (
         <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">Reason given: “{proposal.decisionNote}”</p>
@@ -198,89 +205,79 @@ export default function ProposalCard({
               <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">You proposed it, so you count as wanting it.</span>
             )}
             {takingPart && mine && (
-              <form action={withdrawBudgetProposalAction}>
-                <input type="hidden" name="proposalId" value={proposal.id} />
-                <input type="hidden" name="cycleScope" value={cycleScope} />
-                <button type="submit" className={BUTTON_GHOST}>
-                  Withdraw this proposal
-                </button>
-              </form>
+              <>
+                {!isEventKind && (
+                  <Link href={`${budgetPath(cycleScope)}/projects/${proposal.id}/edit`} className={BUTTON_SECONDARY}>
+                    Edit
+                  </Link>
+                )}
+                <ConfirmDialog
+                  trigger="Withdraw"
+                  triggerClassName={BUTTON_GHOST}
+                  title={`Withdraw “${proposal.title}”?`}
+                  confirmLabel="Withdraw proposal"
+                  action={withdrawBudgetProposalAction}
+                  fields={{ proposalId: proposal.id, cycleScope }}
+                >
+                  Nobody can support or approve it any more. You can propose it again.
+                </ConfirmDialog>
+              </>
             )}
           </div>
 
           {takingPart && isHolder && (
-            <div className="mt-3 flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-              <form action={approveBudgetProposalAction} className="flex flex-col gap-2">
-                <input type="hidden" name="proposalId" value={proposal.id} />
-                <input type="hidden" name="cycleScope" value={cycleScope} />
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>
-                    {isEventKind ? "Approve and move the money for" : "Approve for"}
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    name="amount"
-                    defaultValue={moneyInputValue(proposal.totalAmount)}
-                    className={`${INPUT} w-32`}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Note (optional)</span>
-                  <input type="text" name="note" className={INPUT} />
-                </label>
-                {isEventKind && fundAvailable !== undefined && (
-                  <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    This moves the money out of the community&rsquo;s budget now. It has {formatAmount(fundAvailable)} free
-                    {proposal.totalAmount > fundAvailable && " — approving more than that is allowed, but leaves it overdrawn"}.
-                  </p>
-                )}
-                <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Approving…">
-                  {isEventKind ? "Approve and move the money" : "Approve"}
-                </SubmitButton>
-              </form>
-              <form action={declineBudgetProposalAction} className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
-                <input type="hidden" name="proposalId" value={proposal.id} />
-                <input type="hidden" name="cycleScope" value={cycleScope} />
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Or decline — say why, so the person who proposed it understands</span>
-                  <input type="text" name="note" required className={INPUT} />
-                </label>
-                <SubmitButton className={`${BUTTON_SECONDARY} w-fit`} pendingLabel="Declining…">
-                  Decline
-                </SubmitButton>
-              </form>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Modal
+                trigger="Approve"
+                triggerClassName={BUTTON_SECONDARY}
+                title={`Approve “${proposal.title}”`}
+                description={
+                  isEventKind && fundAvailable !== undefined
+                    ? `This moves the money out of the community's budget now. It has ${formatAmount(fundAvailable)} free${
+                        proposal.totalAmount > fundAvailable ? ". Approving more than that is allowed, but leaves it overdrawn" : ""
+                      }.`
+                    : undefined
+                }
+              >
+                <form action={approveBudgetProposalAction} className="flex flex-col gap-4">
+                  <CloseDialogWhenDone />
+                  <input type="hidden" name="proposalId" value={proposal.id} />
+                  <input type="hidden" name="cycleScope" value={cycleScope} />
+                  <Field
+                    id={`approve-amount-${proposal.id}`}
+                    label={isEventKind ? "Amount to move" : "Amount"}
+                    hint={`${formatAmount(proposal.totalAmount)} was asked for.`}
+                  >
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      name="amount"
+                      defaultValue={moneyInputValue(proposal.totalAmount)}
+                      className={`${INPUT} w-32`}
+                    />
+                  </Field>
+                  <Field id={`approve-note-${proposal.id}`} label="Note" optional>
+                    <input type="text" name="note" className={INPUT} />
+                  </Field>
+                  <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Approving…">
+                    {isEventKind ? "Approve and move the money" : "Approve"}
+                  </SubmitButton>
+                </form>
+              </Modal>
+              <Modal trigger="Decline" triggerClassName={BUTTON_SECONDARY} title={`Decline “${proposal.title}”`}>
+                <form action={declineBudgetProposalAction} className="flex flex-col gap-4">
+                  <CloseDialogWhenDone />
+                  <input type="hidden" name="proposalId" value={proposal.id} />
+                  <input type="hidden" name="cycleScope" value={cycleScope} />
+                  <Field id={`decline-note-${proposal.id}`} label="Why?" hint="Shown on the proposal, so whoever proposed it understands.">
+                    <input type="text" name="note" required className={INPUT} />
+                  </Field>
+                  <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Declining…">
+                    Decline
+                  </SubmitButton>
+                </form>
+              </Modal>
             </div>
-          )}
-
-          {takingPart && mine && !isEventKind && (
-            <details className="mt-2">
-              <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Edit</summary>
-              <form action={updateBudgetProposalAction} className="mt-2 flex flex-col gap-2">
-                <input type="hidden" name="proposalId" value={proposal.id} />
-                <input type="hidden" name="cycleScope" value={cycleScope} />
-                <input type="text" name="title" defaultValue={proposal.title} required className={INPUT} />
-                <textarea name="description" defaultValue={proposal.description ?? ""} rows={2} className={INPUT} />
-                <SelectField name="branchId" defaultValue={proposal.branchId ?? ""} className={INPUT}>
-                  <option value="">No branch</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </SelectField>
-                <LineItemsEditor
-                  name="lineItemsJson"
-                  initialItems={items}
-                  branches={branches}
-                  minItems={1}
-                  allowPerAttendee={inEvent}
-                />
-                <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Saving…">
-                  Save changes
-                </SubmitButton>
-              </form>
-            </details>
           )}
         </div>
       )}

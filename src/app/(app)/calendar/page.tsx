@@ -9,11 +9,15 @@ import { db } from "@/db";
 import { member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag, TONE_CLASSES, type Tone } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FlashBanner from "@/components/ui/FlashBanner";
+import { Field } from "@/components/ui/Form";
+import Modal from "@/components/ui/Modal";
 import PageHeader from "@/components/ui/PageHeader";
 import TimeZoneNudge from "./TimeZoneNudge";
 import CalendarLayers from "./CalendarLayers";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import Tabs from "@/components/ui/Tabs";
 import {
   listCalendarEventInvites,
@@ -397,52 +401,54 @@ export default async function CalendarPage({
                 </p>
               )}
 
-              <details className="mt-2">
-                <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Invite people</summary>
-                <div className="mt-2 flex flex-col gap-2">
-                  <form action={inviteMemberAction} className="flex gap-2">
-                    <input type="hidden" name="eventId" value={e.id} />
-                    <select name="memberId" required className={INPUT}>
-                      <option value="">Pick a member</option>
-                      {communityMembers
-                        .filter((m) => m.id !== viewing.id)
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                    </select>
-                    <button type="submit" className={BUTTON_SECONDARY}>
-                      Invite
-                    </button>
-                  </form>
-                  <form action={inviteBranchAction} className="flex gap-2">
-                    <input type="hidden" name="eventId" value={e.id} />
-                    <select name="branchId" required className={INPUT}>
-                      <option value="">Pick a Branch</option>
-                      {branches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button type="submit" className={BUTTON_SECONDARY}>
-                      Invite Branch&rsquo;s current roster
-                    </button>
-                  </form>
-                  <form action={inviteCommunityAction}>
-                    <input type="hidden" name="eventId" value={e.id} />
-                    <button type="submit" className={BUTTON_SECONDARY}>
-                      Invite the whole Community
-                    </button>
-                  </form>
-                </div>
-              </details>
-
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Link href={`/calendar/${e.id}/edit${fromSuffix}`} className={BUTTON_SECONDARY}>
                   Edit
                 </Link>
+                <Modal
+                  trigger="Invite people"
+                  triggerClassName={BUTTON_SECONDARY}
+                  title={`Invite people to ${e.title}`}
+                  description="They can accept or decline, and it goes on their calendar once they accept."
+                >
+                  <form action={inviteMemberAction} className="flex flex-col gap-2">
+                    <CloseDialogWhenDone />
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <Field id={`invite-member-${e.id}`} label="One person">
+                      <select name="memberId" required defaultValue="" className={INPUT}>
+                        <option value="">Pick a member</option>
+                        {communityMembers
+                          .filter((m) => m.id !== viewing.id)
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                            </option>
+                          ))}
+                      </select>
+                    </Field>
+                    <SubmitButton className={`${BUTTON_SECONDARY} w-fit`}>Invite them</SubmitButton>
+                  </form>
+                  <form action={inviteBranchAction} className="flex flex-col gap-2 border-t border-[var(--border)] pt-4">
+                    <CloseDialogWhenDone />
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <Field id={`invite-branch-${e.id}`} label="Everyone in a branch" hint="Whoever holds a task in it now.">
+                      <select name="branchId" required defaultValue="" className={INPUT}>
+                        <option value="">Pick a branch</option>
+                        {branches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <SubmitButton className={`${BUTTON_SECONDARY} w-fit`}>Invite the branch</SubmitButton>
+                  </form>
+                  <form action={inviteCommunityAction} className="border-t border-[var(--border)] pt-4">
+                    <CloseDialogWhenDone />
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <SubmitButton className={`${BUTTON_SECONDARY} w-fit`}>Invite the whole community</SubmitButton>
+                  </form>
+                </Modal>
                 <ConfirmDialog
                   trigger="Delete"
                   triggerClassName={BUTTON_GHOST}

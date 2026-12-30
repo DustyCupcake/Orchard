@@ -1,5 +1,6 @@
 import type { SharedBalances } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -371,6 +372,7 @@ export default function SharingCard({
         {canRecord && (
           <Modal trigger="Record another payment" triggerClassName={BUTTON_SECONDARY} title="Record another payment">
             <form action={recordPaymentAction} className="flex flex-wrap items-end gap-2">
+              <CloseDialogWhenDone />
               {hidden}
               <label className="flex flex-col gap-1">
                 <span className={LABEL}>From</span>
