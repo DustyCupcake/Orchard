@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, SELECT } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -44,17 +45,23 @@ export function SettingsSection({
   id,
   title,
   description,
+  action,
   children,
 }: {
   id?: string;
   title: string;
   description?: ReactNode;
+  /** The way to add one of what the section lists. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section id={id} className="flex scroll-mt-6 flex-col gap-3">
       <div>
-        <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">{title}</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">{title}</h2>
+          {action}
+        </div>
         {description && <p className="mt-1 max-w-[620px] text-[length:var(--text-body)] text-[var(--text-muted)]">{description}</p>}
       </div>
       {children}
@@ -237,6 +244,50 @@ export function SettingsPanel({
     <CardShell title={title} description={description} aside={aside}>
       <div className="flex flex-col gap-3">{children}</div>
     </CardShell>
+  );
+}
+
+/** One thing in a list that has its own edit screen: what it is set to, and the way there. Any member can open it;
+ *  for someone who isn't an Admin the screen is read-only, so the link says "View". */
+export function SettingsRow({
+  title,
+  tags,
+  href,
+  authorized,
+  muted,
+  aside,
+  children,
+}: {
+  title: string;
+  tags?: ReactNode;
+  href?: string;
+  authorized: boolean;
+  /** Archived. */
+  muted?: boolean;
+  aside?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
+      <div className={`min-w-0 ${muted ? "opacity-60" : ""}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{title}</h3>
+          {tags}
+        </div>
+        {children && (
+          <div className="mt-0.5 text-[length:var(--text-meta)] leading-relaxed text-[var(--text-muted)]">{children}</div>
+        )}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        {href && (
+          <Link href={href} className={BUTTON_SECONDARY}>
+            {authorized ? "Edit" : "View"}
+            <span className="sr-only"> {title}</span>
+          </Link>
+        )}
+        {aside}
+      </div>
+    </div>
   );
 }
 

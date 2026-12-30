@@ -242,6 +242,14 @@ function preflight(
       const choice = choices[seed.key];
       if (!choice || !choice.include) continue;
       const audience = audienceFor(seed, choice);
+      // Without this, a restricted row with nobody picked was only caught
+      // partway through the writes, and one without emergency access was
+      // created readable by everyone.
+      if (choice.restricted && !audience) {
+        problems.push(
+          `“${seed.label}” is restricted, so it needs someone who may read it — pick a Tier, a permission or a Task, or untick “restricted” to leave it readable by the whole Community`,
+        );
+      }
       if (audience && chosenRoute(audience) !== 1) {
         problems.push(
           `“${seed.label}” is restricted to everyone except the audience you picked, so it needs exactly one of a Tier, a permission grant, or a Task — pick one, or untick “restricted” to leave it readable by the whole Community`,

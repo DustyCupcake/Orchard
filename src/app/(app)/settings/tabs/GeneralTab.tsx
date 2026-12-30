@@ -2,6 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 import type { branch as branchTable, community as communityTable, member as memberTable, tier as tierTable } from "@/db/schema";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { COMMUNITY_ICON_ACCEPT } from "@/lib/settings/community-icon";
 import SignInAccounts from "../SignInAccounts";
@@ -11,7 +14,9 @@ import {
   SettingsField,
   SettingsGroup,
   SettingsPanel,
+  SettingsRow,
   SettingsSection,
+  TextAreaField,
   TextField,
   TimeZoneField,
   ToggleField,
@@ -23,7 +28,6 @@ import {
   removeAppIconAction,
   rejectPendingBranchAction,
   updateAppIconAction,
-  updateBranchAction,
   updateCallDefaultsAction,
   updateGeneralBasicsAction,
   updateSsoAction,
@@ -35,12 +39,14 @@ export default function GeneralTab({
   viewer,
   confirmedBranches,
   pendingBranches,
+  authorized,
 }: {
   community: typeof communityTable.$inferSelect;
   tiers: (typeof tierTable.$inferSelect)[];
   viewer: typeof memberTable.$inferSelect;
   confirmedBranches: (typeof branchTable.$inferSelect)[];
   pendingBranches: (typeof branchTable.$inferSelect)[];
+  authorized: boolean;
 }) {
   const iconVersion = community.iconUpdatedAt?.getTime();
   const iconSrc = `/api/community/icon/32${iconVersion ? `?v=${iconVersion}` : ""}`;
@@ -337,6 +343,23 @@ export default function GeneralTab({
         id="branches"
         title="Branches"
         description="Every task, shift, call and poll belongs to a branch. Branches are how a community splits its own work up without splitting itself in two — and why one can't be deleted out from under the tasks already in it."
+        action={
+          authorized && (
+            <Modal
+              trigger="Add a branch"
+              triggerClassName={BUTTON_SECONDARY}
+              title="Add a branch"
+              description="One sentence on what it's for is enough. Everything else is filled in later."
+            >
+              <form action={createBranchAction} className="flex flex-col gap-4">
+                <CloseDialogWhenDone />
+                <TextField label="Name" name="name" required />
+                <TextAreaField label="What it's for" name="description" rows={2} />
+                <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Create branch</SubmitButton>
+              </form>
+            </Modal>
+          )
+        }
       >
         {confirmedBranches.length === 0 && (
           <SettingsPanel>
@@ -348,14 +371,26 @@ export default function GeneralTab({
         )}
 
         {confirmedBranches.map((b) => (
-          <SettingsCard
+          <SettingsRow
             key={b.id}
-            action={updateBranchAction}
-            submitLabel="Save branch"
             title={b.name}
-            stateLabel={`${b.name}, a branch. Its description and its call defaults`}
-            state={
-              <>
+            href={`/settings/branches/${b.id}`}
+            authorized={authorized}
+            aside={
+              authorized && (
+                <ConfirmDialog
+                  trigger="Delete"
+                  triggerClassName={BUTTON_SECONDARY}
+                  title={`Delete ${b.name}?`}
+                  confirmLabel="Delete branch"
+                  action={deleteBranchAction}
+                  fields={{ branchId: b.id }}
+                >
+                  This can&rsquo;t be undone. A branch that still has tasks can&rsquo;t be deleted.
+                </ConfirmDialog>
+              )
+            }
+          >
                 {b.description?.trim() || "No description yet."}{" "}
                 {b.defaultCallHasAgenda === null &&
                 b.defaultCallNeedsSummary === null &&
@@ -374,55 +409,8 @@ export default function GeneralTab({
                     .
                   </>
                 )}
-              </>
-            }
-            aside={
-              <form action={deleteBranchAction}>
-                <input type="hidden" name="branchId" value={b.id} />
-                <button type="submit" className={BUTTON_SECONDARY}>
-                  Delete
-                </button>
-              </form>
-            }
-          >
-            <input type="hidden" name="branchId" value={b.id} />
-            <TextField label="Name" name="name" defaultValue={b.name} required />
-            <TextAreaish
-              label="What this branch is for"
-              name="description"
-              defaultValue={b.description ?? ""}
-            />
-            <SelectField
-              label="Calls need an agenda"
-              name="defaultCallHasAgenda"
-              defaultValue={triState(b.defaultCallHasAgenda)}
-              options={TRISTATE_OPTIONS}
-            />
-            <SelectField
-              label="Calls need a summary"
-              name="defaultCallNeedsSummary"
-              defaultValue={triState(b.defaultCallNeedsSummary)}
-              options={TRISTATE_OPTIONS}
-            />
-            <SelectField
-              label="Summaries need reading"
-              name="defaultCallRequireRead"
-              defaultValue={triState(b.defaultCallRequireRead)}
-              options={TRISTATE_OPTIONS}
-            />
-          </SettingsCard>
+          </SettingsRow>
         ))}
-
-        <SettingsCard
-          action={createBranchAction}
-          submitLabel="Create branch"
-          title="Add a branch"
-          affordance="Create"
-          description="One sentence on what it's for is enough. Everything else is filled in later."
-        >
-          <TextField label="Name" name="name" required />
-          <TextAreaish label="What it's for" name="description" />
-        </SettingsCard>
       </SettingsSection>
     </div>
   );
@@ -443,30 +431,4 @@ function hostOf(issuerUrl: string): string {
   } catch {
     return issuerUrl;
   }
-}
-function TextAreaish({
-  label,
-  name,
-  defaultValue,
-}: {
-  label: string;
-  name: string;
-  defaultValue?: string;
-}) {
-  return (
-    <label className="flex max-w-[420px] flex-col gap-1">
-      <span className={LABEL}>{label}</span>
-      <textarea name={name} rows={2} defaultValue={defaultValue} className={`${INPUT} disabled:opacity-60`} />
-    </label>
-  );
-}
-
-const TRISTATE_OPTIONS = [
-  { value: "inherit", label: "Use the community's default" },
-  { value: "on", label: "Always required here" },
-  { value: "off", label: "Never required here" },
-];
-
-function triState(value: boolean | null) {
-  return value === null ? "inherit" : value ? "on" : "off";
 }

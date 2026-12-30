@@ -18,6 +18,8 @@ export const NOTICE_COPY: Record<string, string> = {
   created: "Created.",
   updated: "Changes saved.",
   deleted: "Deleted.",
+  archived: "Archived.",
+  unarchived: "Unarchived.",
   sent: "Sent.",
   message_sent: "Sent. It's at the top of the list below.",
   decline_sent: "Sent. They have been told, and it is off the to-do list.",

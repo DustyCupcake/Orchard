@@ -4,15 +4,18 @@ import { loginUrl } from "@/lib/login-destination";
 import { isAdmin, listCycleTypes } from "@/lib/settings";
 import { listTaskPacks } from "@/lib/task-packs";
 import { getViewingContext } from "@/lib/view-as";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FlashBanner from "@/components/ui/FlashBanner";
+import Modal from "@/components/ui/Modal";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
-import { BUTTON_SECONDARY } from "@/components/ui/kit";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 import {
   ReadOnlyNote,
-  SettingsCard,
   SettingsPanel,
+  SettingsRow,
   TextField,
   SelectField as SettingsSelectField,
 } from "../../settings/ui";
@@ -43,6 +46,13 @@ export default async function EventTypesPage({
           title="Event types"
           description="What kind of thing an event is: a season, a weekend, a rehearsal."
           back={{ href: "/manage-events", label: "Manage events" }}
+          actions={
+            authorized && (
+              <Modal trigger="Add an event type" triggerClassName={BUTTON_PRIMARY} title="Add an event type">
+                <TypeForm action={createCycleTypeAction} submitLabel="Create type" cycles={cycles} taskPacks={taskPacks} />
+              </Modal>
+            )
+          }
         />
       }
     >
@@ -61,81 +71,77 @@ export default async function EventTypesPage({
           </SettingsPanel>
         )}
         {cycleTypes.map((t) => (
-          <SettingsCard
+          <SettingsRow
             key={t.id}
-            action={updateCycleTypeAction}
-            submitLabel="Save type"
             title={t.name}
-            stateLabel={`${t.name}, an event type. What a new one of this type is proposed from`}
-            state={
-              t.defaultPackId
-                ? `A new one is proposed from the saved pack "${taskPacks.find((p) => p.id === t.defaultPackId)?.name ?? "a pack that no longer exists"}".`
-                : t.defaultSourceCycleId
-                  ? `A new one is proposed as a copy of "${cycles.find((c) => c.id === t.defaultSourceCycleId)?.name ?? "an event that no longer exists"}".`
-                  : "A new one starts from nothing."
-            }
+            authorized={authorized}
             aside={
-              <ConfirmDialog
-                trigger="Delete"
-                triggerClassName={BUTTON_SECONDARY}
-                title={`Delete ${t.name}?`}
-                confirmLabel="Delete type"
-                action={deleteCycleTypeAction}
-                fields={{ cycleTypeId: t.id }}
-              >
-                This can&rsquo;t be undone. A type that events still use can&rsquo;t be deleted.
-              </ConfirmDialog>
+              authorized && (
+                <>
+                  <Modal trigger="Edit" triggerClassName={BUTTON_SECONDARY} title={`Edit ${t.name}`}>
+                    <TypeForm action={updateCycleTypeAction} submitLabel="Save type" type={t} cycles={cycles} taskPacks={taskPacks} />
+                  </Modal>
+                  <ConfirmDialog
+                    trigger="Delete"
+                    triggerClassName={BUTTON_SECONDARY}
+                    title={`Delete ${t.name}?`}
+                    confirmLabel="Delete type"
+                    action={deleteCycleTypeAction}
+                    fields={{ cycleTypeId: t.id }}
+                  >
+                    This can&rsquo;t be undone. A type that events still use can&rsquo;t be deleted.
+                  </ConfirmDialog>
+                </>
+              )
             }
           >
-            <input type="hidden" name="cycleTypeId" value={t.id} />
-            <TextField label="Name" name="name" defaultValue={t.name} required />
-            <SettingsSelectField
-              label="Start from a copy of"
-              name="defaultSourceCycleId"
-              defaultValue={t.defaultSourceCycleId ?? ""}
-              wide
-              options={[
-                { value: "", label: "— start from nothing —" },
-                ...cycles.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-              hint="Which existing event a new one of this type is proposed as a copy of. A starting point, not a template you can rely on — everything in it is editable."
-            />
-            <SettingsSelectField
-              label="And from this saved pack"
-              name="defaultPackId"
-              defaultValue={t.defaultPackId ?? ""}
-              wide
-              options={[
-                { value: "", label: "— no pack —" },
-                ...taskPacks.map((p) => ({ value: p.id, label: p.name })),
-              ]}
-              hint="A Task Pack carries the tasks and structure across, which is usually a better starting point than a copy of one event."
-            />
-          </SettingsCard>
+            {t.defaultPackId
+              ? `A new one is proposed from the saved pack "${taskPacks.find((p) => p.id === t.defaultPackId)?.name ?? "a pack that no longer exists"}".`
+              : t.defaultSourceCycleId
+                ? `A new one is proposed as a copy of "${cycles.find((c) => c.id === t.defaultSourceCycleId)?.name ?? "an event that no longer exists"}".`
+                : "A new one starts from nothing."}
+          </SettingsRow>
         ))}
-        <SettingsCard
-          action={createCycleTypeAction}
-          submitLabel="Create type"
-          title="Add an event type"
-          affordance="Create"
-        >
-          <TextField label="Name" name="name" required />
-          <SettingsSelectField
-            label="Start from a copy of"
-            name="defaultSourceCycleId"
-            defaultValue=""
-            wide
-            options={[{ value: "", label: "— start from nothing —" }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]}
-          />
-          <SettingsSelectField
-            label="And from this saved pack"
-            name="defaultPackId"
-            defaultValue=""
-            wide
-            options={[{ value: "", label: "— no pack —" }, ...taskPacks.map((p) => ({ value: p.id, label: p.name }))]}
-          />
-        </SettingsCard>
       </fieldset>
     </Page>
+  );
+}
+
+function TypeForm({
+  action,
+  submitLabel,
+  type,
+  cycles,
+  taskPacks,
+}: {
+  action: (formData: FormData) => Promise<void>;
+  submitLabel: string;
+  type?: { id: string; name: string; defaultSourceCycleId: string | null; defaultPackId: string | null };
+  cycles: { id: string; name: string }[];
+  taskPacks: { id: string; name: string }[];
+}) {
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      <CloseDialogWhenDone />
+      {type && <input type="hidden" name="cycleTypeId" value={type.id} />}
+      <TextField label="Name" name="name" defaultValue={type?.name} required />
+      <SettingsSelectField
+        label="Start from a copy of"
+        name="defaultSourceCycleId"
+        defaultValue={type?.defaultSourceCycleId ?? ""}
+        wide
+        options={[{ value: "", label: "— start from nothing —" }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]}
+        hint="The event a new one of this type is proposed as a copy of. Everything in it is editable."
+      />
+      <SettingsSelectField
+        label="And from this saved pack"
+        name="defaultPackId"
+        defaultValue={type?.defaultPackId ?? ""}
+        wide
+        options={[{ value: "", label: "— no pack —" }, ...taskPacks.map((p) => ({ value: p.id, label: p.name }))]}
+        hint="A Task Pack carries the tasks and structure across, which is usually a better start than a copy of one event."
+      />
+      <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>{submitLabel}</SubmitButton>
+    </form>
   );
 }

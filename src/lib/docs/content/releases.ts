@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-30",
+    title: "Community settings are easier to edit",
+    summary: "Questions, forms, joining lanes, branches and tiers each open on their own screen instead of unfolding in a long page.",
+    points: [
+      "If something is missing, what you filled in stays where it is.",
+      "Restricted questions: choose a task from a list instead of pasting its ID.",
+      "The suggested starter questions are only added once every restricted one has someone picked to read it.",
+      "“Ask during onboarding” and “Requires explicit consent” now save when you turn them on.",
+    ],
+    source: "Settings editors have their own screens (UI consistency, last part of F)",
+  },
+  {
+    date: "2026-12-30",
     title: "Clearer budget decisions, event phases and calendar invites",
     summary: "Forms that used to unfold inside a page now open on their own screen or in a pop-up.",
     points: [

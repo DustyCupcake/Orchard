@@ -344,5 +344,16 @@ added in `<details>` in `MySeriesSection`.
 
 The budget still has its own success flags.
 
-**Left in F:** the per-entity editors in settings (questions, tiers, lanes, form builder, event types), and shift dates,
-which wait for a rethink of how shifts are set up.
+## F, last part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| Questions, axes, purposes, forms: an editor inside every card | `/settings/questions`, `/trait-axes`, `/consent-purposes`, `/forms`: `new` and `[id]` screens (a purpose has no edit) |
+| Lanes edited inside the Recruitment tab | `/settings/lanes`, the whole set at once |
+| Tiers and branches as cards | `/settings/tiers/new`, `/settings/branches/[id]`; rename and add are dialogs |
+| Event types as cards | Dialogs on `/manage-events/types` |
+
+Settings that are one of a kind (`SettingsGroup`) stay on their tab. The branch-links cards do too: each is only a set of
+ticks.
+
+**Left in F:** shift dates, which wait for a rethink of how shifts are set up.

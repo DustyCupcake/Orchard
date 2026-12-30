@@ -8,6 +8,24 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Settings editors have their own screens (UI consistency, last part of F)
+
+The last part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), apart from shift dates. No migration, and no permission changes.
+
+- **Edit screens** under `/settings`: `questions/new`, `questions/starter`, `questions/[id]`, `trait-axes/new`, `trait-axes/[id]`, `consent-purposes/new`, `tiers/new`, `branches/[id]`, `lanes`, `forms/new` and `forms/[id]`. They share `SettingsScreen` (the frame, and read-only for anyone who isn't an Admin) and `SettingsForm` (a refusal keeps what was typed). The tabs list each thing as a `SettingsRow` with an Edit link, which says "View" when it is read-only.
+- **Lanes are one screen**, not one per lane: every kind of invitation belongs to exactly one lane, so they are only valid as a set.
+- **Dialogs**: adding a branch, renaming a tier, choosing a kitchen question, and adding or editing an event type. Deleting a branch, tier or purpose asks first.
+- **A question's audience** picks a task from a list; adding a group used to need the task's ID pasted in.
+
+Three faults found on the way, all older than this:
+
+- **The starter questions could be half-saved.** A restricted row with nobody picked to read it, which is how "Emergency contact" starts, was refused partway through the writes and the review could not be opened again. Without emergency access the same row was created readable by everyone. Both are now refused before anything is written.
+- **"Ask during onboarding" on a trait axis never saved as on**, and **"Requires explicit consent" on a purpose** neither, so a purpose could not gate a question. Both read the toggle's hidden "off". `tests/settings-toggles.test.ts` checks for it.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: every screen and dialog above, with a refusal on the question, starter set, tier, lane and form screens; a non-Admin refused the "new" screens and shown the others read-only; the tabs and new screens at 375px.
+
 ## Budget decisions, event phases and calendar invites get their own screens and dialogs (UI consistency, part of F)
 
 The third part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.
