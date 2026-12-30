@@ -29,7 +29,7 @@ export function requireNotOnsiteLocked(communityRow: { onsiteModeEnabled: boolea
 //
 // `executor` is the transaction a caller is writing in, when it holds a lock that
 // no other connection may be waited on while it does (the connected agents'
-// per-token authoring lock: src/lib/tasks/agent-authoring.ts).
+// per-member authoring lock: src/lib/tasks/agent-authoring.ts).
 export async function requireNotOnsiteLockedForCommunity(communityId: string, executor: DbOrTx = db) {
   const [row] = await executor
     .select({ onsiteModeEnabled: community.onsiteModeEnabled })

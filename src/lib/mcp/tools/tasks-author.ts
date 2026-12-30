@@ -28,7 +28,7 @@ export const taskAuthorTools = [
     name: "create_task",
     title: "Create a task",
     description:
-      `Creates a task on the board straight away, in the member's name, marked as made by an agent. Only a member who curates the branch and event it lands in can do this (the app's own rule); anyone else is refused and should use propose_task. It starts open to requests and is not claimed. ${placementNote} Give idempotency_key (any unique string) to make a retry safe: a repeat returns the task the first call made. A connection may create 200 tasks in 24 hours.`,
+      `Creates a task on the board straight away, in the member's name, marked as made by an agent. Only a member who curates the branch and event it lands in can do this (the app's own rule); anyone else is refused and should use propose_task. It starts open to requests and is not claimed. ${placementNote} Give idempotency_key (any unique string) to make a retry safe: a repeat returns the task the first call made. A member's connections may create 200 tasks in 24 hours between them.`,
     area: "tasks",
     verb: "write",
     input: z.object({
@@ -133,7 +133,7 @@ export const taskAuthorTools = [
     name: "split_subtask",
     title: "Split a subtask off a task",
     description:
-      "Creates a subtask of a task, in the member's name, in the parent's branch and event. For a current holder of the parent or a curator, and not for a parent that carries a permission grant. It starts open to requests. A connection may create 200 tasks in 24 hours, subtasks included.",
+      "Creates a subtask of a task, in the member's name, in the parent's branch and event. For a current holder of the parent or a curator, and not for a parent that carries a permission grant. It starts open to requests. A member's connections may create 200 tasks in 24 hours between them, subtasks included.",
     area: "tasks",
     verb: "write",
     input: z.object({
@@ -152,7 +152,7 @@ export const taskAuthorTools = [
     name: "plan_tasks",
     title: "Plan a graph of tasks",
     description:
-      `Creates a whole task graph at once: tasks, their dependencies, requirements, milestones and subtasks, in the member's name, marked as made by an agent. It is all or nothing, and it defaults to dry_run: true, which writes nothing and returns exactly what would be created plus every error and warning. Review that, then call again with dry_run false and an idempotency_key (any unique string; a retry with the same key returns the first result instead of making the graph twice). At most 100 tasks a call, and a connection may create 200 tasks in 24 hours. Only a member who curates every branch and event the tasks land in can use it; anyone else is refused and should use propose_task. Give each task a ref of your own (unique in the call); dependsOn and parent take a ref, or the id of an existing task. A task with a parent is a subtask: it takes its parent's branch, event and phase, so leave those out. event (for the plan) and each branch and phase are names or ids as in describe_community. It will not refer to a task that carries a permission grant, and cannot create branches or attach grants.`,
+      `Creates a whole task graph at once: tasks, their dependencies, requirements, milestones and subtasks, in the member's name, marked as made by an agent. It is all or nothing, and it defaults to dry_run: true, which writes nothing and returns exactly what would be created plus every error and warning. Review that, then call again with dry_run false and an idempotency_key (any unique string; a retry with the same key returns the first result instead of making the graph twice). At most 100 tasks a call, and a member's connections may create 200 tasks in 24 hours between them. Only a member who curates every branch and event the tasks land in can use it; anyone else is refused and should use propose_task. Give each task a ref of your own (unique in the call); dependsOn and parent take a ref, or the id of an existing task. A task with a parent is a subtask: it takes its parent's branch, event and phase, so leave those out. event (for the plan) and each branch and phase are names or ids as in describe_community. It will not refer to a task that carries a permission grant, and cannot create branches or attach grants.`,
     area: "tasks",
     verb: "write",
     input: z.object({

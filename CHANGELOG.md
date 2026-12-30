@@ -8,6 +8,16 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Connected agents: the daily task limit is per member
+
+The cap of 200 tasks in 24 hours was counted per token, so a member with several connections, or one who revoked a connection and made another, could pass it. It is now counted over all of the member's tokens, revoked and expired ones included (`countTasksMadeByAgentsOf`, `src/lib/tasks/agent-authoring.ts`). No migration.
+
+- **The authoring lock is per member too** (`mcp-author:<member id>`), so parallel calls from different connections cannot pass the cap between them. The three calls allowed in flight are counted per member for the same reason. The per-minute and daily call limits stay per token, and so do idempotency keys.
+- **The refusals, tool descriptions and in-app documentation** say the limit is shared.
+- **The status line of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md)** said S3 and S4 were unmerged; they have been on main since 2026-12-16.
+
+Tests, in `tests/mcp-task-authoring.test.ts`: several connections, a revoked and replaced one, another member's tasks, and parallel calls from three connections. `tests/mcp-authoring-hardening.test.ts` holds the member's lock with calls from two connections.
+
 ## Proposing a session, adding shifts and suggesting food have their own screens (UI consistency, part of F)
 
 The second part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), and the last of the `?compose=` modes. No migration, and no rule or permission changes.
