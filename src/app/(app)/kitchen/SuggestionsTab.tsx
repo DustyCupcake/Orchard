@@ -1,10 +1,12 @@
 import type { FoodIdeaWithIngredients, MealWithDishes, MenuPlanRow } from "@/lib/kitchen";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, SELECT, Tag } from "@/components/ui/kit";
 import {
   adoptIdeaAction,
   declineIdeaAction,
+  fileFoodIdeaAction,
   updateFoodIdeaAction,
   updateFoodIdeaRecipeFormAction,
   withdrawFoodIdeaAction,
@@ -54,6 +56,26 @@ function IdeaBody({ idea }: { idea: Idea }) {
       )}
       {idea.body && <p className="whitespace-pre-line text-[length:var(--text-body)] text-[var(--text-muted)]">{idea.body}</p>}
     </div>
+  );
+}
+
+// The two light kinds belong to a menu, not to the reusable recipe box.
+function NewIdea({ planId, kind }: { planId: string; kind: "dish_request" | "preference" }) {
+  const title = kind === "dish_request" ? "Ask for a dish" : "Share a preference";
+  return (
+    <Modal
+      trigger={title}
+      triggerClassName={BUTTON_SECONDARY}
+      title={title}
+      description="The kitchen sees who it's from, in case they want to ask you about it. You can change or withdraw it until they decide."
+    >
+      <LightIdeaForm
+        action={fileFoodIdeaAction}
+        hidden={{ menuPlanId: planId, tab: "suggestions" }}
+        kind={kind}
+        submitLabel="Send suggestion"
+      />
+    </Modal>
   );
 }
 
@@ -156,6 +178,7 @@ function AdoptDialog({ idea, meals, by }: { idea: Idea; meals: MealWithDishes[];
         </p>
       ) : (
         <form action={adoptIdeaAction} className="flex flex-col gap-4">
+          <CloseDialogWhenDone />
           <input type="hidden" name="ideaId" value={idea.id} />
           <input type="hidden" name="tab" value="suggestions" />
           <label className="flex flex-col gap-1">
@@ -204,6 +227,7 @@ function DeclineDialog({ idea }: { idea: Idea }) {
       description="The person who suggested it will see this. A reason is optional but kind."
     >
       <form action={declineIdeaAction} className="flex flex-col gap-3">
+        <CloseDialogWhenDone />
         <input type="hidden" name="ideaId" value={idea.id} />
         <input type="hidden" name="tab" value="suggestions" />
         <label className="flex flex-col gap-1">
@@ -251,19 +275,13 @@ export default function SuggestionsTab({
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[length:var(--text-title)] font-semibold text-[var(--text)]">Your suggestions</h2>
-          <span className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-            Or
-            <Link href="/kitchen?compose=request" className="font-medium text-[var(--accent-1)] hover:underline">
-              ask for a dish
-            </Link>
-            or
-            <Link href="/kitchen?compose=preference" className="font-medium text-[var(--accent-1)] hover:underline">
-              share a preference
-            </Link>
+          <span className="flex flex-wrap items-center gap-2">
+            <NewIdea planId={plan.id} kind="dish_request" />
+            <NewIdea planId={plan.id} kind="preference" />
           </span>
         </div>
         {mine.length === 0 ? (
-          <EmptyState action={<Link href="/kitchen?compose=recipe" className={BUTTON_PRIMARY}>Suggest a recipe</Link>}>
+          <EmptyState action={<Link href="/kitchen/recipes/new" className={BUTTON_PRIMARY}>Suggest a recipe</Link>}>
             You haven&rsquo;t suggested anything yet. A recipe you love, a dish you&rsquo;d like to see, or something you
             can&rsquo;t eat — the kitchen reads all of it.
           </EmptyState>

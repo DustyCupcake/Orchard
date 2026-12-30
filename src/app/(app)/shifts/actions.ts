@@ -33,9 +33,8 @@ import {
 import { AppError } from "@/lib/errors";
 import { instantFromZoned } from "@/lib/dates";
 
-// `back` is the query the refused submission should land on, so an error
-// from the "add a series" form reappears on that open form (compose=1,
-// and the task it was started from) rather than on the list behind it.
+// `back` is the query the refused submission should land on, such as the tab
+// it was made from.
 function redirectWithError(err: unknown, back = ""): never {
   const prefix = `/shifts?${back ? `${back}&` : ""}error=`;
   if (err instanceof ZodError) {
@@ -58,9 +57,9 @@ function scopeBack(formData: FormData): string {
   const scope = scopeFrom(formData);
   return scope ? `scope=${encodeURIComponent(scope)}` : "";
 }
-function shiftsHref(formData: FormData, okParam: string): string {
+function shiftsHref(formData: FormData, notice: string): string {
   const back = scopeBack(formData);
-  return `/shifts?${back ? `${back}&` : ""}${okParam}=1`;
+  return `/shifts?${back ? `${back}&` : ""}notice=${notice}`;
 }
 
 // Open to any member — see src/lib/shifts/series.ts's createShiftSeries.
@@ -76,10 +75,11 @@ async function requireMember() {
   return actor;
 }
 
-export async function createShiftSeriesAction(formData: FormData) {
+export type SeriesFormState = { error?: string };
+
+// A refusal comes back as state, so what was typed stays in the form.
+export async function createShiftSeriesAction(_prev: SeriesFormState, formData: FormData): Promise<SeriesFormState> {
   const actor = await requireMember();
-  const fromTask = String(formData.get("sourceTaskId") ?? "").trim();
-  const back = `compose=1${fromTask ? `&fromTask=${encodeURIComponent(fromTask)}` : ""}`;
 
   try {
     const input = createShiftSeriesInput.parse({
@@ -93,11 +93,13 @@ export async function createShiftSeriesAction(formData: FormData) {
     });
     await createShiftSeries(actor, input);
   } catch (err) {
-    redirectWithError(err, back);
+    if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+    if (err instanceof AppError) return { error: err.message };
+    throw err;
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?seriesCreated=1");
+  redirect("/shifts?notice=series_added");
 }
 
 export async function signUpForShiftAction(formData: FormData) {
@@ -111,7 +113,7 @@ export async function signUpForShiftAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect(shiftsHref(formData, "signedUp"));
+  redirect(shiftsHref(formData, "shift_signed_up"));
 }
 
 export async function withdrawFromShiftAction(formData: FormData) {
@@ -125,7 +127,7 @@ export async function withdrawFromShiftAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect(shiftsHref(formData, "withdrawn"));
+  redirect(shiftsHref(formData, "shift_withdrawn"));
 }
 
 // Coordinator-only, enforced inside generateShiftOccurrences. Two
@@ -171,7 +173,7 @@ export async function generateOccurrencesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?occurrencesGenerated=1");
+  redirect("/shifts?notice=shifts_added");
 }
 
 export async function archiveShiftSeriesAction(formData: FormData) {
@@ -185,7 +187,7 @@ export async function archiveShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?archived=1");
+  redirect("/shifts?notice=series_archived");
 }
 
 export async function unarchiveShiftSeriesAction(formData: FormData) {
@@ -199,7 +201,7 @@ export async function unarchiveShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?unarchived=1");
+  redirect("/shifts?notice=series_unarchived");
 }
 
 // Manager-only, enforced inside updateShiftSeries. The form always sends
@@ -222,7 +224,7 @@ export async function updateShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?seriesUpdated=1");
+  redirect("/shifts?notice=series_saved");
 }
 
 // Manager-only, enforced inside updateShiftOccurrence. Times are typed on
@@ -250,7 +252,7 @@ export async function updateShiftOccurrenceAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?shiftUpdated=1");
+  redirect("/shifts?notice=shift_saved");
 }
 
 // Only while the roster's sign-ups are not open — enforced inside
@@ -266,7 +268,7 @@ export async function deleteShiftOccurrenceAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?shiftDeleted=1");
+  redirect("/shifts?notice=shift_deleted");
 }
 
 export async function deleteShiftSeriesAction(formData: FormData) {
@@ -280,7 +282,7 @@ export async function deleteShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?seriesDeleted=1");
+  redirect("/shifts?notice=series_deleted");
 }
 
 // Self-reported, enforced inside markShiftSignupCompleted.
@@ -295,7 +297,7 @@ export async function markShiftSignupCompletedAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?markedCompleted=1");
+  redirect("/shifts?notice=shift_completed");
 }
 
 // Coordinator-only, enforced inside markShiftSignupNoShow.
@@ -310,7 +312,7 @@ export async function markShiftSignupNoShowAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?markedNoShow=1");
+  redirect("/shifts?notice=shift_no_show");
 }
 
 // The D11 open act — the cycle's shift_management holder opens its
@@ -318,11 +320,11 @@ export async function markShiftSignupNoShowAction(formData: FormData) {
 // openCycleShiftSignups (manager-only). Postable from /shifts or a
 // cycle's own view; the origin cycle's scope is a hidden field so the
 // redirect lands back on whichever surface submitted.
-function redirectForRosterAction(redirectTo: string | null, okParam: string, formData: FormData): never {
+function redirectForRosterAction(redirectTo: string | null, notice: string, formData: FormData): never {
   if (redirectTo) {
-    redirect(`/${redirectTo}/participation?${okParam}=1`);
+    redirect(`/${redirectTo}/participation?notice=${notice}`);
   }
-  redirect(shiftsHref(formData, okParam));
+  redirect(shiftsHref(formData, notice));
 }
 
 export async function openCycleShiftSignupsAction(formData: FormData) {
@@ -338,7 +340,7 @@ export async function openCycleShiftSignupsAction(formData: FormData) {
 
   revalidatePath("/shifts");
   if (origin) revalidatePath(`/${origin}/participation`);
-  redirectForRosterAction(origin, "shiftOpened", formData);
+  redirectForRosterAction(origin, "signups_opened", formData);
 }
 
 // The cycle's shift_management holder confirms a series placed after
@@ -356,7 +358,7 @@ export async function confirmShiftProposalAction(formData: FormData) {
 
   revalidatePath("/shifts");
   if (origin) revalidatePath(`/${origin}/participation`);
-  redirectForRosterAction(origin, "proposalConfirmed", formData);
+  redirectForRosterAction(origin, "series_confirmed", formData);
 }
 
 // Re-place an existing series into another scope (standing ↔ cycle, or
@@ -377,5 +379,5 @@ export async function setShiftSeriesScopeAction(formData: FormData) {
 
   revalidatePath("/shifts");
   if (origin) revalidatePath(`/${origin}/participation`);
-  redirectForRosterAction(origin, "seriesReplaced", formData);
+  redirectForRosterAction(origin, "series_moved", formData);
 }

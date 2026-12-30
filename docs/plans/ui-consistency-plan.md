@@ -317,7 +317,19 @@ component, the global tone map, and the grep-based checks, which can't pass unti
 | "Close this event" form with an override checkbox | `ConfirmDialog` that states the unsettled budget |
 
 - **A dialog has to be closed after its form's action.** Put `CloseDialogWhenDone` in the form; `ConfirmDialog` has it.
-  Older dialogs that post back to their own page (kitchen, budget, permissions, shifts) don't use it yet.
+  Older dialogs that post back to their own page in budget and permissions don't use it yet.
 
-**Left in F:** `/schedule/new`, `/shifts/new` and the kitchen's `?compose=` modes; the per-entity editors in settings;
-budget proposal editing and approve/decline; lanes, phases and export on event settings; inviting people to a calendar entry.
+## F, second part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| `/schedule?compose=1`, and Edit in a `<details>` | `/schedule/new`, `/schedule/[id]/edit`; one `ProposalForm` |
+| `/shifts?compose=1` | `/shifts/new`, with `?fromTask=` |
+| `/kitchen/recipes?compose=1` | `/kitchen/recipes/new` |
+| `/kitchen?compose=request`, `=preference` | Two dialogs on the Suggestions tab: two fields each |
+
+`/schedule` and `/shifts` use `FlashBanner`. The kitchen still has its own flags, and shift dates are still edited and
+added in `<details>` in `MySeriesSection`.
+
+**Left in F:** the per-entity editors in settings; budget proposal editing and approve/decline; lanes, phases and export
+on event settings; inviting people to a calendar entry; shift dates.

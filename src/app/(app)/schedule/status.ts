@@ -20,3 +20,8 @@ export const STATUS_TONE: Record<string, Tone> = {
   confirmed: "success",
   declined: "danger",
 };
+
+/** While its submitter can still change it: the rule updateEventProposal enforces. */
+export function isProposalEditable(p: { status: string; publishedAt: Date | null }): boolean {
+  return !p.publishedAt && (p.status === "proposed" || p.status === "conflict");
+}

@@ -43,6 +43,7 @@ import {
 import { resolveDefaultScopeSegment, resolveSingleCycleScope } from "@/lib/cycles";
 import { switchToLinkedScopeAction } from "@/app/(app)/cycles/scope-actions";
 import ActionMenu from "@/components/ui/ActionMenu";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
@@ -52,7 +53,6 @@ import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, Tag } from "@/c
 import {
   createMealAction,
   createMenuPlanAction,
-  fileFoodIdeaAction,
   publishMenuPlanAction,
   updateMealTimesAction,
 } from "./actions";
@@ -61,21 +61,13 @@ import MenuTab from "./MenuTab";
 import SuggestionsTab from "./SuggestionsTab";
 import DietaryTab from "./DietaryTab";
 import ShoppingTab from "./ShoppingTab";
-import { LightIdeaForm, SectionHeading, TextField } from "./parts";
+import { TextField } from "./parts";
 import { INPUT, LABEL } from "@/components/ui/kit";
 import type { RecipeOption } from "./RecipeTypeahead";
 
 export const dynamic = "force-dynamic";
 
 type TabKey = "menu" | "suggestions" | "dietary" | "shopping";
-type ComposeKind = "request" | "preference";
-
-// Recipe suggestions have their own home in the recipe box. These two light
-// kinds stay here because they belong to a menu, not to the reusable box.
-const COMPOSE_KINDS: { key: ComposeKind; label: string }[] = [
-  { key: "request", label: "A dish request" },
-  { key: "preference", label: "A preference" },
-];
 
 const FLASH = {
   created: "Saved",
@@ -96,8 +88,6 @@ export default async function KitchenPage({
     suggested?: string;
     adopted?: string;
     tab?: string;
-    // Opens a suggestion form in place of the page — the header's "Suggest a
-    // recipe" action, the same `?compose=` technique /calendar and /schedule use.
     compose?: string;
   }>;
 }) {
@@ -109,6 +99,8 @@ export default async function KitchenPage({
 
   const params = await searchParams;
   const { error, tab, compose } = params;
+  // Asking for a dish and sharing a preference were ?compose= modes of this page.
+  if (compose) redirect("/kitchen?tab=suggestions");
   const flashKey = (Object.keys(FLASH) as (keyof typeof FLASH)[]).find((key) => params[key]);
 
   const communityRow = await getCommunity(viewing);
@@ -168,7 +160,7 @@ export default async function KitchenPage({
   ];
 
   // Only the open tab shows the suggestions; the count on it isn't a look.
-  if (isOwner && draft && tab === "suggestions" && !compose) {
+  if (isOwner && draft && tab === "suggestions") {
     await recordDutyLook({ real, viewAs }, "kitchen_ideas", cycleId);
   }
   // The holder's inbox is needed for the tab's count as well as its body, so
@@ -184,9 +176,6 @@ export default async function KitchenPage({
   // of the working views — so it is reachable by `?tab=shopping` without being
   // one of `visibleTabs`.
   const activeTab: TabKey = tab === "shopping" ? "shopping" : (visibleTabs.find((t) => t.key === tab)?.key ?? "menu");
-  const composeKind: ComposeKind | null =
-    moduleOn && ideasTarget ? (COMPOSE_KINDS.find((c) => c.key === compose)?.key ?? null) : null;
-
   // The per-meal typeahead gets the accepted box and each recipe's suggested
   // multiplier for that particular meal. Computing it on the server keeps the
   // same headcount-and-other-dishes rule as the apply action itself.
@@ -268,9 +257,8 @@ export default async function KitchenPage({
   }
 
   // ---- header ---------------------------------------------------------------
-  const composing = composeKind !== null;
   const actions =
-    moduleOn && !composing ? (
+    moduleOn ? (
       <>
         {isOwner && !visiblePlan && <StartMenu cycleId={cycleId} primary />}
         {isOwner && draft && visiblePlan && (
@@ -293,7 +281,7 @@ export default async function KitchenPage({
         {moduleOn && (
           <ActionMenu label="Kitchen actions">
             <Link href="/kitchen?tab=shopping">Shopping list</Link>
-            <Link href="/kitchen/recipes?compose=1">Suggest a recipe</Link>
+            <Link href="/kitchen/recipes/new">Suggest a recipe</Link>
           </ActionMenu>
         )}
         <Link href="/kitchen/recipes" className={BUTTON_PRIMARY}>
@@ -301,12 +289,6 @@ export default async function KitchenPage({
         </Link>
       </>
     ) : undefined;
-
-  const cancel = (
-    <Link href="/kitchen" className={BUTTON_GHOST}>
-      Cancel
-    </Link>
-  );
 
   return (
     <Page width="content">
@@ -325,28 +307,7 @@ export default async function KitchenPage({
         </Banner>
       )}
 
-      {moduleOn && composeKind && ideasTarget && (
-        <section className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <SectionHeading>{composeKind === "request" ? "Ask for a dish" : "Share a preference"}</SectionHeading>
-            {cancel}
-          </div>
-          <Tabs tabs={COMPOSE_KINDS} active={composeKind} hrefFor={(key) => `/kitchen?compose=${key}`} />
-          <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
-            You&rsquo;re suggesting this as {viewing.name}. Suggestions are attributed — the kitchen may want to ask you
-            about it — and you can change or withdraw it until they decide.
-          </p>
-          <LightIdeaForm
-            action={fileFoodIdeaAction}
-            hidden={{ menuPlanId: ideasTarget.id, compose: composeKind }}
-            kind={composeKind === "request" ? "dish_request" : "preference"}
-            submitLabel="Send suggestion"
-            cancel={cancel}
-          />
-        </section>
-      )}
-
-      {moduleOn && !composeKind && (
+      {moduleOn && (
         <>
           {isOwner && <PlanStrip plan={visiblePlan} cycleId={cycleId} times={times} />}
           {!isOwner && visiblePlan && (
@@ -431,6 +392,7 @@ function StartMenu({ cycleId, primary = false }: { cycleId: string | null; prima
       description="A menu is a draft until you publish it. Everyone can read drafts and leave comments; publishing locks the plan."
     >
       <form action={createMenuPlanAction} className="flex flex-col gap-3">
+        <CloseDialogWhenDone />
         <input type="hidden" name="cycleId" value={cycleId ?? ""} />
         <input type="hidden" name="tab" value="menu" />
         <TextField label="Name" name="title" placeholder="e.g. This week's dinners" required />
@@ -475,6 +437,7 @@ function PlanStrip({
             description="When breakfast, lunch and dinner usually are on this menu. They're only used to tell whether someone who arrives or leaves part-way through a day is there for a meal. Leave one blank to use the usual time."
           >
             <form action={updateMealTimesAction} className="flex flex-col gap-3">
+              <CloseDialogWhenDone />
               <input type="hidden" name="menuPlanId" value={plan.id} />
               <input type="hidden" name="tab" value="menu" />
               {(["breakfast", "lunch", "dinner"] as const).map((slot) => (
@@ -505,6 +468,7 @@ function PlanStrip({
             description="Publishing locks this menu — meals, dishes and ingredients can't be edited afterwards, so start a new menu for changes. Members can already read the draft and leave comments."
           >
             <form action={publishMenuPlanAction}>
+              <CloseDialogWhenDone />
               <input type="hidden" name="menuPlanId" value={plan.id} />
               <input type="hidden" name="tab" value="menu" />
               <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Publishing…">

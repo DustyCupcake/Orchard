@@ -8,6 +8,22 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Proposing a session, adding shifts and suggesting food have their own screens (UI consistency, part of F)
+
+The second part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), and the last of the `?compose=` modes. No migration, and no rule or permission changes.
+
+- **`/schedule/new` and `/schedule/[id]/edit`** share one form; editing was a `<details>` on each proposal. The edit screen paints on the proposal's own event's dates. It is "Not found" for anyone but the submitter, and a decided proposal goes back to the programme with a message.
+- **`/shifts/new`** adds a series, still filled in from a task when opened from one.
+- **`/kitchen/recipes/new`** is the recipe form. Asking for a dish and sharing a preference are dialogs on the Suggestions tab. The empty state's "Suggest a recipe" pointed at a mode that didn't exist.
+- **A refusal keeps the form** on the schedule and shift screens.
+- **Old `?compose=` addresses redirect** to the new screens.
+- **Success messages** on `/schedule` and `/shifts` are `?notice=` keys through `FlashBanner`, replacing 21 separate flags.
+- **Kitchen and shift dialogs close after saving**, through `CloseDialogWhenDone`.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: a refused, sent and edited proposal, and another member refused its edit screen; a series from a task, refused, added and edited; opening sign-ups; a recipe, a dish request, a preference, editing one and adding one to the menu; adding a meal and a dish; the new screens at 375px. **Moving or deleting a series or shift, deleting a meal or dish, meal times, starting or publishing a menu, and applying or declining a recipe were not opened in the browser.**
+
 ## Reports, invites and closing an event get their own screens and dialogs (UI consistency, part of F)
 
 The first part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.

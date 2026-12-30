@@ -1,5 +1,6 @@
 import type { shiftOccurrence as shiftOccurrenceTable, shiftSeries as shiftSeriesTable, shiftSignup as shiftSignupTable } from "@/db/schema";
 import { BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { localInputFromInstant } from "@/lib/dates";
@@ -97,6 +98,7 @@ export default function MySeriesSection({
                     title={`Edit “${s.title}”`}
                   >
                     <form action={updateShiftSeriesAction} className="flex flex-col gap-3">
+                      <CloseDialogWhenDone />
                       <input type="hidden" name="seriesId" value={s.id} />
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>Title</span>
@@ -150,6 +152,7 @@ export default function MySeriesSection({
                     description="It moves with all its shifts, and people already signed up stay signed up. Because you manage the new place, it's confirmed there right away."
                   >
                     <form action={setShiftSeriesScopeAction} className="flex flex-col gap-3">
+                      <CloseDialogWhenDone />
                       <input type="hidden" name="seriesId" value={s.id} />
                       <label className="flex flex-col gap-1">
                         <span className={LABEL}>Move to</span>
@@ -183,6 +186,7 @@ export default function MySeriesSection({
                     description={`This deletes the series and its ${occurrences.length} shift${occurrences.length === 1 ? "" : "s"}, and can't be undone. Sign-ups aren't open yet, so nobody has signed up.`}
                   >
                     <form action={deleteShiftSeriesAction}>
+                      <CloseDialogWhenDone />
                       <input type="hidden" name="seriesId" value={s.id} />
                       <SubmitButton className={BUTTON_DESTRUCTIVE} pendingLabel="Deleting…">
                         Delete series
@@ -268,6 +272,7 @@ export default function MySeriesSection({
                           description={`${s.title}, ${when}. This can't be undone. Nobody has signed up for it.`}
                         >
                           <form action={deleteShiftOccurrenceAction}>
+                            <CloseDialogWhenDone />
                             <input type="hidden" name="occurrenceId" value={o.id} />
                             <SubmitButton className={BUTTON_DESTRUCTIVE} pendingLabel="Deleting…">
                               Delete shift
