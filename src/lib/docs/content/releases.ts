@@ -30,6 +30,17 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-30",
+    title: "Easier forms for sessions, shifts and recipes",
+    summary: "Proposing a session, adding a shift series and suggesting a recipe each open on their own screen.",
+    points: [
+      "Programme: if something is missing from your proposal, what you filled in stays where it is. Editing a proposal has its own screen too.",
+      "Kitchen: “Ask for a dish” and “Share a preference” are buttons on the Suggestions tab.",
+      "Pop-ups in the kitchen and shifts close once you've saved.",
+    ],
+    source: "Proposing a session, adding shifts and suggesting food have their own screens (UI consistency, part of F)",
+  },
+  {
+    date: "2026-12-30",
     title: "Clearer screens for reports, invites and closing an event",
     summary: "Filing a conflict report and creating an invite link each have their own screen, and steps you can't undo ask first.",
     points: [

@@ -1,3 +1,4 @@
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import type { EditableMeal } from "@/lib/kitchen";
 import { BUTTON_PRIMARY, LABEL, SELECT } from "@/components/ui/kit";
 import { applyRecipeAction } from "./actions";
@@ -32,6 +33,7 @@ export default function RecipeApplyForm({
   }
   return (
     <form action={applyRecipeAction} className="flex flex-col gap-3">
+      <CloseDialogWhenDone />
       <input type="hidden" name="recipeId" value={recipeId} />
       <input type="hidden" name="returnTo" value={returnTo} />
       <label className="flex flex-col gap-1">

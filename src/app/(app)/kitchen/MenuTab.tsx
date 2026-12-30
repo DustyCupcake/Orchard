@@ -8,6 +8,7 @@ import type {
 import { MEAL_SLOT_LABELS } from "@/lib/kitchen/attendance";
 import { dishFeeds } from "@/lib/kitchen/scaling";
 import type { MealSlot } from "@/db/schema";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
@@ -39,6 +40,7 @@ function Tab() {
 function DishForm({ dish, mealId }: { dish?: Dish; mealId?: string }) {
   return (
     <form action={dish ? updateDishAction : createDishAction} className="flex flex-col gap-3">
+      <CloseDialogWhenDone />
       <Tab />
       {dish ? <input type="hidden" name="dishId" value={dish.id} /> : <input type="hidden" name="mealId" value={mealId} />}
       <TextField label="Name" name="name" defaultValue={dish?.name} required />
@@ -84,6 +86,7 @@ function DishEditor({ dish, link }: { dish: Dish; link: DishRecipeLink | null })
       <DishRecipePanel dishId={dish.id} link={link} />
 
       <form action={deleteDishAction} className="border-t border-[var(--border)] pt-3">
+        <CloseDialogWhenDone />
         <Tab />
         <input type="hidden" name="dishId" value={dish.id} />
         <button type="submit" className={BUTTON_DESTRUCTIVE}>
@@ -117,6 +120,7 @@ function MealEditor({
         submitLabel="Save meal"
       />
       <form action={deleteMealAction} className="border-t border-[var(--border)] pt-3">
+        <CloseDialogWhenDone />
         <Tab />
         <input type="hidden" name="mealId" value={meal.id} />
         <button type="submit" className={BUTTON_DESTRUCTIVE}>

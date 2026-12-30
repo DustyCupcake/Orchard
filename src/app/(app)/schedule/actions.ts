@@ -55,15 +55,21 @@ function parsePaintedAvailability(formData: FormData) {
   return collapseCellsToWindows(cells);
 }
 
-// `compose` keeps the proposal form open behind the error, so a refused
-// submission lands back on the form and not on the list it came from.
-function redirectWithError(err: unknown, compose = false): never {
-  const base = compose ? "/schedule?compose=1&" : "/schedule?";
+export type ProposalFormState = { error?: string };
+
+// The two proposal forms show their own errors, so what was typed stays put.
+function formState(err: unknown): ProposalFormState {
+  if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+  if (err instanceof AppError) return { error: err.message };
+  throw err;
+}
+
+function redirectWithError(err: unknown): never {
   if (err instanceof ZodError) {
-    redirect(`${base}error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
+    redirect(`/schedule?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
   }
   if (err instanceof AppError) {
-    redirect(`${base}error=${encodeURIComponent(err.message)}`);
+    redirect(`/schedule?error=${encodeURIComponent(err.message)}`);
   }
   throw err;
 }
@@ -81,7 +87,7 @@ async function requireMember() {
   return actor;
 }
 
-export async function submitEventProposalAction(formData: FormData) {
+export async function submitEventProposalAction(_prev: ProposalFormState, formData: FormData): Promise<ProposalFormState> {
   const actor = await requireMember();
 
   try {
@@ -97,15 +103,15 @@ export async function submitEventProposalAction(formData: FormData) {
     });
     await createEventProposal(actor, input);
   } catch (err) {
-    redirectWithError(err, true);
+    return formState(err);
   }
 
   revalidatePath("/schedule");
-  redirect("/schedule?submitted=1");
+  redirect("/schedule?notice=proposal_submitted");
 }
 
 // Submitter-only, enforced inside updateEventProposal.
-export async function updateEventProposalAction(formData: FormData) {
+export async function updateEventProposalAction(_prev: ProposalFormState, formData: FormData): Promise<ProposalFormState> {
   const actor = await requireMember();
   const proposalId = String(formData.get("proposalId"));
 
@@ -120,11 +126,11 @@ export async function updateEventProposalAction(formData: FormData) {
     });
     await updateEventProposal(actor, proposalId, input);
   } catch (err) {
-    redirectWithError(err);
+    return formState(err);
   }
 
   revalidatePath("/schedule");
-  redirect("/schedule?updated=1");
+  redirect("/schedule?notice=proposal_updated");
 }
 
 // Open to any member for any open proposal that isn't their own — enforced
@@ -169,7 +175,7 @@ export async function confirmEventProposalAction(formData: FormData) {
   }
 
   revalidatePath("/schedule");
-  redirect("/schedule?confirmed=1");
+  redirect("/schedule?notice=slot_confirmed");
 }
 
 // Owner-only, enforced inside declineEventProposal.
@@ -184,7 +190,7 @@ export async function declineEventProposalAction(formData: FormData) {
   }
 
   revalidatePath("/schedule");
-  redirect("/schedule?declined=1");
+  redirect("/schedule?notice=proposal_declined");
 }
 
 // Owner-only, enforced inside pingConflictHost.
@@ -199,7 +205,7 @@ export async function pingConflictHostAction(formData: FormData) {
   }
 
   revalidatePath("/schedule");
-  redirect("/schedule?pinged=1");
+  redirect("/schedule?notice=host_pinged");
 }
 
 // Owner-only, enforced inside publishEventSchedule against the given
@@ -217,5 +223,5 @@ export async function publishEventScheduleAction(formData: FormData) {
   }
 
   revalidatePath("/schedule");
-  redirect("/schedule?published=1");
+  redirect("/schedule?notice=programme_published");
 }

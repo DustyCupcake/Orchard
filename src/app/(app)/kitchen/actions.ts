@@ -66,15 +66,11 @@ async function requireMember() {
 }
 
 // Where a form sends the member back to. A submit carries the tab it came
-// from (and, for the recipe form, `compose`), so saving a dish doesn't drop
-// the holder onto a different tab and a refused suggestion lands back on the
-// open form rather than on the list.
+// from, so saving a dish doesn't drop the holder onto a different tab.
 function landing(formData: FormData, params: Record<string, string>): string {
   const query = new URLSearchParams();
   const tab = String(formData.get("tab") ?? "").trim();
   if (tab) query.set("tab", tab);
-  const compose = String(formData.get("compose") ?? "").trim();
-  if (compose && params.error) query.set("compose", compose);
   for (const [key, value] of Object.entries(params)) query.set(key, value);
   const qs = query.toString();
   return qs ? `/kitchen?${qs}` : "/kitchen";

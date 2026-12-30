@@ -1,3 +1,4 @@
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import type { ReactNode } from "react";
 import { BUTTON_PRIMARY, CheckField, INPUT, LABEL, Tag } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -116,21 +117,20 @@ export function LightIdeaForm({
   kind,
   initial,
   submitLabel,
-  cancel,
 }: {
   action: (formData: FormData) => void | Promise<void>;
   hidden: Record<string, string>;
   kind: "dish_request" | "preference";
   initial?: { title: string; body: string | null };
   submitLabel: string;
-  cancel?: ReactNode;
 }) {
   const copy =
     kind === "dish_request"
       ? { label: "What would you like to see on the menu?", placeholder: "e.g. something with chickpeas", body: "Anything that helps — an occasion, who it's for" }
       : { label: "What should the kitchen know?", placeholder: "e.g. fewer onions, more fruit at breakfast", body: "Anything that helps" };
   return (
-    <form action={action} className="flex max-w-[640px] flex-col gap-5">
+    <form action={action} className="flex flex-col gap-5">
+      <CloseDialogWhenDone />
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -141,7 +141,6 @@ export function LightIdeaForm({
         <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Saving…">
           {submitLabel}
         </SubmitButton>
-        {cancel}
       </div>
     </form>
   );

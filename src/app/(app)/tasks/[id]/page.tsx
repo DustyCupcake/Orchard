@@ -577,7 +577,7 @@ export default async function TaskDetailPage({
   }
   if (isStandingShiftManager) {
     menuItems.push(
-      <Link href={`/shifts?compose=1&fromTask=${taskRow.id}`}>Make this a recurring shift…</Link>,
+      <Link href={`/shifts/new?fromTask=${taskRow.id}`}>Make this a recurring shift…</Link>,
     );
   }
   if (canPingCoordinator) {

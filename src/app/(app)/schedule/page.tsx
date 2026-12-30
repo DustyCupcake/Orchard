@@ -19,20 +19,19 @@ import {
   listPublishedSchedule,
 } from "@/lib/event-scheduling";
 import type { EventSlot } from "@/lib/event-scheduling";
-import { effectiveTimeZone, type DayColumnHeading } from "@/lib/dates";
-import { gridDays } from "@/lib/event-scheduling/availability";
+import { effectiveTimeZone } from "@/lib/dates";
 import { getDayLabeler } from "@/lib/day-labeler";
 import { resolveDefaultScopeSegment, resolveSingleCycleScope } from "@/lib/cycles";
 import { switchToLinkedScopeAction } from "@/app/(app)/cycles/scope-actions";
 import Link from "next/link";
-import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag } from "@/components/ui/kit";
+import FlashBanner from "@/components/ui/FlashBanner";
 import PageHeader from "@/components/ui/PageHeader";
-import { submitEventProposalAction, updateEventProposalAction } from "./actions";
 import EventReviewSection from "./EventReviewSection";
-import AvailabilityGrid from "./AvailabilityGrid";
+import { loadPaintGrid } from "./paint-grid";
 import OwnerAvailabilityGrid from "./OwnerAvailabilityGrid";
 import { InterestControls, InterestSummary } from "./InterestControls";
-import { STATUS_LABEL, STATUS_TONE } from "./status";
+import { isProposalEditable, STATUS_LABEL, STATUS_TONE } from "./status";
 
 export const dynamic = "force-dynamic";
 
@@ -47,16 +46,9 @@ export default async function SchedulePage({
 }: {
   searchParams: Promise<{
     error?: string;
-    submitted?: string;
-    updated?: string;
-    confirmed?: string;
-    declined?: string;
-    pinged?: string;
-    published?: string;
+    notice?: string;
     // One-based page of the owner overlay, a week at a time.
     week?: string;
-    // Opens the proposal form — the header's "Propose a session" action,
-    // the same `?compose=1` technique /calendar uses for its own.
     compose?: string;
   }>;
 }) {
@@ -65,8 +57,9 @@ export default async function SchedulePage({
     redirect(await loginUrl());
   }
 
-  const { error, submitted, updated, confirmed, declined, pinged, published, week, compose } = await searchParams;
-  const composeOpen = compose === "1";
+  const { error, notice, week, compose } = await searchParams;
+  // The proposal form was a ?compose=1 mode of this page.
+  if (compose === "1") redirect("/schedule/new");
 
   const communityRow = await getCommunity(viewing);
   const moduleOn = isModuleEnabled(communityRow, "event_scheduling");
@@ -99,8 +92,7 @@ export default async function SchedulePage({
   const cycleId = resolution.kind === "resolved" ? resolution.cycle.id : null;
 
   const isOwner = moduleOn ? await isEventSchedulingOwner(viewing, cycleId) : false;
-  // The review list is on this page, unless the proposal form has taken its place.
-  if (isOwner && !composeOpen) await recordDutyLook({ real, viewAs }, "programme_proposals", cycleId);
+  if (isOwner) await recordDutyLook({ real, viewAs }, "programme_proposals", cycleId);
 
   // Every slot on this page reads in the scoped event's own wall-clock,
   // falling back to the Community's — see src/lib/dates/timezone.ts.
@@ -118,18 +110,7 @@ export default async function SchedulePage({
   const dayItem = { cycleId };
   const timeLabel = (s: EventSlot) => formatEventTime(s, timeZone, labeler, dayItem, dayItem);
 
-  // The grid's columns are days, so it needs a date range. An event's own
-  // dates are the honest source; without them there is nothing to show,
-  // and rather than invent a window we say what to set.
-  const gridRange = scopedCycle?.startDate && scopedCycle.endDate
-    ? { start: scopedCycle.startDate, end: scopedCycle.endDate }
-    : null;
-  // Each grid column's heading, worked out here because the painting grid is
-  // a client component and can't take the labeler itself.
-  const dayHeadings: Record<string, DayColumnHeading> = {};
-  if (gridRange) {
-    for (const day of gridDays(gridRange.start, gridRange.end)) dayHeadings[day] = labeler.columnHeading(day, dayItem);
-  }
+  const grid = moduleOn ? await loadPaintGrid(scopedCycle, communityRow) : null;
 
   const [myProposals, publishedSchedule, reviewProposals, othersProposals] = await Promise.all([
     moduleOn ? listMyEventProposals(viewing, cycleId) : Promise.resolve([]),
@@ -172,15 +153,15 @@ export default async function SchedulePage({
   // availability on one grid, plus whether any stretch of time can hold the
   // whole unplaced programme. This is the question painted availability makes
   // answerable, and it's what the pairwise conflict flag can't tell you.
-  const showOwnerOverlay = isOwner && gridRange !== null;
+  const showOwnerOverlay = isOwner && grid !== null;
 
   return (
     <Page width="content">
       <PageHeader
         title="Programme"
         actions={
-          moduleOn && !composeOpen ? (
-            <Link href="/schedule?compose=1" className={BUTTON_PRIMARY}>
+          moduleOn ? (
+            <Link href="/schedule/new" className={BUTTON_PRIMARY}>
               Propose a session
             </Link>
           ) : undefined
@@ -196,94 +177,8 @@ export default async function SchedulePage({
 
       {moduleOn && (
         <>
-          {error && (
-            <div className="mt-4">
-              <Banner tone="danger">{error}</Banner>
-            </div>
-          )}
-          {submitted && (
-            <div className="mt-4">
-              <Banner tone="success">Proposal submitted.</Banner>
-            </div>
-          )}
-          {updated && (
-            <div className="mt-4">
-              <Banner tone="success">Proposal updated.</Banner>
-            </div>
-          )}
-          {confirmed && (
-            <div className="mt-4">
-              <Banner tone="success">Slot confirmed.</Banner>
-            </div>
-          )}
-          {declined && (
-            <div className="mt-4">
-              <Banner tone="success">Proposal declined.</Banner>
-            </div>
-          )}
-          {pinged && (
-            <div className="mt-4">
-              <Banner tone="success">Host pinged.</Banner>
-            </div>
-          )}
-          {published && (
-            <div className="mt-4">
-              <Banner tone="success">Programme published.</Banner>
-            </div>
-          )}
+          <FlashBanner error={error} notice={notice} />
 
-          {composeOpen ? (
-            <section className="mt-6">
-              <div className="flex items-center justify-between">
-                <SectionHeading>Propose a session</SectionHeading>
-                <Link href="/schedule" className={BUTTON_GHOST}>
-                  Cancel
-                </Link>
-              </div>
-              <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                You&rsquo;re proposing this as {viewing.name}. The host below can be someone else, and
-                other members will see the proposal under your name.
-              </p>
-              <form action={submitEventProposalAction} className="mt-3 flex max-w-[640px] flex-col gap-2">
-                <input type="hidden" name="cycleId" value={cycleId ?? ""} />
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Host</span>
-                  <input type="text" name="host" required className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Title</span>
-                  <input type="text" name="title" required className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Description</span>
-                  <textarea name="description" rows={2} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Space needed (optional)</span>
-                  <input type="text" name="spaceNeeds" className={INPUT} />
-                </label>
-                {gridRange ? (
-                  <AvailabilityGrid
-                    rangeStart={gridRange.start}
-                    rangeEnd={gridRange.end}
-                    dayHeadings={dayHeadings}
-                    timeZone={timeZone}
-                    initialWindows={[]}
-                    initialDurationMinutes={0}
-                  />
-                ) : (
-                  <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    This event has no dates yet, so there&rsquo;s nothing to paint availability
-                    against.
-                  </p>
-                )}
-                <button type="submit" disabled={!gridRange} className={`${BUTTON_PRIMARY} w-fit disabled:cursor-not-allowed disabled:opacity-60`}>
-                  Submit proposal
-                </button>
-              </form>
-            </section>
-          ) : (
-            <>
           <section className="mt-6">
             <SectionHeading>Published programme</SectionHeading>
             {publishedSchedule.filter((p) => p.status === "confirmed").length === 0 && (
@@ -350,7 +245,6 @@ export default async function SchedulePage({
             {myProposals.length === 0 && <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">None yet.</p>}
             <div className="mt-3 flex flex-col gap-3">
               {myProposals.map((p) => {
-                const editable = !p.publishedAt && (p.status === "proposed" || p.status === "conflict");
                 const pings = myPingsByProposalId.get(p.id) ?? [];
                 const confirmedSlot = p.confirmedSlot as EventSlot | null;
                 return (
@@ -386,47 +280,10 @@ export default async function SchedulePage({
                       </p>
                     )}
 
-                    {editable && (
-                      <details className="mt-2">
-                        <summary className="cursor-pointer text-[length:var(--text-body)] text-[var(--accent-1)]">Edit</summary>
-                        <form action={updateEventProposalAction} className="mt-2 flex max-w-[640px] flex-col gap-2">
-                          <input type="hidden" name="proposalId" value={p.id} />
-                          <label className="flex flex-col gap-1">
-                            <span className={LABEL}>Host</span>
-                            <input type="text" name="host" defaultValue={p.host} required className={INPUT} />
-                          </label>
-                          <label className="flex flex-col gap-1">
-                            <span className={LABEL}>Title</span>
-                            <input type="text" name="title" defaultValue={p.title} required className={INPUT} />
-                          </label>
-                          <label className="flex flex-col gap-1">
-                            <span className={LABEL}>Description</span>
-                            <textarea name="description" defaultValue={p.description ?? ""} rows={2} className={INPUT} />
-                          </label>
-                          <label className="flex flex-col gap-1">
-                            <span className={LABEL}>Space needed (optional)</span>
-                            <input type="text" name="spaceNeeds" defaultValue={p.spaceNeeds ?? ""} className={INPUT} />
-                          </label>
-                          {gridRange ? (
-                            <AvailabilityGrid
-                              rangeStart={gridRange.start}
-                              rangeEnd={gridRange.end}
-                              dayHeadings={dayHeadings}
-                              timeZone={timeZone}
-                              initialWindows={p.preferredSlots as EventSlot[]}
-                              initialDurationMinutes={p.durationMinutes}
-                            />
-                          ) : (
-                            <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                              This event has no dates yet, so there&rsquo;s nothing to paint
-                              availability against.
-                            </p>
-                          )}
-                          <button type="submit" disabled={!gridRange} className={`${BUTTON_PRIMARY} w-fit disabled:cursor-not-allowed disabled:opacity-60`}>
-                            Save changes
-                          </button>
-                        </form>
-                      </details>
+                    {isProposalEditable(p) && (
+                      <Link href={`/schedule/${p.id}/edit`} className={`${BUTTON_SECONDARY} mt-3 w-fit`}>
+                        Edit
+                      </Link>
                     )}
                   </div>
                 );
@@ -434,16 +291,16 @@ export default async function SchedulePage({
             </div>
           </section>
 
-          {showOwnerOverlay && gridRange && (
+          {showOwnerOverlay && grid && (
             <section className="mt-8">
               <SectionHeading>Availability across the programme</SectionHeading>
               <div className="mt-3">
                 <OwnerAvailabilityGrid
                   proposals={reviewProposals}
                   memberNameById={memberNameById}
-                  rangeStart={gridRange.start}
-                  rangeEnd={gridRange.end}
-                  dayHeadings={dayHeadings}
+                  rangeStart={grid.start}
+                  rangeEnd={grid.end}
+                  dayHeadings={grid.dayHeadings}
                   timeZone={timeZone}
                   timeLabel={timeLabel}
                   week={Math.max(0, (Number.parseInt(week ?? "1", 10) || 1) - 1)}
@@ -461,8 +318,6 @@ export default async function SchedulePage({
               timeLabel={timeLabel}
               interestById={interestById}
             />
-          )}
-            </>
           )}
         </>
       )}

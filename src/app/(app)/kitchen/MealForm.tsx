@@ -1,3 +1,4 @@
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import type { MealSlot } from "@/db/schema";
 import type { MealAttendance, MealWithDishes } from "@/lib/kitchen";
 import { MEAL_SLOT_LABELS } from "@/lib/kitchen/attendance";
@@ -74,6 +75,7 @@ export function MealForm({
   const source = meal?.headCountSource === "participation" && canUseArrivals ? "participation" : "manual";
   return (
     <form action={action} className="flex flex-col gap-4">
+      <CloseDialogWhenDone />
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
