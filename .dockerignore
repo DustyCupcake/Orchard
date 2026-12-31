@@ -34,6 +34,8 @@ vitest.config.ts
 # specific to whichever box is deploying.
 docker-compose.override.yml
 .rebuild-state
+# scripts/backup.sh's archives hold members' data and must not reach an image.
+backups
 *.tsbuildinfo
 
 # Agent/editor tooling. `.claude/launch.json` is tracked, but the worktrees

@@ -44,3 +44,6 @@ npm-debug.log*
 # consumers are also excluded at their own end (vitest.config.ts and
 # .dockerignore) — this line is the third guard, and the only one that travels.
 **/.claude/worktrees/
+
+# scripts/backup.sh's archives: members' data, never to be versioned.
+/backups/
