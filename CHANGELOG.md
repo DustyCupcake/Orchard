@@ -8,6 +8,16 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
 
+## Download your data (data privacy, B)
+
+Slice B of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). Migration `0164_member_data_copy` adds a value to the settings history's kinds.
+
+- **Profile → Privacy and consent has "Download my data"**, a ZIP with a page to read and a JSON file per area. It is made on request and never stored.
+- **`src/lib/data-export/sources.ts` decides what goes in.** `tests/data-export.test.ts` fails when a new column refers to a member, or a new column is added to a member's own rows, until it is exported or named as left out.
+- Members see which unanswered requests are noted about them, not only their coordinators.
+- Whoever holds the Admins task can make a copy for somebody who can't sign in, under Settings → Profile & Privacy. It has only what the app already shows every member, and is recorded in the history.
+- The suggested privacy notice now mentions both. **If your community has published one, its admins are asked to check it.**
+
 ## A privacy notice for each community (data privacy, A)
 
 Slice A of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.

@@ -1471,6 +1471,8 @@ A board-seat handoff (the association's own governance, outside this platform) h
 
 **The privacy notice** is where a Community says this to the people concerned: who is responsible, what is kept and why, who else handles it, for how long, and what a person can ask for. It is always at `/privacy`, signed in or not and with or without a public site, linked from the foot of every page an outsider sees and beside every form that takes a newcomer's data. Orchard suggests its text from how the install is actually set up (modules, consent purposes, email and sign-in providers) and leaves a blank where only the Community knows the answer. Any member can edit the draft, and only Admins publish it, because it is a purpose/means statement rather than wording; it can't be published with a blank left. Until one is published, `/privacy` shows the suggested text and says that the Community hasn't adopted it, and applying stays possible. Admins are asked for a notice once anybody else's data is held, and asked to check it when the suggested text has changed since they published. The suggested text may only promise what the platform does.
 
+**A copy of your data** is a member's own to download, from Profile → Privacy and consent: a ZIP with a page to read and the same data as JSON, made on request and never stored. It holds the rows about them and what they wrote, with names in place of ids (except inside old settings changes), and for shared records they acted on only what they did and when. It never holds a credential. What others raised about them (a conflict report, an objection, a concern) is left out without saying whether there is any, in the same words for everybody, because a count would tell somebody that a report names them; the dates of the steps in their joining are left out for the same reason, since they can show that somebody raised a concern; the dates support looked at the app as them are there, but not who. **An administrator can make a copy** for somebody who can't sign in. Only a holder of the Admins task may, it contains only what the app already shows every member about them (no sensitive or emergency answers, no contact details that aren't open to everyone, no money or concerns) and says what it lacks, every member can see in the settings history that it was made, and the person sees it on their profile.
+
 ### <a id="shifts--rota"></a>Shifts / rota
 
 Recurring, never-"done" work distinct from tasks. Relevant to physical events and standing operational duties; irrelevant to, say, a software project.
@@ -1566,7 +1568,7 @@ When a coordinator hands someone a task directly (rather than the person claimin
 
 ### <a id="response-tracking"></a>Response tracking
 
-Non-responses log against a member's engagement record, visible to coordination: one is just noted, a couple becomes a soft flag suggesting a different approach, three or more surfaces as a pattern worth a human conversation — never an automatic sanction. The pattern resets once the person responds and re-engages.
+Non-responses log against a member's engagement record, visible to coordination: one is just noted, a couple becomes a soft flag suggesting a different approach, three or more surfaces as a pattern worth a human conversation — never an automatic sanction. The pattern resets once the person responds and re-engages. The member sees the same level on their own profile, with what each non-response was; coordination sees the level and the number, not the items.
 
 ### <a id="outbound-communications"></a>Outbound communications
 

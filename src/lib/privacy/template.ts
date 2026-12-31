@@ -92,7 +92,7 @@ export function suggestedNotice(facts: PrivacyFacts): PrivacyNotice {
       "### Taking part",
       "Your name, your email address, any other contact details and languages you add, your answers to the community's questions about you, the tasks, shifts and events you take on, and what you write here. We need this to run the community with you in it. Legal basis: what we agreed with you when you joined.",
       "If another member invites you, they give us your name and email address. Legal basis: our legitimate interest in inviting people we know.",
-      `We also note when a request to you goes unanswered, such as being asked to take on a task, so that the people coordinating can check in with you. ${facts.open.support ? "Any member" : "A member who gives support"} can look at the app as you see it, to help you or to fix something. They then see everything you see, including your sensitive answers and all your contact details. Each time is recorded. Legal basis: our legitimate interest in keeping the community running.`,
+      `We also note when a request to you goes unanswered, such as being asked to take on a task, so that the people coordinating can check in with you. You can see what is noted on your profile. ${facts.open.support ? "Any member" : "A member who gives support"} can look at the app as you see it, to help you or to fix something. They then see everything you see, including your sensitive answers and all your contact details. Each time is recorded. Legal basis: our legitimate interest in keeping the community running.`,
       facts.sensitiveQuestions &&
         blocks(
           "### Sensitive answers",
@@ -154,7 +154,7 @@ export function suggestedNotice(facts: PrivacyFacts): PrivacyNotice {
       "You can:",
       list(
         "see and correct your details and your answers, on your profile",
-        "ask us for a copy of your data",
+        "download a copy of your data, on your profile under Privacy and consent, or ask us for one if you can't sign in",
         "ask us to delete it",
         "take back any consent you gave, which doesn't change what happened before",
         "object to something we do with your data, or ask us to pause it",

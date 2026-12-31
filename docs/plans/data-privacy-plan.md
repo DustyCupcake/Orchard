@@ -2,10 +2,10 @@
 
 **State:** In progress
 
-**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slice A built 2026-12-31** (see *Slice A as
-built* at the end); B to E are not. The decisions below are
+**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slices A and B built 2026-12-31** (see *Slice A as
+built* and *Slice B as built* at the end); C to E are not. The decisions below are
 **proposed** (marked P1, P2, …) and not yet agreed with the product owner, except where a §9 answer settles them.
-**Q1, Q2, Q3 and Q5 answered 2026-12-20** (see §9); Q4 and Q6 still open. Supersedes nothing. Builds on the spec's *Sensitive data*, *Data governance* and
+**Q1, Q2, Q3 and Q5 answered 2026-12-20** (see §9); Q4 still open, and Q6 built as proposed. Supersedes nothing. Builds on the spec's *Sensitive data*, *Data governance* and
 *Member contact & privacy* sections, which stand as written, and on
 [`community-voice-plan.md`](community-voice-plan.md)'s content documents (§3.10) and outsider pages (§3.12).
 
@@ -132,6 +132,8 @@ try the form.
 
 ## 5. Slice B — your data, downloadable
 
+*Built, with differences: see "Slice B as built".*
+
 ### 5.1 The export (P5)
 
 `/profile/privacy` gains **"Download my data"**: a ZIP with one JSON file per area plus a human-readable `README.html`
@@ -245,6 +247,7 @@ Slice E can be written at any time; it needs no code.
 - **Q5.** Is 12 months right for declined applicants? **Answered 2026-12-20: 6 months** ("perhaps 6 months is
   better").
 - **Q6.** Should the export include the member's notification and push device list? Proposed: yes, it is theirs.
+  *Built that way 2026-12-31, without the device keys; not yet confirmed by the product owner.*
 
 ## 10. Slices and order
 
@@ -295,7 +298,7 @@ alongside it), then C, then B, then D.
 - *`anonymiseMember` leaves some identifying rows behind*: the admission (name, email, application), an invitation,
   push subscriptions, sessions and login tokens.
 
-**Two promises the notice can't make yet**, so the suggested text doesn't. Slices B to D change it, and every admin is
+**Two promises the notice can't make yet**, so the suggested text doesn't. Slices C and D change it, and every admin is
 then told their notice may be out of date:
 
 - *How long:* it says applications and messages are kept until somebody asks for them to be deleted, because slice C's
@@ -303,3 +306,34 @@ then told their notice may be out of date:
 - *Leaving:* §2 says leaving anonymises a member. The function exists (`anonymiseMember`) and is tested, but **no
   screen calls it**, so a member can't leave by themselves today. The text says to write to the community. Slice D
   should add the button as well as the admin's route.
+
+## Slice B as built
+
+2026-12-31. Migration `0164_member_data_copy` (one enum value). Code: `src/lib/data-export/`, `/api/data-copy`,
+`/settings/data-copy`, `/profile/privacy`. Where it differs from §5:
+
+- **A list in code, held to the catalog by a test**, rather than read from the catalog when somebody downloads (§5.1). A
+  table nobody had thought about would otherwise go straight into people's files, with whatever it says about others.
+  The test asks the database for every column that refers to a member, and fails until each is exported or named as
+  left out. For rows that are the member's own it does the same for every column.
+- **Confidential records are not counted.** §5.1 has the README say "2 records about you are held confidentially". That
+  tells somebody a conflict report names them, which the app takes care never to do. Every copy says the same sentence
+  instead, whether or not there is anything behind it.
+- **Always made while you wait, never stored.** A member's data is text and small, and a stored copy would be a second
+  pile of everything about somebody to guard and delete. So no `data_export` purpose and no 7-day retention.
+- **The administrator's copy is smaller, not "the same export"** (§5.3). Administrators can't open sensitive answers,
+  emergency contacts, money or concerns, and a copy for somebody else must not become the way to. It has only the
+  columns the app shows every member with the person's name on them, pinned by a test. It says what it lacks, and that
+  the full one comes from signing in. Only a holder of the Admins task can make it, not everyone who passes as an
+  administrator while nobody holds it or where Admin is open to all.
+- **The engagement record** (§5.2) is on `/profile/privacy`. A coordinator sees the level and the number; the member
+  also sees which requests.
+- **The steps of joining are left out, dates included.** A community check nobody raised a concern in passes exactly at
+  its deadline, whose length every member can read, so any other date says that somebody did.
+
+**Known limits.** Old and new values in *Settings you changed* can hold raw ids, as the settings history does. Data that
+isn't linked to the member by an id is only said to exist, not exported (inquiries, login addresses).
+
+**What it doesn't hold**, said in every copy: what others wrote about the member while they were joining, who looked at the
+app as them (the dates are there), anonymous form responses, uploaded images themselves, logs and backups. Whether the
+first two should be handed over on request is for the community, and slice E's guide should say how to answer.

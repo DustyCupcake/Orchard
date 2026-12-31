@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import {
   callSummary,
@@ -15,7 +15,7 @@ import type { member as memberTable } from "@/db/schema";
 import { listCoordinationScopeIds } from "./coordination";
 
 type Member = typeof memberTable.$inferSelect;
-type EngagementEventKind = "task_nomination_expired" | "nudge_ignored" | "call_summary_unread_past_window";
+export type EngagementEventKind = "task_nomination_expired" | "nudge_ignored" | "call_summary_unread_past_window";
 
 // The one write side of the record — see src/db/schema/engagement-
 // event.ts's own comment for the three real, already-produced non-
@@ -71,6 +71,37 @@ export async function computeEngagementPattern(
     .where(and(eq(engagementEvent.memberId, memberId), isNull(engagementEvent.resolvedAt)));
 
   return { level: levelForCount(open.length, softFlagThreshold, patternThreshold), openCount: open.length };
+}
+
+export type OwnEngagement = {
+  level: EngagementPatternLevel;
+  open: { id: string; kind: EngagementEventKind; taskId: string | null; taskTitle: string | null; at: Date }[];
+  settledCount: number;
+};
+
+// The member's side of the same record (docs/plans/data-privacy-plan.md §5.2):
+// the level a coordinator sees, and what it is counted from, which a
+// coordinator doesn't. Settled ones are only a number here and in full in the
+// member's copy of their data: they no longer count for anything.
+export async function getOwnEngagement(actor: Member): Promise<OwnEngagement> {
+  const [{ level }, events] = await Promise.all([
+    computeEngagementPattern(actor.id, actor.communityId),
+    db
+      .select({
+        id: engagementEvent.id,
+        kind: engagementEvent.kind,
+        taskId: engagementEvent.taskId,
+        taskTitle: task.title,
+        at: engagementEvent.createdAt,
+        resolvedAt: engagementEvent.resolvedAt,
+      })
+      .from(engagementEvent)
+      .leftJoin(task, eq(task.id, engagementEvent.taskId))
+      .where(eq(engagementEvent.memberId, actor.id))
+      .orderBy(desc(engagementEvent.createdAt)),
+  ]);
+  const open = events.filter((e) => !e.resolvedAt);
+  return { level, open, settledCount: events.length - open.length };
 }
 
 // Coordination view: "a branch coordination-task holder sees the

@@ -35,6 +35,7 @@ export default function ProfilePrivacyTab({
   rules,
   consentPurposes,
   authorized,
+  mayCopyData,
   currentPhases,
   kitchenEnabled,
   questionLabelById,
@@ -47,6 +48,8 @@ export default function ProfilePrivacyTab({
   consentPurposes: (typeof consentPurposeTable.$inferSelect)[];
   /** Whether the reader is an Admin, who is offered the ways to change things. */
   authorized: boolean;
+  /** Whether the reader holds the Admins task, rather than standing in for it. */
+  mayCopyData: boolean;
   // The phase names of the event this member is currently looking at, so
   // a phase-scoped question for a phase this event doesn't have can say
   // so instead of sitting in the list looking broken.
@@ -75,6 +78,14 @@ export default function ProfilePrivacyTab({
         authorized={authorized}
         questionLabelById={questionLabelById}
       />
+      <SettingsSection
+        id="data-copies"
+        title="Copies of a member's data"
+        description="Every member can download their own data from Profile → Privacy and consent. For somebody who asks and can't sign in, whoever holds the Admins task can make a smaller copy, of what the app shows every member."
+        action={mayCopyData && <AddLink href="/settings/data-copy">Copy a member&rsquo;s data</AddLink>}
+      >
+        {null}
+      </SettingsSection>
     </div>
   );
 }

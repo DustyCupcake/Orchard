@@ -53,6 +53,7 @@ import { getPagesWording, PAGES_DOCUMENT, type PagesWording } from "@/lib/voice/
 import { describeInfoLink } from "@/lib/public-site/info-page";
 import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
 import { listEmailWordings } from "@/lib/voice/emails";
+import { mayMakeCopyForOthers } from "@/lib/data-export";
 import { getPrivacyDocument, noticeChangesSincePublished, PRIVACY_DOCUMENT } from "@/lib/privacy";
 import { getSiteLiveState } from "@/lib/public-site/live";
 import { getViewerClock } from "@/lib/view-clock";
@@ -259,6 +260,7 @@ export default async function SettingsPage({
   // reasoning as the permissions tab's four. The filter comes off the URL
   // and is validated against the enum by the lib's own type, so a
   // hand-edited ?entity= is a no-op filter rather than a query error.
+  const mayCopyData = activeTab === "profile-privacy" && (await mayMakeCopyForOthers(viewing));
   const historyData =
     activeTab === "history"
       ? await (async () => {
@@ -473,6 +475,7 @@ export default async function SettingsPage({
             rules={rules}
             consentPurposes={consentPurposes}
             authorized={authorized}
+            mayCopyData={mayCopyData}
             currentPhases={currentPhases}
             kitchenEnabled={isModuleEnabled(communityRow, "kitchen")}
             questionLabelById={questionLabelById}

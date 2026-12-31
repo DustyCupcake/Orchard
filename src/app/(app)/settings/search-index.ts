@@ -75,6 +75,7 @@ const ROWS: Row[] = [
   { tab: "profile-privacy", anchor: "profile-questions", title: "Profile questions", summary: "Standing facts about a member — once-ever, per-event or per phase — including archived ones.", keywords: "questions profile fields emergency contact archived restricted audience sensitive public" },
   { tab: "profile-privacy", anchor: "trait-axes", title: "Trait axes", summary: "Bipolar scales set on members and tasks, used for matching.", keywords: "traits scales matching preference" },
   { tab: "profile-privacy", anchor: "consent-purposes", title: "Consent purposes", summary: "One row per purpose that needs a member's consent.", keywords: "gdpr privacy consent data" },
+  { tab: "profile-privacy", anchor: "data-copies", title: "Copies of a member's data", summary: "A copy of what is kept about somebody, for a member who asks and can't sign in.", keywords: "gdpr privacy export download access request subject personal data copy zip" },
 
   // --- Forms ---
   { tab: "forms", anchor: "forms-list", title: "Forms", summary: "Every set of questions in the app: the application, feedback, polls and so on.", keywords: "form builder fields application feedback poll questionnaire survey" },

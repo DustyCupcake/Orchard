@@ -388,6 +388,9 @@ export function describeChange(
   if (row.field === "publishNote" && typeof row.newValue === "string") {
     return `with the note “${show(row.newValue)}”`;
   }
+  if (row.field === "dataCopy") {
+    return "copied for them, only what every member can see";
+  }
   if (row.action === "created") return `${subject} set to ${show(row.newValue)}`;
   if (row.action === "deleted") return `${subject} removed`;
   if (show(row.oldValue) === show(row.newValue)) return `${subject} saved`;

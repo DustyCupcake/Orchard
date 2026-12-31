@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-31",
+    title: "Download your data",
+    summary: "You can now take a copy of your data, and see what is noted when you don't answer a request.",
+    points: [
+      "Go to Profile → Privacy and consent, and choose Download my data. You get a page to read, and the same data for a program.",
+      "It says what isn't in it. If somebody raised a concern about you, the copy can't tell you: it says the same to everybody.",
+      "The same page shows the requests you haven't answered. Coordinators could already see how many; now you can see which.",
+      "If somebody can't sign in, an admin can make a smaller copy for them. It only has what every member can see, and everyone can see in the settings history that it was made.",
+    ],
+    source: "Download your data (data privacy, B)",
+  },
+  {
+    date: "2026-12-31",
     title: "What happens to your data",
     summary: "Your community now has a privacy notice: what is kept about you, why, who else handles it, and what you can ask for.",
     points: [
