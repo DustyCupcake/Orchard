@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -94,6 +95,14 @@ export default async function ProfilePrivacyPage({ searchParams }: { searchParam
           </div>
         </Section>
       )}
+
+      <p className="mb-6 text-[length:var(--text-body)] text-[var(--text-muted)]">
+        What your community keeps about you, why, and what you can ask for is in its{" "}
+        <Link href="/privacy" className="text-[var(--accent-1)] underline">
+          privacy notice
+        </Link>
+        .
+      </p>
 
       <Section
         title="Your consent"

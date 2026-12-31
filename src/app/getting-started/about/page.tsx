@@ -5,6 +5,7 @@ import { getMyAccompaniment } from "@/lib/accompaniment";
 import SelectField from "@/components/ui/SelectField";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, LABEL } from "@/components/ui/kit";
 import { nextHrefAfter } from "@/lib/getting-started";
+import { PrivacyLine } from "@/components/privacy/PrivacyLine";
 import WalkthroughFrame from "../WalkthroughFrame";
 import { loadWalkthrough, SAVED_MESSAGES } from "../context";
 import { completeProfileSetupAction } from "./actions";
@@ -225,6 +226,7 @@ export default async function AboutStepPage({ searchParams }: { searchParams: Pr
           </span>
         </label>
 
+        <PrivacyLine />
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className={BUTTON_PRIMARY}>
             Save and continue

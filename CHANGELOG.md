@@ -8,6 +8,15 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
 
+## A privacy notice for each community (data privacy, A)
+
+Slice A of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.
+
+- `/privacy` shows the community's privacy notice to anyone, linked from every page an outsider sees and beside every form that takes a newcomer's data.
+- Orchard suggests the text from how the install is set up. Any member drafts under Settings → Voice; only admins publish, and not while a `[fill in: …]` is left.
+- **If you run Orchard, your admins get a dashboard item asking for one.** `/privacy` says the notice isn't adopted until they publish it. Later they are told when a change of setup may have made it out of date.
+- `privacy` is now one of the app's own addresses, so extra pages can't use it as their prefix.
+
 ## Backups, error alerts and a written workflow
 
 No migration.

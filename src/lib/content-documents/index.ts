@@ -8,6 +8,7 @@ import { recordSettingChanges } from "../settings/history";
 import { holdsAnyTask, isSharedByOpennessFor } from "./access";
 import type { NeedsAction } from "../needs-action";
 import {
+  publishingProblems,
   sameContent,
   validateFields,
   type DocumentContent,
@@ -95,9 +96,11 @@ export type VersionSummary = {
 
 /** Publish, restore and reset: holders of the spec's permission, everyone if it is open, administrators if the spec says so. */
 export async function mayPublishDocument(actor: Member, spec: DocumentSpec): Promise<boolean> {
-  if (await isModuleOpenToEveryone(actor.communityId, spec.permission)) return true;
-  const taskIds = await listGrantingTaskIdsForScope(actor.communityId, spec.permission, null);
-  if (await holdsAnyTask(actor, taskIds)) return true;
+  if (spec.permission) {
+    if (await isModuleOpenToEveryone(actor.communityId, spec.permission)) return true;
+    const taskIds = await listGrantingTaskIdsForScope(actor.communityId, spec.permission, null);
+    if (await holdsAnyTask(actor, taskIds)) return true;
+  }
   return Boolean(spec.adminsMayPublish) && (await isAdmin(actor));
 }
 
@@ -118,6 +121,7 @@ async function requirePublisher(actor: Member, spec: DocumentSpec) {
  * administrators), and the editor says so plainly.
  */
 export async function describePublishers(communityId: string, spec: DocumentSpec) {
+  if (!spec.permission) return { open: false as const, tasks: [] };
   if (await isModuleOpenToEveryone(communityId, spec.permission)) return { open: true as const, tasks: [] };
   const taskIds = await listGrantingTaskIdsForScope(communityId, spec.permission, null);
   if (taskIds.length === 0) return { open: false as const, tasks: [] };
@@ -174,7 +178,7 @@ export async function getDocument(actor: Member, spec: DocumentSpec): Promise<Do
     updatedAt: row?.draftUpdatedAt ?? null,
     live,
     changesWaiting,
-    problems: validateFields(spec, draft),
+    problems: publishingProblems(spec, draft),
     mayDraft: canDraft,
     mayPublish: canPublish,
   };
@@ -216,8 +220,8 @@ export async function getVersionContent(actor: Member, spec: DocumentSpec, versi
 }
 
 /**
- * How the code's default has changed since the community published its own
- * version over it: each field that differs, as it was then and as it is now.
+ * How the code's default (or what it suggests for this community) has changed
+ * since the community published its own version over it: each field that differs, as it was then and as it is now.
  * Empty when it hasn't, when the default is what goes out, and when the version
  * is from before the default was recorded.
  */
@@ -225,17 +229,17 @@ export async function defaultChangesSincePublished(
   communityId: string,
   spec: DocumentSpec,
 ): Promise<{ field: string; label: string; was: unknown; is: unknown }[]> {
-  if (!spec.resettable) return [];
+  if (!spec.resettable && !spec.suggested) return [];
   const [row] = await db
     .select({ kind: contentVersion.kind, was: contentVersion.defaultContent })
     .from(contentDocument)
     .innerJoin(contentVersion, eq(contentVersion.id, contentDocument.liveVersionId))
     .where(and(eq(contentDocument.communityId, communityId), eq(contentDocument.key, spec.key)));
-  return row?.was && row.kind !== "reset" ? defaultChanges(spec, row.was) : [];
+  if (!row?.was || row.kind === "reset") return [];
+  return defaultChanges(spec, row.was, (await codeContent(spec, communityId)) ?? undefined);
 }
 
-export function defaultChanges(spec: DocumentSpec, was: DocumentContent) {
-  const now = spec.defaultContent();
+export function defaultChanges(spec: DocumentSpec, was: DocumentContent, now: DocumentContent = spec.defaultContent()) {
   return Object.entries(spec.fields)
     .filter(([field]) => field in was && !sameContent(was[field], now[field]))
     .map(([field, f]) => ({ field, label: f.label, was: was[field], is: now[field] }));
@@ -291,6 +295,7 @@ export async function publishDocument(
 ): Promise<VersionSummary> {
   await requirePublisher(actor, spec);
   const note = cleanNote(input.note);
+  const standard = await codeContent(spec, actor.communityId);
   return db.transaction(async (tx) => {
     const doc = await lockDocument(tx, actor, spec);
     if (input.revision !== doc.draftRevision) {
@@ -300,15 +305,15 @@ export async function publishDocument(
       );
     }
     const content = complete(spec, doc.draft);
-    const problems = validateFields(spec, content);
+    const problems = publishingProblems(spec, content);
     if (problems.length > 0) throw new DocumentProblemsError(problems);
 
     const live = doc.liveVersionId ? await lockedVersion(tx, doc.liveVersionId) : null;
-    const defaultMoved = Boolean(live?.defaultContent) && defaultChanges(spec, live!.defaultContent!).length > 0;
+    const defaultMoved = Boolean(live?.defaultContent) && defaultChanges(spec, live!.defaultContent!, standard ?? undefined).length > 0;
     if (live && sameContent(complete(spec, live.content), content) && !(defaultMoved && live.kind === "published")) {
       throw new ConflictError(`Nothing has changed since version ${live.number}, which is what is published`);
     }
-    return insertVersion(tx, actor, spec, doc, { content, kind: "published", note, previous: live?.number ?? null });
+    return insertVersion(tx, actor, spec, doc, { content, kind: "published", note, previous: live?.number ?? null, standard });
   });
 }
 
@@ -367,6 +372,7 @@ export async function resetToDefault(
       kind: "reset",
       note,
       previous: live.number,
+      standard: content,
     });
   });
 }
@@ -481,6 +487,12 @@ async function startingContent(spec: DocumentSpec, communityId: string): Promise
   return spec.inEffect ? complete(spec, await spec.inEffect(communityId)) : spec.defaultContent();
 }
 
+/** The code's own text to record with a version and compare later: what it suggests, or a resettable document's default. */
+async function codeContent(spec: DocumentSpec, communityId: string): Promise<DocumentContent | null> {
+  if (spec.suggested) return complete(spec, await spec.suggested(communityId));
+  return spec.resettable ? spec.defaultContent() : null;
+}
+
 /** Every field of the spec, from the stored content where it has one and the default where not. Unknown stored fields are dropped. */
 function complete(spec: DocumentSpec, stored: DocumentContent): DocumentContent {
   const defaults = spec.defaultContent();
@@ -539,7 +551,7 @@ async function insertVersion(
   actor: Member,
   spec: DocumentSpec,
   doc: DocumentRow,
-  v: { content: DocumentContent; kind: "published" | "reset"; note: string | null; previous: number | null },
+  v: { content: DocumentContent; kind: "published" | "reset"; note: string | null; previous: number | null; standard: DocumentContent | null },
 ): Promise<VersionSummary> {
   const [{ last }] = await tx
     .select({ last: max(contentVersion.number) })
@@ -556,7 +568,7 @@ async function insertVersion(
       kind: v.kind,
       publishedBy: actor.id,
       note: v.note,
-      defaultContent: spec.resettable ? spec.defaultContent() : null,
+      defaultContent: v.standard,
     })
     .returning();
   await tx.update(contentDocument).set({ liveVersionId: version.id }).where(eq(contentDocument.id, doc.id));

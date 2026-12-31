@@ -14,6 +14,8 @@ import type { SitePrefix } from "@/lib/public-site/prefix";
 import { FONTS, BUTTON_SHAPES, DEFAULT_ACCENTS, logoSrc, type VoiceContent } from "@/lib/voice/document";
 import { EMAIL_KINDS, type EmailKindId } from "@/lib/email/kinds";
 import { EMAIL_GROUPS, type EmailWordingRow } from "@/lib/voice/emails";
+import type { PrivacyEditorView } from "@/lib/privacy";
+import { blanksIn, NOTICE_SECTIONS } from "@/lib/privacy/document";
 import { defaultWording, WORDING_PAGES, type PagesWording } from "@/lib/voice/pages";
 
 // Settings → Voice: how the community presents itself (community-voice plan
@@ -51,7 +53,21 @@ export type EmailsData = {
   mayPublish: boolean;
 };
 
-export type VoiceTabData = { look: LookData; wording: WordingData; emails: EmailsData; site: SiteData; clock: ViewerClock };
+export type PrivacyData = {
+  view: PrivacyEditorView;
+  versionCount: number;
+  /** The sections Orchard would write differently now than when the notice was published. */
+  outdated: string[];
+};
+
+export type VoiceTabData = {
+  look: LookData;
+  wording: WordingData;
+  emails: EmailsData;
+  privacy: PrivacyData;
+  site: SiteData;
+  clock: ViewerClock;
+};
 
 type SiteData =
   | { moduleOn: false }
@@ -71,6 +87,7 @@ export default function VoiceTab({ data, notice }: { data: VoiceTabData; notice?
       <LookSection data={data.look} clock={data.clock} />
       <WordingSection data={data.wording} clock={data.clock} />
       <EmailsSection data={data.emails} />
+      <PrivacySection data={data.privacy} clock={data.clock} />
       <PublicSiteSection data={data.site} clock={data.clock} />
     </>
   );
@@ -323,6 +340,87 @@ function EmailsSection({ data }: { data: EmailsData }) {
         {fixed.map((k) => `“${k.label}”`).join(" and ")} keep the platform&apos;s own wording, so people can tell they are genuine. Messages,
         invitations for existing members and decline messages are written each time they are sent.
       </p>
+    </Section>
+  );
+}
+
+function PrivacySection({ data, clock }: { data: PrivacyData; clock: ViewerClock }) {
+  const { view, versionCount, outdated } = data;
+  return (
+    <Section
+      id="privacy"
+      title="Privacy notice"
+      description="What people are told about their data. Orchard writes a first version from how it is set up here; the community checks it, fills in the blanks and makes it its own."
+      action={
+        view.mayPublish && (view.changesWaiting || !view.live || outdated.length > 0) ? (
+          <Link href="/voice/privacy/publish" className={BUTTON_SECONDARY}>
+            {view.live && !view.changesWaiting ? "Check it" : "Publish"}
+          </Link>
+        ) : undefined
+      }
+    >
+      <dl className="grid gap-x-6 gap-y-2 text-[length:var(--text-body)] sm:grid-cols-[max-content_1fr]">
+        <dt className="text-[var(--text-muted)]">Published</dt>
+        <dd className="text-[var(--text)]">
+          {view.live ? (
+            <>
+              version {view.live.number}, by {view.live.publishedBy}, {clock.dateTime(view.live.publishedAt)}
+            </>
+          ) : (
+            <>
+              <Tag tone="warning">nothing yet</Tag> the page says so, and shows Orchard&apos;s text with its blanks
+            </>
+          )}{" "}
+          ·{" "}
+          <Link href="/privacy" className="text-[var(--accent-1)] underline">
+            See the page
+          </Link>
+          {versionCount > 0 && (
+            <>
+              {" "}·{" "}
+              <Link href="/voice/privacy/versions" className="text-[var(--accent-1)] underline">
+                {versionCount === 1 ? "1 version" : `${versionCount} versions`}
+              </Link>
+            </>
+          )}
+        </dd>
+        {view.changesWaiting && (
+          <>
+            <dt className="text-[var(--text-muted)]">Draft</dt>
+            <dd className="text-[var(--text)]">
+              <Tag tone="warning">changes waiting</Tag>
+              {view.updatedBy && view.updatedAt && (
+                <span className="text-[var(--text-muted)]">
+                  {" "}· last changed by {view.updatedBy}, {clock.dateTime(view.updatedAt)}
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        <dt className="text-[var(--text-muted)]">Publishing</dt>
+        <dd className="text-[var(--text)]">{view.mayPublish ? "you can publish, as an admin" : "admins"}</dd>
+      </dl>
+      <ul className="mt-4 flex flex-col">
+        {NOTICE_SECTIONS.map((s) => {
+          const blanks = blanksIn(view.draft[s.key]).length;
+          return (
+            <li key={s.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border)] py-3">
+              <p className="min-w-0 flex-1 basis-40 text-[length:var(--text-body)] font-medium text-[var(--text)]">{s.label}</p>
+              {outdated.includes(s.key) && <Tag tone="warning">may be out of date</Tag>}
+              {blanks > 0 && <Tag tone="warning">{blanks === 1 ? "1 blank to fill in" : `${blanks} blanks to fill in`}</Tag>}
+              {view.mayDraft && (
+                <Link
+                  href={`/voice/privacy/${s.key}`}
+                  aria-label={`Edit “${s.label}”`}
+                  className="text-[length:var(--text-meta)] text-[var(--accent-1)] underline"
+                >
+                  Edit
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </Section>
   );
 }

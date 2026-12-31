@@ -1,8 +1,9 @@
 # Data privacy: what a community needs to run Orchard lawfully
 
-**State:** Planned
+**State:** In progress
 
-**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). Nothing built. The decisions below are
+**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slice A built 2026-12-31** (see *Slice A as
+built* at the end); B to E are not. The decisions below are
 **proposed** (marked P1, P2, …) and not yet agreed with the product owner, except where a §9 answer settles them.
 **Q1, Q2, Q3 and Q5 answered 2026-12-20** (see §9); Q4 and Q6 still open. Supersedes nothing. Builds on the spec's *Sensitive data*, *Data governance* and
 *Member contact & privacy* sections, which stand as written, and on
@@ -46,8 +47,8 @@ Strong, and specific to Orchard rather than boilerplate:
 - **Transparency at the point of collection** for sensitive questions: who reads it, whether emergency access reaches
   it, whether it feeds a published figure.
 - **Emergency access** on Art. 6(1)(d), logged, both parties notified (`src/lib/emergency-access.ts`).
-- **Leaving** anonymises the member and deletes answers, identities, contact methods and personal attribute rows
-  (`src/lib/members/leave.ts`). **Admin removal** of a member with no footprint (`src/lib/sign-in/remove-member.ts`).
+- **Leaving** is written but not reachable: `anonymiseMember` (`src/lib/members/leave.ts`) anonymises the member and
+  deletes answers, identities, contact methods and personal attribute rows, and no screen calls it (corrected 2026-12-31). **Admin removal** of a member with no footprint (`src/lib/sign-in/remove-member.ts`).
 - **Retention jobs** for the MCP call log (90 days) and unused stored files (`src/instrumentation.ts`).
 - **View-as is logged** (`view_as_log`).
 - **No tracking:** no analytics, fonts self-hosted at build time by `next/font`, cookies limited to sign-in (no banner
@@ -257,3 +258,48 @@ Slice E can be written at any time; it needs no code.
 
 Proposed order: **E's first draft and A together** (the notice is the legal gap; the guide is what a community reads
 alongside it), then C, then B, then D.
+
+## Slice A as built
+
+2026-12-31. No migration. Code: `src/lib/privacy/`, `/privacy`, `/voice/privacy/…`. Where it differs from §4:
+
+- **Five sections** are the fields of the document: who we are, what we keep and why, who else handles it, how long we
+  keep it, your rights. Two people can edit different ones at once. It lives in Settings → Voice, beside the public
+  site, so there are three ways in: there, `/profile/privacy`, and the footer of every page an outsider sees.
+- **Admins only** (Q1) needed a content document without a permission: `permission: null` with `adminsMayPublish`.
+- **Blanks are `[fill in: …]`**, not `{{…}}`: a brace already means a placeholder in the shared syntax. A blank can be
+  saved and not published.
+- **"May be out of date"** compares Orchard's text now with the copy recorded when the notice was published, so only a
+  real difference raises it. An admin edits the notice, or publishes it again unchanged to say it is still right.
+- **`/privacy` never shows the draft.** Until something is published it shows Orchard's own text with a banner, since
+  any member can change the draft and it would be on the internet.
+- **No record of the version each person was told** (§4.3). Versions are immutable and dated, so the version in force
+  on the day somebody applied or joined already answers that.
+- **`/pair/<token>` has no line of its own**: it takes no data, only leads to `/apply`, which has one. The footer link
+  is there. The line at first login is on `/getting-started/about`.
+- **Whoever holds the admin task is asked for a notice** once there is another member, an application or an inquiry.
+- **The cookie check** (§4.4) found three cookies: the session (30 days), where to go after signing in (15 minutes) and
+  the single sign-on round trip (10 minutes). All are needed for signing in, so there is no banner. The browser's
+  own storage holds display choices only.
+
+- **The suggested text was reviewed claim by claim** against the code, by an agent that didn't write it. That is why
+  it says who really reads things (any member, where a permission is open to everyone), and why the public page leaves
+  out the mail server's address and the community's consent texts until an admin publishes.
+
+**Found by that review, not changed here** (product decisions, for slice D or before):
+
+- *Sensitive questions tick every audience by default* (`ProfileQuestionForm.tsx`, on purpose). GDPR doesn't count a
+  box somebody else ticked as consent. The text says "your consent" and that you can untick; whether it holds is open.
+- *View-as shows support a member's sensitive answers and emergency details.* It is logged, but the member never sees
+  the log.
+- *`anonymiseMember` leaves some identifying rows behind*: the admission (name, email, application), an invitation,
+  push subscriptions, sessions and login tokens.
+
+**Two promises the notice can't make yet**, so the suggested text doesn't. Slices B to D change it, and every admin is
+then told their notice may be out of date:
+
+- *How long:* it says applications and messages are kept until somebody asks for them to be deleted, because slice C's
+  periods aren't enforced yet.
+- *Leaving:* §2 says leaving anonymises a member. The function exists (`anonymiseMember`) and is tested, but **no
+  screen calls it**, so a member can't leave by themselves today. The text says to write to the community. Slice D
+  should add the button as well as the admin's route.

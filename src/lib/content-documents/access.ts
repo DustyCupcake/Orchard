@@ -35,6 +35,7 @@ export async function holdsAnyTask(actor: Member, taskIds: readonly string[]): P
  * alone: they would have had it anyway.
  */
 export async function isSharedByOpennessFor(actor: Member, spec: DocumentSpec): Promise<boolean> {
+  if (!spec.permission) return false;
   const taskIds = await listGrantingTaskIdsForScope(actor.communityId, spec.permission, null);
   return isSharedByOpenness(actor.communityId, spec.permission, actor.id, taskIds);
 }

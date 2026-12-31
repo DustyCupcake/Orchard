@@ -30,6 +30,17 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2026-12-31",
+    title: "What happens to your data",
+    summary: "Your community now has a privacy notice: what is kept about you, why, who else handles it, and what you can ask for.",
+    points: [
+      "Read it from the foot of the joining pages, or from Profile → Privacy and consent. Until an admin publishes your community's own, the page says so and shows Orchard's suggestion.",
+      "Anyone can help write it under Settings → Voice → Privacy notice. Orchard starts it off from how your community is set up, and marks the parts only you can fill in.",
+      "Admins publish it. They are told if something changes later that the notice should mention.",
+    ],
+    source: "A privacy notice for each community (data privacy, A)",
+  },
+  {
+    date: "2026-12-31",
     title: "The rota: who's on, day by day",
     summary: "Shifts now have a rota page, where you can see a few days at once with everyone who has signed up.",
     points: [

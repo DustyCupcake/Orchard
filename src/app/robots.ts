@@ -30,6 +30,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         ...(live.pagesPrefix ? [`/${live.pagesPrefix}/`] : []),
         "/apply",
         "/inquiry",
+        "/privacy",
         "/api/files/",
         "/api/community/icon/",
         "/_next/",
