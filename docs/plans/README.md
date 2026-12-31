@@ -8,6 +8,7 @@ How something is going to be built, and why that way. A plan is a record of what
 |---|---|---|
 | [`budget-overhaul-plan.md`](budget-overhaul-plan.md) | In progress | Budgets as sections of lines, expenses, loans and shared costs. A to F are built; G and H are not. |
 | [`push-notifications-plan.md`](push-notifications-plan.md) | In progress | Push and notification preferences. A and B are built, C in part; D is unscoped. |
+| [`shift-cards-and-avatars-plan.md`](shift-cards-and-avatars-plan.md) | In progress | Member circles and the shift rota. A and B are built; photos (C) and D are not. |
 | [`peachplease-domain-move-checklist.md`](peachplease-domain-move-checklist.md) | Planned | A checklist for moving one deployment's domain. No code. |
 | [`spec-audit-remediation-plan.md`](spec-audit-remediation-plan.md) | Paused | Where the code fell short of the spec in October 2026: 9 of 38 findings were fixed by 8 October. Re-check one before starting on it. |
 | [`accompaniment-plan.md`](accompaniment-plan.md) | Built | A named person for each new member. Steps 6 to 8 moved to the community voice and public site plans. |

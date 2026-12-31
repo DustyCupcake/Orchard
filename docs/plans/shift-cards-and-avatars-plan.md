@@ -1,5 +1,7 @@
 # The shift rota and member avatars
 
+**State:** In progress
+
 **Status:** drafted 2026-12-31. **Slices A and B built 2026-12-31.** C (photos) and D not started. Revised the same day after
 feedback: the cards are a separate rota page rather than a third view, and an emoji is an option for the circle.
 Builds on `shift-views-plan.md` (the List/Calendar views) and `public-site-plan.md` §5 (the file store).
