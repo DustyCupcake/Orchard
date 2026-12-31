@@ -1,6 +1,6 @@
 # MCP interface: task authoring and permission-bound module access
 
-**Status:** S1 and S2 (§9) are merged into local main (`9036e92`, 2026-12-13, migrations 0138–0139; not pushed). S3 (the modules) is being built on its own branch. **S4, `plan_tasks` and the task-write tools, is complete (2026-12-16, `feat/mcp-s4`, not merged): S4a, the groundwork, is built (2026-12-16, `feat/mcp-s4`, migration 0148; as built, §9). S4b, the single-edit tools (`create_task`, `update_task`, `add_requirement`, `add_dependency`, `remove_dependency`, `add_milestone`, `split_subtask`), is built (2026-12-16, same branch; as built, §9), and S4c (`plan_tasks`, `src/lib/tasks/plan.ts`) is built too (same branch; as built, §9).** It was ready to build (revised 2026-12-16): the curation gate it waited on (D9) landed with the permissions overhaul, merged into local main as `976af99` on 2026-12-14 (migrations 0140–0147; plan [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md)). The product owner has said direct task creation should now be possible, and this revision rewrote §1, D1, D3, D4, D6, D7, D9, D12, D13, §5, §7, §8, §9, §10 and §11 against that code. §9 S4 is its build brief; the product owner answered the six small choices on 2026-12-16 (§10 Q1–Q6; direct authoring reuses `tasks:write`, with no new scope and no new switch), and Q7 on 2026-12-16 (no notification to existing `tasks:write` holders: there are no users yet, so the changelog and documentation note are the notice).
+**Status:** S1 to S4 (§9) are built and on main. S1 and S2 (the endpoint, tokens, settings, `propose_task` and `add_comment`; migrations 0138–0139) merged on 2026-12-13 (`9036e92`). S3 (the six read-only modules) and S4 (the single-edit task tools and `plan_tasks`; migration 0148) merged together on 2026-12-16 (`0281386`), after the curation gate S4 waited on (D9) landed with the permissions overhaul (`976af99`, 2026-12-14, migrations 0140–0147; plan [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md)). §9 says how each was built. Direct authoring reuses `tasks:write`, with no new scope and no new switch, and existing `tasks:write` holders were not notified, because there were no users yet (§10 Q1, Q7). On 2026-12-30 the daily task cap and the daily write budget became per member instead of per token (D12). What is still open is at the end of §10.
 
 **S1 and S2 as built (2026-12-13, `feat/mcp-interface`).** S1: migration 0138, personal access tokens, the Connected agents settings tab and profile section, `/api/mcp` with whoami, describe_community, list_tasks, get_task and search_tasks, read-only, and both static guard tests. S2: migration 0139 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two write tools, `propose_task` and `add_comment`, a per-area write choice on the token form, "Written by an agent" marks on the proposal queue and the comment thread, and `needs_human` results with an optional link. Security review fixes (migration-free): batches refused, the limits made atomic with a daily write budget, the meta tools cut to what the token may read, the Origin check made fail-closed, member-written fields marked per field, and a task made from an agent's proposal keeps the mark (D6, D8, D12, D13 below). Open from that review: nothing limits requests that are not tool calls (M4), and the connection's label is shown to the whole community (M6). Design 2026-11-28, revised 2026-12-12 and 2026-12-16.
 
@@ -430,14 +430,15 @@ consumer pays for tokens and a model drowns in a 400-task dump.
 
 ### D12 — Limits (settled in the security review, 2026-12-13; revised 2026-12-16)
 
-Per token: 60 calls a minute, 20 writes a minute, and a **daily write budget of 100** in any rolling
-24 hours. A cap of 100 tasks per `plan_tasks` call comes with that slice. Plain counters in
+Per token: 60 calls a minute and 20 writes a minute. Per member, over all their tokens (per token until
+2026-12-30): a **daily write budget of 100** in any rolling 24 hours. A cap of 100 tasks per `plan_tasks` call comes with that slice. Plain counters in
 Postgres: the limits count `mcp_call_log`, no Redis. A runaway agent loop is the realistic failure,
 not a malicious client, but a parallel client is the loop's likelier form, so the limits are
 **taken, not checked**:
 
 - A call takes a slot before its handler runs (`reserveCall`, `src/lib/agents/call-log.ts`): in one
-  transaction, under a per-token `pg_advisory_xact_lock`, it counts the token's recent rows and
+  transaction, under a per-token `pg_advisory_xact_lock` (and, for a write, then a per-member one,
+  `mcp-write:<member id>`), it counts the token's recent rows and
   inserts its own. A call that arrives while another is mid-flight therefore counts it. The row is
   written as `error` and settled to the real outcome (`ok`, `forbidden`, `invalid`...) when the call
   ends, so a process that dies mid-call leaves an honest row. A plain count followed by an insert
@@ -456,13 +457,13 @@ not a malicious client, but a parallel client is the loop's likelier form, so th
 *(Revised 2026-12-16, for S4.)* The numbers above are per call, and S4's tools are the first where
 one call can do a great deal. So: `plan_tasks` keeps its cap of 100 tasks a call; a commit is one
 write against the minute limit and the daily budget, and so is a dry run (it is a `tasks:write`
-call, and the place the member's authority is reported); and (decided 2026-12-16, §10 Q5) a token may create at
-most 200 tasks in a rolling 24 hours, counted from `task.created_via_token_id` rather than a new
+call, and the place the member's authority is reported); and (decided 2026-12-16, §10 Q5) a member's tokens may create at
+most 200 tasks between them in a rolling 24 hours (per token until 2026-12-30), counted from `task.created_via_token_id` rather than a new
 counter, checked in the lib inside the transaction that writes (`runCountedWrite`, `src/lib/tasks/agent-authoring.ts`).
 These numbers are the author's, as the daily 100 was.
 
 *(Revised 2026-12-16, after the second security review: the lock rule.)* The cap, the idempotency lookup
-and the insert have to be serial per token, so they run under a per-token advisory lock inside one
+and the insert have to be serial, so they run under an advisory lock (per token at first, per member since 2026-12-30) inside one
 transaction, which holds one pooled connection for as long as the work takes. The first build took
 `reserveCall`'s own key (`mcp-call:<token id>`) and let the work ask the global `db` for more (the
 curation check, the plan's analysis), which needs a second connection; with the same token's other calls
@@ -475,14 +476,14 @@ connection that never freed and the whole app's pool with it (review C1). The ru
    `skipCurationGate` (the gate has just been passed: the same pattern as a proposal's activation).
    Settled-before is a check followed by a write, as the web's `createTask` is; the lock is for the cap
    and the key, not for authority.
-2. **The authoring lock has its own key**, `mcp-author:<token id>`, so `reserveCall` (`mcp-call:`) never
+2. **The authoring lock has its own key**, `mcp-author:<member id>`, so `reserveCall` (`mcp-call:`) never
    waits behind a long commit and a read from the same token is never held up by a `plan_tasks`.
 3. **Waiting is bounded.** `lock_timeout` is set (`SET LOCAL`, 5 s) in both transactions; a call that
    cannot get its lock answers *busy*, which is a 429 (`rate_limited`, "nothing was changed, try again"),
    and `reserveCall` returns `busy` as a reason of its own (no slot taken, no row written).
-4. **Few may wait.** A token may have three authoring calls in flight (one working, two waiting, counted
+4. **Few may wait.** A member may have three authoring calls in flight over all their tokens (one working, two waiting, counted
    in process); the next is told *busy* at once, without taking a connection. This is what keeps one
-   token from parking the pool for the length of the timeout; the timeout is the backstop across
+   member from parking the pool for the length of the timeout; the timeout is the backstop across
    processes.
 
 `tests/mcp-authoring-hardening.test.ts` proves the first with the pool held down to one spare connection,
@@ -1010,17 +1011,17 @@ curation gate is scheduled", and makes S4 the next slice that needs a build brie
 
 **Q7. Do existing token holders hear that their write tokens now author? No notification (decided 2026-12-16).** Every `tasks:write` token issued before S4 gains task creation and editing. Originally recommended: one notice, no re-confirm. The product owner decided against building any notification: nobody uses agent tokens yet, so it would be code that nothing reads. The changelog, the release note and `using.ts` say plainly that write tokens widen, and nothing pauses the token (the community ceiling and the member's own curation bound it). S4a built the notice; S4b removed it.
 
+**Answered 2026-12-30:** the notice's default wording (D13 choice (c)). The product owner approved the
+text now in `DEFAULT_AGENT_NOTICE` (`src/lib/agents/notice.ts`), which replaces the placeholder.
+
 **Still open (carried):**
 
 - **Personal access tokens versus OAuth (D2).** Not discussed; this plan proceeds on tokens, with
   OAuth deferred behind the same resolver.
-- **The notice's default wording (D13 choice (c)).** It is consent copy and wants the product owner's
-  words, not mine: `DEFAULT_AGENT_NOTICE` in `src/lib/agents/notice.ts` is a marked placeholder.
 - **From the security review:** requests that are not tool calls (a bad token, `initialize`,
   `tools/list`) are not rate-limited (M4), and a connection's label is shown to the whole community
   (M6). Also `get_task` does not return comments.
-- **From the second security review (S3/S4), left as they are:** the 200-tasks-a-day cap is per token,
-  so ten tokens, or a revoked-and-reminted one, multiply it (counting by member would bound it); the
+- **From the second security review (S3/S4), left as they are:** the
   connection label is shown to every member on agent-made tasks and in the Changes list (M6 again, two
   more places); the D6 guard's allowlist of non-call names is matched by name alone, so a same-named
   writer in another module would pass; accompaniment tasks carry no grant, so the authoring tools can
@@ -1028,7 +1029,10 @@ curation gate is scheduled", and makes S4 the next slice that needs a build brie
   still sees existing task titles in `plan_tasks`' near-duplicate warnings. Fixed from that review: C1
   and I1 above (D12, Q3), `get_programme` and `get_needs_action` no longer recompute the Programme
   owner's conflict flags (they show them as the last review left them), the dead
-  `sendAgentTaskAuthoringEmail` is gone, and `plan_tasks` reads its grants in one query.
+  `sendAgentTaskAuthoringEmail` is gone, and `plan_tasks` reads its grants in one query. Fixed since
+  (2026-12-30): the 200-tasks-a-day cap was per token, so ten tokens, or a revoked and replaced one,
+  multiplied it; it is now counted over all of the member's tokens, revoked ones included, and so is
+  the daily write budget, which had the same gap (D12).
 - **Follow-up, not a decision:** moving the task-pack importer, the event clone and `activateProposal`
   onto the transactional creation functions (§5.3) to end the drift between the ways of making a task.
 

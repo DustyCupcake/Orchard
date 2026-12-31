@@ -6,6 +6,7 @@ import { Composer, MessagePreview, type ComposerEnvelope } from "@/components/Co
 import { Field } from "@/components/ui/Form";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT, Tag } from "@/components/ui/kit";
+import SelectField from "@/components/ui/SelectField";
 import type { InviteOutcome, ReviewedRecipient } from "@/lib/member-invites";
 import {
   reviewInvitesAction,
@@ -132,13 +133,13 @@ function Flow({ startAgain, ...props }: Props & { startAgain: () => void }) {
           />
 
           <Field id="invite-expiry" label="How long the links work">
-            <select name="expiresInDays" defaultValue={props.expiryDefault} className={`${INPUT} w-fit`}>
+            <SelectField name="expiresInDays" defaultValue={props.expiryDefault} className={`${INPUT} w-fit`}>
               {props.expiryChoices.map((c) => (
                 <option key={c.days} value={c.days}>
                   {c.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
 
           <div className="flex flex-wrap items-center gap-3">

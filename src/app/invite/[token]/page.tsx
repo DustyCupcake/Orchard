@@ -8,7 +8,7 @@ import {
   entryRefusal,
 } from "@/lib/recruitment";
 import { redirect } from "next/navigation";
-import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { redeemInviteAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -121,13 +121,15 @@ export default async function InvitePage({
                   </p>
                   {disclosure}
                 </div>
-                <label className="flex items-start gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                  <input type="checkbox" name="consentAccepted" required className="mt-0.5" />
-                  <span>
+                <CheckField
+                  name="consentAccepted" required
+                  label={
+                    <span>
                     I&rsquo;ve read that and understood my arrival is announced to {communityName}, and
                     that someone may raise a concern about it.
                   </span>
-                </label>
+                  }
+                />
               </div>
             )}
 

@@ -38,20 +38,26 @@ async function requireMember() {
   return actor;
 }
 
-export async function fileConflictReportAction(formData: FormData) {
+export type ReportFormState = { error?: string };
+
+// A refusal comes back as state, so what was written stays in the form.
+export async function fileConflictReportAction(_prev: ReportFormState, formData: FormData): Promise<ReportFormState> {
   const actor = await requireMember();
 
   try {
     const input = fileConflictReportInput.parse({
-      description: String(formData.get("description") ?? "") || undefined,
+      description: String(formData.get("description") ?? "").trim() || undefined,
       excludeMemberIds: formData.getAll("excludeMemberIds").map(String),
     });
     await fileConflictReport(actor, input);
   } catch (err) {
-    redirectWithError(err);
+    if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+    if (err instanceof AppError) return { error: err.message };
+    throw err;
   }
 
   revalidatePath("/conflict-reports");
+  redirect("/conflict-reports?notice=report_filed");
 }
 
 export async function acknowledgeConflictReportAction(formData: FormData) {
@@ -65,6 +71,7 @@ export async function acknowledgeConflictReportAction(formData: FormData) {
   }
 
   revalidatePath("/conflict-reports");
+  redirect("/conflict-reports?notice=report_acknowledged");
 }
 
 export async function resolveConflictReportAction(formData: FormData) {
@@ -81,6 +88,7 @@ export async function resolveConflictReportAction(formData: FormData) {
   }
 
   revalidatePath("/conflict-reports");
+  redirect("/conflict-reports?notice=report_resolved");
 }
 
 export async function escalateConflictReportAction(formData: FormData) {
@@ -94,6 +102,7 @@ export async function escalateConflictReportAction(formData: FormData) {
   }
 
   revalidatePath("/conflict-reports");
+  redirect("/conflict-reports?notice=report_escalated");
 }
 
 export async function recuseSelfAction(formData: FormData) {
@@ -107,6 +116,7 @@ export async function recuseSelfAction(formData: FormData) {
   }
 
   revalidatePath("/conflict-reports");
+  redirect("/conflict-reports?notice=report_recused_self");
 }
 
 export async function recusePeerAction(formData: FormData) {
@@ -121,4 +131,5 @@ export async function recusePeerAction(formData: FormData) {
   }
 
   revalidatePath("/conflict-reports");
+  redirect("/conflict-reports?notice=report_recused");
 }

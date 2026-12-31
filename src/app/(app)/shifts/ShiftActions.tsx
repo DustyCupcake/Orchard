@@ -1,4 +1,5 @@
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import { signUpForShiftAction, withdrawFromShiftAction } from "./actions";
 
 /**
@@ -25,6 +26,7 @@ export default function ShiftActions({
 }) {
   const hidden = (
     <>
+      <CloseDialogWhenDone />
       <input type="hidden" name="occurrenceId" value={occurrenceId} />
       <input type="hidden" name="scope" value={scope} />
       {rotaDay && <input type="hidden" name="rotaDay" value={rotaDay} />}

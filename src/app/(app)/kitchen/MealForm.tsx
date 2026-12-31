@@ -1,8 +1,10 @@
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import type { MealSlot } from "@/db/schema";
 import type { MealAttendance, MealWithDishes } from "@/lib/kitchen";
 import { MEAL_SLOT_LABELS } from "@/lib/kitchen/attendance";
 import { BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import SelectField from "@/components/ui/SelectField";
 import { TextField } from "./parts";
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
@@ -74,6 +76,7 @@ export function MealForm({
   const source = meal?.headCountSource === "participation" && canUseArrivals ? "participation" : "manual";
   return (
     <form action={action} className="flex flex-col gap-4">
+      <CloseDialogWhenDone />
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -83,14 +86,14 @@ export function MealForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
           <span className={LABEL}>Which meal (optional)</span>
-          <select name="slot" defaultValue={meal?.slot ?? ""} className={INPUT}>
+          <SelectField name="slot" defaultValue={meal?.slot ?? ""} className={INPUT}>
             <option value="">Not specified</option>
             {SLOTS.map((slot) => (
               <option key={slot} value={slot}>
                 {MEAL_SLOT_LABELS[slot]} — usually {times[slot]}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
         <label className="flex flex-col gap-1">
           <span className={LABEL}>Time, if it isn&rsquo;t the usual (optional)</span>

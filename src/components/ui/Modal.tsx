@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { XIcon } from "@phosphor-icons/react";
 import { useBackdropDismiss } from "./useBackdropDismiss";
 
@@ -30,6 +30,7 @@ export default function Modal({
   wide = false,
   dismissOnBackdrop = true,
   onClose,
+  openOnMount = false,
 }: {
   /** Label on the button that opens the dialog. */
   trigger: ReactNode;
@@ -50,6 +51,8 @@ export default function Modal({
   dismissOnBackdrop?: boolean;
   /** Runs after the dialog closes by any route: Escape, the X, a button inside it. */
   onClose?: () => void;
+  /** Open as soon as the page shows it, for a link that leads straight to this dialog. */
+  openOnMount?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   // One id per dialog. A page with a dozen of these (the Kitchen has an edit
@@ -57,6 +60,10 @@ export default function Modal({
   // dialog's aria-labelledby at the first heading on the page.
   const titleId = useId();
   const backdrop = useBackdropDismiss(ref, dismissOnBackdrop);
+
+  useEffect(() => {
+    if (openOnMount && !ref.current?.open) ref.current?.showModal();
+  }, [openOnMount]);
 
   return (
     <>

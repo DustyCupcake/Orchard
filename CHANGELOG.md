@@ -13,9 +13,9 @@ A new entry goes here as the work lands, newest first, and moves under a version
 Slice B of [`docs/plans/shift-cards-and-avatars-plan.md`](docs/plans/shift-cards-and-avatars-plan.md). Migration `0163_shift_series_color` adds `shift_series.color`, nullable.
 
 - **`/shifts/rota`**, opened by a Rota button on `/shifts` with the same tab: one to three day columns of cards, not to scale, with a circle per person and per free place and everyone's name. The day in the address makes a page of it linkable.
-- **Nothing is hidden**: full shifts show, and so do those that have started or ended, muted and without a Sign up. `src/lib/shifts/rota.ts` reads them by day range; `listUpcomingShiftOccurrences` still serves the list.
+- **Nothing is hidden**: full shifts show, and so do those under way or over, muted and without a Sign up (`/shifts` drops a shift once it ends). `src/lib/shifts/rota.ts` reads them by day range; `listUpcomingShiftOccurrences` still serves the list.
 - **A card opens the shift's dialog.** Signing up or withdrawing there, or being refused, comes back to the same days of the rota.
-- **A colour per series**, in the card's heading band. `assignSeriesColors` gives distinct ones automatically; a shift manager can choose one under Edit, and may share it between series. The calendar keeps its own tints, which mean yours, full or not open.
+- **A colour per series**, in the card's heading band. `assignSeriesColors` gives distinct ones automatically; whoever runs a series can choose one under Edit, and may share it between series. Copying an event keeps them. The calendar keeps its own tints, which mean yours, full or not open.
 - The ten colours moved from `avatars.ts` to `src/lib/palette.ts`, with one `ColorSwatches` picker for both uses. `ShiftActions` moved out of the `/shifts` page, and now says "Full" on a full shift.
 
 Checked:
@@ -37,6 +37,143 @@ Slice A of [`docs/plans/shift-cards-and-avatars-plan.md`](docs/plans/shift-cards
 Checked:
 - `tsc`, ESLint (only earlier warnings) and the full suite pass, on Node 22 on the host. `tests/avatars.test.ts` covers the letters, the derived colour, contrast, and what is and isn't one emoji.
 - In a browser on a seeded database, light and dark, desktop and 375px: choosing an emoji and a colour, the refusal of an empty emoji, and the circles on each page listed.
+
+## A task can organise shifts, and its holder runs them
+
+`shift_series.source_task_id` used to record which task a series had been copied from, and nothing read it. It now means the task that organises the series. No migration: the column keeps its name, so a series made earlier with "Make this a recurring shift…" is now run by its task's holders too.
+
+- **Authority** (`src/lib/shifts/organisers.ts`): `isShiftCoordinator` is the scope's shift manager, or a holder of the organising task under the usual `holdsGrants` rule. This partly reverses D10, which made the grant the only route; opening sign-ups, confirming, moving a series and choosing its task stay the manager's alone.
+- **Adding**: linked shifts always go to the task's own event. After an event's sign-ups open they wait for the manager, and so do a year-round task's. A manager's own additions no longer wait for themselves.
+- **One form with dates**: `/shifts/new` asks when, through `ShiftDatesFields`, and creates the series and its shifts in one transaction. The same fields replace the `start|end` textarea in "Add dates", which is a dialog now, like editing one shift. That finishes the shift part of slice F of the UI consistency plan. A proposal lists its dates for the manager.
+- **On the pages**: a Shifts section on the task, "Organised by" on the shifts, and a task picker in the manager's Edit dialog.
+- **Who is signed up**: `GET /api/shift-occurrences/[id]/signups` is open to every member, with `status` only for whoever runs the shift. A running shift stays listed until it ends, and `/shifts` no longer starts filtered to free slots, which hid every full shift along with who was on it.
+- **Past shifts to mark** wait on the organising task while somebody holds it, and on the shift manager otherwise, on the dashboard and in task flagging.
+- **Copying an event** points its shifts at the new copy of the task instead of last year's, and copies their tags, which were being dropped.
+- **Removed**: `rotateTaskIntoShift` and `POST /api/tasks/[id]/rotate-into-shift`. Taking turns at an unwanted task is on the roadmap as its own idea.
+
+## Finishing the shared look, with checks that keep it (UI consistency, G)
+
+Slice G, the last of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md) apart from shift dates. No migration, and no rule or permission changes.
+
+- **The last forms in `<details>`** are out of them. New screens under `/tasks/[id]`: `questions/new`, `subtasks/new`, `edit/milestones/new`, `edit/milestones/[milestoneId]` and `edit/permissions`. Dialogs: park (board and task), signal, questions, nominate, waive, raise a concern, a task's requirements and dependencies, who finds out about an objection, marking a page as a duplicate, and work style in Getting started.
+- **The browser's own `confirm` and `prompt`** are gone: replacing a dish from the recipe box, and deleting, reverting and saving shapes on a site plan. Cancelling a revert used to revert anyway, and a zone that could not be deleted said nothing; both are fixed.
+- **`DataTable`** (`src/components/ui/DataTable.tsx`) is the one table for data; eight pages use it.
+- **`STATUS_TONE`** in `kit.tsx` maps what a status means to its colour, and every page's own map now names a meaning. Maps shown on more than one page are in `src/lib/status-tones.ts`. The two invite lists disagreed; both now show open as active, used as settled, and expired or revoked as closed.
+- **`SelectField` and `CheckField`** replace plain dropdowns with a saved value and most plain tick-boxes. `SettingsForm` became `ScreenForm` in `src/components/ui`.
+- **`tests/ui-rules.test.ts`** reads the source for the old patterns and fails on them, with each exception listed and explained.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host. Seven of the nine new checks fail on the code before this change; the other two guard what earlier slices finished.
+- In a browser on a seeded database: every task screen and dialog above except waive, with a refused milestone keeping what was typed and another member refused the holder-only screens; the site plan, duplicate and work-style dialogs; the budget tables; the task screens, board and budget at 375px.
+- Not opened: waiving a requirement, replacing a dish from the box, and the objection dialog.
+
+## Settings editors have their own screens (UI consistency, last part of F)
+
+The last part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), apart from shift dates. No migration, and no permission changes.
+
+- **Edit screens** under `/settings`: `questions/new`, `questions/starter`, `questions/[id]`, `trait-axes/new`, `trait-axes/[id]`, `consent-purposes/new`, `tiers/new`, `branches/[id]`, `lanes`, `forms/new` and `forms/[id]`. They share `SettingsScreen` (the frame, and read-only for anyone who isn't an Admin) and `SettingsForm` (a refusal keeps what was typed). The tabs list each thing as a `SettingsRow` with an Edit link, which says "View" when it is read-only.
+- **Lanes are one screen**, not one per lane: every kind of invitation belongs to exactly one lane, so they are only valid as a set.
+- **Dialogs**: adding a branch, renaming a tier, choosing a kitchen question, and adding or editing an event type. Deleting a branch, tier or purpose asks first.
+- **A question's audience** picks a task from a list; adding a group used to need the task's ID pasted in.
+
+Three faults found on the way, all older than this:
+
+- **The starter questions could be half-saved.** A restricted row with nobody picked to read it, which is how "Emergency contact" starts, was refused partway through the writes and the review could not be opened again. Without emergency access the same row was created readable by everyone. Both are now refused before anything is written.
+- **"Ask during onboarding" on a trait axis never saved as on**, and **"Requires explicit consent" on a purpose** neither, so a purpose could not gate a question. Both read the toggle's hidden "off". `tests/settings-toggles.test.ts` checks for it.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: every screen and dialog above, with a refusal on the question, starter set, tier, lane and form screens; a non-Admin refused the "new" screens and shown the others read-only; the tabs and new screens at 375px.
+
+## Connected agents: the default notice has its real wording
+
+The notice a member ticks before connecting an agent still began with "[PLACEHOLDER WORDING...]". `DEFAULT_AGENT_NOTICE` is now the wording the product owner approved: what leaves Orchard, what an agent can see and write, and what revoking does and doesn't undo. Communities with their own notice are unaffected, and nobody is asked to confirm again. No migration.
+
+The default is now three paragraphs, so `updateAgentSettings` ignores the CRLF line breaks a browser sends; otherwise saving the notice form untouched would have stored the default as the community's own words. Tests in `tests/agent-tokens.test.ts`.
+
+## Connected agents: the daily limits are per member
+
+The cap of 200 tasks in 24 hours was counted per token, so a member with several connections, or one who revoked a connection and made another, could pass it. It is now counted over all of the member's tokens, revoked and expired ones included (`countTasksMadeByAgentsOf`, `src/lib/tasks/agent-authoring.ts`). No migration.
+
+- **The authoring lock is per member too** (`mcp-author:<member id>`), so parallel calls from different connections cannot pass the cap between them. The three calls allowed in flight are counted per member for the same reason.
+- **The budget of 100 writes in 24 hours had the same gap** and is counted the same way (`reserveCall`, `src/lib/agents/call-log.ts`). A write takes a second lock, `mcp-write:<member id>`, after its token's; reads don't. The per-minute limits stay per token, and so do idempotency keys.
+- **The refusals, tool descriptions and in-app documentation** say the limit is shared.
+- **The status line of [`docs/plans/mcp-interface-plan.md`](docs/plans/mcp-interface-plan.md)** said S3 and S4 were unmerged; they have been on main since 2026-12-16.
+
+Tests, in `tests/mcp-task-authoring.test.ts`: several connections, a revoked and replaced one, another member's tasks, and parallel calls from three connections. `tests/mcp-authoring-hardening.test.ts` holds the member's lock with calls from two connections. `tests/mcp-limits.test.ts` covers the write budget the same way.
+
+## Budget decisions, event phases and calendar invites get their own screens and dialogs (UI consistency, part of F)
+
+The third part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.
+
+- **Budget proposals**: editing is a screen at `budget/projects/[id]/edit`, for events and the community fund, sharing `ProposalForm` with the new-proposal screen. It is "Not found" for anyone but the submitter, and a decided proposal goes back to the list with a message. Approving and declining are dialogs; withdrawing and closing ask first.
+- **Budget entries**: changing, rejecting, flagging and correcting an entry are dialogs.
+- **Event settings**: `settings/lanes`, `settings/phases/new` and `settings/phases/[phaseId]` are screens, and exporting is a dialog. A phase's dates and pinned module now save together, through one `updatePhaseAction`. The settings page itself has one main button, "Save settings".
+- **Calendar entries**: the three ways to invite people are one dialog.
+- **A refusal keeps the form** on the proposal, phase and lane screens.
+- **Success messages** on event settings are `?notice=` keys, replacing six flags.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: a refused new proposal, an edited one, and another member refused its edit screen; approving, declining, a loan share, closing and withdrawing; changing, rejecting, confirming, flagging and correcting an entry; a refused, added and edited phase; lanes set to none and back to the community's; saving settings and exporting; inviting a person and the whole community; the changed screens at 375px. **The community fund's edit screen, a request for event funding, recording a payment and inviting a branch were not opened in the browser.**
+
+## Proposing a session, adding shifts and suggesting food have their own screens (UI consistency, part of F)
+
+The second part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md), and the last of the `?compose=` modes. No migration, and no rule or permission changes.
+
+- **`/schedule/new` and `/schedule/[id]/edit`** share one form; editing was a `<details>` on each proposal. The edit screen paints on the proposal's own event's dates. It is "Not found" for anyone but the submitter, and a decided proposal goes back to the programme with a message.
+- **`/shifts/new`** adds a series, still filled in from a task when opened from one.
+- **`/kitchen/recipes/new`** is the recipe form. Asking for a dish and sharing a preference are dialogs on the Suggestions tab. The empty state's "Suggest a recipe" pointed at a mode that didn't exist.
+- **A refusal keeps the form** on the schedule and shift screens.
+- **Old `?compose=` addresses redirect** to the new screens.
+- **Success messages** on `/schedule` and `/shifts` are `?notice=` keys through `FlashBanner`, replacing 21 separate flags.
+- **Kitchen and shift dialogs close after saving**, through `CloseDialogWhenDone`.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: a refused, sent and edited proposal, and another member refused its edit screen; a series from a task, refused, added and edited; opening sign-ups; a recipe, a dish request, a preference, editing one and adding one to the menu; adding a meal and a dish; the new screens at 375px. **Moving or deleting a series or shift, deleting a meal or dish, meal times, starting or publishing a menu, and applying or declining a recipe were not opened in the browser.**
+
+## Reports, invites and closing an event get their own screens and dialogs (UI consistency, part of F)
+
+The first part of slice F of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.
+
+- **`/conflict-reports/new`** is where a report is filed. Resolving, pausing a holder's grants and recusing a teammate are dialogs with their one field; escalating and recusing yourself, neither of which can be undone, ask first. `isConflictManagementSetUp` is the check the page and `fileConflictReport` each had a copy of.
+- **`/invites/new`** creates an invite link, then `/invites` shows it at the top with a copy button. The plan had this as a dialog, but it has up to six fields and a consequence that changes with them. Revoking asks first.
+- **A refusal keeps the form** on both new screens: the actions return errors as state.
+- **Closing an event** is a confirmation dialog. When the event's budget isn't settled, the dialog says so and its button reads "Close event anyway", replacing the checkbox.
+- **`CloseDialogWhenDone`** closes a dialog once its form's action has finished. A native `<dialog>` stays open through a redirect to the same page, covering the banner. `ConfirmDialog` includes it.
+- **`AskMembersToSupport`** is the "Ask members who might know them" dialog, now shared by `/applications` and `/invites`.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: filing, excluding a teammate (who sees nothing), acknowledging, pausing, resolving, escalating and both recusals; creating, refusing and revoking an invite; claiming an inquiry; asking a member from both pages; closing an event with an unsettled budget; the list and new screens at 375px. **An invite whose route needs the "I've told them" tick was not opened in the browser.**
+
+## Applications and the pack import wear the app's own look (UI consistency, part of G)
+
+The two pages the styling pass missed, from slice G of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration, and no rule or permission changes.
+
+- **`/applications`** uses the shared sections, cards, fields, tags and banners. Subscribing to alerts moves to the header. "Ask members who might know them" is a dialog instead of a `<details>`. The two recommendation forms and the two report lists are one component each.
+- **`/task-packs/import/[packId]`** has the same two panes as `/manage-events/new`. Its date preview follows the dates as they are typed; the separate Preview form reloaded the page, dropping what was typed in the form beside it. The dates still aren't saved, and the page says so. An unknown pack is now "Not found".
+- **`DatePreview`** (`src/components/DatePreview.tsx`) is that pane, taken out of `NewEventForm`, for both.
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: subscribe, recommend, support, a refused ask, the pack preview, declining a branch, reassigning in bulk and creating the event; a member without a recruitment task sees no answers; both pages at 375px. **Booking an interview, a standing concern and conversations without an application were not opened in the browser.**
+
+## Creating an event has its own screen, with a live preview (UI consistency, E)
+
+Slice E of [`docs/plans/ui-consistency-plan.md`](docs/plans/ui-consistency-plan.md). No migration. What can be created is unchanged (decision 2 there); the existing options are rearranged.
+
+- **`/manage-events/new`**, opened by "New event" on `/manage-events`: name and type, dates, then blank or a copy of the most recent event. The preview beside the form reads the form's own dates, replacing the separate "Preview a clone" form with its hypothetical ones. It waits for a start date, because a copy only places its phases once it has one.
+- **A refusal keeps the form.** `createEventAction` returns errors as state; the old action redirected and dropped the input. The already-open notice and its checkbox stay, including when another event was opened after the form loaded.
+- **Creating lands on the new event's settings**, from a pack import too.
+- **`/manage-events/types`** holds the event types; deleting one asks first. `/manage-events` is now only the list.
+- **Event settings** are grouped into Dates and time zone, Joining, and Capacity, still with one Save.
+- **Calendar entries** have `/calendar/new` and `/calendar/[id]/edit`, sharing one form. The branch list shows only when sharing with a branch, and deleting asks first. `/calendar?compose=1` redirects. Every action on an entry or invite returns to "Your calendar entries".
+
+Checked:
+- `tsc`, ESLint, `next build` and the full suite, on Node 22 on the host.
+- In a browser on a seeded database: a copy's phases landed on the previewed dates; refusals kept the form; settings save, type create and delete, pack import, entry create, edit and delete; another member gets "Not found" on an entry's edit screen; no sideways scroll at 375px.
 
 ## Holders are told when something is waiting (task flagging, C)
 

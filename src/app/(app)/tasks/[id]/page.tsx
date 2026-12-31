@@ -12,8 +12,6 @@ import { agentToken, branch, member } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { getTaskProposalOrigin } from "@/lib/proposals";
 import {
-  RESPONSE_TYPES,
-  RESPONSE_TYPE_LABELS,
   formatFieldValue,
   isChoiceType,
 } from "@/lib/field-shape";
@@ -55,10 +53,11 @@ import { isCuratorFor } from "@/lib/curation";
 import { getCycle, resolveCrossCycleContext, scopeLabel } from "@/lib/cycles";
 import { isModuleEnabled } from "@/lib/modules";
 import { getDayLabeler } from "@/lib/day-labeler";
-import { isShiftManagerForScope } from "@/lib/shifts";
+import { canOrganiseShiftsForTask, listShiftsForTask } from "@/lib/shifts";
+import { getEventTimeZone } from "@/lib/cycles/time-zone";
+import TaskShifts from "./TaskShifts";
 import { switchToLinkedScopeAction } from "@/app/(app)/cycles/scope-actions";
 import CopyLinkButton from "@/components/CopyLinkButton";
-import EffortFields from "@/components/EffortFields";
 import PageHeader from "@/components/ui/PageHeader";
 import ActionMenu from "@/components/ui/ActionMenu";
 import StatusIcon from "@/components/tasks/StatusIcon";
@@ -70,7 +69,7 @@ import { getAccompaniedMemberId, getAccompaniedView } from "@/lib/accompaniment"
 import { computeEngagementPattern } from "@/lib/engagement";
 import { attentionLabel, effortSummary } from "@/lib/format";
 import { FlagIcon, QuestionIcon } from "@phosphor-icons/react/dist/ssr";
-import { Tag, type Tone, ATTENTION_TONE, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_GHOST, BUTTON_ICON, INPUT } from "@/components/ui/kit";
+import { Tag, type Tone, ATTENTION_TONE, Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_GHOST, BUTTON_ICON, INPUT, STATUS_TONE } from "@/components/ui/kit";
 import {
   acceptJoinRequestAction,
   addCommentAction,
@@ -82,7 +81,6 @@ import {
   confirmContinuingAction,
   confirmMilestoneAction,
   setMilestoneDoneAction,
-  createQuestionAction,
   createSignalAction,
   deescalateTaskAction,
   declineJoinRequestAction,
@@ -102,7 +100,6 @@ import {
   resolveSignalAction,
   resumeAction,
   setOutgoingAction,
-  splitSubtaskAction,
   stopShadowingAction,
   waiveAndClaimAction,
   withdrawCandidacyAction,
@@ -111,10 +108,18 @@ import {
 } from "./actions";
 import { ObjectionsPanel } from "./ObjectionsPanel";
 import { RaiseConcern } from "./RaiseConcern";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import { Field } from "@/components/ui/Form";
+import FlashBanner from "@/components/ui/FlashBanner";
+import Modal from "@/components/ui/Modal";
+import SelectField from "@/components/ui/SelectField";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import ParkDialog from "@/components/tasks/ParkDialog";
 import ClaimGate from "@/components/tasks/ClaimGate";
 import { requestTime } from "@/lib/request-time";
 import Page from "@/components/ui/Page";
 import { NotFoundError } from "@/lib/errors";
+import { ENGAGEMENT_LABEL, ENGAGEMENT_TONE } from "@/lib/status-tones";
 
 const SIGNAL_LABELS: Record<string, string> = {
   stalled: "looks stalled",
@@ -131,19 +136,13 @@ const NOMINATION_STATUS_LABEL: Record<string, string> = {
   expired: "expired — released",
 };
 const NOMINATION_STATUS_TONE: Record<string, Tone> = {
-  pending: "warning",
-  accepted: "success",
-  declined: "danger",
-  not_now: "neutral",
-  expired: "danger",
+  pending: STATUS_TONE.waiting,
+  accepted: STATUS_TONE.settled,
+  declined: STATUS_TONE.rejected,
+  not_now: STATUS_TONE.closed,
+  expired: STATUS_TONE.rejected,
 };
 
-const ENGAGEMENT_LABEL: Record<string, string> = {
-  noted: "noted",
-  soft_flag: "soft flag",
-  pattern: "pattern — worth a conversation",
-};
-const ENGAGEMENT_TONE: Record<string, Tone> = { noted: "neutral", soft_flag: "warning", pattern: "danger" };
 
 // Small heading used throughout for every one of this page's many
 // conditionally-rendered sections — different tasks pull in wildly
@@ -172,7 +171,7 @@ export default async function TaskDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; scope?: string; tab?: string; nominate?: string }>;
+  searchParams: Promise<{ error?: string; scope?: string; tab?: string; nominate?: string; notice?: string }>;
 }) {
   const { real, viewing } = await getViewingContext();
   if (!real || !viewing) {
@@ -184,7 +183,7 @@ export default async function TaskDetailPage({
   const { id } = await params;
   // `tab` is accepted but ignored — the tab bar is gone (see the note
   // above); old bookmarks still land on the right page.
-  const { error, scope: scopeParam, nominate: nominateParam } = await searchParams;
+  const { error, scope: scopeParam, nominate: nominateParam, notice } = await searchParams;
 
   let taskRow: Awaited<ReturnType<typeof getTask>>;
   try {
@@ -270,10 +269,13 @@ export default async function TaskDetailPage({
   ]);
   const groupCoverage = await getGroupCoverageStatus(db, id, requirements);
   const shiftsModuleOn = isModuleEnabled(communityRow, "shifts");
-  // D10 (§4.8) — a standing series is the standing scope's shift manager's
-  // act; holding the source task no longer grants it. Show the link to the
-  // pre-filled "add a shift series" form to whoever can actually take it.
-  const isStandingShiftManager = shiftsModuleOn && (await isShiftManagerForScope(viewing, null));
+  // The shifts this task organises. Everyone sees them and who is signed up;
+  // the task's holders and the shift manager also run them, so they see the
+  // ones still waiting to be confirmed and can add more.
+  const runsShifts = shiftsModuleOn && (await canOrganiseShiftsForTask(viewing, taskRow));
+  const taskShifts = shiftsModuleOn ? await listShiftsForTask(viewing, id, { includeUnconfirmed: runsShifts }) : [];
+  const canAddShifts = runsShifts && taskRow.status !== "done" && !taskCycle?.closedAt;
+  const shiftZone = taskShifts.length > 0 ? await getEventTimeZone(viewing.communityId, taskRow.cycleId) : "";
   const myEndorsements = showCandidacy
     ? await listMyEndorsements(
         viewing,
@@ -493,7 +495,7 @@ export default async function TaskDetailPage({
                   <span className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">
                     Ask someone else instead
                   </span>
-                  <select name="memberId" required defaultValue="" className={INPUT}>
+                  <SelectField name="memberId" required className={INPUT}>
                     <option value="" disabled>
                       Who fits this?
                     </option>
@@ -502,7 +504,7 @@ export default async function TaskDetailPage({
                         {m.label}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </label>
                 <input
                   type="text"
@@ -580,9 +582,10 @@ export default async function TaskDetailPage({
       );
     }
   }
-  if (isStandingShiftManager) {
+  // Once the task has shifts, the button is in their section instead.
+  if (canAddShifts && taskShifts.length === 0) {
     menuItems.push(
-      <Link href={`/shifts?compose=1&fromTask=${taskRow.id}`}>Make this a recurring shift…</Link>,
+      <Link key="shifts" href={`/shifts/new?fromTask=${taskRow.id}`}>Add shifts to organise…</Link>,
     );
   }
   if (canPingCoordinator) {
@@ -664,7 +667,9 @@ export default async function TaskDetailPage({
           </>
         }
       />
-      {error && <div className="mt-4"><Banner tone="danger">{error}</Banner></div>}
+      <div className="mt-4 empty:hidden">
+        <FlashBanner error={error} notice={notice} />
+      </div>
 
       {crossCycle.linkedScope && (
         <div className="mt-4">
@@ -782,28 +787,23 @@ export default async function TaskDetailPage({
       )}
 
       <div className="mt-3 flex flex-wrap items-start gap-2">
-        <details className="group">
-          <summary
-            className={`${BUTTON_ICON} list-none [&::-webkit-details-marker]:hidden`}
-            title="Signal something / flag for coordination"
-          >
-            <FlagIcon size={18} />
-          </summary>
-          <div className="mt-2 w-[min(90vw,420px)] rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3.5">
-            <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">Signal something</p>
-            <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              A quiet, anonymous nudge to that branch&rsquo;s coordination — no detail required, and
-              nothing here says it was you.
-            </p>
-            <form action={createSignalAction} className="mt-3 flex flex-wrap gap-2">
+        <Modal
+          trigger={<FlagIcon size={18} />}
+          triggerClassName={BUTTON_ICON}
+          triggerLabel="Signal something to coordination"
+          title="Signal something"
+          description="A quiet, anonymous nudge to that branch’s coordination. No detail required, and nothing here says it was you."
+        >
+            <form action={createSignalAction} className="flex flex-wrap gap-2">
+              <CloseDialogWhenDone />
               <input type="hidden" name="taskId" value={taskRow.id} />
-              <select name="kind" defaultValue="worth_a_look" className={INPUT}>
+              <SelectField name="kind" aria-label="What to signal" defaultValue="worth_a_look" className={INPUT}>
                 {Object.entries(SIGNAL_LABELS).map(([kind, label]) => (
                   <option key={kind} value={kind}>
                     {label}
                   </option>
                 ))}
-              </select>
+              </SelectField>
               <button type="submit" className={BUTTON_PRIMARY}>
                 Send signal
               </button>
@@ -840,22 +840,16 @@ export default async function TaskDetailPage({
                 )}
               </div>
             )}
-          </div>
-        </details>
+        </Modal>
 
-        <details className="group">
-          <summary
-            className={`${BUTTON_ICON} list-none [&::-webkit-details-marker]:hidden`}
-            title="Questions"
-          >
-            <QuestionIcon size={18} />
-          </summary>
-          <div className="mt-2 w-[min(90vw,520px)] rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3.5">
-            <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">Questions</p>
-            <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              Anyone can ask something tied to this task — it queues silently and bundles into the
-              next Input round, no ping sent now. Answers stay visible here once the round&rsquo;s open.
-            </p>
+        <Modal
+          wide
+          trigger={<QuestionIcon size={18} />}
+          triggerClassName={BUTTON_ICON}
+          triggerLabel="Questions"
+          title="Questions"
+          description="Anyone can ask something tied to this task. It queues silently and goes out with the next Input round. Answers stay visible here once the round is open."
+        >
 
             {questions.length === 0 && <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">No questions yet.</p>}
             <div className="mt-3">
@@ -927,36 +921,10 @@ export default async function TaskDetailPage({
               })}
             </div>
 
-            <form action={createQuestionAction} className="mt-3 flex flex-col gap-2">
-              <input type="hidden" name="taskId" value={taskRow.id} />
-              <input type="text" name="text" required placeholder="Ask something" className={INPUT} />
-              {/* The same six shapes as every other question system, with
-                  the labels from src/lib/field-shape.ts rather than a
-                  second set of wording here. A task question could
-                  always ask three things; now it can ask "when could
-                  you do this" or "how many hours" too. */}
-              <select name="responseType" defaultValue="text" className={INPUT}>
-                {RESPONSE_TYPES.map((rt) => (
-                  <option key={rt} value={rt}>
-                    {RESPONSE_TYPE_LABELS[rt]}
-                  </option>
-                ))}
-              </select>
-              <input type="text" name="options" placeholder="options for choice types, comma-separated" className={INPUT} />
-              <input type="hidden" name="multiline" value="on" />
-              <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                Deadline (optional)
-                <input type="date" name="deadline" className={INPUT} />
-              </label>
-              <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                <input type="checkbox" name="priority" /> Can&rsquo;t move forward without this
-              </label>
-              <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                Ask
-              </button>
-            </form>
-          </div>
-        </details>
+            <Link href={`${taskPath}/questions/new`} className={`${BUTTON_SECONDARY} w-fit`}>
+              Ask a question
+            </Link>
+        </Modal>
       </div>
 
       {/* Something is waiting that comes with holding this task (task-flagging-plan.md §3).
@@ -1239,17 +1207,15 @@ export default async function TaskDetailPage({
         )}
 
         {canNominate && (
-          // Rendered open when the board's "Ask someone about a slot…" link
-          // brings you here (?nominate=1). The URL fragment alone isn't enough:
-          // a browser only opens a closed <details> for a fragment on a full
-          // page load, not on Next's client-side navigation, which is how that
-          // link is almost always followed. The server deciding it also means
-          // there is no open-attribute mismatch to hydrate around.
-          <details open={nominateParam === "1"} className="mt-4 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-            <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--text)]">
-              Nominate someone for this task
-            </summary>
-            <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+          // The board's "Ask someone about a slot…" link (?nominate=1) opens this straight away.
+          <div className="mt-4">
+          <Modal
+            openOnMount={nominateParam === "1"}
+            trigger="Nominate someone…"
+            triggerClassName={BUTTON_SECONDARY}
+            title="Nominate someone for this task"
+          >
+            <p className=" text-[length:var(--text-meta)] text-[var(--text-muted)]">
               Claims it for them right away — they get a yes/no/not-now window to confirm or
               release it, no action required if it&rsquo;s a genuine fit.
             </p>
@@ -1280,59 +1246,55 @@ export default async function TaskDetailPage({
                 .
               </p>
             )}
-            {/* id="nominate": the board card's "Ask someone about a slot…" link
-                targets this form (/tasks/[id]#nominate). The id sits on the form,
-                not the <details>, because fragment navigation opens the closed
-                disclosures that *contain* its target, not the target itself. */}
-            <form id="nominate" action={nominateForTaskAction} className="mt-3 flex max-w-[400px] scroll-mt-24 flex-col gap-2">
+            <form action={nominateForTaskAction} className="flex flex-col gap-4">
+              <CloseDialogWhenDone />
               <input type="hidden" name="taskId" value={taskRow.id} />
-              <select name="memberId" required defaultValue="" className={INPUT}>
-                <option value="" disabled>
-                  Who fits this?
-                </option>
-                {askCandidates.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
+              <Field id="nominate-who" label="Who fits this?">
+                <SelectField name="memberId" required className={INPUT}>
+                  <option value="" disabled>
+                    Pick someone
                   </option>
-                ))}
-              </select>
-              <input type="text" name="message" placeholder="Optional note (why you think this is a fit)" className={INPUT} />
-              <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                Nominate
-              </button>
+                  {askCandidates.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </SelectField>
+              </Field>
+              <Field id="nominate-note" label="Why you think this is a fit" optional>
+                <input type="text" name="message" className={INPUT} />
+              </Field>
+              <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Nominate</SubmitButton>
             </form>
-          </details>
+          </Modal>
+          </div>
         )}
 
         {canWaive && (
-          <details className="mt-4 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-            <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--text)]">
-              Waive a requirement and claim for someone
-            </summary>
-            <form action={waiveAndClaimAction} className="mt-3 flex max-w-[400px] flex-col gap-2">
+          <div className="mt-2">
+          <Modal trigger="Waive a requirement…" triggerClassName={BUTTON_SECONDARY} title="Waive a requirement and claim for someone">
+            <form action={waiveAndClaimAction} className="flex flex-col gap-4">
+              <CloseDialogWhenDone />
               <input type="hidden" name="taskId" value={taskRow.id} />
-              <select name="memberId" required defaultValue="" className={INPUT}>
-                <option value="" disabled>
-                  Who are you waiving this for?
-                </option>
-                {communityMembers.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
+              <Field id="waive-who" label="Who are you waiving this for?">
+                <SelectField name="memberId" required className={INPUT}>
+                  <option value="" disabled>
+                    Pick someone
                   </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                name="reason"
-                required
-                placeholder="Reason (required — stays visible on the task afterward)"
-                className={INPUT}
-              />
-              <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                Waive and claim
-              </button>
+                  {communityMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </Field>
+              <Field id="waive-reason" label="Reason" hint="Stays visible on the task afterward.">
+                <input type="text" name="reason" required className={INPUT} />
+              </Field>
+              <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Waive and claim</SubmitButton>
             </form>
-          </details>
+          </Modal>
+          </div>
         )}
       </section>
 
@@ -1352,13 +1314,13 @@ export default async function TaskDetailPage({
             const statusColor =
               r.mode === "group_coverage"
                 ? covered
-                  ? "var(--success)"
-                  : "var(--warning)"
+                  ? "text-[var(--success)]"
+                  : "text-[var(--warning)]"
                 : r.mode === "soft_priority"
-                  ? "var(--text-muted)"
+                  ? "text-[var(--text-muted)]"
                   : unmetIds.has(r.id)
-                    ? "var(--danger)"
-                    : "var(--success)";
+                    ? "text-[var(--danger)]"
+                    : "text-[var(--success)]";
             const statusLabel =
               r.mode === "group_coverage"
                 ? covered
@@ -1371,7 +1333,7 @@ export default async function TaskDetailPage({
                     : "met";
             return (
               <li key={r.id} className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[length:var(--text-body)]">
-                <span style={{ color: statusColor }}>
+                <span className={statusColor}>
                   {describeRequirement(r, tierNames)} — {statusLabel}
                 </span>
               </li>
@@ -1379,6 +1341,18 @@ export default async function TaskDetailPage({
           })}
         </ul>
       </section>
+      )}
+
+      {taskShifts.length > 0 && (
+        <TaskShifts
+          shifts={taskShifts}
+          addHref={canAddShifts ? `/shifts/new?fromTask=${taskRow.id}` : null}
+          canRun={runsShifts}
+          when={(startsAt, endsAt) =>
+            labeler.shiftRange(startsAt, endsAt, shiftZone, { cycleId: taskRow.cycleId }, { cycleId: taskRow.cycleId })
+          }
+          now={new Date(requestTime())}
+        />
       )}
 
       {dependencies.length > 0 && (
@@ -1848,34 +1822,9 @@ export default async function TaskDetailPage({
           )}
 
           {holdsTask && (
-            <details className="mt-3 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-              <summary className="cursor-pointer text-[length:var(--text-body)] font-medium text-[var(--text)]">Split off a subtask</summary>
-              <form action={splitSubtaskAction} className="mt-3 flex flex-col gap-2">
-                <input type="hidden" name="taskId" value={taskRow.id} />
-                <input type="text" name="title" required placeholder="Title" className={INPUT} />
-                <textarea name="description" rows={2} placeholder="Description" className={INPUT} />
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <EffortFields defaultEffort={taskRow.effort} />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                    Capacity:
-                    <input type="number" name="capacity" defaultValue={1} min={1} className={`${INPUT} w-20`} />
-                  </label>
-                  {canCurateTask && (
-                    <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-                      <input type="checkbox" name="critical" /> Critical
-                    </label>
-                  )}
-                </div>
-
-                <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
-                  Split off
-                </button>
-              </form>
-            </details>
+            <Link href={`${taskPath}/subtasks/new`} className={`${BUTTON_SECONDARY} mt-3 inline-block`}>
+              Split off a subtask
+            </Link>
           )}
         </section>
       )}
@@ -1910,23 +1859,12 @@ export default async function TaskDetailPage({
               {taskRow.waitingNote && <span className="text-[var(--text-muted)]"> — {taskRow.waitingNote}</span>}
             </p>
           )}
-          {/* Park is a disclosure, not a menu row — it needs inputs.
-              Suppressed while the passed-date panel is showing (it
+          {/* Suppressed while the passed-date panel is showing (it
               carries its own Park form). */}
           {holdsTask && taskRow.status === "claimed" && (!flagged || waitingDuty) && (
-            <details className="mt-3">
-              <summary className="cursor-pointer text-[length:var(--text-meta)] font-medium text-[var(--text-muted)] hover:text-[var(--text)]">
-                Park until a check-in date…
-              </summary>
-              <form action={parkAction} className="mt-2 flex flex-col gap-2">
-                <input type="hidden" name="taskId" value={taskRow.id} />
-                <input type="date" name="nextCheckinAt" required className={INPUT} />
-                <input type="text" name="waitingNote" placeholder="waiting on…" className={INPUT} />
-                <button type="submit" className={`${BUTTON_SECONDARY} w-fit`}>
-                  Park
-                </button>
-              </form>
-            </details>
+            <div className="mt-3">
+              <ParkDialog taskId={taskRow.id} action={parkAction} triggerClassName={BUTTON_SECONDARY} />
+            </div>
           )}
         </section>
 

@@ -1,7 +1,7 @@
-import { and, count, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { branch, community, cycle, meal, shiftOccurrence, shiftSeries, shiftSignup, task } from "@/db/schema";
+import { branch, community, cycle, meal, shiftOccurrence, shiftSeries, shiftSignup } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { requireModuleEnabled } from "../modules";
@@ -12,7 +12,10 @@ import {
   isShiftManagerForScope,
   listShiftManagerScopesForMember,
   requireShiftManagerForScope,
+  resolveShiftManagers,
 } from "./management";
+import { canOrganiseShiftsForTask, getOrganisingTask, isShiftOrganiser } from "./organisers";
+import { computeShiftSlots, generateShiftOccurrencesInput } from "./slots";
 
 type Member = typeof memberTable.$inferSelect;
 type ShiftSeriesRow = typeof shiftSeries.$inferSelect;
@@ -26,7 +29,8 @@ async function getCommunityRow(communityId: string) {
 }
 
 // A series' scope, and how it enters that scope (D9–D11): null `cycleId`
-// = a standing, community-wide series (manager-added only); a real
+// = a standing, community-wide series (added by the manager, or put
+// forward by the holder of the standing task that organises it); a real
 // `cycleId` = placement in that cycle's roster. Any member can place a
 // series in a still-collecting cycle (its roster opens together on the
 // manager's one-way open act); placement into an already-open roster
@@ -39,6 +43,10 @@ export const createShiftSeriesInput = z.object({
   tags: z.array(z.string()).optional(),
   sourceTaskId: z.string().uuid().nullable().optional(),
   cycleId: z.string().uuid().nullable().optional(),
+  // The first dates, so new shifts are never added without anyone seeing them.
+  // Whoever may add the series may date it here: nobody can sign up until a
+  // manager opens the roster or confirms the addition, dates and all.
+  dates: generateShiftOccurrencesInput.optional(),
 });
 export type CreateShiftSeriesInput = z.infer<typeof createShiftSeriesInput>;
 
@@ -59,18 +67,22 @@ export async function createShiftSeries(actor: Member, input: CreateShiftSeriesI
 
   await requireBranchInCommunity(actor, input.branchId);
 
+  // Shifts organised by a task go where the task is, and putting them there is
+  // for the people who will run them: its holders, or the scope's manager.
+  let cycleId = input.cycleId ?? null;
   if (input.sourceTaskId) {
-    const [taskRow] = await db
-      .select({ id: task.id })
-      .from(task)
-      .where(and(eq(task.id, input.sourceTaskId), eq(task.communityId, actor.communityId)));
-    if (!taskRow) {
-      throw new NotFoundError("Task not found in your community");
+    const organisingTask = await getOrganisingTask(actor, input.sourceTaskId);
+    if (input.cycleId !== undefined && cycleId !== organisingTask.cycleId) {
+      throw new ConflictError("Shifts organised by a task go to that task's own event");
+    }
+    cycleId = organisingTask.cycleId;
+    if (!(await canOrganiseShiftsForTask(actor, organisingTask))) {
+      throw new ForbiddenError("Only someone holding this task, or the shift manager, can add shifts to it");
     }
   }
 
-  const cycleId = input.cycleId ?? null;
-  let confirmedAt: Date | null;
+  const isManager = (await resolveShiftManagers(actor.communityId, cycleId)).some((m) => m.id === actor.id);
+  let confirmed: boolean;
   if (cycleId) {
     const [cycleRow] = await db
       .select()
@@ -83,66 +95,48 @@ export async function createShiftSeries(actor: Member, input: CreateShiftSeriesI
     // open act not yet performed) any member's placement opens with the
     // batch; once opened, a placement is a proposal awaiting the cycle's
     // shift_management holder's confirmation before it's visible or
-    // claimable. A closed cycle's roster is frozen — no new placements.
+    // claimable, unless that holder is the one placing it. A closed
+    // cycle's roster is frozen — no new placements.
     if (cycleRow.closedAt) {
       throw new ForbiddenError("This event is closed — its shift roster is frozen");
     }
-    confirmedAt =
-      cycleRow.shiftSignupsOpenedAt === null
-        ? new Date()
-        : // Proposal — confirmedAt stays null.
-          null;
+    confirmed = cycleRow.shiftSignupsOpenedAt === null || isManager;
   } else {
-    // D10: standing series are manager-added. Creating one is the
-    // standing scope's shift_management holder's act, never an open
-    // free-for-all.
-    await requireShiftManagerForScope(actor, null);
-    confirmedAt = new Date();
+    // D10: standing series are the standing manager's to add. A standing
+    // task's holder can put forward the shifts that task organises, which
+    // wait for the manager like any addition to an open roster.
+    if (!input.sourceTaskId) {
+      await requireShiftManagerForScope(actor, null);
+    }
+    confirmed = isManager;
   }
 
-  const [created] = await db
-    .insert(shiftSeries)
-    .values({
-      communityId: actor.communityId,
-      branchId: input.branchId ?? null,
-      cycleId,
-      title: input.title,
-      description: input.description ?? null,
-      defaultCapacity: input.defaultCapacity,
-      tags: normalizeTags(input.tags ?? []),
-      sourceTaskId: input.sourceTaskId ?? null,
-      confirmedAt,
-      createdBy: actor.id,
-    })
-    .returning();
-  return created;
-}
+  const slots = input.dates
+    ? computeShiftSlots(input.dates, await getEventTimeZone(actor.communityId, cycleId))
+    : [];
 
-// "A one-click action on a Task's detail view" — creates a ShiftSeries
-// with sourceTaskId set and branch/description pre-filled from the task.
-// Deliberately takes no input of its own beyond which task — everything
-// else is derived, the same no-intermediate-form posture Subtasks
-// already established. Under D10 (docs/plans/archive/cycle-scope-remediation-plan.md
-// §2.6) the resulting standing series is manager-added, so this is the
-// standing scope's shift_management holder's act — the old "any current
-// holder" route is gone (createShiftSeries enforces the manager gate).
-// The original Task is left untouched; converting is a starting point
-// for coordination to actually retire it, never automatic.
-export async function rotateTaskIntoShift(actor: Member, taskId: string) {
-  const [taskRow] = await db
-    .select()
-    .from(task)
-    .where(and(eq(task.id, taskId), eq(task.communityId, actor.communityId)));
-  if (!taskRow) {
-    throw new NotFoundError("Task not found");
-  }
-
-  return createShiftSeries(actor, {
-    branchId: taskRow.branchId,
-    title: taskRow.title,
-    description: taskRow.description || null,
-    defaultCapacity: taskRow.capacity ?? 1,
-    sourceTaskId: taskRow.id,
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(shiftSeries)
+      .values({
+        communityId: actor.communityId,
+        branchId: input.branchId ?? null,
+        cycleId,
+        title: input.title,
+        description: input.description ?? null,
+        defaultCapacity: input.defaultCapacity,
+        tags: normalizeTags(input.tags ?? []),
+        sourceTaskId: input.sourceTaskId ?? null,
+        confirmedAt: confirmed ? new Date() : null,
+        createdBy: actor.id,
+      })
+      .returning();
+    if (slots.length > 0) {
+      await tx
+        .insert(shiftOccurrence)
+        .values(slots.map((s) => ({ seriesId: created.id, startsAt: s.startsAt, endsAt: s.endsAt })));
+    }
+    return created;
   });
 }
 
@@ -169,25 +163,26 @@ export async function listShiftSeries(actor: Member, options: { includeArchived?
     .orderBy(desc(shiftSeries.createdAt));
 }
 
-// D10 — "the coordinator view" is now grant-based and scope-based: you
-// coordinate a series exactly when you currently hold (non-shadow) the
-// shift_management-granted task in the series' scope (its cycleId, or
-// the standing scope for a cycle-less series). The old "series creator,
-// or whoever holds sourceTaskId" routes are gone — a series in a scope
-// with no filled shift_management holder is an honest unmanaged gap.
+// Who runs a series: the shift manager of its scope (D10: the
+// shift_management-granted task in the series' event, or the standing one),
+// and whoever holds the task that organises it (sourceTaskId), for that
+// task's series only. Access follows the task, so handing the task on hands
+// its shifts on. The manager alone keeps the roster-wide acts: opening
+// sign-ups, confirming additions, moving a series.
 // The name is kept so every existing coordinator-only call site
 // (occurrence generation, signup listing, no-show marking, archiving,
 // nav pinning, needs-action) picks up the new authority unchanged.
-export async function isShiftCoordinator(actor: Member, series: Pick<ShiftSeriesRow, "cycleId">) {
-  return isShiftManagerForScope(actor, series.cycleId);
+export async function isShiftCoordinator(actor: Member, series: Pick<ShiftSeriesRow, "cycleId" | "sourceTaskId">) {
+  if (await isShiftManagerForScope(actor, series.cycleId)) return true;
+  return series.sourceTaskId !== null && (await isShiftOrganiser(actor, series.sourceTaskId));
 }
 
 export async function requireShiftCoordinator(
   actor: Member,
-  series: Pick<ShiftSeriesRow, "cycleId">,
+  series: Pick<ShiftSeriesRow, "cycleId" | "sourceTaskId">,
 ) {
   if (!(await isShiftCoordinator(actor, series))) {
-    throw new ForbiddenError("Only this scope's shift manager can do that");
+    throw new ForbiddenError("Only the shift manager or whoever organises these shifts can do that");
   }
 }
 
@@ -224,6 +219,9 @@ export const updateShiftSeriesInput = z.object({
   defaultCapacity: z.number().int().positive().optional(),
   tags: z.array(z.string()).optional(),
   color: z.enum(PALETTE_KEYS).nullable().optional(),
+  // Which task organises it: the scope's manager's to set, since it decides
+  // who else can run the series.
+  sourceTaskId: z.string().uuid().nullable().optional(),
 });
 export type UpdateShiftSeriesInput = z.infer<typeof updateShiftSeriesInput>;
 
@@ -232,6 +230,14 @@ export async function updateShiftSeries(actor: Member, seriesId: string, input: 
   await requireShiftCoordinator(actor, series);
   await requireShiftRosterNotClosed(series);
   await requireBranchInCommunity(actor, input.branchId);
+  if (input.sourceTaskId !== undefined && input.sourceTaskId !== series.sourceTaskId) {
+    if (!(await isShiftManagerForScope(actor, series.cycleId))) {
+      throw new ForbiddenError("Only the shift manager can change which task organises these shifts");
+    }
+    if (input.sourceTaskId && (await getOrganisingTask(actor, input.sourceTaskId)).cycleId !== series.cycleId) {
+      throw new ConflictError("Choose a task from the same event as the shifts");
+    }
+  }
 
   // A shift with its own capacity keeps it; only the ones that follow the
   // default move. Of those, a shift that hasn't ended can't drop below
@@ -267,6 +273,7 @@ export async function updateShiftSeries(actor: Member, seriesId: string, input: 
       ...(input.defaultCapacity !== undefined && { defaultCapacity: input.defaultCapacity }),
       ...(input.tags !== undefined && { tags: normalizeTags(input.tags) }),
       ...(input.color !== undefined && { color: input.color }),
+      ...(input.sourceTaskId !== undefined && { sourceTaskId: input.sourceTaskId }),
     })
     .where(eq(shiftSeries.id, seriesId))
     .returning();
@@ -377,14 +384,13 @@ export async function openCycleShiftSignups(actor: Member, cycleId: string) {
   return updated;
 }
 
-// D11 — confirm a pending proposal: the cycle's shift_management holder
-// admits a series that was placed after the open act into the visible,
-// claimable roster. Only the series' own cycle's manager can do it, and
-// only for a genuinely unconfirmed (cycle-placed, confirmedAt null)
-// series.
+// D11 — confirm a pending proposal: the scope's shift_management holder
+// admits a series that was placed after the open act, or put forward for the
+// standing list, into the visible, claimable roster. Only that scope's
+// manager can do it, and only while the series is unconfirmed.
 export async function confirmShiftProposal(actor: Member, seriesId: string) {
   const series = await getShiftSeries(actor, seriesId);
-  if (!series.cycleId || series.confirmedAt) {
+  if (series.confirmedAt) {
     throw new ForbiddenError("This series isn't a pending proposal");
   }
   await requireShiftManagerForScope(actor, series.cycleId);
@@ -402,14 +408,24 @@ export async function confirmShiftProposal(actor: Member, seriesId: string) {
 // view. Empty for a member who manages nothing (or nothing pending).
 export async function listPendingShiftProposals(actor: Member) {
   const managedScopes = await listShiftManagerScopesForMember(actor);
+  if (managedScopes.length === 0) return [];
   const managedCycleIds = managedScopes.filter((s): s is string => s !== null);
-  if (managedCycleIds.length === 0) return [];
 
   return db
     .select({ series: shiftSeries, cycleName: cycle.name, cycleId: cycle.id })
     .from(shiftSeries)
-    .innerJoin(cycle, eq(cycle.id, shiftSeries.cycleId))
-    .where(and(isNull(shiftSeries.confirmedAt), inArray(shiftSeries.cycleId, managedCycleIds)))
+    .leftJoin(cycle, eq(cycle.id, shiftSeries.cycleId))
+    .where(
+      and(
+        eq(shiftSeries.communityId, actor.communityId),
+        isNull(shiftSeries.confirmedAt),
+        isNull(shiftSeries.archivedAt),
+        or(
+          inArray(shiftSeries.cycleId, managedCycleIds),
+          managedScopes.includes(null) ? isNull(shiftSeries.cycleId) : undefined,
+        ),
+      ),
+    )
     .orderBy(desc(shiftSeries.createdAt));
 }
 

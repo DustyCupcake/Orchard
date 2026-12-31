@@ -5,11 +5,10 @@ import { getViewingContext } from "@/lib/view-as";
 import { getConsentGaps, getMemberData } from "@/lib/member-data";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import { CheckField } from "@/components/ui/kit";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
 
 export const dynamic = "force-dynamic";
-
-const TH = "border-b border-[var(--border)] px-2 py-2 text-left text-[length:var(--text-micro)] font-semibold uppercase tracking-wide text-[var(--text-muted)]";
-const TD = "border-b border-[var(--border)] px-2 py-2 align-top text-[var(--text)]";
 
 /**
  * The roster-wide read. Replaces `/sensitive-data`, which could only ever
@@ -91,21 +90,19 @@ export default async function MemberDataPage({
           <span className="text-[length:var(--text-meta)] font-medium text-[var(--text)]">Columns</span>
           <div className="flex flex-wrap gap-3">
             {allColumns.map((c) => (
-              <label key={c.id} className="flex items-center gap-1.5 text-[length:var(--text-body)] text-[var(--text)]">
-                <input
-                  type="checkbox"
-                  name="columns"
-                  value={c.id}
-                  defaultChecked={!c.withheld && (!requested || requested.includes(c.id))}
-                  disabled={c.withheld}
-                />
-                {c.label}
+              <CheckField
+                key={c.id} name="columns" value={c.id} defaultChecked={!c.withheld && (!requested || requested.includes(c.id))} disabled={c.withheld}
+                label={
+                  <span>
+                    {c.label}
                 {c.withheld && (
                   <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
                     — restricted, you&rsquo;re not in the audience
                   </span>
                 )}
-              </label>
+                  </span>
+                }
+              />
             ))}
           </div>
           <div className="flex flex-wrap items-end gap-2">
@@ -201,20 +198,19 @@ export default async function MemberDataPage({
       )}
 
       {data.columns.length > 0 && !asReport && (
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full border-collapse text-[length:var(--text-body)]">
+        <div className="mt-6"><DataTable label="Answers by member">
             <thead>
               <tr>
-                <th className={TH}>Member</th>
+                <Th>Member</Th>
                 {data.columns.map((c) => (
-                  <th key={c.question.id} className={TH}>
+                  <Th key={c.question.id}>
                     {c.question.label}
                     {c.question.sensitive && (
                       <span className="block font-normal normal-case text-[var(--text-muted)]">
                         restricted
                       </span>
                     )}
-                  </th>
+                  </Th>
                 ))}
               </tr>
             </thead>
@@ -225,15 +221,15 @@ export default async function MemberDataPage({
                 );
                 return (
                   <tr key={m.id} className="hover:bg-[var(--surface-sunken)]">
-                    <td className={TD}>
+                    <Td>
                       <Link href={`/members/${m.id}`} className="text-[var(--text)] hover:underline">
                         {m.name}
                       </Link>
-                    </td>
+                    </Td>
                     {data.columns.map((c) => {
                       const entry = c.entries.find((e) => e.memberId === m.id);
                       return (
-                        <td key={c.question.id} className={TD}>
+                        <Td key={c.question.id}>
                           {entry ? (
                             entry.display
                           ) : rowEmpty ? (
@@ -241,15 +237,14 @@ export default async function MemberDataPage({
                           ) : (
                             <span className="text-[var(--text-muted)]">&nbsp;</span>
                           )}
-                        </td>
+                        </Td>
                       );
                     })}
                   </tr>
                 );
               })}
             </tbody>
-          </table>
-        </div>
+          </DataTable></div>
       )}
     </Page>
   );

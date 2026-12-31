@@ -6,8 +6,8 @@ import type { member as memberTable } from "@/db/schema";
 type Member = typeof memberTable.$inferSelect;
 
 // What /shifts/rota reads (docs/plans/shift-cards-and-avatars-plan.md §2). Unlike
-// the browse list (listUpcomingShiftOccurrences) it keeps shifts that have
-// started or ended, because the rota answers "who is on", not "what can I join".
+// the browse list (listUpcomingShiftOccurrences) it keeps shifts that are over,
+// because the rota answers "who is on", not "what can I join".
 // The days and colours it lays out are pure, in ./rota-days.ts.
 
 const inScope = (actor: Member, cycleId: string | null) =>

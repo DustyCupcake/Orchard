@@ -587,6 +587,24 @@ describe("reading the review step's submission", () => {
     expect(choices.a.include).toBe(true);
   });
 
+  it("adds nothing when a restricted question has nobody picked to read it", async () => {
+    for (const emergencyAccess of ["on", ""]) {
+      const { alice, community } = await createFixtures();
+      const fd = new FormData();
+      choiceFields(fd, "pronouns", { include: "on", label: "Your pronouns", restricted: "", route: "none" });
+      choiceFields(fd, "emergency_contact", {
+        include: "on",
+        label: "Emergency contact",
+        restricted: "on",
+        route: "none",
+        emergencyAccess,
+      });
+      await expect(seedDefaultProfileQuestions(alice, parseStarterSetChoices(fd))).rejects.toThrow(/Nothing was added/);
+      const rows = await db.select().from(profileQuestion).where(eq(profileQuestion.communityId, community.id));
+      expect(rows).toHaveLength(0);
+    }
+  });
+
   it("produces a submission the seeder acts on, end to end", async () => {
     // The whole point: form-shaped input in, questions out. A parser test
     // alone would have passed while the real form did nothing, because the

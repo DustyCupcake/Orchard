@@ -2,7 +2,7 @@ import { OwnWords } from "@/components/public-site/OwnWords";
 import Link from "next/link";
 import { getCurrentMember } from "@/lib/session";
 import { getSupportView } from "@/lib/recruitment";
-import { Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
+import { CheckField, Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
 import { supportAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -81,14 +81,8 @@ export default async function SupportPage({
         <form action={supportAction} className="mt-6 flex flex-col gap-3">
           <input type="hidden" name="token" value={token} />
           <p className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">How do you know them?</p>
-          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-            <input type="checkbox" name="knowsPersonally" defaultChecked={view.mine?.knowsPersonally} />
-            I know them personally
-          </label>
-          <label className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-            <input type="checkbox" name="thinksGoodFit" defaultChecked={view.mine?.thinksGoodFit} />
-            I don&rsquo;t know them, but I think they&rsquo;d fit
-          </label>
+          <CheckField name="knowsPersonally" defaultChecked={view.mine?.knowsPersonally} label="I know them personally" />
+          <CheckField name="thinksGoodFit" defaultChecked={view.mine?.thinksGoodFit} label="I don’t know them, but I think they’d fit" />
           <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
             {view.mine ? "Update my word" : "Add my word"}
           </button>

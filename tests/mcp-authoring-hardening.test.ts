@@ -3,7 +3,7 @@ import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { community, eventProposal, mcpCallLog, permissionGrant, requirement, task, taskDependency, taskMilestone } from "@/db/schema";
 import { createAgentToken } from "@/lib/agents/tokens";
-import { AUTHOR_CALLS_IN_FLIGHT_PER_TOKEN, AUTHOR_LOCK_WAIT_MS } from "@/lib/tasks/agent-authoring";
+import { AUTHOR_CALLS_IN_FLIGHT_PER_MEMBER, AUTHOR_LOCK_WAIT_MS } from "@/lib/tasks/agent-authoring";
 import { updateTask } from "@/lib/tasks/crud";
 import { findGrantCarryingTaskIds, lockPermissionGrantTask } from "@/lib/permissions";
 import { listEventProposalsForReview } from "@/lib/event-scheduling";
@@ -147,15 +147,16 @@ describe("C1: nothing under the authoring lock waits on a second connection", ()
     expect(ok.length).toBeGreaterThan(0);
   });
 
-  it("a call that cannot get the token's authoring lock says busy within the bound, and the calls beyond the in-flight limit do not even wait", async () => {
+  it("a call that cannot get the member's authoring lock says busy within the bound, and the calls beyond the in-flight limit do not even wait", async () => {
     const f = await agentFixtures(READ_WRITE);
-    const { raw, token } = await writer(f);
+    const { raw } = await writer(f);
+    const { raw: second } = await writer(f);
     const before = (await db.select({ n: count() }).from(task).where(eq(task.communityId, f.community.id)))[0].n;
-    const lock = await holdAdvisoryLock(`mcp-author:${token.id}`);
+    const lock = await holdAdvisoryLock(`mcp-author:${f.alice.id}`);
     try {
       const started = Date.now();
       const timed = Array.from({ length: 5 }, (_, i) =>
-        callTool(raw, "create_task", { title: `Blocked ${i}`, branch: "Fruit", effort: "one_off" }).then((r) => ({ r, took: Date.now() - started })),
+        callTool(i % 2 === 0 ? raw : second, "create_task", { title: `Blocked ${i}`, branch: "Fruit", effort: "one_off" }).then((r) => ({ r, took: Date.now() - started })),
       );
       const out = await within(Promise.all(timed), AUTHOR_LOCK_WAIT_MS + 8000, "calls behind a held lock");
       for (const { r } of out) {
@@ -163,8 +164,8 @@ describe("C1: nothing under the authoring lock waits on a second connection", ()
         expect(r.data.code).toBe("rate_limited");
         expect(r.data.error).toMatch(/in progress|nothing was changed/i);
       }
-      // A token gets a few in flight (one working, the rest waiting); the others are turned away at once, holding no connection.
-      expect(out.filter((o) => o.took < AUTHOR_LOCK_WAIT_MS - 1500).length).toBeGreaterThanOrEqual(5 - AUTHOR_CALLS_IN_FLIGHT_PER_TOKEN);
+      // A member gets a few in flight, over all their connections (one working, the rest waiting); the others are turned away at once, holding no connection.
+      expect(out.filter((o) => o.took < AUTHOR_LOCK_WAIT_MS - 1500).length).toBeGreaterThanOrEqual(5 - AUTHOR_CALLS_IN_FLIGHT_PER_MEMBER);
       expect(out.every((o) => o.took < AUTHOR_LOCK_WAIT_MS + 6000)).toBe(true);
     } finally {
       await lock.release();

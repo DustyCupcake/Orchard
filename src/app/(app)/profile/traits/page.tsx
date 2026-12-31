@@ -16,6 +16,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { BUTTON_GHOST, BUTTON_SECONDARY, CARD, INPUT } from "@/components/ui/kit";
 import AxisScaleField from "@/components/AxisScaleField";
 import ProfileQuestionForm from "@/components/ProfileQuestionForm";
+import SelectField from "@/components/ui/SelectField";
 import { addMemberLanguageAction, deleteMemberLanguageAction, submitProfileAnswerAction, updateMemberAxisAction } from "../actions";
 import { LANGUAGE_LEVEL_LABELS, PROFILE_BACK } from "../labels";
 
@@ -79,13 +80,13 @@ export default async function ProfileTraitsPage({ searchParams }: { searchParams
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">Level</span>
-            <select name="level" defaultValue="conversational" className={INPUT}>
+            <SelectField name="level" defaultValue="conversational" className={INPUT}>
               {MEMBER_LANGUAGE_LEVELS.map((level) => (
                 <option key={level} value={level}>
                   {LANGUAGE_LEVEL_LABELS[level]}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
           <SubmitButton className={BUTTON_SECONDARY}>Add</SubmitButton>
         </form>

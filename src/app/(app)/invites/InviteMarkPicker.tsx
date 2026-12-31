@@ -57,8 +57,8 @@ export default function InviteMarkPicker({
   const isCheck = lane ? laneRoute(lane) === "check" : false;
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">
+    <div className="flex flex-col gap-3">
+      <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">
         What do you know about this person?
       </p>
 
@@ -98,11 +98,11 @@ export default function InviteMarkPicker({
 
       {contexts.length > 1 && (
         <label className="flex flex-col gap-1">
-          <span className={LABEL}>For an event (optional — off = a general community invite)</span>
+          <span className={LABEL}>For an event (optional)</span>
           <select name="cycleId" className={INPUT} value={contextId} onChange={(e) => setContextId(e.target.value)}>
             {contexts.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.id === "" ? "— general invite —" : c.label}
+                {c.id === "" ? "No event, just the community" : c.label}
               </option>
             ))}
           </select>
@@ -110,8 +110,7 @@ export default function InviteMarkPicker({
       )}
 
       <div
-        className="mt-1 rounded-[var(--radius-md)] border border-[var(--border)] p-3"
-        style={{ background: "var(--neutral-100)" }}
+        className="mt-1 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--neutral-100)] p-3"
       >
         {lane ? (
           <>
@@ -136,8 +135,7 @@ export default function InviteMarkPicker({
         // inviter here than to discover at redemption that the link exists and
         // nobody's ready for it.
         <label
-          className="mt-1 flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--warning-border)] p-3 text-[length:var(--text-body)] text-[var(--text)]"
-          style={{ background: "var(--warning-soft)" }}
+          className="mt-1 flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3 text-[length:var(--text-body)] text-[var(--text)]"
         >
           <input type="checkbox" name="awarenessConfirmed" required className="mt-0.5" />
           <span>

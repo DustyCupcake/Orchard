@@ -15,6 +15,7 @@ import {
 } from "@/lib/kitchen";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LABEL, Tag } from "@/components/ui/kit";
 import {
@@ -235,6 +236,7 @@ export default async function RecipeDetailPage({
                   description="Decline is for a duplicate, broken or incomplete recipe — never a judgment on the person who shared it."
                 >
                   <form action={declineRecipeAction} className="flex flex-col gap-3">
+                    <CloseDialogWhenDone />
                     <input type="hidden" name="recipeId" value={recipe.id} />
                     <input type="hidden" name="returnTo" value={`/kitchen/recipes/${recipe.id}`} />
                     <textarea

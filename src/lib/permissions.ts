@@ -139,7 +139,7 @@ export const PERMISSION_MODULE_HINTS: Record<PermissionModuleKey, string> = {
   backstop:
     "Named responsible for a scope's critical tasks — covering them, not closing them off. Unclaimed criticals stay claimable by anyone.",
   shift_management:
-    "Opens sign-ups, confirms proposals and re-places series. A roster with no grant-backed manager stays visibly closed.",
+    "Opens sign-ups, confirms and moves shifts, and can run any of them. Shifts organised by a task are also run by whoever holds it. A roster with no manager stays visibly closed.",
   budget:
     "Edits the budget period while proposals are open, closes proposals, confirms the funded set and marks it done. Sensitive: only an admin attaches it, and cloning or importing never carries it.",
   kitchen:

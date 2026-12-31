@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { PeopleInline } from "@/components/ui/Avatar";
 import { Tag } from "@/components/ui/kit";
 import ShiftSlotVisual from "@/components/shifts/ShiftSlotVisual";
@@ -28,7 +29,11 @@ export default function ShiftRowCard({
         {row.signups}/{row.capacity} signed up
         {row.iAmSignedUp && <Tag tone="success">You&rsquo;re signed up</Tag>}
         {row.signups >= row.capacity && !row.iAmSignedUp && row.capacity > 5 && <Tag tone="warning">full</Tag>}
-        {!row.signupsOpen && <Tag tone="neutral">not open yet</Tag>}
+        {row.started ? (
+          <Tag tone="neutral">{row.ended ? "over" : "on now"}</Tag>
+        ) : (
+          !row.signupsOpen && <Tag tone="neutral">not open yet</Tag>
+        )}
       </p>
       {row.signedUp.length > 0 && (
         <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -36,6 +41,16 @@ export default function ShiftRowCard({
         </p>
       )}
     </>
+  );
+
+  const organiser = row.organiser && (
+    <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
+      Organised by{" "}
+      <Link href={`/tasks/${row.organiser.taskId}`} className="text-[var(--accent-1)] hover:underline">
+        {row.organiser.title}
+      </Link>
+      {row.organiser.holders && ` (${row.organiser.holders})`}
+    </p>
   );
 
   if (variant === "compact") {
@@ -62,6 +77,7 @@ export default function ShiftRowCard({
       {variant === "modal" && row.branchId && (
         <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">{row.branchName}</p>
       )}
+      {organiser}
       {row.description && <p className="mt-1 text-[length:var(--text-body)] text-[var(--text)]">{row.description}</p>}
       <div className="mt-1.5">{slots}</div>
       <div className="mt-2">{row.actions}</div>
@@ -70,7 +86,7 @@ export default function ShiftRowCard({
 
   if (variant === "modal") return <div>{body}</div>;
   return (
-    <div className="rounded-[var(--radius-md)] border p-3" style={{ borderColor: "var(--border)", background: "var(--surface)" }}>
+    <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
       {body}
     </div>
   );

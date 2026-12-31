@@ -14,9 +14,13 @@ import {
   deleteShiftSeries,
   generateShiftOccurrences,
   generateShiftOccurrencesInput,
+  getOrganisingTask,
   getShiftOccurrence,
   getShiftSeriesTimeZone,
   instantFromShiftInput,
+  minutesBetween,
+  slotFromDayAndTimes,
+  type GenerateShiftOccurrencesInput,
   markShiftSignupCompleted,
   markShiftSignupNoShow,
   openCycleShiftSignups,
@@ -31,11 +35,10 @@ import {
   withdrawFromShift,
 } from "@/lib/shifts";
 import { AppError } from "@/lib/errors";
-import { instantFromZoned } from "@/lib/dates";
+import { getEventTimeZone } from "@/lib/cycles/time-zone";
 
-// `back` is the query the refused submission should land on, so an error
-// from the "add a series" form reappears on that open form (compose=1,
-// and the task it was started from) rather than on the list behind it.
+// `back` is the query the refused submission should land on, such as the tab
+// it was made from.
 function redirectWithError(err: unknown, back = "", path = "/shifts"): never {
   const prefix = `${path}?${back ? `${back}&` : ""}error=`;
   if (err instanceof ZodError) {
@@ -58,9 +61,9 @@ function scopeBack(formData: FormData): string {
   const scope = scopeFrom(formData);
   return scope ? `scope=${encodeURIComponent(scope)}` : "";
 }
-function shiftsHref(formData: FormData, okParam: string): string {
+function shiftsHref(formData: FormData, notice: string): string {
   const back = scopeBack(formData);
-  return `/shifts?${back ? `${back}&` : ""}${okParam}=1`;
+  return `/shifts?${back ? `${back}&` : ""}notice=${notice}`;
 }
 
 // Where a sign-up or withdrawal goes back to: the tab it was made on, or, from
@@ -71,9 +74,9 @@ function signupOrigin(formData: FormData): { path: string; back: string } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { path: "/shifts", back: scope };
   return { path: "/shifts/rota", back: `${scope ? `${scope}&` : ""}day=${day}` };
 }
-function signupDoneHref(formData: FormData, okParam: string): string {
+function signupDoneHref(formData: FormData, notice: string): string {
   const { path, back } = signupOrigin(formData);
-  return `${path}?${back ? `${back}&` : ""}${okParam}=1`;
+  return `${path}?${back ? `${back}&` : ""}notice=${notice}`;
 }
 
 // Open to any member — see src/lib/shifts/series.ts's createShiftSeries.
@@ -89,28 +92,44 @@ async function requireMember() {
   return actor;
 }
 
-export async function createShiftSeriesAction(formData: FormData) {
+export type SeriesFormState = { error?: string };
+
+// A refusal comes back as state, so what was typed stays in the form.
+export async function createShiftSeriesAction(_prev: SeriesFormState, formData: FormData): Promise<SeriesFormState> {
   const actor = await requireMember();
-  const fromTask = String(formData.get("sourceTaskId") ?? "").trim();
-  const back = `compose=1${fromTask ? `&fromTask=${encodeURIComponent(fromTask)}` : ""}`;
+  const sourceTaskId = String(formData.get("sourceTaskId") ?? "").trim() || null;
+  let created: Awaited<ReturnType<typeof createShiftSeries>>;
 
   try {
+    // Shifts a task organises go where the task is, so the times are typed on
+    // that event's clock.
+    const cycleId = sourceTaskId
+      ? (await getOrganisingTask(actor, sourceTaskId)).cycleId
+      : String(formData.get("cycleId") ?? "").trim() || null;
     const input = createShiftSeriesInput.parse({
       branchId: String(formData.get("branchId") ?? "").trim() || null,
       title: String(formData.get("title") ?? "").trim(),
       description: String(formData.get("description") ?? "").trim() || undefined,
       defaultCapacity: Number(formData.get("defaultCapacity") ?? NaN),
       tags: parseTags(String(formData.get("tags") ?? "")),
-      sourceTaskId: String(formData.get("sourceTaskId") ?? "").trim() || null,
-      cycleId: String(formData.get("cycleId") ?? "").trim() || null,
+      sourceTaskId,
+      cycleId,
+      dates: datesFrom(formData, await getEventTimeZone(actor.communityId, cycleId)),
     });
-    await createShiftSeries(actor, input);
+    created = await createShiftSeries(actor, input);
   } catch (err) {
-    redirectWithError(err, back);
+    if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+    if (err instanceof AppError) return { error: err.message };
+    throw err;
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?seriesCreated=1");
+  const notice = created.confirmedAt ? "series_added" : "series_proposed";
+  if (sourceTaskId) {
+    revalidatePath(`/tasks/${sourceTaskId}`);
+    redirect(`/tasks/${sourceTaskId}?notice=${notice}`);
+  }
+  redirect(`/shifts?scope=${created.cycleId ?? "standing"}&notice=${notice}`);
 }
 
 export async function signUpForShiftAction(formData: FormData) {
@@ -125,7 +144,7 @@ export async function signUpForShiftAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect(signupDoneHref(formData, "signedUp"));
+  redirect(signupDoneHref(formData, "shift_signed_up"));
 }
 
 export async function withdrawFromShiftAction(formData: FormData) {
@@ -140,53 +159,56 @@ export async function withdrawFromShiftAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect(signupDoneHref(formData, "withdrawn"));
+  redirect(signupDoneHref(formData, "shift_withdrawn"));
 }
 
-// Coordinator-only, enforced inside generateShiftOccurrences. Two
-// separate forms on the page (weekly pattern / explicit list) post to
-// this same action, distinguished by a hidden "mode" field — no
-// client-side JS toggle available in this codebase.
+// What ShiftDatesFields posted, as the lib's own input. `mode` "later" is no
+// dates at all.
+function datesFrom(formData: FormData, timeZone: string): GenerateShiftOccurrencesInput | undefined {
+  const mode = String(formData.get("mode") ?? "later");
+  const text = (name: string) => String(formData.get(name) ?? "").trim();
+  if (mode === "weekly") {
+    const startTime = text("startTime");
+    const endTime = text("endTime");
+    if (!/^\d{2}:\d{2}$/.test(endTime)) throw new AppError("Choose an end time");
+    return generateShiftOccurrencesInput.parse({
+      mode,
+      startDate: text("startDate"),
+      endDate: text("endDate"),
+      daysOfWeek: formData.getAll("daysOfWeek").map(Number),
+      startTime,
+      durationMinutes: minutesBetween(startTime, endTime),
+    });
+  }
+  if (mode === "explicit") {
+    const starts = formData.getAll("slotStart").map(String);
+    const ends = formData.getAll("slotEnd").map(String);
+    const slots = formData.getAll("slotDay").map((day, i) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day)) || !/^\d{2}:\d{2}$/.test(starts[i] ?? "") || !/^\d{2}:\d{2}$/.test(ends[i] ?? "")) {
+        throw new AppError("Every shift needs a day, a start and an end");
+      }
+      return slotFromDayAndTimes(String(day), starts[i], ends[i], timeZone);
+    });
+    return generateShiftOccurrencesInput.parse({ mode, slots });
+  }
+  return undefined;
+}
+
+// Whoever runs the series, enforced inside generateShiftOccurrences.
 export async function generateOccurrencesAction(formData: FormData) {
   const actor = await requireMember();
   const seriesId = String(formData.get("seriesId"));
-  const mode = String(formData.get("mode"));
 
   try {
-    if (mode === "weekly") {
-      const input = generateShiftOccurrencesInput.parse({
-        mode: "weekly",
-        startDate: String(formData.get("startDate") ?? ""),
-        endDate: String(formData.get("endDate") ?? ""),
-        daysOfWeek: formData.getAll("daysOfWeek").map(Number),
-        startTime: String(formData.get("startTime") ?? ""),
-        durationMinutes: Number(formData.get("durationMinutes") ?? NaN),
-      });
-      await generateShiftOccurrences(actor, seriesId, input);
-    } else {
-      const timeZone = await getShiftSeriesTimeZone(actor, seriesId);
-      const slots = String(formData.get("slotsRaw") ?? "")
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .map((line) => {
-          const [startsAt, endsAt] = line.split("|").map((p) => p?.trim() ?? "");
-          // Typed at the venue, so read on the series' own clock rather
-          // than the server's.
-          return {
-            startsAt: startsAt ? instantFromZoned(startsAt, timeZone).toISOString() : "",
-            endsAt: endsAt ? instantFromZoned(endsAt, timeZone).toISOString() : "",
-          };
-        });
-      const input = generateShiftOccurrencesInput.parse({ mode: "explicit", slots });
-      await generateShiftOccurrences(actor, seriesId, input);
-    }
+    const dates = datesFrom(formData, await getShiftSeriesTimeZone(actor, seriesId));
+    if (!dates) throw new AppError("Choose when the shifts are");
+    await generateShiftOccurrences(actor, seriesId, dates);
   } catch (err) {
     redirectWithError(err);
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?occurrencesGenerated=1");
+  redirect("/shifts?notice=shifts_added");
 }
 
 export async function archiveShiftSeriesAction(formData: FormData) {
@@ -200,7 +222,7 @@ export async function archiveShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?archived=1");
+  redirect("/shifts?notice=series_archived");
 }
 
 export async function unarchiveShiftSeriesAction(formData: FormData) {
@@ -214,7 +236,7 @@ export async function unarchiveShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?unarchived=1");
+  redirect("/shifts?notice=series_unarchived");
 }
 
 // Manager-only, enforced inside updateShiftSeries. The form always sends
@@ -231,6 +253,8 @@ export async function updateShiftSeriesAction(formData: FormData) {
       defaultCapacity: Number(formData.get("defaultCapacity") ?? NaN),
       tags: parseTags(String(formData.get("tags") ?? "")),
       ...(formData.has("color") && { color: String(formData.get("color")) || null }),
+      // Only the shift manager's form has this field.
+      ...(formData.has("sourceTaskId") && { sourceTaskId: String(formData.get("sourceTaskId")).trim() || null }),
     });
     await updateShiftSeries(actor, seriesId, input);
   } catch (err) {
@@ -238,7 +262,7 @@ export async function updateShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?seriesUpdated=1");
+  redirect("/shifts?notice=series_saved");
 }
 
 // Manager-only, enforced inside updateShiftOccurrence. Times are typed on
@@ -266,7 +290,7 @@ export async function updateShiftOccurrenceAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?shiftUpdated=1");
+  redirect("/shifts?notice=shift_saved");
 }
 
 // Only while the roster's sign-ups are not open — enforced inside
@@ -282,7 +306,7 @@ export async function deleteShiftOccurrenceAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?shiftDeleted=1");
+  redirect("/shifts?notice=shift_deleted");
 }
 
 export async function deleteShiftSeriesAction(formData: FormData) {
@@ -296,7 +320,7 @@ export async function deleteShiftSeriesAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?seriesDeleted=1");
+  redirect("/shifts?notice=series_deleted");
 }
 
 // Self-reported, enforced inside markShiftSignupCompleted.
@@ -311,7 +335,7 @@ export async function markShiftSignupCompletedAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?markedCompleted=1");
+  redirect("/shifts?notice=shift_completed");
 }
 
 // Coordinator-only, enforced inside markShiftSignupNoShow.
@@ -326,7 +350,7 @@ export async function markShiftSignupNoShowAction(formData: FormData) {
   }
 
   revalidatePath("/shifts");
-  redirect("/shifts?markedNoShow=1");
+  redirect("/shifts?notice=shift_no_show");
 }
 
 // The D11 open act — the cycle's shift_management holder opens its
@@ -334,11 +358,11 @@ export async function markShiftSignupNoShowAction(formData: FormData) {
 // openCycleShiftSignups (manager-only). Postable from /shifts or a
 // cycle's own view; the origin cycle's scope is a hidden field so the
 // redirect lands back on whichever surface submitted.
-function redirectForRosterAction(redirectTo: string | null, okParam: string, formData: FormData): never {
+function redirectForRosterAction(redirectTo: string | null, notice: string, formData: FormData): never {
   if (redirectTo) {
-    redirect(`/${redirectTo}/participation?${okParam}=1`);
+    redirect(`/${redirectTo}/participation?notice=${notice}`);
   }
-  redirect(shiftsHref(formData, okParam));
+  redirect(shiftsHref(formData, notice));
 }
 
 export async function openCycleShiftSignupsAction(formData: FormData) {
@@ -354,7 +378,7 @@ export async function openCycleShiftSignupsAction(formData: FormData) {
 
   revalidatePath("/shifts");
   if (origin) revalidatePath(`/${origin}/participation`);
-  redirectForRosterAction(origin, "shiftOpened", formData);
+  redirectForRosterAction(origin, "signups_opened", formData);
 }
 
 // The cycle's shift_management holder confirms a series placed after
@@ -372,7 +396,7 @@ export async function confirmShiftProposalAction(formData: FormData) {
 
   revalidatePath("/shifts");
   if (origin) revalidatePath(`/${origin}/participation`);
-  redirectForRosterAction(origin, "proposalConfirmed", formData);
+  redirectForRosterAction(origin, "series_confirmed", formData);
 }
 
 // Re-place an existing series into another scope (standing ↔ cycle, or
@@ -393,5 +417,5 @@ export async function setShiftSeriesScopeAction(formData: FormData) {
 
   revalidatePath("/shifts");
   if (origin) revalidatePath(`/${origin}/participation`);
-  redirectForRosterAction(origin, "seriesReplaced", formData);
+  redirectForRosterAction(origin, "series_moved", formData);
 }

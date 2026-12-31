@@ -1,7 +1,7 @@
 import type { groupTasksByBranchCoverage } from "@/lib/tasks";
 import type { BranchHealthStatus } from "@/lib/dashboard";
 import type { listTasksWithAssignments } from "@/lib/tasks";
-import { Tag } from "@/components/ui/kit";
+import { Tag, STATUS_TONE } from "@/components/ui/kit";
 import TaskCard from "./TaskCard";
 
 type BoardTask = Awaited<ReturnType<typeof listTasksWithAssignments>>[number];
@@ -15,10 +15,10 @@ const STATUS_LABEL: Record<BranchHealthStatus, string> = {
   struggling: "Struggling",
 };
 
-const STATUS_TONE: Record<BranchHealthStatus, "success" | "warning" | "danger"> = {
-  on_track: "success",
-  attention_needed: "warning",
-  struggling: "danger",
+const HEALTH_TONE: Record<BranchHealthStatus, "success" | "warning" | "danger"> = {
+  on_track: STATUS_TONE.settled,
+  attention_needed: STATUS_TONE.waiting,
+  struggling: STATUS_TONE.rejected,
 };
 
 export default function BranchCoverageCard({
@@ -66,7 +66,7 @@ export default function BranchCoverageCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
         <div className="flex items-center gap-2">
           <h3 className="text-[length:var(--text-heading)] font-semibold text-[var(--text)]">{group.branchName}</h3>
-          <Tag tone={STATUS_TONE[group.status]}>{STATUS_LABEL[group.status]}</Tag>
+          <Tag tone={HEALTH_TONE[group.status]}>{STATUS_LABEL[group.status]}</Tag>
         </div>
         {group.counts && (
           <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">

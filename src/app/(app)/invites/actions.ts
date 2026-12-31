@@ -37,9 +37,12 @@ async function requireMember() {
   return actor;
 }
 
-export async function createCommunityInviteAction(formData: FormData) {
+export type InviteFormState = { error?: string };
+
+// A refusal comes back as state, so what was typed stays in the form.
+export async function createCommunityInviteAction(_prev: InviteFormState, formData: FormData): Promise<InviteFormState> {
   const actor = await requireMember();
-  let created;
+  let created: Awaited<ReturnType<typeof createCommunityInvite>>;
 
   try {
     // Typed on the clock of the event the invite is for, else the
@@ -59,14 +62,14 @@ export async function createCommunityInviteAction(formData: FormData) {
     });
     created = await createCommunityInvite(actor, input);
   } catch (err) {
-    redirectWithError(err);
+    if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+    if (err instanceof AppError) return { error: err.message };
+    throw err;
   }
 
   revalidatePath("/invites");
-  // A nomination needs its support link shown straight away — the whole
-  // of §2.4's poke option is that the inviter can hand it over or ask
-  // specific people *now*, while they still remember who.
-  redirect(created ? `/invites?created=1&invite=${created.id}` : "/invites?created=1");
+  // The list shows the new link at the top, to copy straight away.
+  redirect(`/invites?notice=created&invite=${created.id}`);
 }
 
 // The inviter asks named members to look at their invitee's support link: one
@@ -84,7 +87,7 @@ export async function askMembersToSupportAction(formData: FormData) {
     redirectWithError(err);
   }
   revalidatePath("/invites");
-  redirect("/invites?asked=1");
+  redirect("/invites?notice=support_asked");
 }
 
 export async function revokeCommunityInviteAction(formData: FormData) {
@@ -98,7 +101,7 @@ export async function revokeCommunityInviteAction(formData: FormData) {
   }
 
   revalidatePath("/invites");
-  redirect("/invites?revoked=1");
+  redirect("/invites?notice=link_revoked");
 }
 
 // Recruitment-task-holder-gated, enforced inside claimInquiry.
@@ -113,7 +116,7 @@ export async function claimInquiryAction(formData: FormData) {
   }
 
   revalidatePath("/invites");
-  redirect("/invites?claimed=1");
+  redirect("/invites?notice=inquiry_claimed");
 }
 
 export async function resolveInquiryAction(formData: FormData) {
@@ -127,5 +130,5 @@ export async function resolveInquiryAction(formData: FormData) {
   }
 
   revalidatePath("/invites");
-  redirect("/invites?inquiryResolved=1");
+  redirect("/invites?notice=inquiry_resolved");
 }

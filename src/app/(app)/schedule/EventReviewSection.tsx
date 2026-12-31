@@ -7,7 +7,7 @@ import {
 } from "@/lib/event-scheduling";
 import { localInputFromInstant } from "@/lib/dates";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, Tag } from "@/components/ui/kit";
-import { STATUS_LABEL, STATUS_TONE } from "./status";
+import { STATUS_LABEL, PROPOSAL_TONE } from "./status";
 import { InterestSummary } from "./InterestControls";
 import {
   confirmEventProposalAction,
@@ -86,7 +86,7 @@ export default function EventReviewSection({
           return (
             <div key={p.id} className={CARD}>
               <div className="flex items-center gap-2">
-                <Tag tone={STATUS_TONE[p.status]}>{STATUS_LABEL[p.status] ?? p.status}</Tag>
+                <Tag tone={PROPOSAL_TONE[p.status]}>{STATUS_LABEL[p.status] ?? p.status}</Tag>
                 <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
                   {memberNameById.get(p.submittedBy) ?? "—"}
                   {p.publishedAt && " · published"}

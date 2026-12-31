@@ -1,22 +1,27 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { getViewingContext } from "@/lib/view-as";
 import { listBranches, listCycleTypes } from "@/lib/settings";
 import {
   getTaskPack,
   previewPackImportBranches,
-  previewPackImportDates,
 } from "@/lib/task-packs";
 import { NotFoundError } from "@/lib/errors";
-import { ClonePreviewGrid, ClonePreviewList } from "@/components/ClonePreview";
+import PackDatePreview from "./PackDatePreview";
 import ReassignmentBulkSelect from "./ReassignmentBulkSelect";
 import { decodeImportState } from "./state";
 import { finalizePackImportAction, reviewPackImportAction } from "./actions";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import SelectField from "@/components/ui/SelectField";
+import FlashBanner from "@/components/ui/FlashBanner";
+import { Field, Fieldset, FormActions } from "@/components/ui/Form";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import { BUTTON_PRIMARY, INPUT } from "@/components/ui/kit";
 
 export const dynamic = "force-dynamic";
+
+const BACK = { href: "/task-packs", label: "Task Packs" };
 
 export default async function ImportTaskPackPage({
   params,
@@ -31,7 +36,6 @@ export default async function ImportTaskPackPage({
     cycleName?: string;
     previewStart?: string;
     previewEnd?: string;
-    previewView?: string;
   }>;
 }) {
   const { real, viewing } = await getViewingContext();
@@ -48,21 +52,13 @@ export default async function ImportTaskPackPage({
     cycleName: qCycleName,
     previewStart,
     previewEnd,
-    previewView,
   } = await searchParams;
 
   let loaded: Awaited<ReturnType<typeof getTaskPack>>;
   try {
     loaded = await getTaskPack(viewing, packId);
   } catch (err) {
-    if (err instanceof NotFoundError) {
-      return (
-        <Page width="form">
-          <PageHeader title="Task Pack" back={{ href: "/task-packs", label: "Task Packs" }} />
-          <p style={{ color: "crimson" }}>Task Pack not found.</p>
-        </Page>
-      );
-    }
+    if (err instanceof NotFoundError) notFound();
     throw err;
   }
   const { pack, items } = loaded;
@@ -75,16 +71,14 @@ export default async function ImportTaskPackPage({
     const declinedItemIds = declinedItems.map((i) => i.id);
 
     return (
-      <Page width="form">
-        <PageHeader title={<>Reassign declined branches — {pack.name}</>} back={{ href: "/task-packs", label: "Task Packs" }} />
-        {error && <p style={{ color: "crimson" }}>{error}</p>}
-        <p style={{ color: "#666", fontSize: "0.85rem" }}>
-          You declined creating a branch for {decodedState.declinedHints.map((h) => `"${h}"`).join(", ")}.
-          Every task that would have landed there needs a real, existing branch instead — nothing
-          from Screen One has been created yet.
+      <Page width="form" header={<PageHeader title={<>Reassign declined branches from {pack.name}</>} back={BACK} />}>
+        <FlashBanner error={error} />
+        <p className="mb-6 text-[length:var(--text-body)] text-[var(--text-muted)]">
+          You declined a branch for {decodedState.declinedHints.map((h) => `"${h}"`).join(", ")}, so each of those tasks
+          needs an existing one. Nothing has been created yet.
         </p>
 
-        <form action={finalizePackImportAction} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+        <form action={finalizePackImportAction}>
           <input type="hidden" name="packId" value={packId} />
           <input type="hidden" name="state" value={stateRaw} />
           <input type="hidden" name="declinedItemIds" value={JSON.stringify(declinedItemIds)} />
@@ -98,17 +92,10 @@ export default async function ImportTaskPackPage({
             branches={branches.map((branch) => ({ id: branch.id, name: branch.name }))}
           />
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+          <Fieldset legend="Each task">
             {declinedItems.map((item) => (
-              <label key={item.id} style={{ display: "block", fontSize: "0.9rem" }}>
-                {item.title} <span style={{ color: "#666" }}>(was &ldquo;{item.branchNameHint}&rdquo;)</span>
-                <br />
-                <select
-                  id={`item-branch-${item.id}`}
-                  name={`itemBranch__${item.id}`}
-                  defaultValue=""
-                  style={{ padding: "0.3rem" }}
-                >
+              <Field key={item.id} id={`item-branch-${item.id}`} label={item.title} hint={<>Was &ldquo;{item.branchNameHint}&rdquo;</>}>
+                <SelectField name={`itemBranch__${item.id}`} className={INPUT}>
                   <option value="" disabled>
                     Pick a branch
                   </option>
@@ -117,14 +104,14 @@ export default async function ImportTaskPackPage({
                       {b.name}
                     </option>
                   ))}
-                </select>
-              </label>
+                </SelectField>
+              </Field>
             ))}
-          </div>
+          </Fieldset>
 
-          <button type="submit" style={{ padding: "0.4rem 1rem", width: "fit-content" }}>
-            Confirm import
-          </button>
+          <FormActions cancelHref="/task-packs">
+            <SubmitButton className={BUTTON_PRIMARY}>Create event</SubmitButton>
+          </FormActions>
         </form>
       </Page>
     );
@@ -135,118 +122,75 @@ export default async function ImportTaskPackPage({
     listCycleTypes(viewing),
     listBranches(viewing),
   ]);
-  const preview =
-    previewStart || previewEnd
-      ? await previewPackImportDates(viewing, packId, previewStart || null, previewEnd || null)
-      : null;
   const distinctHints = branchSuggestions.map((s) => s.hint);
 
   return (
-    <Page width="form">
-      <PageHeader title={<>Import &ldquo;{pack.name}&rdquo;</>} back={{ href: "/task-packs", label: "Task Packs" }} />
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {pack.description && <p style={{ color: "#666" }}>{pack.description}</p>}
+    <Page
+      width="wide"
+      header={<PageHeader title={<>New event from &ldquo;{pack.name}&rdquo;</>} description={pack.description} back={BACK} />}
+    >
+      <FlashBanner error={error} />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-12">
+        <form action={reviewPackImportAction}>
+          <Fieldset legend="Basics">
+            <Field id="cycleName" label="Name">
+              <input type="text" name="cycleName" required defaultValue={qCycleName ?? pack.name} className={INPUT} />
+            </Field>
+            {cycleTypes.length > 0 && (
+              <Field id="cycleTypeId" label="Event type" optional>
+                <SelectField name="cycleTypeId" defaultValue={qCycleTypeId ?? ""} className={INPUT}>
+                  <option value="">No event type</option>
+                  {cycleTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </Field>
+            )}
+          </Fieldset>
 
-      <section style={{ border: "1px solid #ddd", borderRadius: 6, padding: "1rem", marginBottom: "1rem" }}>
-        <h3 style={{ marginTop: 0, fontSize: "0.95rem" }}>Preview resolved dates</h3>
-        <p style={{ color: "#666", fontSize: "0.85rem" }}>
-          See what this pack&rsquo;s phase spine and task milestones would resolve to against a
-          hypothetical start/end, before committing to anything.
-        </p>
-        <form method="get" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "flex-end" }}>
-          <label style={{ fontSize: "0.85rem" }}>
-            Hypothetical start
-            <br />
-            <input type="date" name="previewStart" defaultValue={previewStart ?? ""} style={{ padding: "0.4rem" }} />
-          </label>
-          <label style={{ fontSize: "0.85rem" }}>
-            Hypothetical end
-            <br />
-            <input type="date" name="previewEnd" defaultValue={previewEnd ?? ""} style={{ padding: "0.4rem" }} />
-          </label>
-          <label style={{ fontSize: "0.85rem" }}>
-            View
-            <br />
-            <select name="previewView" defaultValue={previewView ?? "grid"} style={{ padding: "0.4rem" }}>
-              <option value="grid">Calendar</option>
-              <option value="list">List</option>
-            </select>
-          </label>
-          <button type="submit" style={{ padding: "0.4rem 1rem" }}>
-            Preview
-          </button>
-        </form>
-        {preview &&
-          (previewView === "list" ? <ClonePreviewList preview={preview} /> : <ClonePreviewGrid preview={preview} />)}
-      </section>
-
-      <form action={reviewPackImportAction} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        <input type="hidden" name="packId" value={packId} />
-        <input type="hidden" name="hints" value={JSON.stringify(distinctHints)} />
-
-        <label>
-          New event name
-          <br />
-          <input
-            type="text"
-            name="cycleName"
-            required
-            defaultValue={qCycleName ?? pack.name}
-            style={{ padding: "0.4rem", width: "100%" }}
-          />
-        </label>
-
-        {cycleTypes.length > 0 && (
-          <label>
-            Event type (optional)
-            <br />
-            <SelectField name="cycleTypeId" defaultValue={qCycleTypeId ?? ""} style={{ padding: "0.4rem", width: "100%" }}>
-              <option value="">No event type</option>
-              {cycleTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
+          {branchSuggestions.length > 0 && (
+            <Fieldset legend="Branches" description="Where the pack's tasks go in your community.">
+              {branchSuggestions.map(({ hint, suggestedBranchId, matchKind }, i) => (
+                <Field
+                  key={hint}
+                  id={`resolution-${i}`}
+                  label={hint}
+                  hint={
+                    matchKind === "similar" ? (
+                      <span className="text-[var(--warning)]">A similar name, not the same one. Check it.</span>
+                    ) : undefined
+                  }
+                >
+                  <SelectField
+                    name={`resolution__${hint}`}
+                    defaultValue={suggestedBranchId ?? "__create_new__"}
+                    className={INPUT}
+                  >
+                    <option value="__create_new__">Create a new branch &ldquo;{hint}&rdquo;</option>
+                    <option value="__decline__">Decline, and pick a branch for each task next</option>
+                    {existingBranches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        Use existing: {b.name}
+                        {matchKind === "similar" && b.id === suggestedBranchId ? " (similar match)" : ""}
+                      </option>
+                    ))}
+                  </SelectField>
+                </Field>
               ))}
-            </SelectField>
-          </label>
-        )}
+            </Fieldset>
+          )}
 
-        <div>
-          <h3 style={{ fontSize: "0.95rem" }}>Branches</h3>
-          <p style={{ color: "#666", fontSize: "0.85rem" }}>
-            Each of this pack&rsquo;s branch names, matched against your own — remap to any existing
-            branch, force a new one even where a match was found, or decline (you&rsquo;ll pick a
-            real branch per task on the next screen instead).
-          </p>
-          {branchSuggestions.map(({ hint, suggestedBranchId, matchKind }) => (
-            <label key={hint} style={{ display: "block", marginBottom: "0.5rem", fontSize: "0.9rem" }}>
-              &ldquo;{hint}&rdquo;
-              {matchKind === "similar" && (
-                <span style={{ color: "#a15c00" }}> — similar match, not exact: double-check before continuing</span>
-              )}
-              <br />
-              <SelectField
-                name={`resolution__${hint}`}
-                defaultValue={suggestedBranchId ?? "__create_new__"}
-                style={{ padding: "0.3rem" }}
-              >
-                <option value="__create_new__">Create new branch &ldquo;{hint}&rdquo;</option>
-                <option value="__decline__">Decline — reassign each task individually</option>
-                {existingBranches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    Use existing: {b.name}
-                    {matchKind === "similar" && b.id === suggestedBranchId ? " (similar match)" : ""}
-                  </option>
-                ))}
-              </SelectField>
-            </label>
-          ))}
-        </div>
+          <FormActions cancelHref="/task-packs">
+            <SubmitButton className={BUTTON_PRIMARY}>Continue</SubmitButton>
+          </FormActions>
+          <input type="hidden" name="packId" value={packId} />
+          <input type="hidden" name="hints" value={JSON.stringify(distinctHints)} />
+        </form>
 
-        <button type="submit" style={{ padding: "0.4rem 1rem", width: "fit-content" }}>
-          Continue
-        </button>
-      </form>
+        <PackDatePreview packId={packId} initialStart={previewStart ?? ""} initialEnd={previewEnd ?? ""} />
+      </div>
     </Page>
   );
 }

@@ -47,6 +47,7 @@ import { markSignInSetUp, retrySignInSetup } from "@/lib/sign-in/provision";
 import { removeEmptyMember } from "@/lib/sign-in/remove-member";
 import { linkSignInToMember, turnAwaySignIn } from "@/lib/sign-in/unmatched";
 import type { AdmissionLaneRule } from "@/lib/recruitment/lane-rules";
+import type { ScreenFormState } from "@/components/ui/ScreenForm";
 import { checkboxGroup, checkboxOf, defined, number, optionalText, text } from "./form-values";
 import { KITCHEN_SIGNALS } from "@/db/schema";
 import {
@@ -108,8 +109,15 @@ function triState(value: FormDataEntryValue | null): boolean | null | undefined 
 // losing whatever the admin was looking at. Each call site below hard-
 // codes its own tab name rather than reading a hidden form field, since
 // every action already belongs to exactly one tab statically. Event
-// types moved to /manage-events, so those three call sites pass that as
+// types moved to /manage-events/types, so those three call sites pass that as
 // the destination and no tab (the page has none).
+// What the settings edit screens get back on a refusal, so that what was typed stays put (ScreenForm).
+function formState(err: unknown): ScreenFormState {
+  if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+  if (err instanceof AppError) return { error: err.message };
+  throw err;
+}
+
 function redirectWithError(err: unknown, tab?: string, path = "/settings"): never {
   const suffix = tab ? `&tab=${tab}` : "";
   if (err instanceof ZodError) {
@@ -617,7 +625,7 @@ const laneInput = z.object({
   openInCommunity: z.boolean(),
 });
 
-export async function saveAdmissionLanesAction(formData: FormData) {
+export async function saveAdmissionLanesAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   try {
     await requireAdmins(actor);
@@ -630,12 +638,13 @@ export async function saveAdmissionLanesAction(formData: FormData) {
     const lanes: AdmissionLaneRule[] = z.array(laneInput).max(40).parse(raw);
     await saveCommunityLanes(actor, lanes);
   } catch (err) {
-    redirectWithError(err, "recruitment");
+    return formState(err);
   }
   revalidatePath("/settings");
   revalidatePath("/invites");
   revalidatePath("/apply");
   revalidatePath("/recruitment");
+  redirect("/settings?tab=recruitment&notice=updated");
 }
 
 const permissionGrantFields = z.object({
@@ -780,7 +789,7 @@ export async function createBranchAction(formData: FormData) {
   revalidatePath("/settings");
 }
 
-export async function updateBranchAction(formData: FormData) {
+export async function updateBranchAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const branchId = String(formData.get("branchId"));
 
@@ -795,10 +804,11 @@ export async function updateBranchAction(formData: FormData) {
     });
     await updateBranch(actor, branchId, input);
   } catch (err) {
-    redirectWithError(err, "general");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=general&notice=updated");
 }
 
 export async function deleteBranchAction(formData: FormData) {
@@ -859,7 +869,7 @@ function criterionConfigFromForm(formData: FormData): Record<string, unknown> | 
   return { cycleTypeId, minCount: minCountRaw ? Number(minCountRaw) : undefined };
 }
 
-export async function createTierAction(formData: FormData) {
+export async function createTierAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -871,10 +881,11 @@ export async function createTierAction(formData: FormData) {
     });
     await createTier(actor, input);
   } catch (err) {
-    redirectWithError(err, "permissions");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=permissions&notice=created");
 }
 
 export async function updateTierAction(formData: FormData) {
@@ -923,11 +934,12 @@ export async function createCycleTypeAction(formData: FormData) {
     });
     await createCycleType(actor, input);
   } catch (err) {
-    redirectWithError(err, undefined, "/manage-events");
+    redirectWithError(err, undefined, "/manage-events/types");
   }
 
-  revalidatePath("/manage-events");
+  revalidatePath("/manage-events", "layout");
   revalidatePath("/settings");
+  redirect("/manage-events/types?notice=created");
 }
 
 export async function updateCycleTypeAction(formData: FormData) {
@@ -945,11 +957,12 @@ export async function updateCycleTypeAction(formData: FormData) {
     });
     await updateCycleType(actor, cycleTypeId, input);
   } catch (err) {
-    redirectWithError(err, undefined, "/manage-events");
+    redirectWithError(err, undefined, "/manage-events/types");
   }
 
-  revalidatePath("/manage-events");
+  revalidatePath("/manage-events", "layout");
   revalidatePath("/settings");
+  redirect("/manage-events/types?notice=updated");
 }
 
 export async function deleteCycleTypeAction(formData: FormData) {
@@ -960,11 +973,12 @@ export async function deleteCycleTypeAction(formData: FormData) {
     await requireAdmins(actor);
     await deleteCycleType(actor, cycleTypeId);
   } catch (err) {
-    redirectWithError(err, undefined, "/manage-events");
+    redirectWithError(err, undefined, "/manage-events/types");
   }
 
-  revalidatePath("/manage-events");
+  revalidatePath("/manage-events", "layout");
   revalidatePath("/settings");
+  redirect("/manage-events/types?notice=deleted");
 }
 
 // "|"-delimited rather than comma-split, unlike tags — an axis's
@@ -977,7 +991,7 @@ function parseOptionLabels(raw: string): string[] {
     .filter(Boolean);
 }
 
-export async function createTraitAxisAction(formData: FormData) {
+export async function createTraitAxisAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -988,18 +1002,19 @@ export async function createTraitAxisAction(formData: FormData) {
       lowLabel: String(formData.get("lowLabel") ?? ""),
       highLabel: String(formData.get("highLabel") ?? ""),
       optionLabels: optionLabels.length > 0 ? optionLabels : undefined,
-      askAtOnboarding: formData.get("askAtOnboarding") === "on",
+      askAtOnboarding: checkboxOf(formData, "askAtOnboarding") ?? false,
       sortOrder: Number(formData.get("sortOrder") ?? 0) || 0,
     });
     await createTraitAxis(actor, input);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=created");
 }
 
-export async function updateTraitAxisAction(formData: FormData) {
+export async function updateTraitAxisAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const axisId = String(formData.get("axisId"));
 
@@ -1010,15 +1025,16 @@ export async function updateTraitAxisAction(formData: FormData) {
       lowLabel: String(formData.get("lowLabel") ?? "") || undefined,
       highLabel: String(formData.get("highLabel") ?? "") || undefined,
       optionLabels,
-      askAtOnboarding: formData.get("askAtOnboarding") === "on",
+      askAtOnboarding: checkboxOf(formData, "askAtOnboarding") ?? false,
       sortOrder: Number(formData.get("sortOrder") ?? 0) || 0,
     });
     await updateTraitAxis(actor, axisId, input);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=updated");
 }
 
 export async function archiveTraitAxisAction(formData: FormData) {
@@ -1033,6 +1049,7 @@ export async function archiveTraitAxisAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=archived");
 }
 
 export async function unarchiveTraitAxisAction(formData: FormData) {
@@ -1047,6 +1064,7 @@ export async function unarchiveTraitAxisAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=unarchived");
 }
 
 // A number field's min/max/step, or null when the builder left it blank.
@@ -1077,7 +1095,7 @@ function readAudienceFields(formData: FormData) {
   };
 }
 
-export async function createProfileQuestionAction(formData: FormData) {
+export async function createProfileQuestionAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   try {
     await requireAdmins(actor);
@@ -1125,13 +1143,14 @@ export async function createProfileQuestionAction(formData: FormData) {
     });
     await createProfileQuestion(actor, input);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=created");
 }
 
-export async function updateProfileQuestionAction(formData: FormData) {
+export async function updateProfileQuestionAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const questionId = String(formData.get("questionId"));
 
@@ -1174,7 +1193,7 @@ export async function updateProfileQuestionAction(formData: FormData) {
     });
     await updateProfileQuestion(actor, questionId, input);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    return formState(err);
   }
 
   revalidatePath("/settings");
@@ -1183,9 +1202,10 @@ export async function updateProfileQuestionAction(formData: FormData) {
   // /community would keep showing (or keep hiding) a breakdown the
   // community just changed its mind about.
   revalidatePath("/community");
+  redirect("/settings?tab=profile-privacy&notice=updated");
 }
 
-export async function seedDefaultProfileQuestionsAction(formData: FormData) {
+export async function seedDefaultProfileQuestionsAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -1207,10 +1227,11 @@ export async function seedDefaultProfileQuestionsAction(formData: FormData) {
 
     await seedDefaultProfileQuestions(actor, choices);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=created");
 }
 
 // Kitchen questions panel (Settings → Profile & Privacy). Which question
@@ -1266,6 +1287,7 @@ export async function archiveProfileQuestionAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=archived");
 }
 
 export async function unarchiveProfileQuestionAction(formData: FormData) {
@@ -1280,10 +1302,12 @@ export async function unarchiveProfileQuestionAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=unarchived");
 }
 
 export async function createSensitiveFieldAccessRuleAction(formData: FormData) {
   const actor = await requireMember();
+  const screen = `/settings/questions/${String(formData.get("questionId") ?? "")}`;
 
   try {
     await requireAdmins(actor);
@@ -1297,27 +1321,29 @@ export async function createSensitiveFieldAccessRuleAction(formData: FormData) {
     });
     await createSensitiveFieldAccessRule(actor, input);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    redirectWithError(err, undefined, screen);
   }
 
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
+  // No redirect: one would reset the question form on the same screen, along with anything not saved yet.
 }
 
 export async function deleteSensitiveFieldAccessRuleAction(formData: FormData) {
   const actor = await requireMember();
+  const screen = `/settings/questions/${String(formData.get("questionId") ?? "")}`;
   const ruleId = String(formData.get("ruleId"));
 
   try {
     await requireAdmins(actor);
     await deleteSensitiveFieldAccessRule(actor, ruleId);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    redirectWithError(err, undefined, screen);
   }
 
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
 }
 
-export async function createFormAction(formData: FormData) {
+export async function createFormAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -1331,16 +1357,17 @@ export async function createFormAction(formData: FormData) {
     });
     await createForm(actor, input);
   } catch (err) {
-    redirectWithError(err, "forms");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=forms&notice=created");
 }
 
 // New in Phase 58 — Form.fields (and title/description) are now
 // editable post-creation through the same field-builder the create
 // form uses, not just archivable. See src/lib/forms.ts's updateForm.
-export async function updateFormAction(formData: FormData) {
+export async function updateFormAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const formId = String(formData.get("formId"));
 
@@ -1355,10 +1382,11 @@ export async function updateFormAction(formData: FormData) {
     });
     await updateForm(actor, formId, input);
   } catch (err) {
-    redirectWithError(err, "forms");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=forms&notice=updated");
 }
 
 export async function archiveFormAction(formData: FormData) {
@@ -1373,6 +1401,7 @@ export async function archiveFormAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=forms&notice=archived");
 }
 
 export async function unarchiveFormAction(formData: FormData) {
@@ -1387,9 +1416,10 @@ export async function unarchiveFormAction(formData: FormData) {
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=forms&notice=unarchived");
 }
 
-export async function createConsentPurposeAction(formData: FormData) {
+export async function createConsentPurposeAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
 
   try {
@@ -1399,16 +1429,17 @@ export async function createConsentPurposeAction(formData: FormData) {
       key: String(formData.get("key") ?? "").trim(),
       label: String(formData.get("label") ?? "").trim(),
       noticeText: String(formData.get("noticeText") ?? "").trim(),
-      requiresExplicit: formData.get("requiresExplicit") === "on",
+      requiresExplicit: checkboxOf(formData, "requiresExplicit") ?? false,
       gatesSensitiveField: gatesSensitiveField || null,
       gatesQuestionId: String(formData.get("gatesQuestionId") ?? "").trim() || null,
     });
     await createConsentPurpose(actor, input);
   } catch (err) {
-    redirectWithError(err, "profile-privacy");
+    return formState(err);
   }
 
   revalidatePath("/settings");
+  redirect("/settings?tab=profile-privacy&notice=created");
 }
 
 export async function deleteConsentPurposeAction(formData: FormData) {

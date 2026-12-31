@@ -9,7 +9,7 @@ import ShiftRowCard from "./ShiftRowCard";
 /** How a shift's block is tinted: yours, full, not open yet, or open to join. */
 export function toneOfShift(row: ShiftViewRow): GridTone {
   if (row.iAmSignedUp) return "mine";
-  if (!row.signupsOpen) return "closed";
+  if (!row.signupsOpen || row.started) return "closed";
   if (row.signups >= row.capacity) return "full";
   return "open";
 }

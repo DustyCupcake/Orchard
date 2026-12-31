@@ -16,9 +16,8 @@ import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import Modal from "@/components/ui/Modal";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag } from "@/components/ui/kit";
-import { createRecipeAction, toggleYumAction } from "../actions";
-import { EmptyState, FlagTags, ingredientText, SectionHeading } from "../parts";
-import RecipeForm from "../RecipeForm";
+import { toggleYumAction } from "../actions";
+import { EmptyState, FlagTags, ingredientText } from "../parts";
 import RecipeApplyForm from "../RecipeApplyForm";
 
 export const dynamic = "force-dynamic";
@@ -97,6 +96,8 @@ export default async function RecipeBoxPage({
   const { real, viewing } = await getViewingContext();
   if (!real || !viewing) redirect(await loginUrl());
   const params = await searchParams;
+  // The recipe form was a ?compose=1 mode of this page.
+  if (params.compose === "1") redirect("/kitchen/recipes/new");
   const community = await getCommunity(viewing);
   const moduleOn = isModuleEnabled(community, "kitchen");
 
@@ -106,11 +107,10 @@ export default async function RecipeBoxPage({
   const back = `/kitchen/recipes${filter === "all" ? "" : `?status=${filter}`}${search ? `${filter === "all" ? "?" : "&"}q=${encodeURIComponent(search)}` : ""}`;
   const flashKey = (Object.keys(FLASH) as (keyof typeof FLASH)[]).find((key) => params[key]);
 
-  const composing = moduleOn && params.compose === "1";
-  const recipes = moduleOn && !composing ? await listRecipes(viewing, { status: filter, search }) : [];
-  const meals = moduleOn && !composing ? await listEditableDraftMeals(viewing) : [];
+  const recipes = moduleOn ? await listRecipes(viewing, { status: filter, search }) : [];
+  const meals = moduleOn ? await listEditableDraftMeals(viewing) : [];
   const accepted = recipes.filter((r) => r.status === "accepted");
-  const suggestions = moduleOn && !composing ? await suggestionsFor(viewing, accepted, meals) : {};
+  const suggestions = moduleOn ? await suggestionsFor(viewing, accepted, meals) : {};
 
   return (
     <Page width="content">
@@ -120,7 +120,7 @@ export default async function RecipeBoxPage({
         description="Recipes the community has shared. Yum them, talk about them, or add one to a draft menu."
         actions={
           moduleOn ? (
-            <Link href="/kitchen/recipes?compose=1" className={BUTTON_PRIMARY}>
+            <Link href="/kitchen/recipes/new" className={BUTTON_PRIMARY}>
               Suggest a recipe
             </Link>
           ) : undefined
@@ -135,25 +135,7 @@ export default async function RecipeBoxPage({
         </Banner>
       )}
 
-      {composing ? (
-        <section className="mt-8 flex flex-col gap-4">
-          <SectionHeading>Suggest a recipe</SectionHeading>
-          <p className="max-w-[640px] text-[length:var(--text-body)] text-[var(--text-muted)]">
-            It goes into the shared box as {viewing.name}. A kitchen holder will review it; everyone can Yum and comment
-            on it either way.
-          </p>
-          <RecipeForm
-            action={createRecipeAction}
-            hidden={{ returnTo: "/kitchen/recipes", compose: "1" }}
-            submitLabel="Add to recipe box"
-            cancel={
-              <Link href="/kitchen/recipes" className={BUTTON_GHOST}>
-                Cancel
-              </Link>
-            }
-          />
-        </section>
-      ) : moduleOn ? (
+      {moduleOn ? (
         <>
           <div className="mt-6 flex flex-wrap items-center gap-2 text-[length:var(--text-body)]">
             <span className="text-[var(--text-muted)]">Showing</span>
@@ -185,7 +167,7 @@ export default async function RecipeBoxPage({
 
           {recipes.length === 0 ? (
             <div className="mt-6">
-              <EmptyState action={<Link href="/kitchen/recipes?compose=1" className={BUTTON_PRIMARY}>Suggest the first one</Link>}>
+              <EmptyState action={<Link href="/kitchen/recipes/new" className={BUTTON_PRIMARY}>Suggest the first one</Link>}>
                 No recipes here yet. Add one and the whole community can find it.
               </EmptyState>
             </div>

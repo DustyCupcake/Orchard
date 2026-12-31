@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { listOpenCycles } from "@/lib/cycles";
 import { findStep, nextHrefAfter } from "@/lib/getting-started";
 import { listOpenTasksForEvent, listTaskFitSuggestions, type TaskFitSuggestion } from "@/lib/onboarding";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
+import Modal from "@/components/ui/Modal";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from "@/components/ui/kit";
 import WalkthroughFrame from "../../WalkthroughFrame";
 import { loadWalkthrough, SAVED_MESSAGES } from "../../context";
@@ -70,16 +72,16 @@ export default async function TaskStepPage({
       )}
 
       {axes.length > 0 && (
-        <details className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)]">
-          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-[length:var(--text-body)] font-medium text-[var(--text)]">
-            Better suggestions: how do you like to work? (optional)
-          </summary>
-          <div className="flex flex-col gap-3 px-4 pb-4">
-            <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-              Only used to order what&rsquo;s suggested to you. Never shown to anyone else, never used to assign you anything.
-            </p>
+        <div>
+          <Modal
+            trigger="Better suggestions: how do you like to work?"
+            triggerClassName={BUTTON_SECONDARY}
+            title="How do you like to work?"
+            description="Optional. Only used to order what’s suggested to you. Never shown to anyone else, never used to assign you anything."
+          >
             {axes.map((axis) => (
               <form key={axis.id} action={saveWorkStyleAction} className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3">
+                <CloseDialogWhenDone />
                 <input type="hidden" name="cycleId" value={cycleId} />
                 <input type="hidden" name="axisId" value={axis.id} />
                 <AxisScaleField axis={axis} name="value" />
@@ -88,8 +90,8 @@ export default async function TaskStepPage({
                 </button>
               </form>
             ))}
-          </div>
-        </details>
+          </Modal>
+        </div>
       )}
 
       <p className="text-[length:var(--text-body)] text-[var(--text)]">

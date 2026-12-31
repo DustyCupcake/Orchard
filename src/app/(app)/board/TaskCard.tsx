@@ -7,10 +7,11 @@ import type { requirement as requirementTable } from "@/db/schema";
 import { describeRequirement, isSelfAssignWorthAskingAbout } from "@/lib/tasks";
 import { attentionReasonText, type AttentionReason } from "@/lib/attention/compute";
 import { attentionLabel, effortSummary } from "@/lib/format";
-import { Tag, ATTENTION_TONE, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
+import { Tag, ATTENTION_TONE, BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/ui/kit";
 import { PeopleInline } from "@/components/ui/Avatar";
 import ActionMenu from "@/components/ui/ActionMenu";
 import { TaskSelectionCheckbox } from "@/components/tasks/BulkClaimSelect";
+import ParkDialog from "@/components/tasks/ParkDialog";
 import ClaimGate from "@/components/tasks/ClaimGate";
 import { BranchChip, CapacityChip, DateChip, EffortChip } from "@/components/tasks/MetaChips";
 import {
@@ -25,10 +26,10 @@ import {
   withdrawRequestAction,
 } from "./actions";
 
-const ATTENTION_BORDER_VAR: Record<string, string> = {
-  soft: "var(--warning)",
-  hard: "var(--danger)",
-  escalated: "var(--danger)",
+const ATTENTION_BORDER: Record<string, string> = {
+  soft: "border-l-[var(--warning)]",
+  hard: "border-l-[var(--danger)]",
+  escalated: "border-l-[var(--danger)]",
 };
 
 type Assignment = {
@@ -209,27 +210,7 @@ export default async function TaskCard({
         </button>
       </form>
     );
-    // Park needs inputs (date + note), so it's a disclosure, not a menu row.
-    secondaryAction = (
-      <details className="w-full">
-        <summary className="inline-flex cursor-pointer items-center text-[length:var(--text-meta)] font-medium text-[var(--text-muted)] hover:text-[var(--text)]">
-          Park until a check-in date…
-        </summary>
-        <form action={parkAction} className="mt-2 flex flex-wrap items-center gap-2">
-          <input type="hidden" name="taskId" value={task.id} />
-          <input type="date" name="nextCheckinAt" required className={`${INPUT} min-w-0`} />
-          <input
-            type="text"
-            name="waitingNote"
-            placeholder="waiting on…"
-            className={`${INPUT} min-w-0 flex-1 basis-32`}
-          />
-          <button type="submit" className={BUTTON_SECONDARY}>
-            Park
-          </button>
-        </form>
-      </details>
-    );
+    secondaryAction = <ParkDialog taskId={task.id} action={parkAction} triggerClassName={BUTTON_SECONDARY} />;
     menuItems.push(releaseForm);
     if (escalateForm) menuItems.push(escalateForm);
   } else if (task.status === "waiting" && holds) {
@@ -270,21 +251,13 @@ export default async function TaskCard({
   // State-independent, so it lands after the per-state items: proposing
   // someone is about filling the slot, not about the viewer's own hold.
   if (canAskSomeone) {
-    // ?nominate=1 makes the task page render its "Nominate someone"
-    // disclosure open, and #nominate scrolls to the form inside it. The
-    // query does the opening because a fragment alone only opens a closed
-    // <details> on a full page load, not on a client-side navigation.
-    menuItems.push(<Link href={`/tasks/${task.id}?nominate=1#nominate`}>Ask someone about a slot…</Link>);
+    // ?nominate=1 opens the task page's "Nominate someone" dialog.
+    menuItems.push(<Link href={`/tasks/${task.id}?nominate=1`}>Ask someone about a slot…</Link>);
   }
 
   return (
     <div
-      className="mb-3 rounded-[var(--radius-md)] border p-3"
-      style={{
-        borderColor: "var(--border)",
-        borderLeft: `3px solid ${attention ? ATTENTION_BORDER_VAR[task.attentionLevel] : "var(--border)"}`,
-        background: task.critical ? "var(--danger-soft)" : "var(--surface)",
-      }}
+      className={`mb-3 rounded-[var(--radius-md)] border border-l-[3px] border-[var(--border)] p-3 ${attention ? ATTENTION_BORDER[task.attentionLevel] : ""} ${task.critical ? "bg-[var(--danger-soft)]" : "bg-[var(--surface)]"}`}
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <TaskSelectionCheckbox taskId={task.id} title={task.title} />

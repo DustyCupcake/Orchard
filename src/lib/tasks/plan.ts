@@ -6,7 +6,7 @@ import { AppError, ForbiddenError } from "../errors";
 import { curationChecker } from "../curation";
 import { findGrantCarryingTaskIds } from "../permissions";
 import { findClosestNameMatch } from "../task-packs/match-name";
-import { countTasksMadeViaToken, DAILY_TASK_CAP, runCountedWrite, type CallMark } from "./agent-authoring";
+import { countTasksMadeByAgentsOf, DAILY_TASK_CAP, runCountedWrite, type CallMark } from "./agent-authoring";
 import { createTask, type CreateTaskInput } from "./crud";
 import { addTaskDependency } from "./dependencies";
 import { createTaskMilestone, type CreateTaskMilestoneInput } from "./milestones";
@@ -387,11 +387,11 @@ function problems(issues: PlanIssue[]): string {
 export async function planTaskGraph(actor: Member, draft: PlanDraft, options: PlanOptions): Promise<PlanOutcome> {
   if (options.dryRun) {
     const { check, issues, warnings } = await analyse(actor, draft);
-    const made = await countTasksMadeViaToken(db, options.viaTokenId);
+    const made = await countTasksMadeByAgentsOf(db, actor.id);
     if (made + draft.tasks.length > DAILY_TASK_CAP) {
       issues.push({
         at: "tasks",
-        message: `This connection has made ${made} tasks in the last 24 hours and the limit is ${DAILY_TASK_CAP}, so these ${draft.tasks.length} could not be created now.`,
+        message: `This member's connections have made ${made} tasks in the last 24 hours and the limit is ${DAILY_TASK_CAP} across all of them, so these ${draft.tasks.length} could not be created now.`,
         kind: "invalid",
       });
     }
@@ -410,7 +410,7 @@ export async function planTaskGraph(actor: Member, draft: PlanDraft, options: Pl
   if (draft.tasks.length > MAX_TASKS_PER_PLAN) throw new AppError(problems(validateTaskGraph(draft, new Map()).issues));
 
   // Everything that needs the global connection is settled here, before the
-  // per-token lock: the lock holds one pooled connection for the length of the
+  // per-member lock: the lock holds one pooled connection for the length of the
   // commit and its work may ask only that one (agent-authoring.ts, D12).
   const { check, issues, warnings } = await analyse(actor, draft);
   if (issues.length > 0) {
@@ -419,7 +419,7 @@ export async function planTaskGraph(actor: Member, draft: PlanDraft, options: Pl
   }
 
   const mark: CallMark = { viaTokenId: options.viaTokenId, callId: options.callId, tool: PLAN_TOOL, idempotencyKey: options.idempotencyKey };
-  const { replayed, result } = await runCountedWrite<Omit<PlanOutcome, "replayed">>(mark, draft.tasks.length, async (tx) => {
+  const { replayed, result } = await runCountedWrite<Omit<PlanOutcome, "replayed">>(actor.id, mark, draft.tasks.length, async (tx) => {
     const write = { skipCurationGate: true, viaTokenId: options.viaTokenId, executor: tx } as const;
     const byRef = new Map(draft.tasks.map((t) => [t.ref, t]));
     const existingIds = new Set(externalTaskIds(draft));

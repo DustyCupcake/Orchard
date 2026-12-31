@@ -8,6 +8,7 @@ import FlashBanner from "@/components/ui/FlashBanner";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag } from "@/components/ui/kit";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
 import { formatAmount } from "../../format";
 import { deleteLineAction, moveLineAction, setLineDoneAction } from "../../section-actions";
 import { loadSection } from "./section-context";
@@ -157,25 +158,24 @@ export default async function BudgetSectionPage({
             No lines yet.
           </EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)]">
-            <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body)]">
+          <DataTable label="Lines in this section" boxed minWidth="min-w-[640px]">
               <thead>
                 <tr className="bg-[var(--surface-sunken)] text-[length:var(--text-micro)] uppercase tracking-wide text-[var(--text-muted)]">
-                  <th scope="col" className="px-3 py-2 font-semibold">
+                  <Th>
                     Line
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right font-semibold">
+                  </Th>
+                  <Th numeric>
                     Estimate
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right font-semibold">
+                  </Th>
+                  <Th numeric>
                     Spent
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right font-semibold">
+                  </Th>
+                  <Th numeric>
                     Counts as
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-semibold">
+                  </Th>
+                  <Th>
                     Status
-                  </th>
+                  </Th>
                 </tr>
               </thead>
               <tbody>
@@ -195,31 +195,30 @@ export default async function BudgetSectionPage({
                 ))}
                 {(view.figures.contingency > 0 || contingencyPercent > 0) && (
                   <tr>
-                    <td className="border-t border-[var(--border)] px-3 py-2">
+                    <Td>
                       Contingency {contingencyPercent}%<span className={`block ${META}`}>on lines not done yet</span>
-                    </td>
-                    <td className="border-t border-[var(--border)]" />
-                    <td className="border-t border-[var(--border)]" />
-                    <td className="border-t border-[var(--border)] px-3 py-2 text-right tabular-nums">{formatAmount(view.figures.contingency)}</td>
-                    <td className="border-t border-[var(--border)] px-3 py-2">
+                    </Td>
+                    <Td />
+                    <Td />
+                    <Td numeric>{formatAmount(view.figures.contingency)}</Td>
+                    <Td>
                       {canManage && (
                         <Link href={`${pageHref}/edit`} className={`${BUTTON_GHOST} px-2`}>
                           Change %
                         </Link>
                       )}
-                    </td>
+                    </Td>
                   </tr>
                 )}
                 <tr className="bg-[var(--surface-sunken)] font-semibold">
-                  <td className="border-t border-[var(--border)] px-3 py-2">Section</td>
-                  <td className="border-t border-[var(--border)]" />
-                  <td className="border-t border-[var(--border)] px-3 py-2 text-right tabular-nums">{formatAmount(view.figures.spent)}</td>
-                  <td className="border-t border-[var(--border)] px-3 py-2 text-right tabular-nums">{formatAmount(view.figures.planned)}</td>
-                  <td className="border-t border-[var(--border)]" />
+                  <Td>Section</Td>
+                  <Td />
+                  <Td numeric>{formatAmount(view.figures.spent)}</Td>
+                  <Td numeric>{formatAmount(view.figures.planned)}</Td>
+                  <Td />
                 </tr>
               </tbody>
-            </table>
-          </div>
+            </DataTable>
         )}
         <p className={`mt-3 ${META}`}>
           A line counts at its estimate, or at what has been spent if that&rsquo;s more. Once it&rsquo;s done, it counts at what was
@@ -276,13 +275,12 @@ function LineRow({
   const done = line.doneAt !== null;
   const income = line.direction === "income";
   const rule = describeEstimate(line, people, formatAmount);
-  const td = "border-t border-[var(--border)] px-3 py-2 align-top";
   const difference = actual - estimate;
   const removable = entryCount === 0 && pendingCount === 0;
 
   return (
     <tr>
-      <th scope="row" className={`${td} font-normal`}>
+      <th scope="row" className="border-b border-[var(--border)] px-2 py-2 text-left align-top font-normal">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <span className="font-medium">{line.label}</span> {income && <Tag tone="accent">Income</Tag>}
@@ -335,13 +333,13 @@ function LineRow({
           )}
         </div>
       </th>
-      <td className={`${td} text-right tabular-nums`}>
+      <Td numeric>
         {line.gifted ? "–" : formatAmount(estimate)}
         {rule && !line.gifted && <span className={`block ${META}`}>{rule}</span>}
-      </td>
-      <td className={`${td} text-right tabular-nums`}>{actual !== 0 ? formatAmount(actual) : "–"}</td>
-      <td className={`${td} text-right tabular-nums`}>{formatAmount(countsAs)}</td>
-      <td className={`${td} whitespace-nowrap`}>
+      </Td>
+      <Td numeric>{actual !== 0 ? formatAmount(actual) : "–"}</Td>
+      <Td numeric>{formatAmount(countsAs)}</Td>
+      <Td className="whitespace-nowrap">
         {done ? <Tag tone="success">Done</Tag> : <Tag>{line.gifted ? "Gifted" : "Estimate"}</Tag>}
         {!income && !line.gifted && actual > 0 && difference !== 0 && (
           <span className={`block ${META} ${difference > 0 ? "text-[var(--warning)]" : ""}`}>
@@ -358,7 +356,7 @@ function LineRow({
             </button>
           </form>
         )}
-      </td>
+      </Td>
     </tr>
   );
 }

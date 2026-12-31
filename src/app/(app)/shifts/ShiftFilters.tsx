@@ -2,7 +2,7 @@
 
 import FilterBar, { type FilterField } from "@/components/ui/FilterBar";
 import { formatExactDate } from "@/lib/dates";
-import { DEFAULT_FILTERS, NO_FILTERS, type ShiftViewFilters } from "@/lib/shifts/views";
+import { DEFAULT_FILTERS, type ShiftViewFilters } from "@/lib/shifts/views";
 
 /**
  * The shift views' filters, on the shared filter bar: "only with free slots"
@@ -27,7 +27,6 @@ export default function ShiftFilters({
   /** Off on the rota, which always shows full shifts. */
   availability?: boolean;
 }) {
-  const unfiltered = availability ? DEFAULT_FILTERS : NO_FILTERS;
   const fields: FilterField[] = [];
   if (availability) {
     fields.push({
@@ -88,8 +87,8 @@ export default function ShiftFilters({
   return (
     <FilterBar
       fields={fields}
-      onClear={() => setFilter({ ...unfiltered })}
-      clearable={JSON.stringify(filters) !== JSON.stringify(unfiltered)}
+      onClear={() => setFilter({ ...DEFAULT_FILTERS })}
+      clearable={JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS)}
     />
   );
 }

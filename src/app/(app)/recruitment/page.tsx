@@ -32,6 +32,7 @@ import { resolveAppUrlFromHeaders } from "@/lib/app-url";
 import { Banner, BUTTON_SECONDARY, CARD, INPUT, Tag } from "@/components/ui/kit";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
 import { getViewerClock } from "@/lib/view-clock";
 
 export const dynamic = "force-dynamic";
@@ -72,9 +73,6 @@ function timeSince(date: Date): string {
   if (days < 1) return "today";
   return days === 1 ? "1 day" : `${days} days`;
 }
-
-const TH = "border-b border-[var(--border)] px-2 py-2 text-left text-[length:var(--text-micro)] font-semibold uppercase tracking-wide text-[var(--text-muted)]";
-const TD = "border-b border-[var(--border)] px-2 py-2 text-[var(--text)]";
 
 // How many per-event door rows to resolve on this page. The hub is a
 // summary, not an index of every event the community has ever run — an
@@ -630,25 +628,24 @@ export default async function RecruitmentHubPage({
               <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">Nobody in flight right now.</p>
             )}
             {pipeline && pipeline.candidates.length > 0 && (
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full border-collapse text-[length:var(--text-body)]">
+              <div className="mt-3"><DataTable label="People in the pipeline">
                   <thead>
                     <tr>
-                      <th className={TH}>Who</th>
-                      <th className={TH}>Stage</th>
-                      <th className={TH}>Time in stage</th>
+                      <Th>Who</Th>
+                      <Th>Stage</Th>
+                      <Th>Time in stage</Th>
                     </tr>
                   </thead>
                   <tbody>
                     {pipeline.candidates.map((c) => (
                       <tr key={c.id} className="hover:bg-[var(--surface-sunken)]">
-                        <td className={TD}>
+                        <Td>
                           {c.name}
                           <span className="block text-[length:var(--text-micro)] text-[var(--text-muted)]">
                             {c.laneName ?? "—"} · arrived {clock.date(c.submittedAt)}
                           </span>
-                        </td>
-                        <td className={TD}>
+                        </Td>
+                        <Td>
                           <span className="flex flex-wrap items-center gap-2">
                             {STAGE_LABEL[c.stage] ?? c.stage}
                             {c.needsAction && <Tag tone="warning">{c.actionLabel ?? "needs action"}</Tag>}
@@ -658,13 +655,12 @@ export default async function RecruitmentHubPage({
                               </Link>
                             )}
                           </span>
-                        </td>
-                        <td className={TD}>{timeSince(c.stageSince)}</td>
+                        </Td>
+                        <Td>{timeSince(c.stageSince)}</Td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+                </DataTable></div>
             )}
             <p className="mt-3 text-[length:var(--text-body)] text-[var(--text-muted)]">
               Evaluate recommendations, manage the wider-discussion window, or view an
@@ -798,7 +794,7 @@ export default async function RecruitmentHubPage({
                 {(["firstArrivalId", "secondArrivalId"] as const).map((name) => (
                   <label key={name} className="flex flex-col gap-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
                     {name === "firstArrivalId" ? "One person" : "The other"}
-                    <select name={name} required defaultValue="" className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[length:var(--text-body)] text-[var(--text)]">
+                    <SelectField name={name} required className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[length:var(--text-body)] text-[var(--text)]">
                       <option value="" disabled>
                         — choose —
                       </option>
@@ -809,7 +805,7 @@ export default async function RecruitmentHubPage({
                             {c.name}
                           </option>
                         ))}
-                    </select>
+                    </SelectField>
                   </label>
                 ))}
                 <button type="submit" className={BUTTON_SECONDARY}>

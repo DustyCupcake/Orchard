@@ -11,7 +11,6 @@ import { declareParticipation, declareParticipationInput } from "@/lib/participa
 import {
   addPhase,
   closeCycle,
-  createCycle,
   updateCycleSettings,
   updateCycleSettingsInput,
   updatePhaseBoundary,
@@ -29,16 +28,21 @@ import { AppError, ConfirmationRequiredError } from "@/lib/errors";
 // /participation, which could bounce through the redirect shim to a
 // *different* default scope than the one the member was just looking
 // at. The participation form stays here; the event-management forms
-// now live on /[cycleScope]/settings and /manage-events, so the
-// destination is passed in rather than assumed.
-type ActionPage = "participation" | "settings" | "manage-events";
+// live on /[cycleScope]/settings, so the destination is passed in rather
+// than assumed. Creating an event is /manage-events/new's own action.
+type ActionPage = "participation" | "settings";
 
-function actionBasePath(cycleScope: string, page: ActionPage): string {
-  return page === "manage-events" ? "/manage-events" : `/${cycleScope}/${page}`;
+export type ScreenFormState = { error?: string };
+
+// The lane and phase screens show their own errors, so what was typed stays put.
+function formState(err: unknown): ScreenFormState {
+  if (err instanceof ZodError) return { error: err.issues[0]?.message ?? "Invalid input" };
+  if (err instanceof AppError) return { error: err.message };
+  throw err;
 }
 
 function redirectWithError(cycleScope: string, err: unknown, page: ActionPage = "participation"): never {
-  const base = actionBasePath(cycleScope, page);
+  const base = `/${cycleScope}/${page}`;
   if (err instanceof ZodError) {
     redirect(`${base}?error=${encodeURIComponent(err.issues[0]?.message ?? "Invalid input")}`);
   }
@@ -83,46 +87,6 @@ export async function declareParticipationAction(formData: FormData) {
 
   revalidatePath(`/${cycleScope}/participation`);
   redirect(`/${cycleScope}/participation?declared=1`);
-}
-
-// No form anywhere in this app ever called createCycle before Phase 44
-// — see this file's own long-standing comment history. Cycle-
-// initiation-eligibility-gated, enforced inside createCycle itself,
-// which also now (Phase 65) throws ConfirmationRequiredError when a
-// cycle is already open and `confirmed` wasn't passed — the manage
-// events page pre-computes this and shows a real confirm banner,
-// matching the same UX pattern src/app/(app)/tasks/[id]/page.tsx's
-// self-assign confirmation already establishes; the thrown error here
-// is only a defense-in-depth backstop if the two ever drift. The form
-// lives on /manage-events now, so both success and errors land there.
-export async function createCycleAction(formData: FormData) {
-  const actor = await requireMember();
-  const cycleScope = String(formData.get("cycleScope") ?? "active");
-  const source = String(formData.get("source") ?? "blank");
-  const name = String(formData.get("name") ?? "").trim();
-  const cycleTypeId = String(formData.get("cycleTypeId") ?? "").trim() || null;
-  const confirmed = formData.get("confirmed") === "on";
-
-  try {
-    if (source === "clone_previous") {
-      const startDate = String(formData.get("startDate") ?? "").trim() || null;
-      const endDate = String(formData.get("endDate") ?? "").trim() || null;
-      await createCycle(actor, { source: "clone_previous", name, cycleTypeId, startDate, endDate, confirmed });
-    } else {
-      const startDate = String(formData.get("startDate") ?? "").trim() || null;
-      const endDate = String(formData.get("endDate") ?? "").trim() || null;
-      await createCycle(actor, { source: "blank", name, cycleTypeId, startDate, endDate, confirmed });
-    }
-  } catch (err) {
-    if (err instanceof ConfirmationRequiredError) {
-      redirect(`/manage-events?error=${encodeURIComponent(err.message)}`);
-    }
-    redirectWithError(cycleScope, err, "manage-events");
-  }
-
-  revalidatePath(`/${cycleScope}/participation`);
-  revalidatePath("/manage-events");
-  redirect("/manage-events?cycleCreated=1");
 }
 
 // Cycle-initiation-eligibility-gated, enforced inside updateCycleSettings.
@@ -172,7 +136,7 @@ export async function updateCycleSettingsAction(formData: FormData) {
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?settingsUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=event_settings_saved`);
 }
 
 // docs/plans/admission-flow.md §2a — which lanes an event opens. Its own action, its
@@ -182,7 +146,7 @@ export async function updateCycleSettingsAction(formData: FormData) {
 // capacity you just set. "The same as the community" removes the event's own
 // set rather than copying the community's into it, so the event keeps
 // following the community if it changes its lanes later.
-export async function updateEventLanesAction(formData: FormData) {
+export async function updateEventLanesAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const cycleId = String(formData.get("cycleId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -192,13 +156,13 @@ export async function updateEventLanesAction(formData: FormData) {
     const laneIds = formData.getAll("laneId").map(String).filter(Boolean);
     await setEventLanes(actor, cycleId, own ? laneIds : null);
   } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
+    return formState(err);
   }
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
   revalidatePath("/invites");
-  redirect(`/${cycleScope}/settings?laneRulesUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=event_lanes_saved`);
 }
 
 // docs/plans/admission-flow.md §6 — somebody was approved but the event had no room,
@@ -217,7 +181,7 @@ export async function admitWaitlistedAction(formData: FormData) {
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?waitlistAdmitted=1`);
+  redirect(`/${cycleScope}/settings?notice=waitlist_admitted`);
 }
 
 // Cycle-initiation-eligibility-gated, enforced inside
@@ -256,10 +220,10 @@ function boundaryFromForm(formData: FormData, prefix: "start" | "end"): DateBoun
   return { type: "absolute", date: date || null };
 }
 
-// Cycle-initiation-eligibility-gated, enforced inside updatePhaseBoundary
+// Cycle-initiation-eligibility-gated, enforced inside both calls
 // — same authority as Cycle settings above. See docs/plans/development-plan.md's
 // Phase 39.
-export async function updatePhaseBoundaryAction(formData: FormData) {
+export async function updatePhaseAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const phaseId = String(formData.get("phaseId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -269,19 +233,21 @@ export async function updatePhaseBoundaryAction(formData: FormData) {
       start: boundaryFromForm(formData, "start"),
       end: boundaryFromForm(formData, "end"),
     });
+    // See src/lib/nav.ts's HIGHLIGHTABLE_MODULES for what the select offers.
+    await updatePhaseHighlight(actor, phaseId, String(formData.get("highlightModuleKey") ?? "").trim() || null);
   } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
+    return formState(err);
   }
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?phaseUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=phase_saved`);
 }
 
 // Cycle-initiation-eligibility-gated, enforced inside addPhase — same
 // authority as the other event-settings forms. `order` isn't read from
 // formData at all — addPhase always appends.
-export async function addPhaseAction(formData: FormData) {
+export async function addPhaseAction(_prev: ScreenFormState, formData: FormData): Promise<ScreenFormState> {
   const actor = await requireMember();
   const cycleId = String(formData.get("cycleId"));
   const cycleScope = String(formData.get("cycleScope") ?? "active");
@@ -295,37 +261,17 @@ export async function addPhaseAction(formData: FormData) {
       end: boundaryFromForm(formData, "end"),
     });
   } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
+    return formState(err);
   }
 
   revalidatePath(`/${cycleScope}/settings`);
   revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?phaseAdded=1`);
-}
-
-// Cycle-initiation-eligibility-gated, enforced inside updatePhaseHighlight
-// — same authority as the other event-settings forms. See src/lib/nav.ts's
-// HIGHLIGHTABLE_MODULES for the option set this form's select renders.
-export async function updatePhaseHighlightAction(formData: FormData) {
-  const actor = await requireMember();
-  const phaseId = String(formData.get("phaseId"));
-  const cycleScope = String(formData.get("cycleScope") ?? "active");
-  const highlightModuleKey = String(formData.get("highlightModuleKey") ?? "").trim() || null;
-
-  try {
-    await updatePhaseHighlight(actor, phaseId, highlightModuleKey);
-  } catch (err) {
-    redirectWithError(cycleScope, err, "settings");
-  }
-
-  revalidatePath(`/${cycleScope}/settings`);
-  revalidatePath(`/${cycleScope}/participation`);
-  redirect(`/${cycleScope}/settings?highlightUpdated=1`);
+  redirect(`/${cycleScope}/settings?notice=phase_added`);
 }
 
 // Admin-gated inside closeCycle itself (src/lib/cycles/lifecycle.ts —
 // docs/plans/development-plan.md's Phase 65). The page pre-computes whether
-// the Budget-owner warning applies and requires a real checkbox before
+// the Budget-owner warning applies and its confirmation dialog states it before
 // this ever submits with overrideBudgetWarning=on, matching the
 // self-assign confirmation UX pattern elsewhere in this codebase — the
 // ConfirmationRequiredError catch below is only a defense-in-depth
@@ -348,5 +294,5 @@ export async function closeCycleAction(formData: FormData) {
   // A closed event has no settings page, so land on the events list.
   revalidatePath(`/${cycleScope}/participation`);
   revalidatePath("/manage-events");
-  redirect("/manage-events?cycleClosed=1");
+  redirect("/manage-events?notice=event_closed");
 }

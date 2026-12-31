@@ -24,9 +24,11 @@ import {
   type CoordinationScopeTask,
 } from "@/lib/tasks/coordination-dashboard";
 import { SUGGESTION_REASON_LABEL, joinReasons, type SuggestedPerson } from "@/lib/tasks/suggestions";
-import { Tag, type Tone, ATTENTION_TONE, Banner } from "@/components/ui/kit";
+import { Tag, type Tone, ATTENTION_TONE, Banner, STATUS_TONE } from "@/components/ui/kit";
 import PageHeader from "@/components/ui/PageHeader";
 import Page from "@/components/ui/Page";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
+import { ENGAGEMENT_TONE, ENGAGEMENT_LABEL } from "@/lib/status-tones";
 
 export const dynamic = "force-dynamic";
 
@@ -48,22 +50,12 @@ const FLAG_LABEL: Record<string, string> = {
   over: "over",
 };
 
-const PATTERN_TONE: Record<string, Tone> = {
-  noted: "neutral",
-  soft_flag: "warning",
-  pattern: "danger",
-};
-const PATTERN_LABEL: Record<string, string> = {
-  noted: "noted",
-  soft_flag: "soft flag",
-  pattern: "pattern — worth a conversation",
-};
 
-const STATUS_TONE: Record<string, Tone> = {
-  unclaimed: "warning",
-  claimed: "accent",
-  waiting: "neutral",
-  done: "success",
+const TASK_TONE: Record<string, Tone> = {
+  unclaimed: STATUS_TONE.waiting,
+  claimed: STATUS_TONE.active,
+  waiting: STATUS_TONE.closed,
+  done: STATUS_TONE.settled,
 };
 
 // The real Coordination page (docs/plans/archive/cycle-scope-remediation-plan.md
@@ -324,7 +316,7 @@ export default async function CycleScopeCoordinationPage({
                   <span className="text-[var(--text-muted)]">
                     {p.openCount} open non-response{p.openCount === 1 ? "" : "s"}
                   </span>
-                  <Tag tone={PATTERN_TONE[p.level] ?? "neutral"}>{PATTERN_LABEL[p.level] ?? p.level}</Tag>
+                  <Tag tone={ENGAGEMENT_TONE[p.level] ?? "neutral"}>{ENGAGEMENT_LABEL[p.level] ?? p.level}</Tag>
                 </span>
               </li>
             ))}
@@ -352,22 +344,22 @@ export default async function CycleScopeCoordinationPage({
             <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
               &ldquo;{questionLabel}&rdquo; for the current phase (&ldquo;{phaseName}&rdquo;).
             </p>
-            <table className="mt-3 w-full border-collapse text-[length:var(--text-body)]">
+            <div className="mt-3"><DataTable label="Availability by member">
               <thead>
                 <tr>
-                  <th className="border-b border-[var(--border)] px-2 py-2 text-left text-[length:var(--text-micro)] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  <Th className="text-[var(--text-muted)]">
                     Member
-                  </th>
-                  <th className="border-b border-[var(--border)] px-2 py-2 text-left text-[length:var(--text-micro)] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  </Th>
+                  <Th className="text-[var(--text-muted)]">
                     Availability
-                  </th>
+                  </Th>
                 </tr>
               </thead>
               <tbody>
                 {entries.map((e) => (
                   <tr key={e.memberId} className="hover:bg-[var(--surface-sunken)]">
-                    <td className="border-b border-[var(--border)] px-2 py-2 text-[var(--text)]">{e.memberName}</td>
-                    <td className="border-b border-[var(--border)] px-2 py-2">
+                    <Td>{e.memberName}</Td>
+                    <Td>
                       {!e.hasAnswer && <span className="text-[var(--danger)]">no answer</span>}
                       {e.hasAnswer && e.deferred && <span className="text-[var(--warning)]">doesn&rsquo;t know yet</span>}
                       {e.hasAnswer && e.declined && <span className="text-[var(--text-muted)]">declined to say</span>}
@@ -380,11 +372,11 @@ export default async function CycleScopeCoordinationPage({
                       {e.hasAnswer && !e.deferred && !e.declined && e.capacityVisibility === "flag_only" && (
                         <span className="text-[var(--text)]">{e.flag ? FLAG_LABEL[e.flag] : "declared, not comparable"}</span>
                       )}
-                    </td>
+                    </Td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable></div>
           </>
         )}
       </section>
@@ -474,7 +466,7 @@ async function TaskRows({ tasks, showActivity = false }: { tasks: CoordinationSc
             {t.title}
           </Link>
           <span className="flex shrink-0 flex-wrap items-center gap-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-            <Tag tone={STATUS_TONE[t.status] ?? "neutral"}>{t.status}</Tag>
+            <Tag tone={TASK_TONE[t.status] ?? "neutral"}>{t.status}</Tag>
             {t.attentionLevel !== "ok" && (
               <Tag tone={ATTENTION_TONE[t.attentionLevel] ?? "neutral"}>{attentionLabel(t.attentionLevel, t.status)}</Tag>
             )}

@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import Tabs from "@/components/ui/Tabs";
-import { Banner, BUTTON_SECONDARY } from "@/components/ui/kit";
+import FlashBanner from "@/components/ui/FlashBanner";
+import { BUTTON_SECONDARY } from "@/components/ui/kit";
 import { listCycles } from "@/lib/cycles";
 import { addDaysToDay } from "@/lib/shifts/views";
 import { effectiveTimeZone, formatInstant, instantFromZoned } from "@/lib/dates";
@@ -14,6 +15,7 @@ import { getCommunity, listBranches } from "@/lib/settings";
 import {
   effectiveCapacity,
   listRosterSeries,
+  listShiftOrganisers,
   listShiftSeries,
   listShiftStarts,
   listShiftsStartingBetween,
@@ -36,16 +38,16 @@ export const dynamic = "force-dynamic";
 // Who is on, and where the gaps are, over one or a few days
 // (docs/plans/shift-cards-and-avatars-plan.md §2). A page of its own rather than
 // a third view on /shifts, because it answers a different question: /shifts is
-// for finding a shift to join, so it hides full ones and forgets those that
-// have started, and this keeps both.
+// for finding a shift to join and drops those that are over, and this lays the
+// days out side by side, past ones included.
 export default async function RotaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ scope?: string; day?: string; signedUp?: string; withdrawn?: string; error?: string }>;
+  searchParams: Promise<{ scope?: string; day?: string; notice?: string; error?: string }>;
 }) {
   const { real, viewing } = await getViewingContext();
   if (!real || !viewing) redirect(await loginUrl());
-  const { scope: requestedScope, day: requestedDay, signedUp, withdrawn, error } = await searchParams;
+  const { scope: requestedScope, day: requestedDay, notice, error } = await searchParams;
 
   const communityRow = await getCommunity(viewing);
   if (!isModuleEnabled(communityRow, "shifts")) redirect("/shifts");
@@ -99,7 +101,10 @@ export default async function RotaPage({
           instantFromZoned(`${addDaysToDay(pageDays[pageDays.length - 1], 1)}T06:00`, zone),
         )
       : [];
-  const peopleByOccurrence = await listSignupPeopleForOccurrences(viewing, occurrences.map((o) => o.id));
+  const [peopleByOccurrence, organisers] = await Promise.all([
+    listSignupPeopleForOccurrences(viewing, occurrences.map((o) => o.id)),
+    listShiftOrganisers(roster.map((s) => s.sourceTaskId)),
+  ]);
 
   const seriesById = new Map(roster.map((s) => [s.id, s] as const));
   const branchNameById = new Map(branches.map((b) => [b.id, b.name] as const));
@@ -111,6 +116,7 @@ export default async function RotaPage({
     const capacity = effectiveCapacity(o, series);
     const iAmSignedUp = people.some((p) => p.id === viewing.id);
     const started = o.startsAt <= now;
+    const organiser = series.sourceTaskId ? organisers.get(series.sourceTaskId) : undefined;
     const row: RotaRow = {
       id: o.id,
       seriesId: series.id,
@@ -132,6 +138,10 @@ export default async function RotaPage({
       iAmSignedUp,
       signupsOpen,
       started,
+      ended: o.endsAt <= now,
+      organiser: organiser
+        ? { taskId: organiser.taskId, title: organiser.title, holders: organiser.holders.map((h) => h.name).join(", ") }
+        : null,
       color: colors.get(series.id)!,
       actions: started ? null : (
         <ShiftActions
@@ -166,16 +176,7 @@ export default async function RotaPage({
         />
       }
     >
-      {error && (
-        <div className="mb-4">
-          <Banner tone="danger">{error}</Banner>
-        </div>
-      )}
-      {(signedUp || withdrawn) && (
-        <div className="mb-4">
-          <Banner tone="success">{signedUp ? <>You&rsquo;re signed up.</> : "Withdrawn."}</Banner>
-        </div>
-      )}
+      <FlashBanner error={error} notice={notice} />
       {!signupsOpen && dayKeys.length > 0 && (
         <p className="mb-4 text-[length:var(--text-body)] text-[var(--text-muted)]">Sign-ups for this event aren&rsquo;t open yet.</p>
       )}

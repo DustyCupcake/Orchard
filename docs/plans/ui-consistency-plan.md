@@ -1,6 +1,6 @@
 # UI consistency: page frame, action screens, budget and events
 
-**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame` (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
+**Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30**, **F and G built 2026-12-30** apart from shift dates (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 
 **What the product owner asked for (2026-12-18):** profile page is a different width from most pages; the budget
@@ -277,3 +277,93 @@ section page at 375px with no horizontal overflow (the section table scrolls in 
 **Left open:** ProposalCard's Edit is still a `<details>` (title, description, branch, line items: wants its own
 `/projects/[id]/edit` screen) and the holder's approve/decline are inline forms — slice F. The shared-mode
 "Record another payment" Modal has four fields, one over §4's guide. Ledger filters (Holder.dc.html) are not built.
+
+## E as built (2026-12-30)
+
+| Route | Width | Was |
+|---|---|---|
+| `/manage-events` | content | Now only the list; header has **New event** and Event types |
+| `/manage-events/new` | wide | The form at the bottom of `/manage-events`, plus the separate "Preview a clone" form |
+| `/manage-events/types` | content | The Event types section of `/manage-events` |
+| `/[cycleScope]/settings` | content | The same fields, grouped: Dates and time zone / Joining / Capacity |
+| `/calendar/new`, `/calendar/[id]/edit` | form | `?compose=1` and the per-row Edit `<details>`; one `CalendarEntryForm` |
+
+- **Preview needs a start date.** `cloneMostRecentCycle` only resolves phases when it is given one, so a preview from
+  an end date alone would show dates the new event doesn't get.
+- **Packs stay a separate route** (decision 2). A type with a default pack offers it under "Start from"; the link
+  carries the name, type and dates, but the import only uses the dates for its own preview.
+- **`Dates and time zone`, not "Dates & place":** an event has no place field.
+- **Refusals are form state, not `?error=`**, on the event and calendar entry forms, so the input survives.
+
+**Left open:** lanes, phases, export and close on event settings still each have their own primary button, and phases
+still edit in `<details>` (F). Event types still use the settings screen's disclosure cards (F, §1.5 item 9). Inviting
+people to a calendar entry is still a `<details>` with three forms (F).
+
+## G, first part, as built (2026-12-30)
+
+`/applications` and `/task-packs/import/[packId]` are restyled. The pack import's preview is live too, through
+`DatePreview`, the pane taken out of `NewEventForm`.
+
+**Left in G:** `window.confirm` (PlotEditor ×2, DishRecipePanel), the bare `<select>`/checkbox pass, one table
+component, the global tone map, and the grep-based checks, which can't pass until F is done.
+
+## F, first part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| Inline "File a report" on `/conflict-reports` | `/conflict-reports/new` |
+| Inline resolve, pause and recuse inputs on each report | One dialog each; escalating and recusing yourself confirm |
+| Inline "Create an invite link" on `/invites` | `/invites/new`, not the Modal of §1.5 item 7: it has up to six fields |
+| "Close this event" form with an override checkbox | `ConfirmDialog` that states the unsettled budget |
+
+- **A dialog has to be closed after its form's action.** Put `CloseDialogWhenDone` in the form; `ConfirmDialog` has it.
+  Older dialogs that post back to their own page in permissions don't use it yet.
+
+## F, second part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| `/schedule?compose=1`, and Edit in a `<details>` | `/schedule/new`, `/schedule/[id]/edit`; one `ProposalForm` |
+| `/shifts?compose=1` | `/shifts/new`, with `?fromTask=` |
+| `/kitchen/recipes?compose=1` | `/kitchen/recipes/new` |
+| `/kitchen?compose=request`, `=preference` | Two dialogs on the Suggestions tab: two fields each |
+
+`/schedule` and `/shifts` use `FlashBanner`. The kitchen still has its own flags, and shift dates are still edited and
+added in `<details>` in `MySeriesSection`.
+
+## F, third part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| Edit in a `<details>` on a budget proposal | `budget/projects/[id]/edit`, for events and the community fund; one `ProposalForm` |
+| Approve and decline fields on every proposal card | Two dialogs; withdraw and close ask first |
+| Change, reject, flag and correct in `<details>` on a budget entry | Dialogs |
+| Lanes, and both phase forms, inline on event settings | `settings/lanes`, `settings/phases/new`, `settings/phases/[phaseId]` |
+| Export fields on event settings | A dialog |
+| Three invite forms in a `<details>` on a calendar entry | One dialog |
+
+The budget still has its own success flags.
+
+## F, last part, as built (2026-12-30)
+
+| Was | Now |
+|---|---|
+| Questions, axes, purposes, forms: an editor inside every card | `/settings/questions`, `/trait-axes`, `/consent-purposes`, `/forms`: `new` and `[id]` screens (a purpose has no edit) |
+| Lanes edited inside the Recruitment tab | `/settings/lanes`, the whole set at once |
+| Tiers and branches as cards | `/settings/tiers/new`, `/settings/branches/[id]`; rename and add are dialogs |
+| Event types as cards | Dialogs on `/manage-events/types` |
+
+Settings that are one of a kind (`SettingsGroup`) stay on their tab. The branch-links cards do too: each is only a set of
+ticks.
+
+Shift dates came last: adding dates and editing one shift became dialogs, with date and time pickers, when tasks
+started organising shifts. That finishes F.
+
+## G, as built (2026-12-30)
+
+- The survey for G found forms in `<details>` that F had not listed, mostly on the task page and its edit screen. They are
+  screens or dialogs now.
+- `window.confirm` and `prompt`, plain dropdowns with a saved value, tables, status colours and fixed inline styles are
+  all on the shared pieces.
+- `tests/ui-rules.test.ts` holds the rules that can be read off the source. Its exceptions: the
+  site plan's drawing, month grids, two forms laid out as a matrix, and the cards on the settings page.

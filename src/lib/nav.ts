@@ -41,7 +41,7 @@ const MODULE_NAV_ITEM_KEY = {
 export type VisibleModuleKey = keyof typeof MODULE_NAV_ITEM_KEY;
 
 // The options a Phase's "highlight this module" picker offers — see
-// src/app/(app)/participation/actions.ts's updatePhaseHighlightAction
+// src/app/(app)/participation/actions.ts's updatePhaseAction
 // and PhaseDatesSection's own form. Every module-shaped nav item is
 // offered generically; which ones actually make sense for a given
 // Community is a judgment call for whoever's setting it, not something

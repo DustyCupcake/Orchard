@@ -399,7 +399,7 @@ async function cloneMostRecentCycle(
     // cloneShiftRoster below): the placement (series rows, confirmed and
     // proposed alike) always travels; occurrences re-derive their
     // timestamps relative to the target cycle's dates when known.
-    await cloneShiftRoster(tx, actor, previous, newCycle);
+    await cloneShiftRoster(tx, actor, previous, newCycle, taskIdMap);
 
     // Phase 38's own integration — see docs/spec.md's "Cloning across
     // cycles." Tasks were just cloned above in this same transaction,
@@ -933,6 +933,7 @@ async function cloneShiftRoster(
   actor: Member,
   previous: { id: string; startDate: string | null; endDate: string | null },
   newCycle: { id: string; startDate: string | null; endDate: string | null },
+  taskIdMap: Map<string, string>,
 ) {
   const sourceSeries = await tx.select().from(shiftSeries).where(eq(shiftSeries.cycleId, previous.id));
   if (sourceSeries.length === 0) return;
@@ -948,7 +949,12 @@ async function cloneShiftRoster(
         title: s.title,
         description: s.description,
         defaultCapacity: s.defaultCapacity,
-        sourceTaskId: s.sourceTaskId,
+        tags: s.tags,
+        color: s.color,
+        // The new event's copy of the task organises the new event's copy of
+        // the shifts. Pointing at the old one would hand them to last year's
+        // holder.
+        sourceTaskId: s.sourceTaskId ? (taskIdMap.get(s.sourceTaskId) ?? null) : null,
         confirmedAt: s.confirmedAt,
         createdBy: actor.id,
       })

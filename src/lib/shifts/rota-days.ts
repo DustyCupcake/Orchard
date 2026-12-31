@@ -46,8 +46,6 @@ export function rotaStartIndex(days: string[], wanted: string): number {
 
 /** A shift as the rota draws it. */
 export interface RotaRow extends ShiftViewRow {
-  /** It has started, so nobody can join or leave it any more. */
-  started: boolean;
   color: PaletteKey;
 }
 

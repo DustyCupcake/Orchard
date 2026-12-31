@@ -1,10 +1,10 @@
 import Page from "@/components/ui/Page";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
-import { member, shiftSignup, task } from "@/db/schema";
+import { member, shiftOccurrence, shiftSignup, task } from "@/db/schema";
 import { getViewingContext } from "@/lib/view-as";
 import { getCommunity, listBranches } from "@/lib/settings";
 import { isModuleEnabled } from "@/lib/modules";
@@ -18,6 +18,7 @@ import {
   listSignupPeopleForOccurrences,
   listShiftManagerScopesForMember,
   listShiftManagersForScopes,
+  listShiftOrganisers,
   listShiftSeries,
   listUpcomingShiftOccurrences,
   orderScopes,
@@ -28,13 +29,12 @@ import {
   type ShiftScope,
   type ShiftViewRow,
 } from "@/lib/shifts";
-import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, Tag } from "@/components/ui/kit";
+import FlashBanner from "@/components/ui/FlashBanner";
 import PageHeader from "@/components/ui/PageHeader";
 import Tabs from "@/components/ui/Tabs";
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
   confirmShiftProposalAction,
-  createShiftSeriesAction,
   markShiftSignupCompletedAction,
   openCycleShiftSignupsAction,
 } from "./actions";
@@ -42,7 +42,6 @@ import ShiftActions from "./ShiftActions";
 import MySeriesSection from "./MySeriesSection";
 import { effectiveTimeZone, formatInstant, type DayView } from "@/lib/dates";
 import { getDayLabeler } from "@/lib/day-labeler";
-import SelectField from "@/components/ui/SelectField";
 import ShiftViews from "./ShiftViews";
 import StandingShifts from "./StandingShifts";
 
@@ -63,25 +62,7 @@ export default async function ShiftsPage({
 }: {
   searchParams: Promise<{
     error?: string;
-    seriesCreated?: string;
-    signedUp?: string;
-    withdrawn?: string;
-    occurrencesGenerated?: string;
-    archived?: string;
-    unarchived?: string;
-    markedCompleted?: string;
-    markedNoShow?: string;
-    shiftOpened?: string;
-    proposalConfirmed?: string;
-    seriesReplaced?: string;
-    seriesUpdated?: string;
-    seriesDeleted?: string;
-    shiftUpdated?: string;
-    shiftDeleted?: string;
-    // Opens the "add a shift series" form in place of the page body — the
-    // header's primary action, the same `?compose=` technique /schedule
-    // uses. `fromTask` pre-fills it from a task (the task page's "Make
-    // this a recurring shift").
+    notice?: string;
     compose?: string;
     fromTask?: string;
     // Which tab: an event's id, or "standing" (see resolveScope).
@@ -95,25 +76,13 @@ export default async function ShiftsPage({
 
   const {
     error,
-    seriesCreated,
-    signedUp,
-    withdrawn,
-    occurrencesGenerated,
-    archived,
-    unarchived,
-    markedCompleted,
-    markedNoShow,
-    shiftOpened,
-    proposalConfirmed,
-    seriesReplaced,
-    seriesUpdated,
-    seriesDeleted,
-    shiftUpdated,
-    shiftDeleted,
+    notice,
     compose,
     fromTask,
     scope: requestedScope,
   } = await searchParams;
+  // The "add a series" form was a ?compose=1 mode of this page.
+  if (compose === "1") redirect(`/shifts/new${fromTask ? `?fromTask=${encodeURIComponent(fromTask)}` : ""}`);
 
   const communityRow = await getCommunity(viewing);
   const moduleOn = isModuleEnabled(communityRow, "shifts");
@@ -178,6 +147,28 @@ export default async function ShiftsPage({
       return { series: s, occurrences, signups };
     }),
   );
+
+  const [organisers, tasksToOrganise] = await Promise.all([
+    listShiftOrganisers(allSeries.map((s) => s.sourceTaskId)),
+    // What a manager can pick from when linking their shifts to a task.
+    managedScopes.length > 0
+      ? db
+          .select({ id: task.id, title: task.title, cycleId: task.cycleId })
+          .from(task)
+          .where(and(eq(task.communityId, viewing.communityId), ne(task.status, "done")))
+          .orderBy(asc(task.title))
+      : [],
+  ]);
+
+  // The dates that come with a proposal are what its manager is confirming.
+  const proposalDates =
+    pendingProposals.length > 0
+      ? await db
+          .select()
+          .from(shiftOccurrence)
+          .where(inArray(shiftOccurrence.seriesId, pendingProposals.map((p) => p.series.id)))
+          .orderBy(asc(shiftOccurrence.startsAt))
+      : [];
 
   const rosterMemberIds = [...new Set(myCoordinatedSeriesWithOccurrences.flatMap((s) => s.signups.map((sg) => sg.memberId)))];
   const memberNameById =
@@ -244,6 +235,8 @@ export default async function ShiftsPage({
     const count = signedUp.length;
     const capacity = effectiveCapacity(occurrence, series);
     const iAmSignedUp = mySignedUpOccurrenceIds.has(occurrence.id);
+    const started = occurrence.startsAt <= now;
+    const organiser = series.sourceTaskId ? organisers.get(series.sourceTaskId) : undefined;
     return {
       id: occurrence.id,
       seriesId: series.id,
@@ -266,7 +259,11 @@ export default async function ShiftsPage({
       endTime: formatInstant(occurrence.endsAt, scopeZone, "time"),
       iAmSignedUp,
       signupsOpen,
-      actions: (
+      started,
+      organiser: organiser
+        ? { taskId: organiser.taskId, title: organiser.title, holders: organiser.holders.map((h) => h.name).join(", ") }
+        : null,
+      actions: started ? null : (
         <ShiftActions
           occurrenceId={occurrence.id}
           iAmSignedUp={iAmSignedUp}
@@ -300,7 +297,7 @@ export default async function ShiftsPage({
     activeScope?.kind === "standing"
       ? ((await resolveShiftManagers(communityRow.id, null)).map((m) => m.name).join(", ") || null)
       : null;
-  const scopeProposals = activeCycleId ? pendingProposals.filter((p) => p.cycleId === activeCycleId) : [];
+  const scopeProposals = activeScope ? pendingProposals.filter((p) => (p.cycleId ?? null) === activeCycleId) : [];
 
   // Where this manager may re-place one of their own series (D10: the
   // destination scope's manager's act — the selected scope gates it
@@ -314,28 +311,14 @@ export default async function ShiftsPage({
   // A series can be added where there's an open event to place it in, or to
   // the standing list by that scope's manager.
   const canCreateSeries = moduleOn && (openCycles.length > 0 || isStandingManager);
-  const composing = compose === "1" && canCreateSeries;
-
-  // The task a series is being started from, if any — its title,
-  // description, branch and capacity become the form's starting values.
-  // Looked up in the viewer's own community only; anything that isn't a
-  // task of theirs is ignored rather than an error.
-  const sourceTask =
-    composing && fromTask && /^[0-9a-f-]{36}$/i.test(fromTask)
-      ? ((await db.select().from(task).where(and(eq(task.id, fromTask), eq(task.communityId, viewing.communityId))))[0] ?? null)
-      : null;
 
   return (
     <Page width="content">
       <PageHeader
-        title={composing ? "Add a shift series" : "Shifts"}
-        description={
-          composing
-            ? "A series is a recurring job people sign up for — like kitchen cleanup or the door."
-            : "Recurring jobs with set times, signed up for one shift at a time. Unlike a task, a series is never done."
-        }
+        title="Shifts"
+        description="Jobs with set times that you sign up for one shift at a time."
         actions={
-          !composing && (canCreateSeries || activeScope) ? (
+          canCreateSeries || activeScope ? (
             <>
               {activeScope && (
                 <Link href={`/shifts/rota?scope=${encodeURIComponent(activeScope.key)}`} className={BUTTON_SECONDARY}>
@@ -343,15 +326,15 @@ export default async function ShiftsPage({
                 </Link>
               )}
               {canCreateSeries && (
-                <Link href="/shifts?compose=1" className={BUTTON_PRIMARY}>
-                  Add a shift series
+                <Link href="/shifts/new" className={BUTTON_PRIMARY}>
+                  Add shifts
                 </Link>
               )}
             </>
           ) : undefined
         }
         tabs={
-          moduleOn && !composing && activeScope && orderedScopes.length > 1 ? (
+          moduleOn && activeScope && orderedScopes.length > 1 ? (
             <Tabs tabs={orderedScopes} active={activeScope.key} hrefFor={(key) => `/shifts?scope=${encodeURIComponent(key)}`} />
           ) : undefined
         }
@@ -366,175 +349,9 @@ export default async function ShiftsPage({
 
       {moduleOn && (
         <>
-          {error && (
-            <div className="mt-4">
-              <Banner tone="danger">{error}</Banner>
-            </div>
-          )}
-          {seriesCreated && (
-            <div className="mt-4">
-              <Banner tone="success">Series added.</Banner>
-            </div>
-          )}
-          {signedUp && (
-            <div className="mt-4">
-              <Banner tone="success">You&rsquo;re signed up.</Banner>
-            </div>
-          )}
-          {withdrawn && (
-            <div className="mt-4">
-              <Banner tone="success">Withdrawn.</Banner>
-            </div>
-          )}
-          {occurrencesGenerated && (
-            <div className="mt-4">
-              <Banner tone="success">Shifts added.</Banner>
-            </div>
-          )}
-          {archived && (
-            <div className="mt-4">
-              <Banner tone="success">Series archived.</Banner>
-            </div>
-          )}
-          {unarchived && (
-            <div className="mt-4">
-              <Banner tone="success">Series unarchived.</Banner>
-            </div>
-          )}
-          {markedCompleted && (
-            <div className="mt-4">
-              <Banner tone="success">Marked completed.</Banner>
-            </div>
-          )}
-          {markedNoShow && (
-            <div className="mt-4">
-              <Banner tone="success">Marked no-show.</Banner>
-            </div>
-          )}
-          {shiftOpened && (
-            <div className="mt-4">
-              <Banner tone="success">Sign-ups opened for this event&rsquo;s roster — it can&rsquo;t be closed again.</Banner>
-            </div>
-          )}
-          {proposalConfirmed && (
-            <div className="mt-4">
-              <Banner tone="success">Proposal confirmed — it&rsquo;s now on the roster.</Banner>
-            </div>
-          )}
-          {seriesReplaced && (
-            <div className="mt-4">
-              <Banner tone="success">Series moved.</Banner>
-            </div>
-          )}
-          {seriesUpdated && (
-            <div className="mt-4">
-              <Banner tone="success">Series saved.</Banner>
-            </div>
-          )}
-          {seriesDeleted && (
-            <div className="mt-4">
-              <Banner tone="success">Series deleted.</Banner>
-            </div>
-          )}
-          {shiftUpdated && (
-            <div className="mt-4">
-              <Banner tone="success">Shift saved.</Banner>
-            </div>
-          )}
-          {shiftDeleted && (
-            <div className="mt-4">
-              <Banner tone="success">Shift deleted.</Banner>
-            </div>
-          )}
+          <FlashBanner error={error} notice={notice} />
 
-          {composing && (
-            <section>
-              <form action={createShiftSeriesAction} className="flex max-w-[500px] flex-col gap-3">
-                {sourceTask && (
-                  <>
-                    <input type="hidden" name="sourceTaskId" value={sourceTask.id} />
-                    <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">
-                      Starting from the task <span className="font-medium text-[var(--text)]">{sourceTask.title}</span> — its
-                      details are filled in below. The task itself isn&rsquo;t changed.
-                    </p>
-                  </>
-                )}
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Where does it belong?</span>
-                  <SelectField
-                    name="cycleId"
-                    defaultValue={sourceTask && isStandingManager ? "" : (openCycles[0]?.id ?? "")}
-                    className={INPUT}
-                  >
-                    {isStandingManager && <option value="">Standing — community-wide, always open</option>}
-                    {openCycles.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        Event {c.name}
-                        {c.shiftSignupsOpenedAt ? " (its manager confirms new additions)" : " (opens with the event's roster)"}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    Anyone can add a series to an event whose sign-ups haven&rsquo;t opened yet. After that, additions are
-                    proposals its shift manager confirms. Standing series are added by the standing shift manager.
-                  </span>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Title</span>
-                  <input type="text" name="title" required defaultValue={sourceTask?.title ?? ""} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Description (optional)</span>
-                  <textarea name="description" rows={3} defaultValue={sourceTask?.description ?? ""} className={INPUT} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Branch (optional)</span>
-                  <SelectField name="branchId" defaultValue={sourceTask?.branchId ?? ""} className={INPUT}>
-                    <option value="">No branch</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </SelectField>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>How many people does each shift need?</span>
-                  <input
-                    type="number"
-                    name="defaultCapacity"
-                    min={1}
-                    required
-                    defaultValue={sourceTask?.capacity ?? 1}
-                    className={`${INPUT} w-fit`}
-                  />
-                  <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    The default for each shift; a single shift can differ.
-                  </span>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Tags (comma-separated)</span>
-                  <input type="text" name="tags" placeholder="cooking, tidying, groceries" className={INPUT} />
-                  <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    The tags the series filters by on the shift views.
-                  </span>
-                </label>
-                <p className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                  Once it&rsquo;s added, the scope&rsquo;s shift manager sets the dates and times people can sign up for.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <SubmitButton className={BUTTON_PRIMARY} pendingLabel="Adding…">
-                    Add series
-                  </SubmitButton>
-                  <Link href="/shifts" className={BUTTON_SECONDARY}>
-                    Cancel
-                  </Link>
-                </div>
-              </form>
-            </section>
-          )}
-
-          {!composing && activeScope?.kind === "event" && activeCycleId && (
+          {activeScope?.kind === "event" && activeCycleId && (
             <div className="mt-6 flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 {scopes.length === 1 && (
@@ -561,73 +378,82 @@ export default async function ShiftsPage({
                     Open sign-ups
                   </button>
                   <p className="mt-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-                    Until then, anyone can add series to this roster. Once opened, sign-ups can&rsquo;t be closed again.
+                    Until then, anyone can add shifts to this event. Once opened, sign-ups can&rsquo;t be closed again.
                   </p>
                 </form>
               )}
             </div>
           )}
 
-          {!composing && activeScope?.kind === "standing" && (
+          {activeScope?.kind === "standing" && (
             <p className="mt-6 text-[length:var(--text-meta)] text-[var(--text-muted)]">
               Community-wide and always open for sign-ups.
               {standingManagerName
                 ? ` Managed by ${standingManagerName}.`
-                : " No manager yet — nobody can add standing series until one is chosen."}
+                : " No shift manager yet, so new shifts have nobody to add or confirm them."}
             </p>
           )}
 
-          {!composing && scopeProposals.length > 0 && (
+          {scopeProposals.length > 0 && (
             <section className="mt-6">
               <SectionHeading>Waiting for your confirmation</SectionHeading>
               <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                Series added after this event&rsquo;s sign-ups opened — confirm the ones you want on its roster.
+                {activeCycleId
+                  ? "Added after this event\u2019s sign-ups opened. Nobody else can sign up for them until you confirm."
+                  : "Put forward for the year-round list. Nobody can sign up for them until you confirm."}
               </p>
               <div className="mt-3 flex flex-col gap-2">
-                {scopeProposals.map(({ series }) => (
+                {scopeProposals.map(({ series }) => {
+                  const dates = proposalDates.filter((o) => o.seriesId === series.id);
+                  const organiser = series.sourceTaskId ? organisers.get(series.sourceTaskId) : undefined;
+                  return (
                   <div key={series.id} className={CARD}>
                     <p className="text-[length:var(--text-body)] font-medium text-[var(--text)]">{series.title}</p>
+                    <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+                      {series.defaultCapacity} per shift
+                      {organiser && ` \u00b7 organised by ${organiser.title}`}
+                      {" \u00b7 "}
+                      {dates.length === 0
+                        ? "no dates yet"
+                        : dates
+                            .slice(0, 5)
+                            .map((o) => shiftWhenInEvent(o.startsAt, o.endsAt, series.cycleId))
+                            .join("; ") + (dates.length > 5 ? `; and ${dates.length - 5} more` : "")}
+                    </p>
                     <form action={confirmShiftProposalAction} className="mt-2">
                       <input type="hidden" name="seriesId" value={series.id} />
-                      <input type="hidden" name="scope" value={activeCycleId ?? ""} />
+                      <input type="hidden" name="scope" value={activeScope?.key ?? ""} />
                       <button type="submit" className={BUTTON_SECONDARY}>
-                        Confirm for this roster
+                        Confirm
                       </button>
                     </form>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
 
-          {!composing && (
-            <section className="mt-6">
-              <SectionHeading>{activeScope?.kind === "standing" ? "Standing shifts" : "Upcoming shifts"}</SectionHeading>
-              {!activeScope && (
-                <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                  No shifts scheduled yet.
-                  {canCreateSeries && " Add a series, then a shift manager can set its dates."}
-                </p>
-              )}
-              {activeScope?.kind === "standing" && (
-                <div className="mt-2">
-                  <StandingShifts key={activeScope.key} rows={rows} branches={branches} />
-                </div>
-              )}
-              {activeScope?.kind === "event" && (
-                <div className="mt-2">
-                  <ShiftViews key={activeScope.key} rows={rows} dayLabelByDay={dayLabelByDay} branches={branches} />
-                  {rows.length === 0 && canCreateSeries && (
-                    <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                      Add a series, then a shift manager can set its dates.
-                    </p>
-                  )}
-                </div>
-              )}
-            </section>
-          )}
+          <section className="mt-6">
+            <SectionHeading>{activeScope?.kind === "standing" ? "Standing shifts" : "Upcoming shifts"}</SectionHeading>
+            {!activeScope && (
+              <p className="mt-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
+                No shifts scheduled yet.
+              </p>
+            )}
+            {activeScope?.kind === "standing" && (
+              <div className="mt-2">
+                <StandingShifts key={activeScope.key} rows={rows} branches={branches} />
+              </div>
+            )}
+            {activeScope?.kind === "event" && (
+              <div className="mt-2">
+                <ShiftViews key={activeScope.key} rows={rows} dayLabelByDay={dayLabelByDay} branches={branches} />
+              </div>
+            )}
+          </section>
 
-          {!composing && myPastPendingSignups.length > 0 && (
+          {myPastPendingSignups.length > 0 && (
             <section className="mt-8">
               <SectionHeading>My past shifts</SectionHeading>
               <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
@@ -650,13 +476,17 @@ export default async function ShiftsPage({
             </section>
           )}
 
-          {!composing && myCoordinatedSeriesWithOccurrences.length > 0 && (
+          {myCoordinatedSeriesWithOccurrences.length > 0 && (
             <MySeriesSection
               series={myCoordinatedSeriesWithOccurrences}
               memberNameById={memberNameById}
               cycleNameById={cycleById}
               placementOptions={placementOptions}
               branches={branches}
+              organisers={organisers}
+              organiserOptions={(cycleId) =>
+                managedScopeSet.has(cycleId) ? tasksToOrganise.filter((t) => t.cycleId === cycleId) : null
+              }
               shiftZone={shiftZone}
               shiftWhen={shiftWhenInEvent}
               rosterOpen={(cycleId) => !cycleId || cycleById.get(cycleId)?.shiftSignupsOpenedAt != null}

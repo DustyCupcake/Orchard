@@ -1,8 +1,10 @@
 import type { SharedBalances } from "@/lib/budget";
 import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import CloseDialogWhenDone from "@/components/ui/CloseDialogWhenDone";
 import Modal from "@/components/ui/Modal";
 import SelectField from "@/components/ui/SelectField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import DataTable, { Td, Th } from "@/components/ui/DataTable";
 import { moneyInputValue } from "@/lib/money";
 import { decidePaymentAction, recordPaymentAction, setBudgetModeAction, setOptOutAction, setSharerAction } from "./actions";
 import { formatAmount } from "./format";
@@ -219,45 +221,43 @@ export default function SharingCard({
       {/* Read-only, so it is simply shown: there is nothing to open it for. */}
       <div className="mt-4">
         <h3 className={SUBHEADING}>Everyone&rsquo;s balance</h3>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[32rem] text-left text-[length:var(--text-body)]">
+        <div className="mt-2"><DataTable label="Everyone’s balance" minWidth="min-w-[32rem]">
             <thead className={META}>
               <tr>
-                <th scope="col" className="py-1 font-normal">
+                <Th>
                   Who
-                </th>
-                <th scope="col" className="py-1 font-normal">
+                </Th>
+                <Th numeric>
                   Paid
-                </th>
-                <th scope="col" className="py-1 font-normal">
+                </Th>
+                <Th numeric>
                   Share
-                </th>
-                <th scope="col" className="py-1 font-normal">
+                </Th>
+                <Th>
                   Settling up
-                </th>
-                <th scope="col" className="py-1 font-normal">
+                </Th>
+                <Th>
                   Balance
-                </th>
+                </Th>
               </tr>
             </thead>
             <tbody className="text-[var(--text)]">
               {shared.parties.map((p) => (
-                <tr key={p.key} className="border-t border-[var(--border)]">
-                  <td className="py-1">
+                <tr key={p.key}>
+                  <Td>
                     {p.name}
                     {p.kind === "member" && !p.sharing && <span className={META}> (not sharing)</span>}
-                  </td>
-                  <td className="py-1">{formatAmount(p.paid)}</td>
-                  <td className="py-1">{formatAmount(p.share)}</td>
-                  <td className="py-1">{settledText(p) || "—"}</td>
-                  <td className="py-1 font-semibold">
+                  </Td>
+                  <Td numeric>{formatAmount(p.paid)}</Td>
+                  <Td numeric>{formatAmount(p.share)}</Td>
+                  <Td>{settledText(p) || "—"}</Td>
+                  <Td className="font-semibold">
                     {p.balance === 0 ? "square" : p.balance > 0 ? `owed ${money(p.balance)}` : `owes ${money(p.balance)}`}
-                  </td>
+                  </Td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </DataTable></div>
       </div>
 
       {(canOptOut || canManageSharers || canRecord) && (
@@ -371,6 +371,7 @@ export default function SharingCard({
         {canRecord && (
           <Modal trigger="Record another payment" triggerClassName={BUTTON_SECONDARY} title="Record another payment">
             <form action={recordPaymentAction} className="flex flex-wrap items-end gap-2">
+              <CloseDialogWhenDone />
               {hidden}
               <label className="flex flex-col gap-1">
                 <span className={LABEL}>From</span>

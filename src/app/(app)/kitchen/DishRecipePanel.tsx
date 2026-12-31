@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, LABEL, Tag } from "@/components/ui/kit";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import type { DishRecipeLink } from "@/lib/kitchen/recipes";
 import type { SimpleFormState } from "@/lib/kitchen/recipe-form";
 import { saveDishToRecipeBoxAction, updateDishFromRecipeAction } from "./actions";
@@ -42,31 +43,25 @@ function SaveToBox({ dishId }: { dishId: string }) {
 function UpdateFromBox({ dishId, title }: { dishId: string; title: string }) {
   const [state, formAction, pending] = useActionState(updateDishFromRecipeAction, initialState);
   return (
-    <form
-      action={formAction}
-      className="flex flex-col gap-1.5"
-      onSubmit={(e) => {
-        if (
-          !window.confirm(
-            `Replace this dish's name, notes, flags and ingredients with the box version of “${title}”? ` +
-              "Any ingredient changes you made here are lost; your multiplier stays.",
-          )
-        ) {
-          e.preventDefault();
-        }
-      }}
-    >
-      <input type="hidden" name="dishId" value={dishId} />
+    <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className={BUTTON_PRIMARY} disabled={pending}>
-          {pending ? "Updating…" : "Update from the recipe box"}
-        </button>
+        <ConfirmDialog
+          trigger={pending ? "Updating…" : "Update from the recipe box"}
+          triggerClassName={BUTTON_PRIMARY}
+          title={`Replace this dish with the box version of “${title}”?`}
+          confirmLabel="Replace dish"
+          action={formAction}
+          fields={{ dishId }}
+        >
+          Its name, notes, flags and ingredients are replaced, and any ingredient changes you made here are lost. Your
+          multiplier stays.
+        </ConfirmDialog>
         <span className="text-[length:var(--text-meta)] text-[var(--text-muted)]">
           The box version of this recipe was edited after this dish took it.
         </span>
       </div>
       <FormError state={state} />
-    </form>
+    </div>
   );
 }
 

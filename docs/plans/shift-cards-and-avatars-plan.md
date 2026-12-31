@@ -53,6 +53,10 @@ it is a different page rather than another drawing of the same list.
 - **As built (B):** the second line of a day's heading holds "Today" and the count, which covers shifts still to
   come. An event's day without shifts shows as empty, but a gap of more than two such days is skipped (S9 applied to
   events too). When everything is over it opens on the last day. A closed event has no tab, but its link still works.
+- **After merging "a task can organise shifts" (2026-12-31):** `/shifts` itself now starts with full shifts shown and
+  keeps a running one until it ends, so both points at the end of §1 are settled there too. The rota still differs in
+  its layout and in keeping shifts that are over. A card's dialog names the organising task, whoever holds that task
+  can also choose the colour, and a copied event keeps its colours.
 - **S10. A colour per series**, so kinds of shift can be told apart at a glance (asked for 2026-12-31, during the
   build). Each card's heading band takes its series' colour, from the avatars' ten. Automatic by default: distinct
   up to ten, in the order the series were added, and choosing one leaves the others as they were. A shift manager can choose one when editing the series, and may give several

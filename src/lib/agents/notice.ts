@@ -2,18 +2,21 @@
 // (docs/plans/mcp-interface-plan.md D13 point 3). A community can replace it
 // with its own words in settings; null in `community.agent_notice` means this.
 //
-// TODO(product owner): THE WORDING BELOW IS A PLACEHOLDER. This is consent
-// copy and wants the product owner's own words (plan §10, D13 choice (c)); it
-// was written only so the form has something honest to show. It states the one
-// fact the code cannot change, and nothing about the community's position.
-// Replace it, and bump nothing: the version only counts changes an Admin makes
-// in settings, not a change to this constant.
-export const DEFAULT_AGENT_NOTICE =
-  "[PLACEHOLDER WORDING, TO BE REPLACED BY THE PRODUCT OWNER] " +
-  "Anything an agent reads through this connection leaves Orchard and is processed by whichever AI service you connected it to. " +
-  "Orchard cannot see, limit or take it back once it has gone. " +
-  "The agent can only see what you could see yourself, and only the areas ticked below. " +
-  "You can revoke the connection on your profile at any time.";
+// The wording is the product owner's (approved 2026-12-30, plan §10): change it
+// only with their say. It has to stay true of what agents can do, so a slice
+// that lets them do more (AGENT_AREA_WRITES in ./areas) has to look at it again.
+// The version only counts changes an Admin makes in settings, not a change to
+// this constant.
+export const DEFAULT_AGENT_NOTICE = [
+  "Anything an agent reads through this connection leaves Orchard and goes to the AI service you connect it to. " +
+    "That can include other members' names and what they have written. " +
+    "Orchard can't control what that service does with it, or get it back.",
+  "The agent can only see what you can see yourself, in the areas you choose. " +
+    "If you also let it write, it can propose, create and change tasks and comment on them in your name, wherever you could. " +
+    "It can't claim, finish or delete tasks. You answer for what it does.",
+  "You can revoke the connection on your profile at any time. " +
+    "That stops the agent, but it doesn't bring back what it has already read.",
+].join("\n\n");
 
 export function effectiveAgentNotice(community: { agentNotice: string | null }): string {
   const own = community.agentNotice?.trim();

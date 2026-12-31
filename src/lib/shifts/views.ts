@@ -58,6 +58,12 @@ export interface ShiftViewRow {
   endTime: string;
   iAmSignedUp: boolean;
   signupsOpen: boolean;
+  /** It is running now: still shown, so people can see who is on it, but no longer joinable. */
+  started: boolean;
+  /** It is over. Only the rota keeps those. */
+  ended?: boolean;
+  /** The task that organises the shift, with its holders' names, if one does. */
+  organiser: { taskId: string; title: string; holders: string } | null;
   /** The row's action cluster (Sign up / Withdraw / not-open-yet) — server-rendered forms. */
   actions: ReactNode;
 }
@@ -87,8 +93,8 @@ export const NO_FILTERS: ShiftViewFilters = {
   availableOnly: false,
 };
 
-/** What the views start on: every filter off except "only shifts with free slots". */
-export const DEFAULT_FILTERS: ShiftViewFilters = { ...NO_FILTERS, availableOnly: true };
+/** What the views start on: everything, full shifts included, so anyone can see who is on what. */
+export const DEFAULT_FILTERS: ShiftViewFilters = NO_FILTERS;
 
 /** "09:30" → 570, the minutes since 00:00. A missing parse reads as 00:00. */
 function wallMinutes(hhmm: string): number {
