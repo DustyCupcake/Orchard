@@ -1,3 +1,5 @@
+import type { Instrumentation } from "next";
+
 // Next.js calls register() once when the server starts (both `next dev`
 // and the standalone production server) — the supported place to kick
 // off a long-lived background process like a cron scheduler. See
@@ -79,3 +81,14 @@ export async function register() {
   // src/lib/storage/index.ts. Once a day, at a quiet hour.
   registerJob("stored-file-cleanup", "17 4 * * *", () => sweepStoredFiles());
 }
+
+// Next calls this for every error a request throws: a page, a route handler or
+// a server action. Next has already logged it.
+export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") {
+    return;
+  }
+  const { alertOperator } = await import("@/lib/error-alerts");
+  // The route's pattern, not request.path: see alertOperator.
+  await alertOperator(`${request.method} ${context.routePath} (${context.routeType})`, err);
+};

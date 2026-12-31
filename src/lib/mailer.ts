@@ -118,8 +118,8 @@ async function deliverEmail(to: string, mail: Outgoing, logFallback: string): Pr
   return "sent";
 }
 
-// `html` is left out only for the feedback report, which goes to whoever runs
-// the installation and not from the community.
+// `html` is left out only for the feedback report and error alerts, which go to
+// whoever runs the installation and not from the community.
 type Outgoing = { subject: string; text: string; html?: string; replyTo?: string };
 
 type Sender = { name?: string; email: string };
@@ -626,4 +626,9 @@ export async function sendFeedbackEmail(
     { subject: input.subject, text: input.body, replyTo: input.replyTo ?? undefined },
     `feedback for ${to}: "${input.subject}"\n${input.body}`,
   );
+}
+
+// To whoever runs the installation, when something failed (src/lib/error-alerts.ts).
+export async function sendOperatorAlert(to: string, input: { subject: string; body: string }) {
+  await deliverEmail(to, { subject: input.subject, text: input.body }, `error alert for ${to}: "${input.subject}"`);
 }
