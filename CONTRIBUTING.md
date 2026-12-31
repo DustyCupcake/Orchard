@@ -94,6 +94,14 @@ Override when needed, no editing required: `ORCHARD_TEST_BUDGET_MB`, `ORCHARD_TE
 
 `SESSION_SECRET` is defaulted by the script (still required by anything touching magic links or the generic action-token infrastructure — those throw without it). Never treat a phase's database-touching logic as verified from unit-level assertions alone if there's no real query behind them.
 
+**A few browser tests cover the paths that must work**: signing in, applying, claiming a task, signing up for a shift, and an admin-only page refusing everyone else.
+
+```bash
+npm run test:browser
+```
+
+builds the app, starts it on a database of its own, and drives it with the Chrome you already have (`e2e/`). Add one only for something the main suite can't see, such as a button wired to nothing. CI runs them on every pull request.
+
 **Then verify manually against a real deployment.** Automated tests prove the logic; they don't prove the actual page renders, the actual button does the right thing, or that a redirect lands somewhere real. Build and run the real `docker-compose.yml` stack, log in through the real magic-link flow, and exercise the feature through the real UI. A `docker-compose.override.yml` with `ports: ["3000:3000"]` on the `app` service (gitignored, not meant to be committed) gives direct plain-HTTP access for this, bypassing Caddy's self-signed local TLS.
 
 ## Code conventions

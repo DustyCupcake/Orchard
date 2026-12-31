@@ -47,3 +47,6 @@ npm-debug.log*
 
 # scripts/backup.sh's archives: members' data, never to be versioned.
 /backups/
+
+# Playwright (scripts/test-browser.sh)
+/test-results/

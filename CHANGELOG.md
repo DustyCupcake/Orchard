@@ -14,6 +14,7 @@ No migration.
 
 - `scripts/backup.sh` and `scripts/restore.sh` cover the database and uploaded files together. **If you run Orchard, schedule the first**: a `pg_dump` alone misses the uploads. See [`CONTRIBUTING.md`](CONTRIBUTING.md#backups-and-alerts).
 - Set `ERROR_EMAIL` to be emailed when a page or scheduled job fails. Off by default.
+- `npm run test:browser` drives the five most important paths in Chrome.
 - How a change lands is written down, plans say their state, and `tests/docs.test.ts` checks the documents' links.
 
 ## A task can organise shifts, and its holder runs them

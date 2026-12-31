@@ -184,6 +184,24 @@ jobs:
           gh api "repos/$REPO/statuses/$HEAD_SHA" \
             -f state=success -f context=tests-passed-for-tree -f description="$tree"
 
+  # The few paths that must work, in a real browser on a production build
+  # (scripts/test-browser.sh, e2e/). Chrome comes with the runner.
+  browser:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - run: ./scripts/test-browser.sh
+
   # Backs up a throwaway stack, loses data on purpose, and restores it
   # (scripts/test-backup.sh). It takes under a minute, so it runs every time
   # rather than sharing the suite's skip on main.
@@ -244,11 +262,12 @@ jobs:
   # passed (or were already shown to pass for this exact tree) and the image
   # builds. A pull request stops before this and never sees a secret.
   publish:
-    needs: [verified, test, build, backup]
+    needs: [verified, test, build, backup, browser]
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request'
       && needs.build.result == 'success'
       && needs.backup.result == 'success'
+      && needs.browser.result == 'success'
       && (needs.test.result == 'success'
           || (needs.test.result == 'skipped' && needs.verified.outputs.skip == 'true')) }}
     runs-on: ubuntu-latest
