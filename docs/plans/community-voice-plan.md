@@ -56,10 +56,10 @@ alike.)
   another name. Two parsers would be a mistake; §3.1 now says there is one.
 - **Permissions are carried by tasks** (permissions overhaul, merged 2026-12-14). "Grant" in the October text means a
   permission key in `PERMISSION_MODULE_KEYS` that a task carries.
-- **Groups are planned as the audience primitive** (`groups-and-credentials-plan.md` (not in the repository)):
+- **Groups are planned as the audience primitive** ([`groups-and-credentials-plan.md`](groups-and-credentials-plan.md)):
   the `branch` message scope becomes a group scope. The composer in §5 is written so the audience picker can change
   under it.
-- **Dates in emails follow the recipient's locale** (`date-locale-plan.md` (not in the repository)); applicants get the
+- **Dates in emails follow the recipient's locale** ([`date-locale-plan.md`](date-locale-plan.md)); applicants get the
   default until they are members. The registry's date variables (§3.3) format through that, not through their own code.
 - **Still true from October:** plain text only; a failed send is a `console.error`; `SMTP_FROM` defaults to
   `Orchard <no-reply@example.com>`; the login link says "Orchard" and never names the community; no test looks at

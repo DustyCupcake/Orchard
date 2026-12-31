@@ -13,7 +13,7 @@ Kitchen, Budget, Calendar and Dashboard, the never-exposed list stands, Admins c
 tokens, and whether agents may connect at all is a community setting (new D13). Decisions marked
 *proposed* are still the author's; §10 lists what is left. Written after reading the service layer, the REST
 routes, the session and permission code, the task-pack importer, and
-`groups-and-credentials-plan.md` (not in the repository), whose §3 (task curation) is now
+[`groups-and-credentials-plan.md`](groups-and-credentials-plan.md), whose §3 (task curation) is now
 superseded by [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md): that is the plan this one
 depends on in one place, D9 (revised 2026-12-16).
 

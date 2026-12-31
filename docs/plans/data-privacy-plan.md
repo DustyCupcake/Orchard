@@ -1,0 +1,259 @@
+# Data privacy: what a community needs to run Orchard lawfully
+
+**State:** Planned
+
+**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). Nothing built. The decisions below are
+**proposed** (marked P1, P2, …) and not yet agreed with the product owner, except where a §9 answer settles them.
+**Q1, Q2, Q3 and Q5 answered 2026-12-20** (see §9); Q4 and Q6 still open. Supersedes nothing. Builds on the spec's *Sensitive data*, *Data governance* and
+*Member contact & privacy* sections, which stand as written, and on
+[`community-voice-plan.md`](community-voice-plan.md)'s content documents (§3.10) and outsider pages (§3.12).
+
+**Not numbered phases.** Each slice in §8 is a standalone feature.
+
+**What the product owner asked (2026-12-20):**
+
+> "How GDPR friendly is this right now? Do I need to add privacy policy and whatnot per community? Anything else
+> that's missing when it comes to data privacy?"
+
+**Working principle (proposed, to be agreed):**
+
+> Orchard ships the parts of compliance that are the same for every community, as working features, and gives each
+> community a filled-in starting point for the parts that are its own. It never pretends a community is compliant
+> because the software is.
+
+This plan is not legal advice, and nothing in it replaces each community taking its own.
+
+---
+
+## 1. Who is responsible for what
+
+One install is one Community (`src/lib/community.ts`). The Community running an install is the **controller** for
+everything in it: it decides what is collected and why (spec, *Data governance*). Orchard, the software, is not a
+party at all: nobody at the Orchard project sees an install's data. The hosting company, the email provider and any
+sign-in provider are the Community's **processors**.
+
+So "a privacy policy per community" is "a privacy notice per install", written by that Community, naming that
+Community. Orchard's job is to make the notice easy to write correctly, impossible to miss, and true: every promise in
+it ("kept for 12 months", "you can download your data") should be something the software actually does.
+
+## 2. What exists today
+
+Strong, and specific to Orchard rather than boilerplate:
+
+- **Special-category data behind explicit, per-purpose consent.** `ConsentPurpose` / `ConsentRecord`
+  (`src/db/schema/member-privacy.ts`, `src/lib/consent.ts`); per-(answer, rule) audience consent
+  (`answer-rule-consent.ts`); withdrawal revokes reading, not just a flag; members manage it at `/profile/privacy`.
+- **Transparency at the point of collection** for sensitive questions: who reads it, whether emergency access reaches
+  it, whether it feeds a published figure.
+- **Emergency access** on Art. 6(1)(d), logged, both parties notified (`src/lib/emergency-access.ts`).
+- **Leaving** anonymises the member and deletes answers, identities, contact methods and personal attribute rows
+  (`src/lib/members/leave.ts`). **Admin removal** of a member with no footprint (`src/lib/sign-in/remove-member.ts`).
+- **Retention jobs** for the MCP call log (90 days) and unused stored files (`src/instrumentation.ts`).
+- **View-as is logged** (`view_as_log`).
+- **No tracking:** no analytics, fonts self-hosted at build time by `next/font`, cookies limited to sign-in (no banner
+  needed for strictly necessary cookies — to be re-confirmed in slice A, §4.4).
+- **Push payloads are end-to-end encrypted** by the Web Push protocol, so Apple/Google/Mozilla's push services carry
+  but cannot read them (`src/lib/notifications/push-payload.ts`).
+- **The apply form** records the consensus-window disclosure the applicant ticked (`recruitment_application_consent`).
+
+## 3. What is missing
+
+| # | Gap | GDPR | Slice |
+|---|---|---|---|
+| G1 | No privacy notice anywhere, and nothing linking to one from the pages where data is collected | Art. 12–14 | A |
+| G2 | No way for a member to get a copy of their data | Art. 15, 20 | B |
+| G3 | Most data kept forever: declined/withdrawn admissions and their form responses, inquiries, unmatched sign-ins, engagement events, emergency access log, outbound messages, settings history; no sweep found for expired magic-link tokens, action tokens or sessions | Art. 5(1)(e) | C |
+| G4 | Erasure only works for a member who can sign in and does it themselves; nothing for a former applicant, an inquirer, or a member who has lost access | Art. 17, 12(3) | D |
+| G5 | Non-members' data (applicants, inquirers, emergency contacts, people named in conflict reports) isn't covered by any notice | Art. 14 | A |
+| G6 | The engagement record (non-response tracking) is visible to coordinators but not to the member it is about | Art. 15, 5(1)(a) | B |
+| G7 | Processors (host, Brevo, OIDC provider) aren't listed anywhere a Community would think to look; no DPA checklist | Art. 28, 13(1)(e) | A, E |
+| G8 | No guidance for the obligations outside the code: records of processing, breach response within 72 hours, a DPIA for health/orientation data, the legal entity | Art. 30, 33, 35 | E |
+| G9 | No backup script (roadmap), so nothing says how long backups keep data a member asked to have erased | Art. 5(1)(e), 17 | C, E |
+
+*2026-12-31: G9 is half closed. `scripts/backup.sh` exists, with `--keep` to delete old archives; nothing yet says how
+long copies should be kept.*
+
+## 4. Slice A — the privacy notice
+
+### 4.1 A content document, `privacy` (P1)
+
+The notice is a **content document** (voice plan §3.10) with key `privacy`: drafted by anyone, **published by an admin**
+(Q1, answered 2026-12-20: no new permission), versioned, restorable, in the settings history. That gives the notice a version
+history for free, which matters: a member who agreed under one wording is entitled to know what it said.
+
+Why not a public-site extra page: the notice must exist whether or not the Public site module is on, and must be
+reachable by an applicant on `/apply` at any time. Why not a free text setting: it needs drafts and versions, and the
+mechanism already exists.
+
+### 4.2 A template that knows the install (P2)
+
+The default (the document with no row yet) is a **template generated from what the install actually does**, in the
+§3.1 syntax, with the community-specific parts left as visible placeholders the publish step refuses to ship while any
+remain (`{{fill in: your registered address}}`). Generated sections:
+
+- **Who we are and how to contact us** — from the voice document's sender name and public contact address; the
+  registered address and (if any) a DPO are placeholders.
+- **What we collect and why** — one paragraph per area that is on: membership and tasks (necessary to take part,
+  Art. 6(1)(b)); each `ConsentPurpose` with its label and notice text (consent, Art. 6(1)(a) / 9(2)(a)); emergency
+  contacts (vital interests, with the line the spec already asks for about people with no account); recruitment, if
+  the module is on; kitchen dietary signals, if on; engagement tracking; push notifications.
+- **Who else handles it** — the hosting provider (placeholder), the email provider (named from the mailer config:
+  Brevo or SMTP host), the OIDC provider if configured, the push services (with the encryption note).
+- **How long we keep it** — rendered from slice C's retention table, so the notice and the sweeps cannot disagree.
+- **Your rights** — access and download (pointing to slice B's screen), correction, erasure (slice D), withdrawal of
+  consent (`/profile/privacy`), objection, complaint to the supervisory authority (placeholder, e.g. CNIL for France).
+
+When a generated section's facts change (a module switched on, a purpose added), holders get a needs-action item
+"The privacy notice may be out of date", the same shape as the voice plan's "changes waiting".
+
+### 4.3 Where it is linked (P3)
+
+- A fixed route, **`/privacy`**, drawn in the outsider frame (voice §3.12), readable signed out.
+- A link in the footer of every outsider page and of the public site; in the app's settings menu; on `/profile/privacy`.
+- **At collection**, one line above the submit button: `/apply`, `/inquiry`, `/invite/<token>`,
+  `/member-invite/<token>`, `/support/<token>`, `/pair/<token>`, and the first-login screen. Text: "How {community}
+  uses what you send: privacy notice." No tick box: the notice informs; it is not itself consent.
+- Each `ConsentRecord` already stores `notice_version` for its purpose; additionally record the `privacy` content
+  version a member first signed in under, so "what were they told" is answerable.
+
+### 4.4 Cookie check
+
+Audit every cookie set (`src/lib/session.ts`, the OIDC login/callback routes, `login-destination.ts`, the
+getting-started action) and list them in the notice's generated section. If all are strictly necessary, no banner;
+if any is not, remove it rather than add a banner.
+
+### 4.5 Until a community has published one
+
+An install with no published notice shows a needs-action item to admins from the moment the first non-founder joins,
+and `/privacy` shows the generated template with a clear "draft — not yet adopted by {community}" banner rather than
+nothing (P4). **`/apply` is not blocked** on it (Q2, answered 2026-12-20): a self-hosted test install shouldn't need a lawyer to
+try the form.
+
+## 5. Slice B — your data, downloadable
+
+### 5.1 The export (P5)
+
+`/profile/privacy` gains **"Download my data"**: a ZIP with one JSON file per area plus a human-readable `README.html`
+summarising it. Generated on request, synchronously if small enough, otherwise by the scheduler with a notification
+when ready; the file is held in the file store under a `data_export` purpose with a 7-day retention, served only to
+its owner.
+
+What goes in is decided **by the catalog, not a list**, the way `remove-member.ts` already reads every foreign key onto
+`member`: every row referring to the member is included, so a table added next year is exported without anyone
+remembering. Exceptions, each named in the README rather than silently dropped:
+
+- Rows that are **about someone else** as much as the member (an evaluation written about them by another member, a
+  conflict report naming them) are included only where the member could already read them in the app; the rest are
+  counted ("2 records about you are held confidentially by the community's conflict process") and the README says how
+  to ask for them. The `CONFIDENTIAL_TABLES` set in `remove-member.ts` is the starting point.
+- Other members' names in shared records (comments on the same task) are kept: those are the member's own context.
+
+A test asserts that every table with a member foreign key is either exported or on the named exception list.
+
+### 5.2 Seeing your own engagement record (P6)
+
+The coordinator's engagement pattern (`src/lib/engagement.ts`) is shown to the member on their own profile, in the
+same words the coordinator sees, with why each event was logged. Nothing about a member that is used to decide how to
+approach them should be invisible to them.
+
+### 5.3 An admin export for requests that come by email
+
+The same export, run by an admin for a named member, logged in the settings history, for the person who can't sign in.
+
+## 6. Slice C — retention
+
+### 6.1 One table, in code (P7; hardcoded per Q3)
+
+`src/lib/retention.ts` holds the retention rules: table, what starts the clock, how long, and whether the row is
+deleted or anonymised. The scheduler runs one sweep job over it nightly, replacing the two separate jobs. The
+privacy notice's retention section renders from the same table. The periods are **hardcoded** (Q3, answered
+2026-12-20: "let's just hardcode them for now"); making them community-adjustable is left for later, and the table's
+shape shouldn't preclude it. Defaults:
+
+| Data | Clock starts | Default | Then |
+|---|---|---|---|
+| Declined or withdrawn admission, its form response, evaluations, pairs | declined/withdrawn at | 6 months (Q5) | delete |
+| Inquiry | created | 12 months | delete |
+| Unmatched sign-in, sign-in setup never completed | created | 30 days | delete |
+| Magic-link and action tokens | expiry | 7 days | delete |
+| Sessions | expiry | 7 days | delete |
+| Engagement events | created | 12 months (or on re-engagement, per spec's reset) | delete |
+| Emergency access log | activated | 24 months | delete |
+| Outbound message bodies | sent | 12 months | keep the delivery record, drop subject and body |
+| View-as log | created | 24 months | delete |
+| Settings history | — | kept | actor shown as the leaver's placeholder already |
+| MCP call log, stored files | (existing) | (existing) | (existing) |
+| Former member's anonymised row | left at | kept | it holds nothing identifying |
+
+Conflict reports are **not** swept automatically: their retention is the conflict process's decision and is a
+placeholder in the notice (Q4).
+
+### 6.2 Backups
+
+When the roadmap's backup script is built, it gets a rotation (proposed: 30 days of dailies), stated in the notice. An
+erasure is not chased into backups; the notice says that erased data leaves backups within the rotation, which is the
+usual and accepted answer.
+
+## 7. Slice D — erasure on request
+
+### 7.1 Admin-run erasure (P8)
+
+An admin action, **"Erase a person's data"**, for a request that arrives outside the app. It takes an email address
+and finds everything matching it: a member (any state), admissions, inquiries, unmatched sign-ins, contact methods. It
+shows what it found and what it will do, then:
+
+- for a member: runs `anonymiseMember` on their behalf (a second entry point with its own authorisation, admins only,
+  logged — not a target parameter on the existing function, whose comment explains why);
+- for an applicant or inquirer: deletes the admission/inquiry and its form response.
+
+Logged in the settings history as "Erased data at a person's request" with no identifying detail: the log must not
+become a list of who asked to be forgotten.
+
+### 7.2 What erasure doesn't remove, said plainly
+
+Comments, wiki revisions and similar shared records stay under the placeholder (leave.ts's reasoning). Their *text*
+may name the person; the notice says so, and says the person may ask for specific passages to be edited, which an
+admin does by hand.
+
+## 8. Slice E — the operator's guide
+
+A document in `docs/` (not a plan: reference, read as current) — **`running-orchard-responsibly.md`** — linked from the
+README's Deploying section and from Settings. It covers what the software can't:
+
+- **The legal entity** — the roadmap's existing blocker, generalised for any community.
+- **Processor agreements** — a checklist: host, Brevo (or the SMTP provider), OIDC provider; where each publishes its
+  DPA; EU/EEA hosting or the transfer mechanism if not.
+- **Record of processing activities** — a filled-in template from the same facts the notice template uses. Small
+  organisations are normally exempt under Art. 30(5), but not when processing special-category data, which any
+  community using sensitive questions is.
+- **A DPIA** — a short template for health and orientation data; recommended, likely required depending on scale.
+- **Breach response** — who decides, the 72-hour clock to the supervisory authority, when members must be told, a log.
+- **Answering requests** — how to use slices B and D for access and erasure requests, and the one-month deadline.
+
+Slice E can be written at any time; it needs no code.
+
+## 9. Open questions
+
+- **Q1.** Who may publish the notice? **Answered 2026-12-20: admins.** No new permission; drafting stays open to
+  anyone, as with other content documents.
+- **Q2.** Should `/apply` and `/inquiry` refuse submissions until a notice is published? **Answered 2026-12-20: no.**
+  The admin needs-action item (§4.5) is the nudge.
+- **Q3.** Retention: fixed in code, or community-adjustable within limits? **Answered 2026-12-20: hardcoded for
+  now.**
+- **Q4.** Conflict reports: who sets their retention, and should the template say anything specific?
+- **Q5.** Is 12 months right for declined applicants? **Answered 2026-12-20: 6 months** ("perhaps 6 months is
+  better").
+- **Q6.** Should the export include the member's notification and push device list? Proposed: yes, it is theirs.
+
+## 10. Slices and order
+
+| Slice | What | Depends on |
+|---|---|---|
+| A | `privacy` content document (admin-published), generated template, `/privacy`, links at collection, cookie audit | voice plan F1–F3 (built) |
+| B | Download my data, own engagement record, admin export | — |
+| C | Retention table and sweep; notice section renders from it | A (for the notice section only) |
+| D | Admin-run erasure by email address | B's catalog walk is reused |
+| E | `running-orchard-responsibly.md` | — (best after A–C so it can point at them) |
+
+Proposed order: **E's first draft and A together** (the notice is the legal gap; the guide is what a community reads
+alongside it), then C, then B, then D.
