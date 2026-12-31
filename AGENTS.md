@@ -1,3 +1,17 @@
+# Working on Orchard
+
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before changing anything. The rules most often missed:
+
+- **Fetch first, and branch from `origin/main`.** Never commit to a local `main`, and check the open pull requests for work on the same files. Another session may be active: leave uncommitted changes and untracked files that aren't yours alone.
+- **Ask before anything leaves this machine**: pushing, opening or merging a pull request, tagging, or changing GitHub settings.
+- **`docs/spec.md` describes the system.** Plans in `docs/plans/` say what was intended, and their state is in [the table](docs/plans/README.md). Read the relevant spec section before building, and update it in the same change.
+- **Test with `./scripts/test.sh <files>`**, against real Postgres. It empties its database, so never point it at one you need, and never run it twice at once on one container. Run `./scripts/check.sh` before a pull request.
+- **Look at changed screens in a browser**, and say plainly what you did not check.
+- **Permissions, personal data, sign-in, money, data migrations and deletion need a review** by someone or some session that didn't write the change.
+- **UI follows [`docs/ui-guidelines.md`](docs/ui-guidelines.md).** Code comments say why, not what.
+- **Changelog entries are about five lines.** The detail goes in the pull request.
+- **Remove the containers, volumes and worktrees you created** when you finish.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

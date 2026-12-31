@@ -1,5 +1,7 @@
 # Recruitment Access Plan — the task-gated floor, and who may evaluate
 
+**State:** Superseded
+
 **Status: mostly superseded; one gap still live.** §1's defect (an unsatisfiable evaluator count)
 is **fixed** — not by the Tier rule this doc proposed, but by
 [`archive/open-permissions-plan.md`](archive/open-permissions-plan.md)'s general per-module open

@@ -1,5 +1,7 @@
 # Moving Peach Please from orchard.thep.it to peachplea.se
 
+**State:** Planned
+
 **Status:** written 2026-12-12. Not started. A checklist for one deployment, not a feature: nothing here needs code.
 It does not depend on [`public-site-plan.md`](public-site-plan.md) and can happen before or after it. Once the move is
 done, record it in `CHANGELOG.md` and move this file to `archive/`.

@@ -1,5 +1,7 @@
 # MCP interface: task authoring and permission-bound module access
 
+**State:** Built
+
 **Status:** S1 to S4 (§9) are built and on main. S1 and S2 (the endpoint, tokens, settings, `propose_task` and `add_comment`; migrations 0138–0139) merged on 2026-12-13 (`9036e92`). S3 (the six read-only modules) and S4 (the single-edit task tools and `plan_tasks`; migration 0148) merged together on 2026-12-16 (`0281386`), after the curation gate S4 waited on (D9) landed with the permissions overhaul (`976af99`, 2026-12-14, migrations 0140–0147; plan [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md)). §9 says how each was built. Direct authoring reuses `tasks:write`, with no new scope and no new switch, and existing `tasks:write` holders were not notified, because there were no users yet (§10 Q1, Q7). On 2026-12-30 the daily task cap and the daily write budget became per member instead of per token (D12). What is still open is at the end of §10.
 
 **S1 and S2 as built (2026-12-13, `feat/mcp-interface`).** S1: migration 0138, personal access tokens, the Connected agents settings tab and profile section, `/api/mcp` with whoami, describe_community, list_tasks, get_task and search_tasks, read-only, and both static guard tests. S2: migration 0139 (`created_via_token_id` on `task_proposal` and `task_comment`), the first two write tools, `propose_task` and `add_comment`, a per-area write choice on the token form, "Written by an agent" marks on the proposal queue and the comment thread, and `needs_human` results with an optional link. Security review fixes (migration-free): batches refused, the limits made atomic with a daily write budget, the meta tools cut to what the token may read, the Origin check made fail-closed, member-written fields marked per field, and a task made from an agent's proposal keeps the mark (D6, D8, D12, D13 below). Open from that review: nothing limits requests that are not tool calls (M4), and the connection's label is shown to the whole community (M6). Design 2026-11-28, revised 2026-12-12 and 2026-12-16.
@@ -11,7 +13,7 @@ Kitchen, Budget, Calendar and Dashboard, the never-exposed list stands, Admins c
 tokens, and whether agents may connect at all is a community setting (new D13). Decisions marked
 *proposed* are still the author's; §10 lists what is left. Written after reading the service layer, the REST
 routes, the session and permission code, the task-pack importer, and
-[`groups-and-credentials-plan.md`](groups-and-credentials-plan.md), whose §3 (task curation) is now
+`groups-and-credentials-plan.md` (not in the repository), whose §3 (task curation) is now
 superseded by [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md): that is the plan this one
 depends on in one place, D9 (revised 2026-12-16).
 

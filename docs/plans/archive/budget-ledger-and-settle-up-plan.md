@@ -2,7 +2,7 @@
 
 **Status:** planned 2026-12-08, nothing built. Written after comparing the 2026 camp budget workbook
 (kept outside the repo; it names members, so it is not copied here) against what the Budget module does today.
-The module's design record is [`archive/budget-funds-plan.md`](archive/budget-funds-plan.md); this plan builds on it
+The module's design record is [`archive/budget-funds-plan.md`](budget-funds-plan.md); this plan builds on it
 and says below which of its decisions it changes (D8 and D13, in §5) and which it leaves alone.
 
 > The current budget holder is not sure doing the budget in the app entirely is a good idea, because a

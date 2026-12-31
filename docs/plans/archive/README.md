@@ -1,5 +1,7 @@
 # Plan archive
 
+**Closed.** Finished plans now stay in [`../`](../) and are marked Built there; see [decision 0002](../../decisions/0002-plans-stay-in-place.md).
+
 Shipped plans. Each document here describes work that is built, tested and committed, and its
 outcome is recorded in [`../../../CHANGELOG.md`](../../../CHANGELOG.md).
 

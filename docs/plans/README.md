@@ -1,69 +1,55 @@
 # Plans
 
-Working documents for how something is going to get built: proposals, audits, design decisions not
-yet turned into code, and the plans for features that are still partly open.
+How something is going to be built, and why that way. A plan is a record of what was intended when it was written. It is not a description of Orchard: for that, read [`../spec.md`](../spec.md). When the two disagree, the spec is right.
 
-Nothing here is specification. The authoritative statements about what Orchard **is** are
-[`../spec.md`](../spec.md), [`../roadmap.md`](../roadmap.md) for what's deliberately unbuilt, and
-[`../../CHANGELOG.md`](../../CHANGELOG.md) for what actually shipped and how it was verified. A
-plan document is a record of intent at a point in time; when intent and reality disagree, reality
-is what the code and those three files say.
+## Every plan and its state
 
-## The two directories
+| Plan | State | What it covers |
+|---|---|---|
+| [`budget-overhaul-plan.md`](budget-overhaul-plan.md) | In progress | Budgets as sections of lines, expenses, loans and shared costs. A to F are built; G and H are not. |
+| [`push-notifications-plan.md`](push-notifications-plan.md) | In progress | Push and notification preferences. A and B are built, C in part; D is unscoped. |
+| [`peachplease-domain-move-checklist.md`](peachplease-domain-move-checklist.md) | Planned | A checklist for moving one deployment's domain. No code. |
+| [`spec-audit-remediation-plan.md`](spec-audit-remediation-plan.md) | Paused | Where the code fell short of the spec in October 2026: 9 of 38 findings were fixed by 8 October. Re-check one before starting on it. |
+| [`accompaniment-plan.md`](accompaniment-plan.md) | Built | A named person for each new member. Steps 6 to 8 moved to the community voice and public site plans. |
+| [`admission-flow.md`](admission-flow.md) | Built | How someone goes from the front door to being a member. |
+| [`community-voice-plan.md`](community-voice-plan.md) | Built | The community's own words and look, on pages and in email. Not yet checked in real mail programs. |
+| [`day-labels-plan.md`](day-labels-plan.md) | Built | Days named by weekday or period inside an event. |
+| [`forms-builder-redesign-plan.md`](forms-builder-redesign-plan.md) | Built | Who a form is for, linked questions, help text. |
+| [`getting-started-plan.md`](getting-started-plan.md) | Built | The first-login checklist and walkthrough. |
+| [`inline-style-remediation-plan.md`](inline-style-remediation-plan.md) | Built | Inline styles moved to design tokens. Finished as part of the UI consistency plan. |
+| [`mcp-interface-plan.md`](mcp-interface-plan.md) | Built | Connecting an agent to Orchard, and what it may do. |
+| [`permissions-overhaul-plan.md`](permissions-overhaul-plan.md) | Built | Who can shape tasks and hand out permissions, confirmation, succession, founding setup. |
+| [`public-site-plan.md`](public-site-plan.md) | Built | The public pages at `/` and the file store behind them. Only unscheduled ideas are left. |
+| [`recipe-box-plan.md`](recipe-box-plan.md) | Built | Recipes members share, suggest and vote on. |
+| [`shift-views-plan.md`](shift-views-plan.md) | Built | Shifts as a list, a calendar and standing schedules. |
+| [`task-flagging-plan.md`](task-flagging-plan.md) | Built | Tasks flagged for a reason, not for their age. |
+| [`task-interface-plan.md`](task-interface-plan.md) | Built | The task page, its edit screen and visible slots. |
+| [`ui-consistency-plan.md`](ui-consistency-plan.md) | Built | One look and one set of patterns. The rules are in `docs/ui-guidelines.md`. |
+| [`development-plan.md`](development-plan.md) | Superseded | The original numbered phases, all built. Code comments cite them by number. New work gets its own plan. |
+| [`recruitment-access-plan.md`](recruitment-access-plan.md) | Superseded | Who can see recruitment. Replaced by the open permissions plan, except its reporting decisions (D1 to D5). |
 
-| | |
+`tests/docs.test.ts` fails when a plan has no state, or when this table says something different from the plan.
+
+| State | Meaning |
 |---|---|
-| **This directory** — live plans | Work that is still open. Every document here has something unbuilt in it. |
-| [`archive/`](archive/) — shipped plans | Work that is done. Kept for the reasoning behind a decision, never cited as current state. |
+| Planned | Agreed or proposed, nothing built |
+| In progress | Some of it is built and the rest is still intended |
+| Paused | Some of it may be built, and nobody is working on the rest |
+| Built | Done. Anything left over is on the [roadmap](../roadmap.md) |
+| Superseded | Another plan or decision replaced it, and this one says which |
 
-A plan moves to `archive/` once its work is built, tested and committed, and its outcome is written
-up in `CHANGELOG.md`. Moving it is a `git mv` plus a status line at the top of the document saying
-what shipped — the body is left as written, because the point of keeping it is to show how the
-decision was reached, not to describe the code.
+## Plans stay where they are
 
-Archive a plan **in the same commit** as the last piece of its work, not later. A plan whose
-outcome is already in `CHANGELOG.md` and which still sits here is a document the next person will
-read as pending work.
+A finished plan is not moved. Its state changes to Built, in the same pull request as the last piece of work. Code comments and tests cite plans by path, some from more than 80 files, so moving one meant a rename across the code and in practice nobody did it: most of this folder had shipped while claiming to be pending. [Decision 0002](../decisions/0002-plans-stay-in-place.md) has the reasoning. [`archive/`](archive/) holds the ones moved before that, and nothing new goes in.
 
-## What goes here, and what doesn't
+## Writing one
 
-**Goes here:** anything describing work to be done. Audits of the spec against the code, per-feature
-build plans, design proposals awaiting a decision, the scratch plan for whatever's being scoped
-next ([`development-plan.md`](development-plan.md)).
+Write a plan when the work spans several pull requests or needs a decision from the product owner first. Smaller work only needs a good pull request description.
 
-**Doesn't go here:** anything describing what exists. Reference material, defaults tables,
-conventions, and design hand-offs belong in `docs/` proper, because those are read as current
-truth rather than as pending work. When a plan turns out to be a durable answer rather than a
-proposal — a defaults set the code is written from, say — promote it out of here rather than
-archiving it.
+- **First lines:** the title, then `**State:** Planned`, then a row in the table above.
+- **The principle**, quoted in the product owner's words where there are any.
+- **Numbered decisions** (D1, D2 and so on), each with its reason, so code and later plans can cite them. A plan that doesn't say why gets argued again.
+- **What is not being done**, and why.
+- **As built**, added at the end when the code turns out differently. Don't rewrite the original text.
 
-## Writing a new plan
-
-Plans in this repo are detailed, and deliberately so. They carry the *reasoning* behind a decision,
-not just the decision, because the reasoning is the part that can't be recovered from the diff once
-someone asks why. A plan that states what to build without saying why this way rather than the
-obvious way will be re-litigated the next time the question comes up.
-
-Three things every plan here does:
-
-- **States the working principle in a blockquote**, in the product owner's words, agreed with them
-  rather than inferred. Where a plan is a reversal of an earlier decision, it says which one and why.
-- **Marks its own decisions** (D1, J3, and so on) so later documents can cite them by number instead
-  of restating them, and so a superseding document can point at exactly which decisions survive.
-- **Notes supersession explicitly**, at the top, naming the document that wins and what of this one
-  still stands. Two of the archived plans here (`open-permissions-plan.md`,
-  `recruitment-access-plan.md`) were each partly superseded by the other; that's only legible
-  because both said so.
-
-Every plan carries a **status line** at the top saying what has actually been built. Update it in
-the same commit as the work, not in a cleanup pass later — a stale status line is worse than no
-status line, because it reads as current. When a plan's own text drifts from reality mid-build
-(a count here, a finding there), add a dated note saying so rather than silently rewriting the
-original text; the drift is itself information about how the work went.
-
-## Referencing a plan from code
-
-Code comments and tests cite plans as `docs/plans/<name>.md` for live work and
-`docs/plans/archive/<name>.md` for shipped work, which is how the test files and schema comments
-across `src/` refer to them. The convention has been in place since the move into these
-directories, when the mechanical path update was applied repo-wide.
+Commit the plan no later than the first thing that links to it. A decision that outlasts the feature belongs in [`../decisions/`](../decisions/), and anything describing how Orchard works now belongs in the spec.

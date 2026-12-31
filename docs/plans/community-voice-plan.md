@@ -1,5 +1,7 @@
 # How the community speaks: one way to write, one look, one set of words
 
+**State:** Built
+
 For every message Orchard sends on a community's behalf, and every screen where somebody writes one.
 
 **Status:** every open question answered (Q19, for §3.12, on 2026-12-20). **F1 and F2 built 2026-12-19** on `feat/voice-f1` (F2 is migration 0150); PS-B built; **F3 built 2026-12-19** on main (migration 0153). See the "as built" sections at the end. PS-C built on main (migration 0154); **O1 built 2026-12-20** on main; **O2 built 2026-12-20** on main (migration 0155, which brings the `email_wording` permission). PS-D built 2026-12-20 on main (migration 0156). **E1 built 2026-12-23** on main, in two commits: every email a kind in the registry, then made consistent inside one frame. **C1 built** on main in two commits: the composer for messages and invitations (2026-12-24, migration 0157), then the decline message (2026-12-28, migration 0158). **E2 built 2026-12-28** on main (no migration): every email has an HTML part in the community's look; checking it in real mail programs is still to do. **E3 built 2026-12-28** on main (migration 0159): a community rewrites its emails under Settings → Voice → Emails. **E4 built 2026-12-28** on main (migration 0160): emails that fail are tried again, and the right person hears when one never goes. **I1 built 2026-12-28** on main: the page for before an interview is picked from the site's extra pages. Every step of §7 is built; what is left is its *Later, only if wanted* list. Started 2026-10-15 as an email plan, while building step 6 of
@@ -54,10 +56,10 @@ alike.)
   another name. Two parsers would be a mistake; §3.1 now says there is one.
 - **Permissions are carried by tasks** (permissions overhaul, merged 2026-12-14). "Grant" in the October text means a
   permission key in `PERMISSION_MODULE_KEYS` that a task carries.
-- **Groups are planned as the audience primitive** ([`groups-and-credentials-plan.md`](groups-and-credentials-plan.md)):
+- **Groups are planned as the audience primitive** (`groups-and-credentials-plan.md` (not in the repository)):
   the `branch` message scope becomes a group scope. The composer in §5 is written so the audience picker can change
   under it.
-- **Dates in emails follow the recipient's locale** ([`date-locale-plan.md`](date-locale-plan.md)); applicants get the
+- **Dates in emails follow the recipient's locale** (`date-locale-plan.md` (not in the repository)); applicants get the
   default until they are members. The registry's date variables (§3.3) format through that, not through their own code.
 - **Still true from October:** plain text only; a failed send is a `console.error`; `SMTP_FROM` defaults to
   `Orchard <no-reply@example.com>`; the login link says "Orchard" and never names the community; no test looks at

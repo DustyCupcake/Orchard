@@ -872,7 +872,7 @@ export async function removeDependencyAction(formData: FormData) {
 // exactly as it is, silently: the form posts the whole checked set, and a
 // curator who cannot see (or cannot change) a module must not lose it just
 // because it was absent from what they could submit. A grant's scope was
-// never a form field here (docs/cycle-scope-remediation-plan.md §2.1): it
+// never a form field here (docs/plans/archive/cycle-scope-remediation-plan.md §2.1): it
 // comes from this task's own placement (task.cycleId), so adding a module
 // means exactly "this task now also grants this module" (any other task
 // granting it keeps doing so) and "remove" simply drops this task's row.

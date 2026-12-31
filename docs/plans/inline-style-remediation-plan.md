@@ -1,5 +1,7 @@
 # Inline Style Remediation Plan
 
+**State:** Built
+
 **Status: partially done — two of five Tier 1 pages still untouched.** Batches A and B shipped:
 `invites/page.tsx`, `task-packs/page.tsx` and `cycles/page.tsx` are now fully on the design tokens.
 Batches C (`task-packs/import/[packId]/page.tsx`, 34 occurrences) and D

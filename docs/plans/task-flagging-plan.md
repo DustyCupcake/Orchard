@@ -1,5 +1,7 @@
 # Flag a task for a reason, not for its age
 
+**State:** Built
+
 **Status:** built 2026-12-28: slices A, B and C, one migration (0161). Replaces the staleness trigger for *held* tasks in
 `docs/spec.md`'s "Lifecycle & attention"; the parked-task check-in and the dependency exemption survive.
 

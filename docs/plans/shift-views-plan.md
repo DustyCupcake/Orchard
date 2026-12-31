@@ -1,5 +1,7 @@
 # Shift views: list, calendar and standing schedules
 
+**State:** Built
+
 **Status:** planned 2026-11-23, being built on `feat/shift-views`. Reworks the first cut of this feature (found in
 the `clever-eagle` worktree, never merged), whose review is summarised in §1.
 Background: `docs/plans/archive/cycle-scope-remediation-plan.md` §2.6, §4.8, §5.6 and D9–D11 (how rosters work).

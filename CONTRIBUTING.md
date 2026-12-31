@@ -8,6 +8,16 @@ Orchard was built phase by phase against [`docs/spec.md`](docs/spec.md), each ph
 - **Check [`docs/roadmap.md`](docs/roadmap.md)** for what's already been considered and deliberately deferred, and why. If what you want to build is on that list, the reasoning for why it waited is there — read it before re-opening the question from scratch.
 - **For anything beyond a small, obvious fix, open an issue first.** This is a single-tenant, self-hosted, community-governed tool with real design opinions running through it (task-based access, no leaderboards, private-by-default data) — worth confirming a change fits that shape before investing in a PR that might not land.
 
+## How a change lands
+
+1. **Start from GitHub's `main`.** `git fetch origin`, then branch from `origin/main`: `git switch -c feat/short-name origin/main`. Look at the open pull requests first, because somebody may be changing the same files. Never commit to a local `main` ([decision 0001](docs/decisions/0001-branches-and-pull-requests.md)).
+2. **Keep it to one slice**, merged within a day or two. If two people or sessions are working at once, give each its own worktree and its own test database (`ORCHARD_TEST_CONTAINER` and `ORCHARD_TEST_PORT`).
+3. **Test it, then look at it.** See [Testing](#testing). Use the changed screens in a browser, not only the tests.
+4. **Update what the change makes untrue**, in the same pull request: `docs/spec.md` for behaviour, the plan's state, `CHANGELOG.md`, and `src/lib/docs/content/` for anything a member would notice.
+5. **Open a pull request** and fill in its template. If `main` has moved and your branch adds a migration, delete yours, merge `origin/main`, and generate it again so the numbers stay in order.
+6. **Get it reviewed when it is risky.** That means permissions or sign-in, members' personal data, a migration that changes existing rows, money, or deleting anything. The review comes from someone, or a fresh agent session, that didn't write the change, and the pull request says who and what they found.
+7. **Squash and merge once CI is green**, then delete the branch and its worktree.
+
 ## Architecture
 
 The actual, decided stack — as opposed to `docs/spec.md`'s own "Suggested architecture" section, which is exploratory and predates several of these choices being locked in.
@@ -17,9 +27,9 @@ The actual, decided stack — as opposed to `docs/spec.md`'s own "Suggested arch
 - **Deployment:** Docker Compose — `app` (the Next.js server, `output: 'standalone'`), `postgres`, and `caddy` (automatic HTTPS via Let's Encrypt, or plain HTTP behind a bare IP before DNS is pointed at it). One deployment per Community — decided against multi-tenancy outright (see `docs/roadmap.md`); there's no tenant-scoping logic anywhere in the app.
 - **Auth:** provider-pluggable from day one. Magic-link always works; a Community can additionally configure OIDC single sign-on (confirmed against Zitadel) alongside it.
 - **Scheduling:** a lightweight in-process scheduler (`node-cron`, see `src/lib/scheduler/`), not a separate queue system or worker process — every recurring job (attention-level recomputation, browse-period resolution, input-round cutoffs, and others) registers here and polls on its own cadence. A deliberate scale call: single-tenant, one Community's worth of activity, not SaaS-scale job volume.
-- **No native file storage.** Task resources (and anything else pointing at an external file) are links only, never an upload Orchard stores itself — spec's own bet is that this holds up in practice; revisit only if real friction shows up (see `docs/roadmap.md`). `docker-compose.yml` already mounts an unused `uploads` volume into the `app` container, reserved ahead of that feature landing.
+- **Two places for files.** Orchard keeps files the community owns outright, such as the public site's images, in its own store (`src/lib/storage`): the bytes are on the `uploads` volume and a `stored_file` row describes each one. Task material is a link to wherever it already lives, never an upload (see `docs/roadmap.md`).
 - **Memory & swap budget.** The reference deployment targets a small VPS (1-2GB RAM). `scripts/harden.sh` provisions a swapfile and tunes `vm.swappiness` for exactly this reason; `APP_MAX_OLD_SPACE_MB`/`BUILD_MAX_OLD_SPACE_MB` (`.env.example`) cap the app's Node heap for the runtime process and the heavier one-off `next build` step separately.
-- **Backups are full state, not just a database dump.** Since native file storage is out of scope, a plain `pg_dump` of the `postgres` volume is currently the whole of a Community's real state. If native file storage or any other externally-stored state is ever added, the backup path needs to grow to cover it explicitly — an export that quietly omits a category of state, discovered only at restore time, is worse than an honest partial export that says so upfront.
+- **Backups are full state, not just a database dump.** `scripts/backup.sh` takes the database and the `uploads` volume together, with a manifest saying what is and isn't inside. Anything new that is stored outside Postgres has to be added to it, to `scripts/restore.sh` and to `scripts/test-backup.sh` in the same change: a backup that quietly leaves something out is only discovered when it is needed.
 
 A few deliberate non-choices, so they don't get silently revisited: not a separate API-first backend (Server Actions colocate a form and its mutation, which fits this codebase's size better than a formal contract between two deployables); not Prisma (Drizzle's query builder stays closer to real SQL, which matters for queries this non-trivial); not Kubernetes or a managed platform (a single Compose stack on one VPS is the right complexity level for a self-hosted, single-tenant tool).
 
@@ -96,10 +106,10 @@ Override when needed, no editing required: `ORCHARD_TEST_BUDGET_MB`, `ORCHARD_TE
 
 ## Commit conventions
 
-- **One commit per coherent, phase-sized change** — not one commit per file, not a giant commit bundling several unrelated changes. Look at `git log` for the established granularity before deciding how to split your own work.
-- **Write a detailed commit message.** What was built, real bugs found and fixed along the way, what automated tests cover, and what manual verification actually exercised. These messages are themselves documentation — `CHANGELOG.md`'s own entries are written at exactly this level of detail, and future readers (including future sessions of whoever's building this) reconstruct context from git log and CHANGELOG, not from re-reading every diff.
-- **Update `CHANGELOG.md` (and `README.md`'s feature list, if the change is user-facing) in the same commit as the code** — not a separate follow-up commit.
-- **Everything under `docs/plans/` is working notes, not specification.** It's committed because it carries the reasoning behind decisions — how the original build was sequenced, why a particular mechanism was chosen over the obvious alternative — which is the part that can't be reconstructed from a diff later. But none of it is normative or kept current: the current state of the system is `docs/spec.md`, `docs/roadmap.md` and `CHANGELOG.md`, and anything durable belongs there. Within `plans/`, `archive/` holds plans whose work has shipped (kept, never cited as current state) and `development-plan.md` is scratch space for whatever is being scoped next.
+- **One commit per coherent change** — not one commit per file, not a giant commit bundling several unrelated changes. Look at `git log` for the established granularity before deciding how to split your own work.
+- **Write a detailed pull request description.** What was built, real bugs found and fixed along the way, what automated tests cover, and what manual checking actually exercised, including what it didn't. It becomes the commit message on `main`, which is where a future reader reconstructs why.
+- **Add a short `CHANGELOG.md` entry in the same pull request**: a heading and at most about five lines, saying what changed, any migration, and anything someone running Orchard has to do ([decision 0003](docs/decisions/0003-short-changelog-entries.md)). Update `README.md`'s feature list if the change is user-facing.
+- **Everything under `docs/plans/` is working notes, not specification.** It's committed because it carries the reasoning behind decisions, which can't be reconstructed from a diff later. Each plan says its state under its title, and a finished one is marked Built rather than moved.
 
 ## Releases and upgrading
 
@@ -107,31 +117,53 @@ Orchard is pre-1.0 and has one community running it, but it is published and AGP
 
 **Versions are tags.** `vMAJOR.MINOR.PATCH`, in the semver spirit while below 1.0: a new feature or a migration bumps the minor, a fix bumps the patch, and anything below 1.0 may still break. `package.json`'s `version` matches the latest tag. Pushing a `v*` tag makes CI publish the image as `:X.Y.Z` and `:X.Y` as well as the usual `:latest` and `:<sha>` (`.github/workflows/docker-build.yml`), so an instance that wants to stay put pins a version instead of following `:latest`.
 
+**Release at least monthly while there are changes**, and before any migration that rewrites or drops data, so there is always a recent version to name, pin, or compare with.
+
 **Cutting a release.**
 1. `main` is green in CI.
 2. In `CHANGELOG.md`, give the `## Unreleased` section a heading `## X.Y.Z — YYYY-MM-DD` and put a fresh, empty `## Unreleased` above it. (Entries keep their headings — `src/lib/docs/content/releases.ts` cites them by exact text.)
 3. Bump `package.json` (and the lockfile) to `X.Y.Z`; commit as `release: vX.Y.Z`.
 4. `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag. Copy the CHANGELOG section into a GitHub release.
 
-**Upgrading an instance.** Back the database up first — migrations run when the container starts and only go forward:
+**Upgrading an instance.** Take a backup first, because migrations run when the container starts and only go forward: going back to an older version means restoring the backup made before the upgrade. Then pull or rebuild and let the migrations run.
 
-```bash
-docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-$(date +%F).sql
-```
-
-then pull or rebuild and let the migrations run. For a change that rewrites data, rehearse it first: restore that backup into a scratch Postgres and run `node scripts/migrate.mjs` against it. A migration is the one thing a fresh-database test run can't tell you about.
+For a change that rewrites data, rehearse it: unpack the archive, load its `database.dump` into a scratch Postgres with `pg_restore`, and run `node scripts/migrate.mjs` against that. A migration is the one thing a fresh-database test run can't tell you about.
 
 **A migration that has shipped is never edited.** Once a version containing it is out, another instance may have run it, and editing the file changes nothing for them while changing what everyone else gets. Fix a mistake with a *new* migration. (0083 was edited in place after it was found to fail on a populated database; that was safe only because nothing had been tagged and nobody else had deployed. It is the exception that this rule exists to end.)
+
+## Backups and alerts
+
+```bash
+./scripts/backup.sh --keep 14
+```
+
+writes one archive to `backups/` with the database, the uploaded files and a manifest, while the app keeps running. On a server, run it every night from the crontab of the user who runs Docker, for example `0 3 * * * cd /opt/orchard && ./scripts/backup.sh --keep 14`.
+
+Three things it can't do for you:
+
+- **Copy the archive to another machine.** A backup on the server it protects is lost with it. The archive holds everything members have told the community, so keep the copies somewhere private and delete old ones.
+- **Keep a copy of `.env`.** It holds secrets, so it isn't in the archive, and a restore on a new server needs it.
+- **Notice that it stopped running.** Look at the date of the newest copy now and then.
+
+Once a month, and after changing anything about backups, check that the latest one restores. This changes nothing live:
+
+```bash
+./scripts/restore.sh --check backups/orchard-<date>.tar
+```
+
+The same command without `--check` replaces the server's data. It asks first, and keeps the database it replaced under another name. `scripts/test-backup.sh` proves the pair on a throwaway stack, and CI runs it on every pull request.
+
+**Alerts.** Set `ERROR_EMAIL` in `.env` to be told when a page or a scheduled job fails (`src/lib/error-alerts.ts`). It needs working email and a running app, so also point an outside uptime checker at `/api/health`, which answers 503 when the database can't be reached.
 
 ## Where things live
 
 - [`docs/spec.md`](docs/spec.md) — the authoritative technical specification: data model, mechanisms, module design, resolved open questions. Start here.
 - [`docs/overview.md`](docs/overview.md) — the plain-language, non-technical pitch. Useful for understanding *why* a mechanic is shaped the way it is, not *how* it's implemented.
-- [`CHANGELOG.md`](CHANGELOG.md) — what's been built, phase by phase, and how it was verified.
+- [`CHANGELOG.md`](CHANGELOG.md) — what's been built, newest first.
 - [`docs/roadmap.md`](docs/roadmap.md) — what's deliberately not built yet, and why.
-- [`docs/plans/`](docs/plans/) — working documents for work still to be done: audits of the spec against the code, per-feature build plans, design proposals awaiting a decision. Start at its [README](docs/plans/README.md) for what belongs there and what doesn't. **Not specification** — when a plan and `spec.md` disagree, `spec.md` is right.
-- [`docs/plans/archive/`](docs/plans/archive/) — plans whose work has shipped, kept for the reasoning behind each decision. Never cited as current state. A plan is archived in the same commit as the last piece of its work, once its outcome is in `CHANGELOG.md`.
-- `docs/plans/development-plan.md` — scratch space for scoping whatever gets built next. Committed, but don't expect it to reflect anything durable; `docs/plans/archive/development-plan.full-archive.md` is the historical Phases 0–69 plan.
+- [`docs/decisions/`](docs/decisions/) — lasting decisions, one short page each: what, why, and what it costs.
+- [`docs/plans/`](docs/plans/) — how each feature was going to be built and why, with a table of which are open. **Not specification** — when a plan and `spec.md` disagree, `spec.md` is right.
+- [`docs/plans/archive/`](docs/plans/archive/) — plans that were moved when they shipped. Closed: a finished plan now stays where it is.
 
 **Draft new plans in `docs/plans/`, not `docs/`.** `docs/` proper is meant to stay small and approachable — it's what someone reads to understand what Orchard *is*, and it holds only that: spec, overview, roadmap, and the reference material those lean on. A plan is a record of intent at a point in time, so it belongs a level down, where nobody reads it by accident expecting it to describe the current code.
 

@@ -22,10 +22,10 @@ Dependency advisories are tracked automatically (see `.github/dependabot.yml`); 
 
 ## Supported versions
 
-Orchard is pre-1.0. Only the latest tagged release, and `main`, receive fixes. Upgrading is a matter of pulling the new image or source and letting the migrations run; take a database backup first (see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading)).
+Orchard is pre-1.0. Only the latest tagged release, and `main`, receive fixes. Upgrading is a matter of pulling the new image or source and letting the migrations run; take a backup first (see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading)).
 
 ## If you run an instance
 
 - Keep `SESSION_SECRET` long, random and private. Rotating it signs everyone out.
 - Keep the application behind HTTPS (the bundled Caddy configuration does this).
-- Back up the database before upgrading.
+- Back up with `scripts/backup.sh` before upgrading and every night, and keep the copies private: they hold everything members have entered ([how](CONTRIBUTING.md#backups-and-alerts)).
