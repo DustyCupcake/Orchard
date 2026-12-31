@@ -5,6 +5,7 @@ import { branch, community, cycle, meal, shiftOccurrence, shiftSeries, shiftSign
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { requireModuleEnabled } from "../modules";
+import { PALETTE_KEYS } from "../palette";
 import { normalizeTags } from "./views";
 import { getEventTimeZone } from "../cycles/time-zone";
 import {
@@ -222,6 +223,7 @@ export const updateShiftSeriesInput = z.object({
   description: z.string().trim().nullable().optional(),
   defaultCapacity: z.number().int().positive().optional(),
   tags: z.array(z.string()).optional(),
+  color: z.enum(PALETTE_KEYS).nullable().optional(),
 });
 export type UpdateShiftSeriesInput = z.infer<typeof updateShiftSeriesInput>;
 
@@ -264,6 +266,7 @@ export async function updateShiftSeries(actor: Member, seriesId: string, input: 
       ...(input.branchId !== undefined && { branchId: input.branchId }),
       ...(input.defaultCapacity !== undefined && { defaultCapacity: input.defaultCapacity }),
       ...(input.tags !== undefined && { tags: normalizeTags(input.tags) }),
+      ...(input.color !== undefined && { color: input.color }),
     })
     .where(eq(shiftSeries.id, seriesId))
     .returning();

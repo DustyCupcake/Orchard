@@ -1,6 +1,6 @@
 # The shift rota and member avatars
 
-**Status:** drafted 2026-12-31. **Slice A built 2026-12-31.** B next, C (photos) and D not started. Revised the same day after
+**Status:** drafted 2026-12-31. **Slices A and B built 2026-12-31.** C (photos) and D not started. Revised the same day after
 feedback: the cards are a separate rota page rather than a third view, and an emoji is an option for the circle.
 Builds on `shift-views-plan.md` (the List/Calendar views) and `public-site-plan.md` §5 (the file store).
 
@@ -50,9 +50,12 @@ it is a different page rather than another drawing of the same list.
 - **S9. Standing works too**, skipping days without shifts, since a weekly shift would otherwise be mostly empty
   columns.
 
+- **As built (B):** the second line of a day's heading holds "Today" and the count, which covers shifts still to
+  come. An event's day without shifts shows as empty, but a gap of more than two such days is skipped (S9 applied to
+  events too). When everything is over it opens on the last day. A closed event has no tab, but its link still works.
 - **S10. A colour per series**, so kinds of shift can be told apart at a glance (asked for 2026-12-31, during the
-  build). Each card's heading band takes its series' colour, from the avatars' ten. Automatic by default: distinct,
-  in the order the series were added. A shift manager can choose one when editing the series, and may give several
+  build). Each card's heading band takes its series' colour, from the avatars' ten. Automatic by default: distinct
+  up to ten, in the order the series were added, and choosing one leaves the others as they were. A shift manager can choose one when editing the series, and may give several
   series the same one ("all the kitchen shifts"). `shift_series.color`, nullable. The title is always in the band,
   so colour is never the only clue. Not used in the calendar, whose tints already mean yours, full or not open.
 

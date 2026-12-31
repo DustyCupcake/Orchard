@@ -1142,6 +1142,13 @@
       "when": 1798736204564,
       "tag": "0162_member_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1798736712176,
+      "tag": "0163_shift_series_color",
+      "breakpoints": true
     }
   ]
 }

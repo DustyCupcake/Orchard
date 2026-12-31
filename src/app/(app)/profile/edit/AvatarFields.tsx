@@ -2,17 +2,16 @@
 
 import { useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
+import ColorSwatches from "@/components/ui/ColorSwatches";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import { INPUT } from "@/components/ui/kit";
 import {
-  AVATAR_COLORS,
-  AVATAR_COLOR_KEYS,
   AVATAR_EMOJI_SUGGESTIONS,
   avatarColorOf,
   isSingleEmoji,
-  type AvatarColor,
   type PersonRef,
 } from "@/lib/avatars";
+import type { PaletteKey } from "@/lib/palette";
 
 /**
  * The profile form's circle: letters or an emoji, and a colour, with the result
@@ -22,7 +21,7 @@ import {
 export default function AvatarFields({ person }: { person: PersonRef }) {
   const [kind, setKind] = useState<"letters" | "emoji">(person.avatarEmoji ? "emoji" : "letters");
   const [emoji, setEmoji] = useState(person.avatarEmoji ?? "");
-  const [color, setColor] = useState<AvatarColor>(avatarColorOf(person));
+  const [color, setColor] = useState<PaletteKey>(avatarColorOf(person));
 
   const typed = emoji.trim();
   const valid = isSingleEmoji(typed);
@@ -81,26 +80,7 @@ export default function AvatarFields({ person }: { person: PersonRef }) {
 
       <fieldset>
         <legend className="mb-1.5 text-[length:var(--text-body)] font-medium text-[var(--text)]">Colour</legend>
-        <div className="flex flex-wrap gap-2">
-          {AVATAR_COLOR_KEYS.map((key) => (
-            <label key={key} title={AVATAR_COLORS[key].label} className="relative size-10 cursor-pointer">
-              <input
-                type="radio"
-                name="avatarColor"
-                value={key}
-                checked={color === key}
-                onChange={() => setColor(key)}
-                aria-label={AVATAR_COLORS[key].label}
-                className="peer absolute inset-0 cursor-pointer appearance-none rounded-full"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-1 rounded-full peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-[var(--text)]"
-                style={{ background: AVATAR_COLORS[key].background }}
-              />
-            </label>
-          ))}
-        </div>
+        <ColorSwatches name="avatarColor" value={color} onChange={setColor} />
       </fieldset>
     </div>
   );

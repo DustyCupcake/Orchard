@@ -8,6 +8,21 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## The rota: who is on, and where the gaps are (rota, B)
+
+Slice B of [`docs/plans/shift-cards-and-avatars-plan.md`](docs/plans/shift-cards-and-avatars-plan.md). Migration `0163_shift_series_color` adds `shift_series.color`, nullable.
+
+- **`/shifts/rota`**, opened by a Rota button on `/shifts` with the same tab: one to three day columns of cards, not to scale, with a circle per person and per free place and everyone's name. The day in the address makes a page of it linkable.
+- **Nothing is hidden**: full shifts show, and so do those that have started or ended, muted and without a Sign up. `src/lib/shifts/rota.ts` reads them by day range; `listUpcomingShiftOccurrences` still serves the list.
+- **A card opens the shift's dialog.** Signing up or withdrawing there, or being refused, comes back to the same days of the rota.
+- **A colour per series**, in the card's heading band. `assignSeriesColors` gives distinct ones automatically; a shift manager can choose one under Edit, and may share it between series. The calendar keeps its own tints, which mean yours, full or not open.
+- The ten colours moved from `avatars.ts` to `src/lib/palette.ts`, with one `ColorSwatches` picker for both uses. `ShiftActions` moved out of the `/shifts` page, and now says "Full" on a full shift.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings), `next build` and the full suite pass, on Node 22 on the host.
+- `tests/shift-rota.test.ts` covers which days are paged, the free count, the colours (choosing one leaves the rest alone), what a roster includes, and who may set a colour.
+- In a browser on a seeded database, light and dark, desktop and 375px: paging, signing up and a refusal from a card, the Standing tab, and choosing a colour. **Only with a handful of series, and not on a copy of live data.**
+
 ## Members have a circle: letters or an emoji on a colour (avatars, A)
 
 Slice A of [`docs/plans/shift-cards-and-avatars-plan.md`](docs/plans/shift-cards-and-avatars-plan.md). Migration `0162_member_avatar` adds `member.avatar_color` and `member.avatar_emoji`, both nullable.

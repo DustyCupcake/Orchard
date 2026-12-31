@@ -1,4 +1,5 @@
 import { AppError } from "./errors";
+import { PALETTE_KEYS, isPaletteKey, type PaletteKey } from "./palette";
 
 /**
  * How a member is shown as a small circle (docs/plans/shift-cards-and-avatars-plan.md
@@ -10,45 +11,18 @@ import { AppError } from "./errors";
 export interface PersonRef {
   id: string;
   name: string;
-  /** A key of AVATAR_COLORS; null = the one derived from the id. */
+  /** A key of PALETTE (./palette.ts); null = the one derived from the id. */
   avatarColor: string | null;
   /** One emoji; null = letters. */
   avatarEmoji: string | null;
 }
 
-/**
- * The choosable backgrounds. Stored by key, so a shade can be adjusted without
- * touching anyone's row. One pastel each for both themes: the text on it is
- * AVATAR_TEXT either way, and tests/avatars.test.ts holds every pair to 4.5:1.
- * No red, amber or green: those mean a status everywhere else.
- */
-export const AVATAR_COLORS = {
-  sky: { label: "Sky", background: "#a9d6ee" },
-  blue: { label: "Blue", background: "#adc4f6" },
-  indigo: { label: "Indigo", background: "#c4bff7" },
-  violet: { label: "Violet", background: "#dcb9f2" },
-  pink: { label: "Pink", background: "#f4b7d9" },
-  peach: { label: "Peach", background: "#f3c4a8" },
-  sand: { label: "Sand", background: "#dfd2ab" },
-  teal: { label: "Teal", background: "#9edad4" },
-  slate: { label: "Slate", background: "#c1c9d4" },
-  cocoa: { label: "Cocoa", background: "#cdb4a0" },
-} as const;
-
-export type AvatarColor = keyof typeof AVATAR_COLORS;
-export const AVATAR_COLOR_KEYS = Object.keys(AVATAR_COLORS) as AvatarColor[];
-export const AVATAR_TEXT = "#25221c";
-
-export function isAvatarColor(value: string | null | undefined): value is AvatarColor {
-  return !!value && Object.prototype.hasOwnProperty.call(AVATAR_COLORS, value);
-}
-
 /** The member's colour: the one they chose, else one that follows from their id and so never changes. */
-export function avatarColorOf(person: Pick<PersonRef, "id" | "avatarColor">): AvatarColor {
-  if (isAvatarColor(person.avatarColor)) return person.avatarColor;
+export function avatarColorOf(person: Pick<PersonRef, "id" | "avatarColor">): PaletteKey {
+  if (isPaletteKey(person.avatarColor)) return person.avatarColor;
   let hash = 0;
   for (const ch of person.id) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
-  return AVATAR_COLOR_KEYS[hash % AVATAR_COLOR_KEYS.length];
+  return PALETTE_KEYS[hash % PALETTE_KEYS.length];
 }
 
 /**
@@ -95,11 +69,11 @@ export function isSingleEmoji(value: string): boolean {
  * chosen; a form without it (another one posting to the same action) changes
  * nothing.
  */
-export function avatarFromFormData(formData: FormData): { avatarColor: AvatarColor; avatarEmoji: string | null } | null {
+export function avatarFromFormData(formData: FormData): { avatarColor: PaletteKey; avatarEmoji: string | null } | null {
   if (!formData.has("avatarKind")) return null;
   const kind = String(formData.get("avatarKind"));
   const avatarColor = String(formData.get("avatarColor") ?? "");
-  if (!isAvatarColor(avatarColor)) throw new AppError("Pick one of the colours shown.");
+  if (!isPaletteKey(avatarColor)) throw new AppError("Pick one of the colours shown.");
   if (kind === "letters") return { avatarColor, avatarEmoji: null };
   const avatarEmoji = String(formData.get("avatarEmoji") ?? "").trim();
   if (kind !== "emoji" || !isSingleEmoji(avatarEmoji)) throw new AppError("Pick one emoji, or choose Letters.");

@@ -36,8 +36,8 @@ import { instantFromZoned } from "@/lib/dates";
 // `back` is the query the refused submission should land on, so an error
 // from the "add a series" form reappears on that open form (compose=1,
 // and the task it was started from) rather than on the list behind it.
-function redirectWithError(err: unknown, back = ""): never {
-  const prefix = `/shifts?${back ? `${back}&` : ""}error=`;
+function redirectWithError(err: unknown, back = "", path = "/shifts"): never {
+  const prefix = `${path}?${back ? `${back}&` : ""}error=`;
   if (err instanceof ZodError) {
     redirect(prefix + encodeURIComponent(err.issues[0]?.message ?? "Invalid input"));
   }
@@ -61,6 +61,19 @@ function scopeBack(formData: FormData): string {
 function shiftsHref(formData: FormData, okParam: string): string {
   const back = scopeBack(formData);
   return `/shifts?${back ? `${back}&` : ""}${okParam}=1`;
+}
+
+// Where a sign-up or withdrawal goes back to: the tab it was made on, or, from
+// the rota (which sends the first day it shows), that same page of the rota.
+function signupOrigin(formData: FormData): { path: string; back: string } {
+  const scope = scopeBack(formData);
+  const day = String(formData.get("rotaDay") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { path: "/shifts", back: scope };
+  return { path: "/shifts/rota", back: `${scope ? `${scope}&` : ""}day=${day}` };
+}
+function signupDoneHref(formData: FormData, okParam: string): string {
+  const { path, back } = signupOrigin(formData);
+  return `${path}?${back ? `${back}&` : ""}${okParam}=1`;
 }
 
 // Open to any member — see src/lib/shifts/series.ts's createShiftSeries.
@@ -107,11 +120,12 @@ export async function signUpForShiftAction(formData: FormData) {
   try {
     await signUpForShift(actor, occurrenceId);
   } catch (err) {
-    redirectWithError(err, scopeBack(formData));
+    const { path, back } = signupOrigin(formData);
+    redirectWithError(err, back, path);
   }
 
   revalidatePath("/shifts");
-  redirect(shiftsHref(formData, "signedUp"));
+  redirect(signupDoneHref(formData, "signedUp"));
 }
 
 export async function withdrawFromShiftAction(formData: FormData) {
@@ -121,11 +135,12 @@ export async function withdrawFromShiftAction(formData: FormData) {
   try {
     await withdrawFromShift(actor, occurrenceId);
   } catch (err) {
-    redirectWithError(err, scopeBack(formData));
+    const { path, back } = signupOrigin(formData);
+    redirectWithError(err, back, path);
   }
 
   revalidatePath("/shifts");
-  redirect(shiftsHref(formData, "withdrawn"));
+  redirect(signupDoneHref(formData, "withdrawn"));
 }
 
 // Coordinator-only, enforced inside generateShiftOccurrences. Two
@@ -215,6 +230,7 @@ export async function updateShiftSeriesAction(formData: FormData) {
       description: String(formData.get("description") ?? "").trim() || null,
       defaultCapacity: Number(formData.get("defaultCapacity") ?? NaN),
       tags: parseTags(String(formData.get("tags") ?? "")),
+      ...(formData.has("color") && { color: String(formData.get("color")) || null }),
     });
     await updateShiftSeries(actor, seriesId, input);
   } catch (err) {

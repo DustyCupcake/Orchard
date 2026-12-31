@@ -1,5 +1,7 @@
 import type { shiftOccurrence as shiftOccurrenceTable, shiftSeries as shiftSeriesTable, shiftSignup as shiftSignupTable } from "@/db/schema";
 import { BUTTON_DESTRUCTIVE, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL, Tag } from "@/components/ui/kit";
+import ColorSwatches from "@/components/ui/ColorSwatches";
+import { isPaletteKey } from "@/lib/palette";
 import Modal from "@/components/ui/Modal";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { localInputFromInstant } from "@/lib/dates";
@@ -135,6 +137,10 @@ export default function MySeriesSection({
                         <span className={LABEL}>Tags (comma-separated)</span>
                         <input type="text" name="tags" defaultValue={s.tags.join(", ")} className={INPUT} />
                       </label>
+                      <fieldset>
+                        <legend className={LABEL}>Colour on the rota</legend>
+                        <ColorSwatches name="color" defaultValue={isPaletteKey(s.color) ? s.color : ""} automatic />
+                      </fieldset>
                       <SubmitButton className={`${BUTTON_PRIMARY} w-fit`} pendingLabel="Saving…">
                         Save series
                       </SubmitButton>

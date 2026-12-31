@@ -2,7 +2,7 @@
 
 import FilterBar, { type FilterField } from "@/components/ui/FilterBar";
 import { formatExactDate } from "@/lib/dates";
-import { DEFAULT_FILTERS, type ShiftViewFilters } from "@/lib/shifts/views";
+import { DEFAULT_FILTERS, NO_FILTERS, type ShiftViewFilters } from "@/lib/shifts/views";
 
 /**
  * The shift views' filters, on the shared filter bar: "only with free slots"
@@ -17,23 +17,28 @@ export default function ShiftFilters({
   filters,
   setFilter,
   dayFilters,
+  availability = true,
 }: {
   tags: string[];
   branches: { id: string; name: string }[];
   filters: ShiftViewFilters;
   setFilter: (patch: Partial<ShiftViewFilters>) => void;
   dayFilters: boolean;
+  /** Off on the rota, which always shows full shifts. */
+  availability?: boolean;
 }) {
-  const fields: FilterField[] = [
-    {
+  const unfiltered = availability ? DEFAULT_FILTERS : NO_FILTERS;
+  const fields: FilterField[] = [];
+  if (availability) {
+    fields.push({
       id: "available",
       kind: "toggle",
       label: "Only with free slots",
       chipLabel: "Free slots",
       checked: filters.availableOnly,
       onChange: (availableOnly) => setFilter({ availableOnly }),
-    },
-  ];
+    });
+  }
   if (tags.length > 0) {
     fields.push({
       id: "tags",
@@ -79,11 +84,12 @@ export default function ShiftFilters({
     );
   }
 
+  if (fields.length === 0) return null;
   return (
     <FilterBar
       fields={fields}
-      onClear={() => setFilter({ ...DEFAULT_FILTERS })}
-      clearable={JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS)}
+      onClear={() => setFilter({ ...unfiltered })}
+      clearable={JSON.stringify(filters) !== JSON.stringify(unfiltered)}
     />
   );
 }

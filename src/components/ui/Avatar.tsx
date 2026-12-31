@@ -1,4 +1,5 @@
-import { AVATAR_COLORS, AVATAR_TEXT, avatarColorOf, avatarLetters, type PersonRef } from "@/lib/avatars";
+import { avatarColorOf, avatarLetters, type PersonRef } from "@/lib/avatars";
+import { PALETTE, PALETTE_TEXT } from "@/lib/palette";
 
 // People as small circles (docs/plans/shift-cards-and-avatars-plan.md §3). The
 // one round thing in the app: a circle is a person. No hooks, so these render
@@ -23,8 +24,8 @@ export function Avatar({ person, size = 28, labelled = false }: { person: Person
       style={{
         width: size,
         height: size,
-        background: AVATAR_COLORS[avatarColorOf(person)].background,
-        color: AVATAR_TEXT,
+        background: PALETTE[avatarColorOf(person)].background,
+        color: PALETTE_TEXT,
         fontSize: person.avatarEmoji ? EMOJI_PX[size] : LETTER_PX[size],
       }}
     >

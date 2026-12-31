@@ -13,7 +13,7 @@ export const member = pgTable("member", {
     .references(() => community.id),
   name: text("name").notNull(),
   // The member's circle, shown beside or instead of their name (src/lib/avatars.ts).
-  // `avatarColor` is a key of AVATAR_COLORS, null = one derived from the id;
+  // `avatarColor` is a key of PALETTE (src/lib/palette.ts), null = one derived from the id;
   // `avatarEmoji` is one emoji, null = letters from the name.
   avatarColor: text("avatar_color"),
   avatarEmoji: text("avatar_emoji"),

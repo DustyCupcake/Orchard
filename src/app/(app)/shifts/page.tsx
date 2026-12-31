@@ -37,9 +37,8 @@ import {
   createShiftSeriesAction,
   markShiftSignupCompletedAction,
   openCycleShiftSignupsAction,
-  signUpForShiftAction,
-  withdrawFromShiftAction,
 } from "./actions";
+import ShiftActions from "./ShiftActions";
 import MySeriesSection from "./MySeriesSection";
 import { effectiveTimeZone, formatInstant, type DayView } from "@/lib/dates";
 import { getDayLabeler } from "@/lib/day-labeler";
@@ -336,10 +335,19 @@ export default async function ShiftsPage({
             : "Recurring jobs with set times, signed up for one shift at a time. Unlike a task, a series is never done."
         }
         actions={
-          canCreateSeries && !composing ? (
-            <Link href="/shifts?compose=1" className={BUTTON_PRIMARY}>
-              Add a shift series
-            </Link>
+          !composing && (canCreateSeries || activeScope) ? (
+            <>
+              {activeScope && (
+                <Link href={`/shifts/rota?scope=${encodeURIComponent(activeScope.key)}`} className={BUTTON_SECONDARY}>
+                  Rota
+                </Link>
+              )}
+              {canCreateSeries && (
+                <Link href="/shifts?compose=1" className={BUTTON_PRIMARY}>
+                  Add a shift series
+                </Link>
+              )}
+            </>
           ) : undefined
         }
         tabs={
@@ -658,45 +666,5 @@ export default async function ShiftsPage({
         </>
       )}
     </Page>
-  );
-}
-
-// The action cluster of a row — Sign up / Withdraw — the same cluster the
-// old roster cards carried. `full` is the row's capacity reached without the
-// viewer signed up; `signupsOpen` is the D11 window state: a collecting
-// roster is visible-but-closed (the button renders disabled).
-function ShiftActions({
-  occurrenceId,
-  iAmSignedUp,
-  full,
-  signupsOpen,
-  scope,
-}: {
-  occurrenceId: string;
-  iAmSignedUp: boolean;
-  full: boolean;
-  signupsOpen: boolean;
-  /** The tab the viewer is on, so the action lands back on it. */
-  scope: string;
-}) {
-  if (iAmSignedUp) {
-    return (
-      <form action={withdrawFromShiftAction}>
-        <input type="hidden" name="occurrenceId" value={occurrenceId} />
-        <input type="hidden" name="scope" value={scope} />
-        <button type="submit" className={BUTTON_SECONDARY}>
-          Withdraw
-        </button>
-      </form>
-    );
-  }
-  return (
-    <form action={signUpForShiftAction}>
-      <input type="hidden" name="occurrenceId" value={occurrenceId} />
-      <input type="hidden" name="scope" value={scope} />
-      <button type="submit" disabled={full || !signupsOpen} className={BUTTON_PRIMARY}>
-        {signupsOpen ? "Sign up" : "Not open yet"}
-      </button>
-    </form>
   );
 }
