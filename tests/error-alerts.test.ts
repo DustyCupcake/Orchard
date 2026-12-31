@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { errorResponse } from "@/lib/api";
 import { ConflictError } from "@/lib/errors";
 
 const send = vi.hoisted(() => vi.fn());
@@ -25,6 +26,14 @@ describe("alertOperator", () => {
     expect(mail.body).toContain("Kind: TypeError");
     expect(mail.body).toContain("Reference: 12345");
     expect(JSON.stringify(mail)).not.toContain("alice@example.com");
+  });
+
+  it("hears about an API route that answered 500, and not one that refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(errorResponse(new ConflictError("Already taken")).status).toBe(409);
+    expect(send).not.toHaveBeenCalled();
+    expect(errorResponse(new Error("connection lost")).status).toBe(500);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
   it("does nothing until an address is set", async () => {
@@ -58,6 +67,12 @@ describe("alertOperator", () => {
   it("does not throw when the email can't be sent", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     send.mockRejectedValue(new Error("smtp down"));
-    await expect(alertOperator("job", new Error("x"))).resolves.toBeUndefined();
+    await expect(alertOperator("job", new Error("x"), 0)).resolves.toBeUndefined();
+    // And the failure isn't then silent for six hours.
+    send.mockResolvedValue(undefined);
+    await alertOperator("job", new Error("x"), 4 * 60 * 1000);
+    expect(send).toHaveBeenCalledTimes(1);
+    await alertOperator("job", new Error("x"), 5 * 60 * 1000);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });

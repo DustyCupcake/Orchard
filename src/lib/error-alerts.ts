@@ -1,9 +1,9 @@
 import { sendOperatorAlert } from "@/lib/mailer";
 
 // Tells whoever runs the server that something broke, instead of leaving it in
-// a log nobody is reading. Two sources: requests that threw (Next's
-// onRequestError, src/instrumentation.ts) and scheduled jobs that failed
-// (src/lib/scheduler). Off unless ERROR_EMAIL is set.
+// a log nobody is reading. Three sources: requests that threw (Next's
+// onRequestError, src/instrumentation.ts), API routes that answered 500
+// (src/lib/api.ts), and scheduled jobs that failed (src/lib/scheduler). Off unless ERROR_EMAIL is set.
 //
 // The email says where and what kind, never the error's own message: a
 // database error quotes the query's values, which are members' data, and email
@@ -11,6 +11,8 @@ import { sendOperatorAlert } from "@/lib/mailer";
 // the server's log.
 
 const REPEAT_AFTER_MS = 6 * 60 * 60 * 1000;
+// After an email that didn't go, the same failure may try again this soon.
+const RETRY_AFTER_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_ALERTS_PER_DAY = 10;
 
@@ -73,5 +75,7 @@ export async function alertOperator(where: string, err: unknown, now = Date.now(
     });
   } catch (sendErr) {
     console.error("[error-alerts] couldn't send the alert", sendErr);
+    lastSent.set(key, now - REPEAT_AFTER_MS + RETRY_AFTER_MS);
+    sentAt = sentAt.filter((at) => at !== now);
   }
 }

@@ -151,7 +151,7 @@ Three things it can't do for you:
 
 - **Copy the archive to another machine.** A backup on the server it protects is lost with it. The archive holds everything members have told the community, so keep the copies somewhere private and delete old ones.
 - **Keep a copy of `.env`.** It holds secrets, so it isn't in the archive, and a restore on a new server needs it.
-- **Notice that it stopped running.** Look at the date of the newest copy now and then.
+- **Notice that it stopped running, or found files missing** (it then warns, exits 3 and deletes no older backups). Look at the newest copy's date and manifest now and then.
 
 Once a month, and after changing anything about backups, check that the latest one restores. This changes nothing live:
 
@@ -159,7 +159,7 @@ Once a month, and after changing anything about backups, check that the latest o
 ./scripts/restore.sh --check backups/orchard-<date>.tar
 ```
 
-The same command without `--check` replaces the server's data. It asks first, and keeps the database it replaced under another name. `scripts/test-backup.sh` proves the pair on a throwaway stack, and CI runs it on every pull request.
+The same command without `--check` replaces the server's data. It asks first, and makes a new backup of what is there now, which is the way back if it was the wrong archive. `scripts/test-backup.sh` proves the pair on a throwaway stack, and CI runs it on every pull request.
 
 **Alerts.** Set `ERROR_EMAIL` in `.env` to be told when a page or a scheduled job fails (`src/lib/error-alerts.ts`). It needs working email and a running app, so also point an outside uptime checker at `/api/health`, which answers 503 when the database can't be reached.
 

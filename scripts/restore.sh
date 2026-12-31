@@ -11,14 +11,15 @@
 # then: a backup nobody has restored is only a hope.
 #
 # A real restore loads the archive under another name first and only then swaps
-# it in, so an archive that won't load leaves the live data alone. The database
-# it replaces is kept, renamed, and the last lines say how to drop it. Uploaded
-# files are added, never deleted: any the restored database doesn't know are
-# removed by the app's own nightly clean-up.
+# it in, so an archive that won't load leaves the live data alone. Before that it
+# makes a new backup next to the archive (--no-safety-backup skips it), which is
+# the way back: the app's nightly clean-up deletes uploaded files the restored
+# database doesn't know, so the old database on its own is not enough.
 #
 # On a new server: put your saved .env in place, run scripts/deploy.sh, then this.
 set -euo pipefail
 umask 077
+FROM="$PWD"
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\n\033[1;32m==>\033[0m %s\n' "$1"; }
@@ -26,18 +27,21 @@ die() { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
 
 CHECK=0
 YES=0
+SAFETY=1
 ARCHIVE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) CHECK=1 ;;
     --yes) YES=1 ;;
-    -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-safety-backup) SAFETY=0 ;;
+    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) [ -z "$ARCHIVE" ] || die "give one archive"; ARCHIVE="$1" ;;
   esac
   shift
 done
 [ -n "$ARCHIVE" ] || die "which archive? See --help"
+case "$ARCHIVE" in /*) ;; *) ARCHIVE="$FROM/$ARCHIVE" ;; esac
 [ -f "$ARCHIVE" ] || die "$ARCHIVE doesn't exist"
 
 pg() { docker compose exec -T postgres sh -c "$1" </dev/null; }
@@ -48,23 +52,31 @@ sha_check() { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c --quiet
 
 pg 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' || die "the postgres service isn't running (docker compose ps)"
 
-WORK="$(mktemp -d)"
+# Beside the archive, not in /tmp, which on a small server can be in memory.
+WORK="$(mktemp -d "$(dirname "$ARCHIVE")/.restore.XXXXXX")"
 STAMP="$(date -u +%Y%m%d%H%M%S)"
 COPY="orchard_restore_$STAMP"
 APP=""
 STOPPED=0
 cleanup() {
   local status=$?
+  # Every step has to be tried, even if the terminal has gone away and an echo
+  # fails, or a second Ctrl-C arrives: the last one brings the app back.
+  set +e
+  trap '' HUP INT TERM
   rm -rf "$WORK"
   # After a successful swap this name is gone and there is nothing to drop.
-  admin "drop database if exists \"$COPY\" with (force)" >/dev/null 2>&1 || true
+  admin "drop database if exists \"$COPY\" with (force)" >/dev/null 2>&1
   if [ "$STOPPED" = "1" ]; then
-    echo "Starting the app again..." >&2
-    docker compose start app >/dev/null 2>&1 || true
+    docker compose start app >/dev/null 2>&1
+    echo "The restore didn't finish. The app was started again." >&2
   fi
   exit "$status"
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 log "Reading $ARCHIVE..."
 tar -C "$WORK" -xf "$ARCHIVE"
@@ -81,6 +93,8 @@ count() { pg "psql -v ON_ERROR_STOP=1 -At -U \"\$POSTGRES_USER\" -d \"$COPY\" -c
 WANT="$(sed -n 's/^members: *//p' "$SRC/manifest.txt")"
 GOT="$(count 'select count(*) from member')"
 echo "Members: $GOT restored, $WANT in the manifest."
+# Counted moments after the dump, so somebody who joined in between is normal.
+[ "$GOT" = "$WANT" ] || echo "WARNING: those differ. One or two is normal; more means the archive isn't what it says." >&2
 [ "$GOT" -gt 0 ] || [ "$WANT" = "0" ] || die "the restored database has no members"
 count "select community_id || '/' || id from stored_file" | LC_ALL=C sort > "$WORK/rows"
 tar -tf "$SRC/uploads.tar" | sed -n 's#^\(\./\)\{0,1\}\([0-9a-f-]\{36\}/[0-9a-f-]\{36\}\)/..*#\2#p' | LC_ALL=C sort -u > "$WORK/files"
@@ -110,21 +124,31 @@ log "Stopping the app..."
 STOPPED=1
 docker compose stop app
 
+if [ "$SAFETY" = "1" ]; then
+  log "Backing up what is here now, in case this turns out to be the wrong archive..."
+  # 3 is "written, but some files were already missing", which is no reason to
+  # refuse: missing files may be why this restore is happening.
+  CODE=0
+  ./scripts/backup.sh --dir "$(dirname "$ARCHIVE")" || CODE=$?
+  [ "$CODE" = "0" ] || [ "$CODE" = "3" ] || die "couldn't back up the current data, so nothing was restored. If it is beyond saving, add --no-safety-backup."
+fi
+
 log "Restoring uploaded files..."
 docker cp -q -a - "$APP:/app/uploads" < "$SRC/uploads.tar"
 
-log "Swapping the databases..."
+log "Swapping the databases (the current one will be kept as $OLD)..."
 admin "select pg_terminate_backend(pid) from pg_stat_activity where datname = \$\$$LIVE\$\$" >/dev/null
-admin "alter database \"$LIVE\" rename to \"$OLD\""
-if ! admin "alter database \"$COPY\" rename to \"$LIVE\""; then
-  admin "alter database \"$OLD\" rename to \"$LIVE\""
-  die "the swap failed; the previous database is back in place"
-fi
+# One command, so one transaction: there is no moment without a live database,
+# however this is interrupted.
+admin "alter database \"$LIVE\" rename to \"$OLD\"; alter database \"$COPY\" rename to \"$LIVE\""
 
 log "Starting the app (it runs any newer migrations first)..."
 docker compose start app
 STOPPED=0
 
 log "Restored."
-echo "The previous database is kept as $OLD. Once you've checked the app, drop it with:"
+if [ "$SAFETY" = "1" ]; then
+  echo "To go back, restore the backup made just now. Its files matter: tonight's clean-up deletes any the restored data doesn't know."
+fi
+echo "The previous database is also kept as $OLD. Once you've checked the app, drop it with:"
 echo "  docker compose exec postgres sh -c 'dropdb -U \"\$POSTGRES_USER\" $OLD'"

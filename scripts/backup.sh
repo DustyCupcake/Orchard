@@ -7,6 +7,10 @@
 #   --dir DIR   where to put the archive (default: ./backups, gitignored)
 #   --keep N    afterwards, delete all but the N newest archives in DIR
 #
+# Exits 3 when the archive was written but some stored files are missing from
+# disk. Nothing is deleted then, whatever --keep says: the older archives may be
+# the only copies of those files.
+#
 # Safe while the app is running. The database is dumped first and the files
 # copied second: a file is written before its row and never changed in place
 # (src/lib/storage), so every file the dump mentions is there to be copied.
@@ -19,6 +23,7 @@
 # scripts/restore.sh and to the manifest (docs/spec.md, "Backups: full state").
 set -euo pipefail
 umask 077 # the archive holds everything members have told the community
+FROM="$PWD"
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\n\033[1;32m==>\033[0m %s\n' "$1"; }
@@ -28,14 +33,16 @@ DIR="backups"
 KEEP=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --dir)  [ $# -ge 2 ] || die "--dir needs a folder"; DIR="$2"; shift ;;
+    --dir)  [ $# -ge 2 ] || die "--dir needs a folder"; DIR="$2"; shift
+            case "$DIR" in /*) ;; *) DIR="$FROM/$DIR" ;; esac ;;
     --keep) [ $# -ge 2 ] || die "--keep needs a number"; KEEP="$2"; shift ;;
-    -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
   shift
 done
-case "$KEEP" in *[!0-9]*|0) die "--keep needs a number of 1 or more" ;; esac
+case "$KEEP" in *[!0-9]*) die "--keep needs a number of 1 or more" ;; esac
+[ -z "$KEEP" ] || [ "$KEEP" -ge 1 ] || die "--keep needs a number of 1 or more"
 
 # stdin is closed off so this can run from cron or inside a pipeline.
 pg() { docker compose exec -T postgres sh -c "$1" </dev/null; }
@@ -95,7 +102,7 @@ MISSING_COUNT="$(printf '%s' "$MISSING" | grep -c . || true)"
 tar -C "$WORK" -cf "$WORK/$NAME.tar" "$NAME"
 mv "$WORK/$NAME.tar" "$DIR/$NAME.tar"
 
-if [ -n "$KEEP" ]; then
+if [ -n "$KEEP" ] && [ "$MISSING_COUNT" -eq 0 ]; then
   # The timestamp sorts, so the glob is already oldest first.
   set -- "$DIR"/orchard-????????T??????Z.tar
   while [ $# -gt "$KEEP" ]; do
@@ -107,6 +114,7 @@ fi
 
 log "Backup written to $DIR/$NAME.tar ($(du -h "$DIR/$NAME.tar" | cut -f1 | tr -d ' '))"
 if [ "$MISSING_COUNT" -gt 0 ]; then
-  echo "WARNING: $MISSING_COUNT stored file(s) have a row but nothing on disk; manifest.txt lists them." >&2
+  echo "WARNING: $MISSING_COUNT stored file(s) have a row but nothing on disk; manifest.txt lists them. No older backups were deleted." >&2
 fi
 echo "Copy it off this server, and keep a copy of .env too: it isn't in the archive."
+[ "$MISSING_COUNT" -eq 0 ] || exit 3

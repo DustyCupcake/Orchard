@@ -90,5 +90,7 @@ export const onRequestError: Instrumentation.onRequestError = async (err, reques
   }
   const { alertOperator } = await import("@/lib/error-alerts");
   // The route's pattern, not request.path: see alertOperator.
-  await alertOperator(`${request.method} ${context.routePath} (${context.routeType})`, err);
+  // Not awaited: Next holds the failing response until this returns, and mail
+  // can take many seconds to give up. alertOperator never rejects.
+  void alertOperator(`${request.method} ${context.routePath} (${context.routeType})`, err);
 };

@@ -74,16 +74,31 @@ app "rm -rf /app/uploads/$C"
 [ "$(app "cat /app/uploads/$C/$F/full.webp")" = "hello" ] || fail "the file didn't come back"
 [ "$(app "stat -c %u /app/uploads/$C/$F/full.webp")" = "1001" ] || fail "the app no longer owns its file"
 [ "$(sql "select count(*) from pg_database where datname like 'orchard_before_%'")" = "1" ] || fail "the replaced database wasn't kept"
+[ "$(ls "$TMP"/out/orchard-*.tar | wc -l | tr -d ' ')" = "2" ] || fail "no safety backup was made"
+
+step "an interrupted restore leaves the live database and a running app"
+sleep 1
+# Killed as it stops the app, the last moment before anything is replaced.
+( ./scripts/restore.sh --yes "$GOOD" > "$TMP/killed.log" 2>&1 & P=$!
+  until grep -q "Stopping the app" "$TMP/killed.log"; do kill -0 $P || exit 1; sleep 0.1; done
+  kill -TERM $P; ! wait $P ) || fail "the restore wasn't interrupted"
+[ "$(sql "select name from member")" = "Alice" ] || fail "the interruption lost the live database"
+app true || fail "the app was left stopped"
+[ "$(sql "select count(*) from pg_database where datname like 'orchard_restore_%'")" = "0" ] || fail "the interruption left its copy behind"
 
 step "a file missing from disk is reported"
 app "rm -rf /app/uploads/$C/$F"
 sleep 1 # archives are named by the second
 # Captured rather than piped: grep -q hangs up early, which pipefail calls a failure.
-OUTPUT="$(./scripts/backup.sh --dir "$TMP/out" 2>&1)"
+CODE=0
+OUTPUT="$(./scripts/backup.sh --dir "$TMP/out" --keep 1 2>&1)" || CODE=$?
+[ "$CODE" = "3" ] || fail "backup.sh exited $CODE, not 3, with a file missing"
+[ -e "$GOOD" ] || fail "--keep deleted the last backup that still had the file"
 grep -q "WARNING: 1 stored file" <<<"$OUTPUT" || fail "backup.sh didn't warn about a missing file"
 ! ./scripts/restore.sh --check "$(ls "$TMP"/out/orchard-*.tar | tail -n 1)" >/dev/null 2>&1 || fail "--check passed an archive with a file missing"
 
 step "--keep removes the oldest"
+app "mkdir -p /app/uploads/$C/$F && printf hello > /app/uploads/$C/$F/full.webp"
 sleep 1
 ./scripts/backup.sh --dir "$TMP/out" --keep 2 >/dev/null 2>&1
 [ "$(ls "$TMP"/out/orchard-*.tar | wc -l | tr -d ' ')" = "2" ] && [ ! -e "$GOOD" ] || fail "--keep 2 didn't leave the two newest"
