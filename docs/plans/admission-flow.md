@@ -1,5 +1,7 @@
 # Admission flow — one funnel, decided per lane
 
+**State:** Built
+
 **Status:** built — all eight steps of §8 have landed, and this document is now the record of how admission works rather than a proposal. Where a passage below still says *proposed* or *not built*, it is describing the plan as it stood when it was written; the CHANGELOG entries for each step say what was built and what was decided on the way. It was originally written when nothing was built. Written after an audit found that the front half of recruitment
 (doors, lanes, nomination, consensus) and the back half (evaluation, interview, decision) are two
 machines joined only where an invite is sent to `/apply`. This document replaces the *flow* parts of

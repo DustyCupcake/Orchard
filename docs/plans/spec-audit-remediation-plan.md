@@ -1,5 +1,7 @@
 # Spec Audit Remediation Plan
 
+**State:** Paused
+
 Generated from `docs/plans/archive/task-board-views-spec-audit.md` — a systematic audit of `docs/spec.md` against the live codebase.
 
 **Audit coverage:** 211 behaviors checked across 38 spec sections  

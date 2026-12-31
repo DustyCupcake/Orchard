@@ -1,6 +1,6 @@
 # 🍲 Kitchen redesign — build plan
 
-*A second pass on the Kitchen module (shipped; see [`archive/food-drinks-module-plan.md`](archive/food-drinks-module-plan.md)). The module works, but `/kitchen` is one long stack of `<details>` forms, a member can only suggest a title and a paragraph, and the allergy view is thin. This plan fixes the page, makes suggestions real recipes, and replaces keyword matching on allergy text with structured answers.*
+*A second pass on the Kitchen module (shipped; see [`archive/food-drinks-module-plan.md`](food-drinks-module-plan.md)). The module works, but `/kitchen` is one long stack of `<details>` forms, a member can only suggest a title and a paragraph, and the allergy view is thin. This plan fixes the page, makes suggestions real recipes, and replaces keyword matching on allergy text with structured answers.*
 
 **Status: shipped 2026-10-25 — archived. Everything below was built: dietary signals read by ticked options, structured recipe suggestions, the tabbed page, and (as a follow-on, at the foot) meal headcounts from arrivals and departures. The body is left as written, to show how the decisions were reached; the outcome and verification are in [`CHANGELOG.md`](../../../CHANGELOG.md). Deviations from the plan, and what was deliberately left open (diet tags on dishes, ideas stranded on a published menu, units in the purchase list), are under *What changed from the plan* at the foot.**
 

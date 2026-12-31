@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getCurrentMember } from "./session";
 import { AppError } from "./errors";
+import { alertOperator } from "./error-alerts";
 import { assertNotViewingAs } from "./view-as";
 
 export async function requireMember() {
@@ -38,5 +39,8 @@ export function errorResponse(err: unknown) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
   console.error(err);
+  // The route catches the error to answer with it, so Next's onRequestError
+  // never sees it. Which route isn't known here; the log has the stack.
+  void alertOperator("an API route", err);
   return NextResponse.json({ error: "Internal server error" }, { status: 500 });
 }

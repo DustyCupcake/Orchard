@@ -1,5 +1,7 @@
 # Push notifications and per-member notification preferences
 
+**State:** In progress
+
 **Status:** **slices A, B and C built.** A (2026-12-09, merged): push plumbing, `/sw.js`, `push_subscription`
 (migration `0125`), the device card and test button. B (2026-12-11): the preference model
 (`notification_preference` and `member.hide_notification_details`, migration `0126`), the catalogue,

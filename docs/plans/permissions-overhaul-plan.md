@@ -1,5 +1,7 @@
 # Permissions Overhaul Plan
 
+**State:** Built
+
 **Status:** design, being built slice by slice on `feat/permissions-overhaul`. Built so far: slice 6 (admin bootstrap), slice 1 (curation grant and gates; migration `0141`, `src/lib/curation.ts`) slice 2 (grant tiers and branch links; migration `0142`, `src/lib/grant-attach.ts`, `src/lib/branch-permission-modules.ts`) slice 3 (multi-cardinality everywhere; no migration), slice 4 (autocomplete field and the settings overview; no migration), slice 7 (confirmation and admin succession; migration `0143`, `src/lib/tasks/confirmation.ts`, `src/lib/admin-succession.ts`) and slice 8 (founding setup walkthrough; migration `0145`, `src/lib/founder.ts`, `src/lib/founding-setup.ts`, `/setup`). Everything else is still design. It supersedes
 §3 (task curation) of `groups-and-credentials-plan.md`, which now points here.
 

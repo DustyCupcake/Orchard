@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { alertOperator } from "@/lib/error-alerts";
 
 // The general "scheduler + due-item polling" infrastructure (see
 // CONTRIBUTING.md's "Architecture" section) — a lightweight in-process
@@ -22,6 +23,7 @@ export function registerJob(name: string, cronExpression: string, fn: () => Prom
       console.log(`[scheduler] ${name} completed`, result ?? "");
     } catch (err) {
       console.error(`[scheduler] ${name} failed`, err);
+      await alertOperator(`scheduled job ${name}`, err);
     } finally {
       running = false;
     }

@@ -1,5 +1,7 @@
 # 🛠️ Orchard — Development Plan
 
+**State:** Superseded
+
 *Expands `spec.md`'s "Build order" and "MVP scope" sections into phases sized for individual Claude Code sessions — each phase should be small enough to pick up cold, build, and leave in a working, demoable state.*
 
 **How to use this:** every phase from the original build-out is complete (see below) — this file is now empty and waiting for the next one. Note that feature-sized work picked off `docs/roadmap.md` since then has generally been specced in its own document under `docs/plans/` rather than here, following the convention in [`README.md`](README.md). When a candidate phase gets picked off `docs/roadmap.md` (or a genuinely new need comes up that isn't on that list yet), draft it here in the same Goal/Scope/Depends-on/Done-when form the archived phases used, then hand it to a session to build. Once built, tested, and committed — real tests against a disposable Postgres, manual verification against the real Docker Compose stack, README/CHANGELOG updated in the same commit as the code — its outcome belongs in `CHANGELOG.md`, not left sitting here once it's done, so this file stays a small, current "what's being worked on right now," not a growing historical archive.

@@ -1,5 +1,7 @@
 # UI consistency: page frame, action screens, budget and events
 
+**State:** Built
+
 **Status:** audit done and decisions taken 2026-12-18. **Slices A–D built 2026-12-18** on `feat/ui-frame`, **E built 2026-12-30**, **F and G built 2026-12-30** apart from shift dates (see "as built" at the end). Rules live in [`../ui-guidelines.md`](../ui-guidelines.md); this
 doc is the inventory and the work. Not numbered phases — each slice is a standalone feature.
 

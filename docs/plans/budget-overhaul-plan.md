@@ -1,5 +1,7 @@
 # Budget overhaul: sections of lines, an ask in tiers, and a shared mode for settling up
 
+**State:** In progress
+
 **Status:** planned 2026-12-12. **Slice A (cents) built 2026-12-12** (migration `0129`, merged). **Slice B (sections,
 lines and tiers) built 2026-12-12** on `feat/budget-sections` (migration `0133`). **Slice C (expenses against lines,
 who's owed) built 2026-12-12** on `feat/budget-expenses`, cut from B (migration `0134`). **Slice D (import and

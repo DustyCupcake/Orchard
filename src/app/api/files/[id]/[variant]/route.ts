@@ -1,3 +1,4 @@
+import { alertOperator } from "@/lib/error-alerts";
 import type { NextRequest } from "next/server";
 import { getCurrentMember } from "@/lib/session";
 import { NotFoundError } from "@/lib/errors";
@@ -35,6 +36,7 @@ export async function GET(
       return new Response("Not found", { status: 404 });
     }
     console.error(err);
+    void alertOperator("GET /api/files/[id]/[variant]", err);
     return new Response("Internal server error", { status: 500 });
   }
 }

@@ -6,7 +6,16 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 ## Unreleased
 
-A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
+A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
+
+## Backups, error alerts and a written workflow
+
+No migration.
+
+- `scripts/backup.sh` and `scripts/restore.sh` cover the database and uploaded files together. **If you run Orchard, schedule the first**: a `pg_dump` alone misses the uploads. See [`CONTRIBUTING.md`](CONTRIBUTING.md#backups-and-alerts).
+- Set `ERROR_EMAIL` to be emailed when a page or scheduled job fails. Off by default.
+- `npm run test:browser` drives the five most important paths in Chrome.
+- How a change lands is written down, plans say their state, and `tests/docs.test.ts` checks the documents' links.
 
 ## The rota: who is on, and where the gaps are (rota, B)
 

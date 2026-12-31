@@ -1,5 +1,7 @@
 # Getting started: a guided first login and a "what's left" checklist
 
+**State:** Built
+
 **Status:** **slices A, B and C built (2026-12-12)**. A: the computed checklist, the Dashboard card,
 the sidebar progress box, the skip link and `member.profile_confirmed_at` (migration `0130`). B: the
 guided walkthrough at `/getting-started`, the new login redirect, the S5 "help welcome new people"

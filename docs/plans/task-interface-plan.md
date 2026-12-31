@@ -1,5 +1,7 @@
 # Task interface: a separate edit screen, visible slots, propose-anytime nomination
 
+**State:** Built
+
 **Status:** all three phases are built — the plan is fully implemented. Phase 1 (the edit
 screen, D1–D2 and the edit-screen half of D7, 2026-10-31): `/tasks/[id]/edit` holds the details
 form, requirements, dependencies, milestone add/edit/remove and permission grants; the read page

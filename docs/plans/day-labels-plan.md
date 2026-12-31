@@ -1,5 +1,7 @@
 # One way to say which day it is
 
+**State:** Built
+
 **Status:** steps 1 to 9 of §6 are built (2026-11-22); steps 1 to 4 are committed (`f1daaae`). Step 1:
 the resolver and the label styles (`src/lib/dates/day-labels.ts`), with `formatShiftRange` rebuilt on
 them. Step 2: `createDayLabeler` (pure, `src/lib/dates/day-labeler.ts`) and the request-scoped

@@ -1,11 +1,13 @@
 # Public site: the community presents itself, members keep it
 
+**State:** Built
+
 **Status:** planned 2026-12-12. **Slice A (local file storage) built 2026-12-12** on `feat/public-site-storage` and merged
 into main 2026-12-19, as migration `0151` (it was `0132` until it was rebased onto main after the voice plan's F1 and
 F2); see "Slice A as built" at the end. **Slice B (content and editor) built 2026-12-19** on `feat/public-site-b`,
 migration `0152`; see "Slice B as built". The voice plan's F3 followed (the theme, contact address and sender the site
 wears). **Slice C (public rendering) built 2026-12-19** on main, migration `0154`; see "Slice C as built". **Slice D (extra pages and their prefix) built 2026-12-20** on main, migration `0156`; see "Slice D as built". Only E's unscheduled follow-ups remain. Restores Module 1 of the original platform spec
-([`archive/peach-please-platform-spec_v0.5.md`](archive/peach-please-platform-spec_v0.5.md) §Modules, "Public site:
+(`archive/peach-please-platform-spec_v0.5.md` (not in the repository) §Modules, "Public site:
 who we are, contact, 'get involved' → application"). It was lost when the spec became generic, and nothing has replaced
 it. Supersedes nothing in the current spec. Moving Peach Please to its new domain is not part of this plan: see
 [`peachplease-domain-move-checklist.md`](peachplease-domain-move-checklist.md).
@@ -54,7 +56,7 @@ All agreed with the product owner on 2026-12-12, across two rounds.
   add or rearrange arbitrary blocks. §4.
 - **S4: files live in Orchard's own storage, not in Nextcloud.** A small, general file store on the existing `uploads`
   volume, built so that other features can use it later. Nextcloud stays the home for task material
-  ([`nextcloud-task-uploads-plan.md`](nextcloud-task-uploads-plan.md)). §5.
+  (`nextcloud-task-uploads-plan.md` (not in the repository)). §5.
 - **S5: extra pages live under a prefix the community sets, `info` by default.** The first discussion had extra pages
   at top-level slugs. That cannot be built: `src/app/(app)/[cycleScope]/` is already a dynamic segment at the top
   level, and Next does not allow a second one there. The product owner asked for the prefix to be a setting, checked

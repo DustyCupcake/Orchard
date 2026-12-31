@@ -1,5 +1,7 @@
 # Recipe box: community recipes, Yums, comments, and applying them to menus
 
+**State:** Built
+
 **Status:** built and verified 2026-11-22, pending commit before archiving. Product decisions were
 agreed with the product owner the same day; phases 1–6 are implemented, `tsc`, lint and the full
 suite are green, and the outcome is recorded in [`../../CHANGELOG.md`](../../CHANGELOG.md). The two

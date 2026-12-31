@@ -17,7 +17,7 @@ import {
   type TextValidation,
 } from "@/lib/field-shape";
 
-// The one reusable "edit a question" card — docs/development-plan.md's
+// The one reusable "edit a question" card — docs/plans/archive/development-plan.full-archive.md's
 // Phase 58: "the exact same field shape" Form.fields and ProfileQuestion
 // already share. Pure controlled component: value in, onChange out —
 // FormBuilder.tsx (an N-row list) and ProfileQuestionEditor.tsx (a single

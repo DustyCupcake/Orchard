@@ -1,5 +1,7 @@
 # Forms builder redesign
 
+**State:** Built
+
 Status: built 2026-12-13 on `feat/forms-redesign` (migration 0137). The open question at the end is still open.
 
 ## What's wrong today

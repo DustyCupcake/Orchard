@@ -16,6 +16,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
     "test": "bash scripts/test.sh",
+    "test:browser": "bash scripts/test-browser.sh",
     "test:raw": "vitest run"
   },
   "dependencies": {
@@ -36,6 +37,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/node-cron": "^3.0.11",
     "@types/react": "^19.3.4",
