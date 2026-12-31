@@ -17,23 +17,27 @@ export default function ShiftFilters({
   filters,
   setFilter,
   dayFilters,
+  availability = true,
 }: {
   tags: string[];
   branches: { id: string; name: string }[];
   filters: ShiftViewFilters;
   setFilter: (patch: Partial<ShiftViewFilters>) => void;
   dayFilters: boolean;
+  /** Off on the rota, which always shows full shifts. */
+  availability?: boolean;
 }) {
-  const fields: FilterField[] = [
-    {
+  const fields: FilterField[] = [];
+  if (availability) {
+    fields.push({
       id: "available",
       kind: "toggle",
       label: "Only with free slots",
       chipLabel: "Free slots",
       checked: filters.availableOnly,
       onChange: (availableOnly) => setFilter({ availableOnly }),
-    },
-  ];
+    });
+  }
   if (tags.length > 0) {
     fields.push({
       id: "tags",
@@ -79,6 +83,7 @@ export default function ShiftFilters({
     );
   }
 
+  if (fields.length === 0) return null;
   return (
     <FilterBar
       fields={fields}

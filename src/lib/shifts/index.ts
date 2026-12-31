@@ -6,3 +6,4 @@ export * from "./management";
 export * from "./organisers";
 export * from "./roster";
 export * from "./views";
+export * from "./rota";

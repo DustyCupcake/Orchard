@@ -1,5 +1,7 @@
 "use client";
 
+import type { PersonRef } from "@/lib/avatars";
+import { Avatar } from "@/components/ui/Avatar";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -448,21 +450,21 @@ function BugIcon() {
   );
 }
 
-function UserBlock({ memberName, collapsed }: { memberName: string; collapsed: boolean }) {
-  const initial = memberName.trim().charAt(0).toUpperCase() || "?";
+function UserBlock({ person, collapsed }: { person: PersonRef; collapsed: boolean }) {
   return (
     <div className="border-t border-[var(--border)] p-2">
       <div className={`flex items-center gap-2 rounded-[var(--radius-md)] px-1 py-1 ${collapsed ? "justify-center" : ""}`}>
         <Link
           href="/profile"
           title="Profile"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-1)] text-sm font-semibold text-[var(--accent-1-fg)]"
+          aria-label="Profile"
+          className="shrink-0 rounded-full"
         >
-          {initial}
+          <Avatar person={person} size={36} />
         </Link>
         {!collapsed && (
           <Link href="/profile" className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text)] hover:underline">
-            {memberName}
+            {person.name}
           </Link>
         )}
         <FeedbackDialog triggerClassName={ICON_BUTTON} icon={<BugIcon />} />
@@ -729,7 +731,7 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
             <CycleSwitcher ctx={ctx.cycleSwitcher} urlScope={urlScope} subPath={cycleSubPath} collapsed={false} />
             {ctx.gettingStarted && <GettingStartedBox progress={ctx.gettingStarted} collapsed={false} />}
             <SidebarNavList collapsed={false} {...navListProps} />
-            <UserBlock memberName={ctx.memberName} collapsed={false} />
+            <UserBlock person={ctx.person} collapsed={false} />
           </div>
           <div className="flex-1 bg-black/30" aria-hidden="true" onClick={() => setMobileOpen(false)} />
         </div>
@@ -751,7 +753,7 @@ export default function AppShell({ ctx, children }: { ctx: NavContext; children:
         <CycleSwitcher ctx={ctx.cycleSwitcher} urlScope={urlScope} subPath={cycleSubPath} collapsed={collapsed} />
         {ctx.gettingStarted && <GettingStartedBox progress={ctx.gettingStarted} collapsed={collapsed} />}
         <SidebarNavList collapsed={collapsed} {...navListProps} />
-        <UserBlock memberName={ctx.memberName} collapsed={collapsed} />
+        <UserBlock person={ctx.person} collapsed={collapsed} />
       </div>
 
       <main

@@ -24,6 +24,7 @@ import {
 import { addMemberLanguage, deleteMemberLanguage, memberLanguageInput } from "@/lib/member-languages";
 import { upsertMemberAxisValue } from "@/lib/trait-axes";
 import { leaveTier, requestTier, withdrawTierRequest } from "@/lib/tier-requests";
+import { avatarFromFormData } from "@/lib/avatars";
 import { AppError } from "@/lib/errors";
 import { isValidTimeZone } from "@/lib/dates";
 import { resolveAppUrlFromHeaders } from "@/lib/app-url";
@@ -74,6 +75,13 @@ export async function updateProfile(formData: FormData) {
     redirectWithError(new AppError("Not a time zone — try something like Europe/London"), "/profile/edit");
   }
 
+  let avatar: ReturnType<typeof avatarFromFormData> = null;
+  try {
+    avatar = avatarFromFormData(formData);
+  } catch (err) {
+    redirectWithError(err, "/profile/edit");
+  }
+
   if (!name) {
     return;
   }
@@ -86,7 +94,7 @@ export async function updateProfile(formData: FormData) {
   // button, so saving a name or some tags can't change what a member holds.
   await db
     .update(member)
-    .set({ name, tags, profileConfirmedAt: current.profileConfirmedAt ?? new Date(), ...(hasDateDisplayMode && { dateDisplayMode }), ...(hasTimeZone && { timeZone: timeZoneRaw || null }) })
+    .set({ name, tags, profileConfirmedAt: current.profileConfirmedAt ?? new Date(), ...(hasDateDisplayMode && { dateDisplayMode }), ...(hasTimeZone && { timeZone: timeZoneRaw || null }), ...avatar })
     .where(eq(member.id, current.id));
   revalidatePath("/profile", "layout");
   // An edit screen returns to where it was opened from (docs/ui-guidelines.md §5).

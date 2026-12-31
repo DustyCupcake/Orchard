@@ -37,6 +37,9 @@ export const shiftSeries = pgTable("shift_series", {
   // planner on each series, filterable on the shift views. Same shape as
   // task.tags.
   tags: text("tags").array().notNull().default([]),
+  // The series' colour on the rota: a key of PALETTE (src/lib/palette.ts).
+  // null = automatic, worked out per roster by assignSeriesColors.
+  color: text("color"),
   // null = a pending proposal, hidden from the browse surface and not
   // claimable until the scope's shift_management holder confirms it
   // (§2.6/D11). Set at placement time: instantly during a collecting

@@ -17,6 +17,36 @@ No migration.
 - `npm run test:browser` drives the five most important paths in Chrome.
 - How a change lands is written down, plans say their state, and `tests/docs.test.ts` checks the documents' links.
 
+## The rota: who is on, and where the gaps are (rota, B)
+
+Slice B of [`docs/plans/shift-cards-and-avatars-plan.md`](docs/plans/shift-cards-and-avatars-plan.md). Migration `0163_shift_series_color` adds `shift_series.color`, nullable.
+
+- **`/shifts/rota`**, opened by a Rota button on `/shifts` with the same tab: one to three day columns of cards, not to scale, with a circle per person and per free place and everyone's name. The day in the address makes a page of it linkable.
+- **Nothing is hidden**: full shifts show, and so do those under way or over, muted and without a Sign up (`/shifts` drops a shift once it ends). `src/lib/shifts/rota.ts` reads them by day range; `listUpcomingShiftOccurrences` still serves the list.
+- **A card opens the shift's dialog.** Signing up or withdrawing there, or being refused, comes back to the same days of the rota.
+- **A colour per series**, in the card's heading band. `assignSeriesColors` gives distinct ones automatically; whoever runs a series can choose one under Edit, and may share it between series. Copying an event keeps them. The calendar keeps its own tints, which mean yours, full or not open.
+- The ten colours moved from `avatars.ts` to `src/lib/palette.ts`, with one `ColorSwatches` picker for both uses. `ShiftActions` moved out of the `/shifts` page, and now says "Full" on a full shift.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings), `next build` and the full suite pass, on Node 22 on the host.
+- `tests/shift-rota.test.ts` covers which days are paged, the free count, the colours (choosing one leaves the rest alone), what a roster includes, and who may set a colour.
+- In a browser on a seeded database, light and dark, desktop and 375px: paging, signing up and a refusal from a card, the Standing tab, and choosing a colour. **Only with a handful of series, and not on a copy of live data.**
+
+## Members have a circle: letters or an emoji on a colour (avatars, A)
+
+Slice A of [`docs/plans/shift-cards-and-avatars-plan.md`](docs/plans/shift-cards-and-avatars-plan.md). Migration `0162_member_avatar` adds `member.avatar_color` and `member.avatar_emoji`, both nullable.
+
+- **`src/lib/avatars.ts`** holds the rules: ten colours stored by key, one derived from the member's id until they choose, two letters from the name (the first two of a one-word name, common here), and what counts as one emoji. A person is drawn from a `PersonRef`; `personColumns` selects one.
+- **`Avatar` and `PeopleInline`** (`src/components/ui/Avatar.tsx`) draw it: on shift rows and their dialog, board cards, "Who's on it" and the status card on the task page, `/members`, a member's page and your profile. Beside a written name the circle is decoration.
+- **Chosen on `/profile/edit`**, with a preview. The browser holds back a submit that isn't one emoji, and the server checks it again.
+- One pastel per colour serves both themes, since the text on it is always dark; a test holds each to 4.5:1. The plan had a pair per theme.
+- The sidebar's circle by your own name is the same one.
+- Photos are slice C, not built.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings) and the full suite pass, on Node 22 on the host. `tests/avatars.test.ts` covers the letters, the derived colour, contrast, and what is and isn't one emoji.
+- In a browser on a seeded database, light and dark, desktop and 375px: choosing an emoji and a colour, the refusal of an empty emoji, and the circles on each page listed.
+
 ## A task can organise shifts, and its holder runs them
 
 `shift_series.source_task_id` used to record which task a series had been copied from, and nothing read it. It now means the task that organises the series. No migration: the column keeps its name, so a series made earlier with "Make this a recurring shift…" is now run by its task's holders too.

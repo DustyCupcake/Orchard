@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { notInClosedEvent } from "../cycles/open-filter";
 import { cycle, member, shiftOccurrence, shiftSeries, shiftSignup } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import type { PersonRef } from "../avatars";
+import { personColumns } from "../person-columns";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { type NeedsAction } from "../needs-action";
 import { listShiftManagerScopesForMember } from "./management";
@@ -124,15 +126,15 @@ export async function listSignupsForOccurrence(actor: Member, occurrenceId: stri
 // which ones still need someone — so it asks for no coordinator role, only
 // that the names are the viewer's own community's. An occurrence nobody has
 // joined has no entry.
-export async function listSignupNamesForOccurrences(
+export async function listSignupPeopleForOccurrences(
   actor: Member,
   occurrenceIds: string[],
-): Promise<Map<string, string[]>> {
-  const byOccurrence = new Map<string, string[]>();
+): Promise<Map<string, PersonRef[]>> {
+  const byOccurrence = new Map<string, PersonRef[]>();
   if (occurrenceIds.length === 0) return byOccurrence;
 
   const rows = await db
-    .select({ occurrenceId: shiftSignup.occurrenceId, name: member.name })
+    .select({ occurrenceId: shiftSignup.occurrenceId, person: personColumns })
     .from(shiftSignup)
     .innerJoin(member, eq(shiftSignup.memberId, member.id))
     .innerJoin(shiftOccurrence, eq(shiftSignup.occurrenceId, shiftOccurrence.id))
@@ -140,11 +142,20 @@ export async function listSignupNamesForOccurrences(
     .where(and(inArray(shiftSignup.occurrenceId, occurrenceIds), eq(shiftSeries.communityId, actor.communityId)))
     .orderBy(asc(shiftSignup.signedUpAt));
   for (const row of rows) {
-    const names = byOccurrence.get(row.occurrenceId) ?? [];
-    names.push(row.name);
-    byOccurrence.set(row.occurrenceId, names);
+    const people = byOccurrence.get(row.occurrenceId) ?? [];
+    people.push(row.person);
+    byOccurrence.set(row.occurrenceId, people);
   }
   return byOccurrence;
+}
+
+/** The same, as names only (the agent tools read this). */
+export async function listSignupNamesForOccurrences(
+  actor: Member,
+  occurrenceIds: string[],
+): Promise<Map<string, string[]>> {
+  const people = await listSignupPeopleForOccurrences(actor, occurrenceIds);
+  return new Map([...people].map(([id, list]) => [id, list.map((p) => p.name)] as const));
 }
 
 // Joined with occurrence/series info — the shape the /shifts page needs

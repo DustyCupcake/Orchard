@@ -15,7 +15,7 @@ import {
   listMySignupsWithOccurrence,
   listOccurrencesForSeries,
   listPendingShiftProposals,
-  listSignupNamesForOccurrences,
+  listSignupPeopleForOccurrences,
   listShiftManagerScopesForMember,
   listShiftManagersForScopes,
   listShiftOrganisers,
@@ -37,9 +37,8 @@ import {
   confirmShiftProposalAction,
   markShiftSignupCompletedAction,
   openCycleShiftSignupsAction,
-  signUpForShiftAction,
-  withdrawFromShiftAction,
 } from "./actions";
+import ShiftActions from "./ShiftActions";
 import MySeriesSection from "./MySeriesSection";
 import { effectiveTimeZone, formatInstant, type DayView } from "@/lib/dates";
 import { getDayLabeler } from "@/lib/day-labeler";
@@ -129,7 +128,7 @@ export default async function ShiftsPage({
   const upcomingIds = upcoming.map((u) => u.occurrence.id);
   // Who is signed up is the whole community's to see — it is how people tell
   // which shifts still need someone and who they'll be working with.
-  const namesByOccurrenceId = await listSignupNamesForOccurrences(viewing, upcomingIds);
+  const signedUpByOccurrenceId = await listSignupPeopleForOccurrences(viewing, upcomingIds);
 
   const myCoordinatedSeries = (
     await Promise.all(
@@ -232,8 +231,8 @@ export default async function ShiftsPage({
   // see src/lib/shifts/views.ts. Each row's action forms carry the scope, so
   // a sign-up lands back on this tab.
   const rows: ShiftViewRow[] = scopeUpcoming.map(({ occurrence, series, signupsOpen }) => {
-    const signedUpNames = namesByOccurrenceId.get(occurrence.id) ?? [];
-    const count = signedUpNames.length;
+    const signedUp = signedUpByOccurrenceId.get(occurrence.id) ?? [];
+    const count = signedUp.length;
     const capacity = effectiveCapacity(occurrence, series);
     const iAmSignedUp = mySignedUpOccurrenceIds.has(occurrence.id);
     const started = occurrence.startsAt <= now;
@@ -249,7 +248,7 @@ export default async function ShiftsPage({
       tags: series.tags,
       capacity,
       signups: count,
-      signedUpNames,
+      signedUp,
       startsAt: occurrence.startsAt.toISOString(),
       endsAt: occurrence.endsAt.toISOString(),
       when: activeCycleId
@@ -319,10 +318,19 @@ export default async function ShiftsPage({
         title="Shifts"
         description="Jobs with set times that you sign up for one shift at a time."
         actions={
-          canCreateSeries ? (
-            <Link href="/shifts/new" className={BUTTON_PRIMARY}>
-              Add shifts
-            </Link>
+          canCreateSeries || activeScope ? (
+            <>
+              {activeScope && (
+                <Link href={`/shifts/rota?scope=${encodeURIComponent(activeScope.key)}`} className={BUTTON_SECONDARY}>
+                  Rota
+                </Link>
+              )}
+              {canCreateSeries && (
+                <Link href="/shifts/new" className={BUTTON_PRIMARY}>
+                  Add shifts
+                </Link>
+              )}
+            </>
           ) : undefined
         }
         tabs={
@@ -488,45 +496,5 @@ export default async function ShiftsPage({
         </>
       )}
     </Page>
-  );
-}
-
-// The action cluster of a row — Sign up / Withdraw — the same cluster the
-// old roster cards carried. `full` is the row's capacity reached without the
-// viewer signed up; `signupsOpen` is the D11 window state: a collecting
-// roster is visible-but-closed (the button renders disabled).
-function ShiftActions({
-  occurrenceId,
-  iAmSignedUp,
-  full,
-  signupsOpen,
-  scope,
-}: {
-  occurrenceId: string;
-  iAmSignedUp: boolean;
-  full: boolean;
-  signupsOpen: boolean;
-  /** The tab the viewer is on, so the action lands back on it. */
-  scope: string;
-}) {
-  if (iAmSignedUp) {
-    return (
-      <form action={withdrawFromShiftAction}>
-        <input type="hidden" name="occurrenceId" value={occurrenceId} />
-        <input type="hidden" name="scope" value={scope} />
-        <button type="submit" className={BUTTON_SECONDARY}>
-          Withdraw
-        </button>
-      </form>
-    );
-  }
-  return (
-    <form action={signUpForShiftAction}>
-      <input type="hidden" name="occurrenceId" value={occurrenceId} />
-      <input type="hidden" name="scope" value={scope} />
-      <button type="submit" disabled={full || !signupsOpen} className={BUTTON_PRIMARY}>
-        {signupsOpen ? "Sign up" : "Not open yet"}
-      </button>
-    </form>
   );
 }

@@ -1,3 +1,5 @@
+import type { PersonRef } from "./avatars";
+import { personColumns } from "./person-columns";
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -251,9 +253,9 @@ export async function listComingCycleIds(actor: Member): Promise<string[]> {
 export async function listComingMembers(
   actor: Member,
   cycleId: string,
-): Promise<{ id: string; name: string }[]> {
+): Promise<PersonRef[]> {
   return db
-    .select({ id: memberTable.id, name: memberTable.name })
+    .select(personColumns)
     .from(participation)
     .innerJoin(memberTable, eq(participation.memberId, memberTable.id))
     .where(

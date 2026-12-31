@@ -597,6 +597,7 @@ Each boundary is either an absolute date or a canonical relative recipe. A relat
 | name         | string           |                                                                |
 | tags         | string\[\]       | skills, interests, free-form — search/filter, not the onboarding ranking signal (see MemberLanguage, MemberAxisValue below) |
 | tier_ids     | uuid\[\]         | computed or manually assigned depending on tier criterion_type |
+| avatar_color, avatar_emoji | string, nullable | how the member's circle is drawn beside their name: a palette key, and one emoji instead of the letters of their name. Unset colour = one derived from the id |
 | date_display_mode | enum(exact, period), nullable | null = inherit the Community default; presentation only, never changes canonical dates |
 | joined_at    | timestamp        |                                                                |
 | referred_by_member_id | uuid → Member, nullable | set on invite-link redemption (see Recruitment: Invite links); powers the Accompaniment default suggestion |
@@ -1475,6 +1476,8 @@ Recurring, never-"done" work distinct from tasks. Relevant to physical events an
 **Where it's shown.** An event's shift roster is just the series placed in that event; its state (collecting or open) and its manager belong to the event. `/shifts` shows one scope at a time, as tabs: an event's roster, or Standing. An event reads as a day-grouped list or a calendar on a shared 06:00–06:00 time axis (overlaps sit side by side, a shift can be joined from its block), filterable by tag, branch, day and time of day. Standing series read as one card each (their rhythm and next shift), since a timeline of a weekly job is noise. A series carries free-form **tags** its views filter by. **Who is signed up is every member's to see**, full shifts included, without changing a filter; whether each person turned up is only for whoever runs the shifts.
 
 **A task can organise shifts.** "Set up cooking shifts" is a job somebody holds, and the cooking shifts are what it looks after (`ShiftSeries.source_task_id`). Whoever holds the task adds those shifts, in the task's own event, and runs them: dates, details, no-shows, and no other shifts. Access follows the task, so handing it on hands the shifts on. The scope's shift manager keeps what concerns the whole roster (opening sign-ups, confirming additions made after that, moving a series, choosing which task organises what), can step in on any shift, and looks after the ones whose task nobody holds. A year-round task's holder puts its shifts forward for the year-round manager to confirm. When an event is copied, its shifts are organised by the new copy of the task.
+
+**The rota** (`/shifts/rota`, a button on `/shifts`) answers the other question: who is on, and where the gaps are. Day columns of cards, not to scale, one to three days at a time, each card with its time, how full it is, a circle per person and per free place, and everyone's name. It keeps shifts that are over, which `/shifts` drops, opens on today, and skips gaps of more than two days without shifts. A card opens the shift to join or leave it. Each series has a colour there, given automatically unless whoever runs the series chooses one; several series may share one.
 
 ---
 

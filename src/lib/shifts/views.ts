@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { PersonRef } from "@/lib/avatars";
 import { formatWeekday, instantFromZoned, localDateInZone } from "@/lib/dates";
 
 /**
@@ -41,7 +42,7 @@ export interface ShiftViewRow {
   /** How many sign-ups the occurrence has right now. */
   signups: number;
   /** Who those sign-ups are, in the order they signed up — shown to everyone. */
-  signedUpNames: string[];
+  signedUp: PersonRef[];
   /** The occurrence's start and end — ISO strings. */
   startsAt: string;
   endsAt: string;
@@ -59,6 +60,8 @@ export interface ShiftViewRow {
   signupsOpen: boolean;
   /** It is running now: still shown, so people can see who is on it, but no longer joinable. */
   started: boolean;
+  /** It is over. Only the rota keeps those. */
+  ended?: boolean;
   /** The task that organises the shift, with its holders' names, if one does. */
   organiser: { taskId: string; title: string; holders: string } | null;
   /** The row's action cluster (Sign up / Withdraw / not-open-yet) — server-rendered forms. */

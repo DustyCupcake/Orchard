@@ -12,6 +12,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import SelectField from "@/components/ui/SelectField";
 import { BUTTON_PRIMARY, INPUT } from "@/components/ui/kit";
 import TimeZoneInput from "@/components/TimeZoneInput";
+import AvatarFields from "./AvatarFields";
 import ThemeToggle from "../ThemeToggle";
 import { updateProfile } from "../actions";
 import { DATE_DISPLAY_LABELS, PROFILE_BACK } from "../labels";
@@ -51,6 +52,12 @@ export default async function ProfileEditPage({ searchParams }: { searchParams: 
               <option key={t} value={t} />
             ))}
           </datalist>
+        </Fieldset>
+
+        <Fieldset legend="Your circle" description="Shown next to your name, on shifts, tasks and the member list.">
+          <AvatarFields
+            person={{ id: viewing.id, name: viewing.name, avatarColor: viewing.avatarColor, avatarEmoji: viewing.avatarEmoji }}
+          />
         </Fieldset>
 
         <Fieldset legend="Dates and times">

@@ -950,6 +950,7 @@ async function cloneShiftRoster(
         description: s.description,
         defaultCapacity: s.defaultCapacity,
         tags: s.tags,
+        color: s.color,
         // The new event's copy of the task organises the new event's copy of
         // the shifts. Pointing at the old one would hand them to last year's
         // holder.

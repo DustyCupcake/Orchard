@@ -29,6 +29,27 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-31",
+    title: "The rota: who's on, day by day",
+    summary: "Shifts now have a rota page, where you can see a few days at once with everyone who has signed up.",
+    points: [
+      "Open it with the Rota button on the Shifts page. Every shift is there, also the full ones and those already over.",
+      "A dashed circle is a free place. Tap a shift to sign up for it or withdraw.",
+      "Each kind of shift has its own colour. If you look after shifts, you can choose it when you edit a series, and give related ones the same.",
+    ],
+    source: "The rota: who is on, and where the gaps are (rota, B)",
+  },
+  {
+    date: "2026-12-31",
+    title: "A circle for everyone",
+    summary: "People now have a small coloured circle next to their name, so it's quicker to see who is on a shift or a task.",
+    points: [
+      "It starts as two letters of your name on a colour. Choose another colour, or an emoji instead of letters, under Profile → Your details.",
+      "You'll see them on shifts, tasks, the member list and profiles.",
+    ],
+    source: "Members have a circle: letters or an emoji on a colour (avatars, A)",
+  },
+  {
     date: "2026-12-30",
     title: "Tasks can organise shifts",
     summary: "If your task is to set up shifts, like the cooking shifts, you can now add and run them yourself.",

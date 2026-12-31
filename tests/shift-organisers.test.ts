@@ -200,13 +200,14 @@ it("keeps a running shift in view, with who is on it", async () => {
   expect((await listShiftsForTask(alice, cooking.id))[0].occurrences[0].names).toEqual([bob.name]);
 });
 
-it("a copied event's shifts are organised by its own copy of the task, and keep their tags", async () => {
+it("a copied event's shifts are organised by its own copy of the task, and keep their tags and colour", async () => {
   const { alice, cooking, add } = await setUp();
   await add(undefined, { tags: ["cooking"] });
+  await db.update(shiftSeries).set({ color: "teal" });
   const next = await createCycle(alice, { source: "clone_previous", name: "Next", confirmed: true });
   const [copiedTask] = await db.select().from(task).where(eq(task.clonedFromTaskId, cooking.id));
   const [copied] = await db.select().from(shiftSeries).where(eq(shiftSeries.cycleId, next.id));
-  expect(copied).toMatchObject({ sourceTaskId: copiedTask.id, tags: ["cooking"] });
+  expect(copied).toMatchObject({ sourceTaskId: copiedTask.id, tags: ["cooking"], color: "teal" });
 });
 
 it("reads typed days and times on the venue's clock, past midnight too", () => {

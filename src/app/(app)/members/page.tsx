@@ -10,6 +10,8 @@ import { resolveDefaultScopeSegment, resolveViewScopeFromSegment } from "@/lib/c
 import { listComingMembers } from "@/lib/participation";
 import { listCommunityIndicators } from "@/lib/profile-questions/indicators";
 import { Banner, BUTTON_GHOST, BUTTON_PRIMARY } from "@/components/ui/kit";
+import { Avatar } from "@/components/ui/Avatar";
+import { personColumns } from "@/lib/person-columns";
 import ActionMenu from "@/components/ui/ActionMenu";
 import PageHeader from "@/components/ui/PageHeader";
 import CommunityIndicators from "@/components/CommunityIndicators";
@@ -85,7 +87,7 @@ export default async function MembersPage({
     scopedCycle
       ? listComingMembers(viewing, scopedCycle.id)
       : db
-          .select({ id: member.id, name: member.name })
+          .select(personColumns)
           .from(member)
           .where(eq(member.communityId, viewing.communityId))
           .orderBy(member.name),
@@ -155,6 +157,8 @@ export default async function MembersPage({
         <ul>
           {members.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-2 border-b border-[var(--border)] py-2.5 last:border-b-0">
+              <span className="flex min-w-0 items-center gap-3">
+              <Avatar person={m} size={36} />
               {m.id === viewing.id ? (
                 <Link href="/profile" className="text-[length:var(--text-body)] font-medium text-[var(--text)] hover:text-[var(--accent-1)]">
                   {m.name} (you)
@@ -164,6 +168,7 @@ export default async function MembersPage({
                   {m.name}
                 </Link>
               )}
+              </span>
               {canActivateViewAs && m.id !== real.id && (
                 <form action={activateViewAsAction}>
                   <input type="hidden" name="targetMemberId" value={m.id} />

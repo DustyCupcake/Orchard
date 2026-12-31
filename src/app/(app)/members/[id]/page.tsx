@@ -11,6 +11,8 @@ import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { activateEmergencyAccessAction, addEmergencyAccessExplanationAction } from "./actions";
 import { requestTime } from "@/lib/request-time";
 import Page from "@/components/ui/Page";
+import { Avatar } from "@/components/ui/Avatar";
+import { personColumns } from "@/lib/person-columns";
 import PageHeader from "@/components/ui/PageHeader";
 
 type EmergencyAccessLogRow = typeof emergencyAccessLog.$inferSelect;
@@ -42,7 +44,7 @@ export default async function MemberPage({
   const { activated, error } = await searchParams;
 
   const [target] = await db
-    .select({ id: member.id, name: member.name, communityId: member.communityId })
+    .select({ ...personColumns, communityId: member.communityId })
     .from(member)
     .where(eq(member.id, id));
 
@@ -78,7 +80,14 @@ export default async function MemberPage({
 
   return (
     <Page width="content">
-      <PageHeader title={target.name} back={{ href: "/members", label: "Members" }} />
+      <PageHeader
+        title={
+          <span className="flex items-center gap-4">
+            <Avatar person={target} size={64} />
+            <span className="min-w-0 break-words">{target.name}</span>
+          </span>
+        }
+        back={{ href: "/members", label: "Members" }} />
       {error && (
         <div className="mt-4">
           <Banner tone="danger">{error}</Banner>

@@ -39,8 +39,8 @@ import { getEventTimeZone } from "@/lib/cycles/time-zone";
 
 // `back` is the query the refused submission should land on, such as the tab
 // it was made from.
-function redirectWithError(err: unknown, back = ""): never {
-  const prefix = `/shifts?${back ? `${back}&` : ""}error=`;
+function redirectWithError(err: unknown, back = "", path = "/shifts"): never {
+  const prefix = `${path}?${back ? `${back}&` : ""}error=`;
   if (err instanceof ZodError) {
     redirect(prefix + encodeURIComponent(err.issues[0]?.message ?? "Invalid input"));
   }
@@ -64,6 +64,19 @@ function scopeBack(formData: FormData): string {
 function shiftsHref(formData: FormData, notice: string): string {
   const back = scopeBack(formData);
   return `/shifts?${back ? `${back}&` : ""}notice=${notice}`;
+}
+
+// Where a sign-up or withdrawal goes back to: the tab it was made on, or, from
+// the rota (which sends the first day it shows), that same page of the rota.
+function signupOrigin(formData: FormData): { path: string; back: string } {
+  const scope = scopeBack(formData);
+  const day = String(formData.get("rotaDay") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { path: "/shifts", back: scope };
+  return { path: "/shifts/rota", back: `${scope ? `${scope}&` : ""}day=${day}` };
+}
+function signupDoneHref(formData: FormData, notice: string): string {
+  const { path, back } = signupOrigin(formData);
+  return `${path}?${back ? `${back}&` : ""}notice=${notice}`;
 }
 
 // Open to any member — see src/lib/shifts/series.ts's createShiftSeries.
@@ -126,11 +139,12 @@ export async function signUpForShiftAction(formData: FormData) {
   try {
     await signUpForShift(actor, occurrenceId);
   } catch (err) {
-    redirectWithError(err, scopeBack(formData));
+    const { path, back } = signupOrigin(formData);
+    redirectWithError(err, back, path);
   }
 
   revalidatePath("/shifts");
-  redirect(shiftsHref(formData, "shift_signed_up"));
+  redirect(signupDoneHref(formData, "shift_signed_up"));
 }
 
 export async function withdrawFromShiftAction(formData: FormData) {
@@ -140,11 +154,12 @@ export async function withdrawFromShiftAction(formData: FormData) {
   try {
     await withdrawFromShift(actor, occurrenceId);
   } catch (err) {
-    redirectWithError(err, scopeBack(formData));
+    const { path, back } = signupOrigin(formData);
+    redirectWithError(err, back, path);
   }
 
   revalidatePath("/shifts");
-  redirect(shiftsHref(formData, "shift_withdrawn"));
+  redirect(signupDoneHref(formData, "shift_withdrawn"));
 }
 
 // What ShiftDatesFields posted, as the lib's own input. `mode` "later" is no
@@ -237,6 +252,7 @@ export async function updateShiftSeriesAction(formData: FormData) {
       description: String(formData.get("description") ?? "").trim() || null,
       defaultCapacity: Number(formData.get("defaultCapacity") ?? NaN),
       tags: parseTags(String(formData.get("tags") ?? "")),
+      ...(formData.has("color") && { color: String(formData.get("color")) || null }),
       // Only the shift manager's form has this field.
       ...(formData.has("sourceTaskId") && { sourceTaskId: String(formData.get("sourceTaskId")).trim() || null }),
     });

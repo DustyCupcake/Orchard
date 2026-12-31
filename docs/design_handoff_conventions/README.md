@@ -83,7 +83,7 @@ Fraunces rather than Newsreader because its optical-size axis lets one family se
 `space-1..8` = `4px 8px 12px 16px — 24px — 32px` (space-5/7 unused, kept sparse intentionally).
 
 ### Radius — sharp, kept from the original overrides
-`sm 3px` (checkboxes, small tags), `md 5px` (buttons, inputs, cards), `lg 5px` (dialogs — same as md, no larger radius anywhere). No pill shapes except an optional small round status dot. The old 2/4/4 was fractionally too tight against the new warm neutrals; 3/5/5 is the same decision, not a reversal of it.
+`sm 3px` (checkboxes, small tags), `md 5px` (buttons, inputs, cards), `lg 5px` (dialogs — same as md, no larger radius anywhere). No pill shapes except an optional small round status dot. People are the other exception: a member is a circle (`Avatar`, `src/components/ui/Avatar.tsx`), and nothing else is. The old 2/4/4 was fractionally too tight against the new warm neutrals; 3/5/5 is the same decision, not a reversal of it.
 
 ### Elevation
 Reserved for the three things that genuinely float — the `⋯` overflow menu, the mobile drawer, a modal. A card that means nothing does not cast a shadow; the surface/border tokens carry it.
