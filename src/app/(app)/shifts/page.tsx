@@ -15,7 +15,7 @@ import {
   listMySignupsWithOccurrence,
   listOccurrencesForSeries,
   listPendingShiftProposals,
-  listSignupNamesForOccurrences,
+  listSignupPeopleForOccurrences,
   listShiftManagerScopesForMember,
   listShiftManagersForScopes,
   listShiftSeries,
@@ -160,7 +160,7 @@ export default async function ShiftsPage({
   const upcomingIds = upcoming.map((u) => u.occurrence.id);
   // Who is signed up is the whole community's to see — it is how people tell
   // which shifts still need someone and who they'll be working with.
-  const namesByOccurrenceId = await listSignupNamesForOccurrences(viewing, upcomingIds);
+  const signedUpByOccurrenceId = await listSignupPeopleForOccurrences(viewing, upcomingIds);
 
   const myCoordinatedSeries = (
     await Promise.all(
@@ -241,8 +241,8 @@ export default async function ShiftsPage({
   // see src/lib/shifts/views.ts. Each row's action forms carry the scope, so
   // a sign-up lands back on this tab.
   const rows: ShiftViewRow[] = scopeUpcoming.map(({ occurrence, series, signupsOpen }) => {
-    const signedUpNames = namesByOccurrenceId.get(occurrence.id) ?? [];
-    const count = signedUpNames.length;
+    const signedUp = signedUpByOccurrenceId.get(occurrence.id) ?? [];
+    const count = signedUp.length;
     const capacity = effectiveCapacity(occurrence, series);
     const iAmSignedUp = mySignedUpOccurrenceIds.has(occurrence.id);
     return {
@@ -256,7 +256,7 @@ export default async function ShiftsPage({
       tags: series.tags,
       capacity,
       signups: count,
-      signedUpNames,
+      signedUp,
       startsAt: occurrence.startsAt.toISOString(),
       endsAt: occurrence.endsAt.toISOString(),
       when: activeCycleId

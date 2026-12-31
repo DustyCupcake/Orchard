@@ -16,6 +16,7 @@ import { listMemberAxisValues, listTraitAxes } from "@/lib/trait-axes";
 import { listOwnTierRequestStates } from "@/lib/tier-requests";
 import { listOwnAgentTokens } from "@/lib/agents/tokens";
 import Page from "@/components/ui/Page";
+import { Avatar } from "@/components/ui/Avatar";
 import PageHeader from "@/components/ui/PageHeader";
 import Section from "@/components/ui/Section";
 import FlashBanner from "@/components/ui/FlashBanner";
@@ -126,7 +127,17 @@ export default async function ProfilePage({
   const timeZone = viewing.timeZone ?? `${communityRow.timeZone ?? "UTC"} (the community's)`;
 
   return (
-    <Page width="content" header={<PageHeader title="Your profile" description={viewing.name} />}>
+    <Page width="content" header={
+        <PageHeader
+          title="Your profile"
+          description={
+            <span className="flex items-center gap-3">
+              <Avatar person={viewing} size={64} />
+              {viewing.name}
+            </span>
+          }
+        />
+      }>
       <FlashBanner error={error} notice={notice} />
 
       {outstanding.length > 0 && (

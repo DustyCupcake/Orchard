@@ -321,6 +321,8 @@ export async function listTasksWithAssignments(
       taskId: taskAssignment.taskId,
       memberId: taskAssignment.memberId,
       memberName: member.name,
+      avatarColor: member.avatarColor,
+      avatarEmoji: member.avatarEmoji,
       isShadow: taskAssignment.isShadow,
       isOutgoing: taskAssignment.isOutgoing,
       confirmationLapsedAt: taskAssignment.confirmationLapsedAt,

@@ -1,3 +1,5 @@
+import { Avatar, PeopleInline } from "@/components/ui/Avatar";
+import type { PersonRef } from "@/lib/avatars";
 import { attentionReasonText } from "@/lib/attention/compute";
 import { dutyHref } from "@/lib/attention/duty-links";
 import { eq } from "drizzle-orm";
@@ -397,6 +399,9 @@ export default async function TaskDetailPage({
   // already covers every member who could plausibly show up by name
   // anywhere on this page — no need for a second, narrower lookup.
   const memberNameById = new Map(communityMembers.map((m) => [m.id, m.name]));
+  const personById = new Map<string, PersonRef>(communityMembers.map((m) => [m.id, m]));
+  const peopleOf = (list: { memberId: string }[]) =>
+    list.map((a) => personById.get(a.memberId) ?? { id: a.memberId, name: "—", avatarColor: null, avatarEmoji: null });
 
   const unmetIds = new Set(unmetRequirements.map((r) => r.id));
   const attention = attentionLabel(taskRow.attentionLevel, taskRow.status);
@@ -1128,7 +1133,7 @@ export default async function TaskDetailPage({
         <ul className="mt-2 flex flex-col gap-1.5">
           {realAssignments.map((a) => (
             <li key={a.memberId} className="flex flex-wrap items-center gap-2 text-[length:var(--text-body)] text-[var(--text)]">
-              <span aria-hidden="true" className="text-[var(--text)]">●</span>
+              {peopleOf([a]).map((p) => <Avatar key={p.id} person={p} />)}
               <span className="font-medium">{memberNameById.get(a.memberId) ?? "—"}</span>
               {a.isOutgoing && (
                     <Tag tone="warning">{a.confirmationLapsedAt ? "did not confirm" : "outgoing"}</Tag>
@@ -1147,10 +1152,10 @@ export default async function TaskDetailPage({
             <li key={`empty-${i}`} className="flex items-center gap-2 text-[length:var(--text-body)]">
               <span
                 aria-hidden="true"
-                className={taskRow.critical || taskRow.status === "unclaimed" ? "text-[var(--danger)]" : "text-[var(--text-muted)]"}
-              >
-                ○
-              </span>
+                className={`size-7 shrink-0 rounded-full border border-dashed ${
+                  taskRow.critical || taskRow.status === "unclaimed" ? "border-[var(--danger)]" : "border-[var(--text-muted)]"
+                }`}
+              />
               <span
                 className={
                   taskRow.critical || taskRow.status === "unclaimed"
@@ -1172,7 +1177,7 @@ export default async function TaskDetailPage({
             <ul className="mt-1 flex flex-col gap-1.5">
               {shadowAssignments.map((a) => (
                 <li key={a.memberId} className="flex items-center gap-2 text-[length:var(--text-body)] text-[var(--text-muted)]">
-                  <span aria-hidden="true">◐</span>
+                  {peopleOf([a]).map((p) => <Avatar key={p.id} person={p} />)}
                   {memberNameById.get(a.memberId) ?? "—"}
                 </li>
               ))}
@@ -1891,12 +1896,12 @@ export default async function TaskDetailPage({
           )}
           {realAssignments.length > 0 && (
             <p className="mt-2 text-[length:var(--text-body)] text-[var(--text)]">
-              Held by: {realAssignments.map((a) => memberNameById.get(a.memberId) ?? "—").join(", ")}
+              Held by: <PeopleInline people={peopleOf(realAssignments)} />
             </p>
           )}
           {shadowAssignments.length > 0 && (
             <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
-              Shadowed by: {shadowAssignments.map((a) => memberNameById.get(a.memberId) ?? "—").join(", ")}
+              Shadowed by: <PeopleInline people={peopleOf(shadowAssignments)} />
             </p>
           )}
           {taskRow.status === "waiting" && (

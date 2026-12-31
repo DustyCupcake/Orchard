@@ -8,6 +8,21 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading).
 
+## Members have a circle: letters or an emoji on a colour (avatars, A)
+
+Slice A of [`docs/plans/shift-cards-and-avatars-plan.md`](docs/plans/shift-cards-and-avatars-plan.md). Migration `0162_member_avatar` adds `member.avatar_color` and `member.avatar_emoji`, both nullable.
+
+- **`src/lib/avatars.ts`** holds the rules: ten colours stored by key, one derived from the member's id until they choose, two letters from the name (the first two of a one-word name, common here), and what counts as one emoji. A person is drawn from a `PersonRef`; `personColumns` selects one.
+- **`Avatar` and `PeopleInline`** (`src/components/ui/Avatar.tsx`) draw it: on shift rows and their dialog, board cards, "Who's on it" and the status card on the task page, `/members`, a member's page and your profile. Beside a written name the circle is decoration.
+- **Chosen on `/profile/edit`**, with a preview. The browser holds back a submit that isn't one emoji, and the server checks it again.
+- One pastel per colour serves both themes, since the text on it is always dark; a test holds each to 4.5:1. The plan had a pair per theme.
+- The sidebar's circle by your own name is the same one.
+- Photos are slice C, not built.
+
+Checked:
+- `tsc`, ESLint (only earlier warnings) and the full suite pass, on Node 22 on the host. `tests/avatars.test.ts` covers the letters, the derived colour, contrast, and what is and isn't one emoji.
+- In a browser on a seeded database, light and dark, desktop and 375px: choosing an emoji and a colour, the refusal of an empty emoji, and the circles on each page listed.
+
 ## Holders are told when something is waiting (task flagging, C)
 
 Slice C, the last of [`docs/plans/task-flagging-plan.md`](docs/plans/task-flagging-plan.md). Migration `0161_task_flagging`, shared by the three slices, adds `duty_look.told_at`.

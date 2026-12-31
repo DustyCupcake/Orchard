@@ -29,6 +29,16 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2026-12-31",
+    title: "A circle for everyone",
+    summary: "People now have a small coloured circle next to their name, so it's quicker to see who is on a shift or a task.",
+    points: [
+      "It starts as two letters of your name on a colour. Choose another colour, or an emoji instead of letters, under Profile → Your details.",
+      "You'll see them on shifts, tasks, the member list and profiles.",
+    ],
+    source: "Members have a circle: letters or an emoji on a colour (avatars, A)",
+  },
+  {
     date: "2026-12-28",
     title: "Told when something is waiting on you",
     summary: "If you hold a task that proposals or other things come in for, you now hear when something starts waiting.",

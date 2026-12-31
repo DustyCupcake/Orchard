@@ -1135,6 +1135,13 @@
       "when": 1798489772924,
       "tag": "0161_task_flagging",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1798736204564,
+      "tag": "0162_member_avatar",
+      "breakpoints": true
     }
   ]
 }

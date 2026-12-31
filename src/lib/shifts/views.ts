@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { PersonRef } from "@/lib/avatars";
 import { formatWeekday, instantFromZoned, localDateInZone } from "@/lib/dates";
 
 /**
@@ -41,7 +42,7 @@ export interface ShiftViewRow {
   /** How many sign-ups the occurrence has right now. */
   signups: number;
   /** Who those sign-ups are, in the order they signed up — shown to everyone. */
-  signedUpNames: string[];
+  signedUp: PersonRef[];
   /** The occurrence's start and end — ISO strings. */
   startsAt: string;
   endsAt: string;

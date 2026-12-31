@@ -1,3 +1,4 @@
+import type { PersonRef } from "./avatars";
 import { getGettingStarted } from "./getting-started";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
@@ -103,6 +104,8 @@ export type ParticipationStatus = typeof participation.$inferSelect["status"];
 
 export type NavContext = {
   memberName: string;
+  /** The viewer as the sidebar's own circle draws them. */
+  person: PersonRef;
   // Community branding for the sidebar wordmark/logo slot — see
   // design_handoff_conventions/README.md's Sidebar component. Either logo
   // null means "no logo set for that theme," not "still loading" — the
@@ -418,6 +421,7 @@ export async function getNavContext(actor: Member): Promise<NavContext> {
         }
       : null,
     memberName: actor.name,
+    person: { id: actor.id, name: actor.name, avatarColor: actor.avatarColor, avatarEmoji: actor.avatarEmoji },
     communityName: community.name,
     communityLogoUrl: community.logoUrl,
     communityLogoUrlDark: community.logoUrlDark,

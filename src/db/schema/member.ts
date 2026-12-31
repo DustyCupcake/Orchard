@@ -12,6 +12,11 @@ export const member = pgTable("member", {
     .notNull()
     .references(() => community.id),
   name: text("name").notNull(),
+  // The member's circle, shown beside or instead of their name (src/lib/avatars.ts).
+  // `avatarColor` is a key of AVATAR_COLORS, null = one derived from the id;
+  // `avatarEmoji` is one emoji, null = letters from the name.
+  avatarColor: text("avatar_color"),
+  avatarEmoji: text("avatar_emoji"),
   tags: text("tags").array().notNull().default([]),
   tierIds: uuid("tier_ids").array().notNull().default([]),
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),

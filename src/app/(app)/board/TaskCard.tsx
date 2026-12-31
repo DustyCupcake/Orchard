@@ -8,6 +8,7 @@ import { describeRequirement, isSelfAssignWorthAskingAbout } from "@/lib/tasks";
 import { attentionReasonText, type AttentionReason } from "@/lib/attention/compute";
 import { attentionLabel, effortSummary } from "@/lib/format";
 import { Tag, ATTENTION_TONE, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from "@/components/ui/kit";
+import { PeopleInline } from "@/components/ui/Avatar";
 import ActionMenu from "@/components/ui/ActionMenu";
 import { TaskSelectionCheckbox } from "@/components/tasks/BulkClaimSelect";
 import ClaimGate from "@/components/tasks/ClaimGate";
@@ -34,12 +35,15 @@ type Assignment = {
   taskId: string;
   memberId: string;
   memberName: string;
+  avatarColor: string | null;
+  avatarEmoji: string | null;
   isShadow: boolean;
   // Set when a missed confirmation made the holder outgoing: their seat reads as open.
   confirmationLapsedAt?: Date | null;
   // Set when an endorsement round opened by objections did not endorse the holder: same, their seat reads as open.
   displacedAt?: Date | null;
 };
+const personOf = (a: Assignment) => ({ id: a.memberId, name: a.memberName, avatarColor: a.avatarColor, avatarEmoji: a.avatarEmoji });
 type Requirement = typeof requirementTable.$inferSelect;
 type Task = {
   id: string;
@@ -321,12 +325,12 @@ export default async function TaskCard({
 
       {realAssignments.length > 0 && (
         <p className="mt-1.5 text-[length:var(--text-meta)] text-[var(--text)]">
-          Held by: {realAssignments.map((a) => a.memberName).join(", ")}
+          Held by: <PeopleInline people={realAssignments.map(personOf)} />
         </p>
       )}
       {shadowAssignments.length > 0 && (
         <p className="mt-0.5 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-          Shadowed by: {shadowAssignments.map((a) => a.memberName).join(", ")}
+          Shadowed by: <PeopleInline people={shadowAssignments.map(personOf)} />
         </p>
       )}
       {task.status === "waiting" && (

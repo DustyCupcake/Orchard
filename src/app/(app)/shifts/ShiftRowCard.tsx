@@ -1,5 +1,6 @@
 "use client";
 
+import { PeopleInline } from "@/components/ui/Avatar";
 import { Tag } from "@/components/ui/kit";
 import ShiftSlotVisual from "@/components/shifts/ShiftSlotVisual";
 import type { ShiftViewRow } from "@/lib/shifts/views";
@@ -29,9 +30,9 @@ export default function ShiftRowCard({
         {row.signups >= row.capacity && !row.iAmSignedUp && row.capacity > 5 && <Tag tone="warning">full</Tag>}
         {!row.signupsOpen && <Tag tone="neutral">not open yet</Tag>}
       </p>
-      {row.signedUpNames.length > 0 && (
-        <p className="mt-0.5 text-[length:var(--text-body)] text-[var(--text-muted)]">
-          {row.signedUpNames.join(", ")}
+      {row.signedUp.length > 0 && (
+        <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-muted)]">
+          <PeopleInline people={row.signedUp} />
         </p>
       )}
     </>
