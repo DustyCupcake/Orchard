@@ -8,6 +8,13 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
 
+## 0.2.0 — 2027-01-01
+
+Everything since October. 77 migrations, which run when the container starts and only go forward: [back up first](CONTRIBUTING.md#releases-and-upgrading).
+
+- **⚠️ The first night after updating (03:17, server time) deletes old personal data for good.** What goes, and after how long, is under "Old data is deleted by itself" below. Copy out anything you want to keep before you update.
+- **If you run Orchard:** schedule `scripts/backup.sh`, set `ERROR_EMAIL`, and read [`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md).
+
 ## A guide for whoever runs Orchard (data privacy, E)
 
 Slice E of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.
