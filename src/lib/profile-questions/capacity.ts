@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { cycle, member, phase, profileAnswer, profileQuestion, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable, phase as phaseTable } from "@/db/schema";
 import { requireCoordinationHolder } from "../coordination";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Phase = typeof phaseTable.$inferSelect;
@@ -163,7 +164,7 @@ export async function listCapacitySignal(actor: Member): Promise<{
   const communityMembers = await db
     .select()
     .from(member)
-    .where(eq(member.communityId, actor.communityId));
+    .where(membersOf(actor.communityId));
 
   const answers = await db
     .select()

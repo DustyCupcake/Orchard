@@ -13,6 +13,7 @@ import { describeRecruitmentAuthority, pickRecruitmentFilingTask, requireRecruit
 import { canScheduleInterview } from "./joining";
 import { loadStandingSlots } from "./standing-availability";
 import { listAcceptedCompanionIds, listCompanionsOfArrival, type CompanionOfArrival } from "./interview-companions";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Arrival = typeof admission.$inferSelect;
@@ -270,7 +271,7 @@ export async function getInterviewers(arrival: Arrival): Promise<Member[]> {
   const companionOnly = (id: string) => Boolean(ctx.companionIds?.has(id)) && !ctx.holderIds.has(id);
   const holders = [...ids].filter((id) => (ctx.everyone || ctx.holderIds.has(id)) && !companionOnly(id));
   if (holders.length === 0) return [];
-  return db.select().from(member).where(and(inArray(member.id, holders), eq(member.communityId, arrival.communityId)));
+  return db.select().from(member).where(and(inArray(member.id, holders), membersOf(arrival.communityId)));
 }
 
 /**

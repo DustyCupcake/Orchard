@@ -12,6 +12,7 @@ import {
   fileConflictReportInput,
   recusePeer,
   recuseSelf,
+  deleteConflictReport,
   resolveConflictReport,
   resolveConflictReportInput,
 } from "@/lib/conflict";
@@ -89,6 +90,17 @@ export async function resolveConflictReportAction(formData: FormData) {
 
   revalidatePath("/conflict-reports");
   redirect("/conflict-reports?notice=report_resolved");
+}
+
+export async function deleteConflictReportAction(formData: FormData) {
+  const actor = await requireMember();
+  try {
+    await deleteConflictReport(actor, String(formData.get("reportId")));
+  } catch (err) {
+    redirectWithError(err);
+  }
+  revalidatePath("/conflict-reports");
+  redirect("/conflict-reports?notice=report_deleted");
 }
 
 export async function escalateConflictReportAction(formData: FormData) {

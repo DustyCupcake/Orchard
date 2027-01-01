@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getMemberInvitePageView } from "@/lib/member-invites";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT, LABEL } from "@/components/ui/kit";
+import { PrivacyLine } from "@/components/privacy/PrivacyLine";
 import { redeemMemberInviteAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -108,6 +109,7 @@ export default async function MemberInvitePage({
               </div>
             )}
 
+            <PrivacyLine />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Create my account
             </button>

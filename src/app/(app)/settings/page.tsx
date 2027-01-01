@@ -53,6 +53,8 @@ import { getPagesWording, PAGES_DOCUMENT, type PagesWording } from "@/lib/voice/
 import { describeInfoLink } from "@/lib/public-site/info-page";
 import { getLiveVoice, getVoiceDocument, VOICE_DOCUMENT } from "@/lib/voice";
 import { listEmailWordings } from "@/lib/voice/emails";
+import { mayMakeCopyForOthers } from "@/lib/data-export";
+import { getPrivacyDocument, noticeChangesSincePublished, PRIVACY_DOCUMENT } from "@/lib/privacy";
 import { getSiteLiveState } from "@/lib/public-site/live";
 import { getViewerClock } from "@/lib/view-clock";
 import { listCommunityAgentTokens } from "@/lib/agents/tokens";
@@ -258,6 +260,7 @@ export default async function SettingsPage({
   // reasoning as the permissions tab's four. The filter comes off the URL
   // and is validated against the enum by the lib's own type, so a
   // hand-edited ?entity= is a no-op filter rather than a query error.
+  const mayCopyData = activeTab === "profile-privacy" && (await mayMakeCopyForOthers(viewing));
   const historyData =
     activeTab === "history"
       ? await (async () => {
@@ -279,7 +282,7 @@ export default async function SettingsPage({
   const voiceData: VoiceTabData | null =
     activeTab === "voice"
       ? await (async () => {
-          const [lookView, lookVersions, lookPublishers, live, clock, wordingView, wordingVersions, wordingPublishers, wordingInEffect, emailRows] =
+          const [lookView, lookVersions, lookPublishers, live, clock, wordingView, wordingVersions, wordingPublishers, wordingInEffect, emailRows, privacyView, privacyVersions, privacyChanges] =
             await Promise.all([
               getVoiceDocument(viewing),
               listVersions(viewing, VOICE_DOCUMENT),
@@ -291,7 +294,15 @@ export default async function SettingsPage({
               describePublishers(viewing.communityId, PAGES_DOCUMENT),
               getPagesWording(viewing.communityId),
               listEmailWordings(viewing),
+              getPrivacyDocument(viewing),
+              listVersions(viewing, PRIVACY_DOCUMENT),
+              noticeChangesSincePublished(viewing.communityId),
             ]);
+          const privacy = {
+            view: privacyView,
+            versionCount: privacyVersions.length,
+            outdated: privacyChanges.map((c) => c.field),
+          };
           const wording = {
             view: wordingView as typeof wordingView & { draft: PagesWording },
             inEffect: wordingInEffect,
@@ -307,7 +318,7 @@ export default async function SettingsPage({
             communityName: communityRow.name,
             infoPage: await describeInfoLink(viewing, live.interviewInfoLink),
           };
-          if (!isModuleEnabled(communityRow, "public_site")) return { look, wording, emails, site: { moduleOn: false as const }, clock };
+          if (!isModuleEnabled(communityRow, "public_site")) return { look, wording, emails, privacy, site: { moduleOn: false as const }, clock };
           const [view, versions, publishers, liveState, prefix] = await Promise.all([
             getSiteDocument(viewing),
             listVersions(viewing, SITE_DOCUMENT),
@@ -319,6 +330,7 @@ export default async function SettingsPage({
             look,
             wording,
             emails,
+            privacy,
             site: { moduleOn: true as const, view, versionCount: versions.length, publishers, live: liveState, prefix },
             clock,
           };
@@ -348,7 +360,7 @@ export default async function SettingsPage({
         {authorized
           ? "Everything here is the community's own configuration, and every change is written to the change log. Founding settings are the kind of thing a community might want to decide together — there is an Assembly for that."
           : activeTab === "voice"
-            ? "You can read all of this. Changing it is for Admins, except the public site and the wording of the emails and joining pages under Voice, which any member can draft."
+            ? "You can read all of this. Changing it is for Admins, except the public site, the privacy notice and the wording of the emails and joining pages under Voice, which any member can draft."
             : communityRow.adminsEverClaimed
             ? "You can read all of this. Changing it is for Admins."
             : "You can read all of this. Changing it is for Admins, who haven't been claimed yet."}
@@ -463,6 +475,7 @@ export default async function SettingsPage({
             rules={rules}
             consentPurposes={consentPurposes}
             authorized={authorized}
+            mayCopyData={mayCopyData}
             currentPhases={currentPhases}
             kitchenEnabled={isModuleEnabled(communityRow, "kitchen")}
             questionLabelById={questionLabelById}

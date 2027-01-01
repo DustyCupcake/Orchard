@@ -15,7 +15,7 @@ import {
 import { createFixtures, grantPermission, insertTask, resetDatabase, setLanes } from "./helpers";
 import { startMockZitadel, type MockZitadel } from "./mock-zitadel";
 import { admitArrival, createAdmissionArrival } from "@/lib/recruitment";
-import { anonymiseMember } from "@/lib/members/leave";
+import { leaveCommunity } from "@/lib/members/leave";
 import { resolveOidcSignIn } from "@/lib/sign-in/resolve";
 import { listUnmatchedSignIns, linkSignInToMember, turnAwaySignIn } from "@/lib/sign-in/unmatched";
 import { listSignInTodos, markSignInSetUp, provisionSignIn, retrySignInSetup } from "@/lib/sign-in/provision";
@@ -302,14 +302,14 @@ describe("leaving closes the door", () => {
 
   it("takes the role back when the community asked for that", async () => {
     const dana = await leaving(true);
-    const result = await anonymiseMember(dana, { keepName: false });
+    const result = await leaveCommunity(dana, { keepName: false });
     expect(result.signInRevoked).toBe(true);
     expect(zitadel.grants).toHaveLength(0);
   });
 
   it("leaves the role alone when it didn't", async () => {
     const dana = await leaving(false);
-    const result = await anonymiseMember(dana, { keepName: false });
+    const result = await leaveCommunity(dana, { keepName: false });
     expect(result.signInRevoked).toBeNull();
     expect(zitadel.grants).toHaveLength(1);
   });
@@ -317,7 +317,7 @@ describe("leaving closes the door", () => {
   it("still lets them leave when the provider is down, and says it didn't go through", async () => {
     const dana = await leaving(true);
     zitadel.failWith = 503;
-    const result = await anonymiseMember(dana, { keepName: false });
+    const result = await leaveCommunity(dana, { keepName: false });
     expect(result.signInRevoked).toBe(false);
     expect((await db.select().from(memberIdentity).where(eq(memberIdentity.memberId, dana.id)))).toHaveLength(0);
   });

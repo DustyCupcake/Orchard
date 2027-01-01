@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getCommunityFace } from "@/lib/public-site/face";
 import { OwnWords } from "@/components/public-site/OwnWords";
 import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
+import { PrivacyLine } from "@/components/privacy/PrivacyLine";
 import { submitInquiryAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export default async function InquiryPage({
               <span className={LABEL}>How can we reach you?</span>
               <input type="text" name="contactInfo" required placeholder="email or phone" className={INPUT} />
             </label>
+            <PrivacyLine />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Send
             </button>

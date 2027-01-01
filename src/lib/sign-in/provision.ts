@@ -14,6 +14,7 @@ import {
   ZitadelError,
   zitadelConfigFor,
 } from "../zitadel";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Setup = typeof signInSetup.$inferSelect;
@@ -145,7 +146,7 @@ export async function listSignInTodos(actor: Member) {
 
 export async function retrySignInSetup(actor: Member, memberId: string) {
   await requireAdmins(actor);
-  const [target] = await db.select().from(member).where(and(eq(member.id, memberId), eq(member.communityId, actor.communityId)));
+  const [target] = await db.select().from(member).where(and(eq(member.id, memberId), membersOf(actor.communityId)));
   if (!target) throw new NotFoundError("Member not found");
   return provisionSignIn(memberId);
 }

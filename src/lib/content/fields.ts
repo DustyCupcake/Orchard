@@ -132,6 +132,14 @@ const SPECS = [
     profile: "site_section",
     placeholders: [{ key: "community", meaning: "the community's name" }],
   },
+  // One section of the privacy notice (docs/plans/data-privacy-plan.md §4).
+  // Read by anyone, signed in or not.
+  {
+    key: "privacy.section",
+    label: "the text",
+    profile: "site_page",
+    placeholders: [{ key: "community", meaning: "the community's name" }],
+  },
 ] as const satisfies readonly FieldSpec[];
 
 // Each kind of email the platform writes has a subject and a body

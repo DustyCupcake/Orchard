@@ -55,6 +55,9 @@ export const settingsChangeEntityEnum = pgEnum("settings_change_entity", [
   // The public site went live or was taken offline
   // (docs/plans/public-site-plan.md §6). Slice D's extra-pages prefix too.
   "public_site",
+  // An administrator made a copy of a member's data for them
+  // (docs/plans/data-privacy-plan.md §5.3). That it happened, never what was in it.
+  "member_data",
 ]);
 
 // One row per changed FIELD, not per save. A save that touches six columns is

@@ -145,6 +145,14 @@ export async function emailSender(): Promise<Sender> {
   }
 }
 
+/** Who delivers this installation's email, for the privacy notice: "Brevo", "unknown" for any other server (never its address, since the notice is public), or null when nobody does. */
+export function emailProviderName(): string | null {
+  if (process.env.BREVO_API_KEY) return "Brevo";
+  const host = process.env.SMTP_HOST?.trim();
+  if (!host) return null;
+  return /(^|\.)brevo\.com$/i.test(host) ? "Brevo" : "unknown";
+}
+
 /** Whether this installation can actually deliver mail (a provider is configured). */
 export function isMailConfigured(): boolean {
   return Boolean(process.env.BREVO_API_KEY || process.env.SMTP_HOST);

@@ -21,6 +21,7 @@ import { getBudgetCycle } from "./cycles";
 import { lineCountsAs, lineEstimate, sectionFigures, tiersFor } from "./estimates";
 import type { LineFigures, SectionFigures, Tiers } from "./estimates";
 import { isBudgetOwner } from "./owner";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type BudgetCycleRow = typeof budgetCycle.$inferSelect;
@@ -170,7 +171,7 @@ export async function getPeopleCounted(actor: Member, budget: BudgetCycleRow): P
   const [{ count: members }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(member)
-    .where(eq(member.communityId, actor.communityId));
+    .where(membersOf(actor.communityId));
   const override = budget.peopleOverride;
   if (override !== null && override > 0) return { counted: override, source: "override", coming, members, override };
   if (coming > 0) return { counted: coming, source: "coming", coming, members, override: null };

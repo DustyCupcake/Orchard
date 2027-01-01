@@ -44,6 +44,7 @@ import { describeFieldChange, notifyTaskHolders, recordTaskStructureChange, type
 import { computeRequirementFitScore, getGroupCoverageStatus, getUnmetRequirements } from "./requirements";
 import { getTaskDeadline } from "./milestones";
 import { addSuggestions } from "./suggestions";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -869,7 +870,7 @@ export async function suggestMemberForTask(actor: Member, taskId: string, member
   const [targetMember] = await db
     .select({ id: member.id })
     .from(member)
-    .where(and(eq(member.id, memberId), eq(member.communityId, actor.communityId)));
+    .where(and(eq(member.id, memberId), membersOf(actor.communityId)));
   if (!targetMember) {
     throw new NotFoundError("Member not found in your community");
   }

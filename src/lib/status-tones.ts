@@ -22,6 +22,13 @@ export const ENGAGEMENT_TONE: Record<string, Tone> = {
   pattern: STATUS_TONE.rejected,
 };
 
+/** Why each one was noted, said to the member it is about. */
+export const ENGAGEMENT_REASON = {
+  task_nomination_expired: "You were asked to take on a task, and the time to answer passed.",
+  nudge_ignored: "A task you hold went quiet, and a reminder about it got no answer.",
+  call_summary_unread_past_window: "A call summary you were asked to read stayed unread.",
+} as const;
+
 export const ENGAGEMENT_LABEL: Record<string, string> = {
   noted: "noted",
   soft_flag: "soft flag",

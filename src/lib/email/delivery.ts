@@ -6,6 +6,7 @@ import { getCategory, type CategoryKey } from "../notifications/catalogue";
 import { resolveChannelsFor } from "../notifications/preferences";
 import { getEmailKind } from "./kinds";
 import { isOwedKind, rebuildEmail, type EmailParams, type OwedKind } from "./rebuild";
+import { cutoff } from "../retention/periods";
 
 // Sending an email that is owed, and trying again when it doesn't go
 // (docs/plans/community-voice-plan.md §4.4, step E4). Every platform email but
@@ -34,7 +35,6 @@ export const MAX_ATTEMPTS = RETRY_AFTER_MS.length + 1;
 // How long an attempt may take before another may take over. The mailer's own
 // timeouts add up to well under a minute.
 const LEASE_MS = 10 * MINUTE_MS;
-export const DELIVERY_RETENTION_DAYS = 30;
 
 type Recipient = { memberId: string; arrivalId?: undefined } | { arrivalId: string; memberId?: undefined };
 
@@ -108,11 +108,11 @@ export async function resendFailed(id: string): Promise<AttemptOutcome | null> {
   return claimed ? attempt(claimed, { later: true }) : null;
 }
 
-/** Once a day: rows are kept for 30 days, whatever became of them (§4.4). */
+/** Part of the nightly clean-up: rows go after a while, whatever became of them (§4.4). */
 export async function purgeOldDeliveries(now: Date = new Date()) {
   const gone = await db
     .delete(emailDelivery)
-    .where(lt(emailDelivery.createdAt, new Date(now.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * MINUTE_MS)))
+    .where(lt(emailDelivery.createdAt, cutoff("emailDelivery", now)))
     .returning({ id: emailDelivery.id });
   return { deleted: gone.length };
 }

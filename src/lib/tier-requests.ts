@@ -9,6 +9,7 @@ import { notify } from "./notifications/dispatch";
 import { listConferringAdminTaskIds } from "./admin-succession";
 import { isModuleOpenToEveryone } from "./permissions";
 import { holdsGrants } from "./grant-pause";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -77,7 +78,7 @@ async function listTierConfirmerIds(communityId: string, tierId: string): Promis
   const inTier = await db
     .select({ id: member.id })
     .from(member)
-    .where(and(eq(member.communityId, communityId), sql`${tierId} = ANY(${member.tierIds})`));
+    .where(and(membersOf(communityId), sql`${tierId} = ANY(${member.tierIds})`));
 
   const ids = new Set(inTier.map((m) => m.id));
   if (!(await isModuleOpenToEveryone(communityId, "admin"))) {

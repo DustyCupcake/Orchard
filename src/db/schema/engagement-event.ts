@@ -32,9 +32,9 @@ export const engagementEventKindEnum = pgEnum("engagement_event_kind", [
 // tracks (see src/lib/engagement.ts's resolveEngagementForMember) — "a
 // global reset, not per-kind" (docs/plans/development-plan.md's Phase 52).
 // taskId is nullable and purely contextual (a coordinator glancing at
-// *why* — this is never itemized/drilled-into by design, spec frames
+// *why* — a coordinator is never shown the items by design, spec frames
 // the whole thing as a computed pattern level, not an event log to
-// browse).
+// browse; the member it is about sees each one on their own profile).
 export const engagementEvent = pgTable("engagement_event", {
   id: uuid("id").primaryKey().defaultRandom(),
   memberId: uuid("member_id")

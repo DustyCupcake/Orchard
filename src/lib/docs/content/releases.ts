@@ -29,6 +29,53 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2027-01-01",
+    title: "Leave the community, and take your data with you",
+    summary: "You can leave by yourself, from your profile under Privacy and consent. Before, you had to ask.",
+    points: [
+      "Your contact details, profile answers, application and forms are deleted. What you wrote and did stays, without your name, unless you choose to keep it there.",
+      "Your tasks are free for somebody else, and you come off shifts and events that haven't started. You see which ones before you decide.",
+      "Somebody who can't sign in, or never had an account, can ask the community. Whoever holds the Admins task can find and erase what is kept about them.",
+      "People who left are no longer listed or counted as members.",
+    ],
+    source: "Leaving, and erasing somebody's data (data privacy, D)",
+  },
+  {
+    date: "2027-01-01",
+    title: "Old data is deleted by itself",
+    summary: "Orchard no longer keeps things about people for ever. The privacy notice says how long each is kept.",
+    points: [
+      "If somebody isn't accepted, or takes back their application, it is deleted after 6 months, with everything written about them. They can then apply again.",
+      "Messages sent through the public form go after 12 months, and so does what a message to members said. You still see that it was sent.",
+      "Notes that you didn't answer a request go after 12 months. The record of who opened your emergency details goes after 24.",
+      "Reports about a conflict are not deleted by themselves.",
+    ],
+    source: "Old data is deleted by itself (data privacy, C)",
+  },
+  {
+    date: "2026-12-31",
+    title: "Download your data",
+    summary: "You can now take a copy of your data, and see what is noted when you don't answer a request.",
+    points: [
+      "Go to Profile → Privacy and consent, and choose Download my data. You get a page to read, and the same data for a program.",
+      "It says what isn't in it. If somebody raised a concern about you, the copy can't tell you: it says the same to everybody.",
+      "The same page shows the requests you haven't answered. Coordinators could already see how many; now you can see which.",
+      "If somebody can't sign in, an admin can make a smaller copy for them. It only has what every member can see, and everyone can see in the settings history that it was made.",
+    ],
+    source: "Download your data (data privacy, B)",
+  },
+  {
+    date: "2026-12-31",
+    title: "What happens to your data",
+    summary: "Your community now has a privacy notice: what is kept about you, why, who else handles it, and what you can ask for.",
+    points: [
+      "Read it from the foot of the joining pages, or from Profile → Privacy and consent. Until an admin publishes your community's own, the page says so and shows Orchard's suggestion.",
+      "Anyone can help write it under Settings → Voice → Privacy notice. Orchard starts it off from how your community is set up, and marks the parts only you can fill in.",
+      "Admins publish it. They are told if something changes later that the notice should mention.",
+    ],
+    source: "A privacy notice for each community (data privacy, A)",
+  },
+  {
     date: "2026-12-31",
     title: "The rota: who's on, day by day",
     summary: "Shifts now have a rota page, where you can see a few days at once with everyone who has signed up.",

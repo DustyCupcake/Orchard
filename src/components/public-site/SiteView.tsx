@@ -153,6 +153,10 @@ export function SiteFooter({ site, ctx }: { site?: Pick<SiteContent, "pages">; c
             </a>
           </>
         )}
+        {" · "}
+        <Link href="/privacy" className="underline">
+          Privacy
+        </Link>
       </p>
       {pages.length > 0 && (
         <nav aria-label="More about us" className="mt-2">

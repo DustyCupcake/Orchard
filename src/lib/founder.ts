@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { community, member, permissionGrant, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { holdsGrants } from "./grant-pause";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -59,7 +60,7 @@ export async function getFounderId(communityId: string): Promise<string | null> 
   const [row] = await db
     .select({ id: member.id })
     .from(member)
-    .where(eq(member.communityId, communityId))
+    .where(membersOf(communityId))
     .orderBy(asc(member.joinedAt), asc(member.id))
     .limit(1);
   return row?.id ?? null;

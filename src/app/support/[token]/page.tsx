@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getCurrentMember } from "@/lib/session";
 import { getSupportView } from "@/lib/recruitment";
 import { CheckField, Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
+import { PrivacyLine } from "@/components/privacy/PrivacyLine";
 import { supportAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +84,7 @@ export default async function SupportPage({
           <p className="text-[length:var(--text-meta)] font-medium text-[var(--text-muted)]">How do you know them?</p>
           <CheckField name="knowsPersonally" defaultChecked={view.mine?.knowsPersonally} label="I know them personally" />
           <CheckField name="thinksGoodFit" defaultChecked={view.mine?.thinksGoodFit} label="I don’t know them, but I think they’d fit" />
+          <PrivacyLine />
           <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
             {view.mine ? "Update my word" : "Add my word"}
           </button>

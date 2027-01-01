@@ -41,6 +41,7 @@ import { BUTTON_SECONDARY, CARD, CheckField, INPUT, LABEL, Tag, type Tone, STATU
 import { getViewerClock } from "@/lib/view-clock";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
+import { membersOf } from "@/lib/members/current";
 
 export const dynamic = "force-dynamic";
 
@@ -150,7 +151,7 @@ export default async function ApplicationsPage({
       ? await db
           .select({ id: member.id, name: member.name })
           .from(member)
-          .where(and(eq(member.communityId, viewing.communityId), ne(member.id, viewing.id)))
+          .where(and(membersOf(viewing.communityId), ne(member.id, viewing.id)))
           .orderBy(member.name)
       : [];
 

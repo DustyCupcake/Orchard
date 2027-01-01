@@ -21,9 +21,9 @@ export async function register() {
   const { resolveTaskNominationDeadlines, remindPendingNominations, runConfirmationJob } = await import("@/lib/tasks");
   const { remindUpcomingShifts } = await import("@/lib/shifts/reminders");
   const { logCallSummaryUnreadEngagementEvents } = await import("@/lib/engagement");
-  const { purgeOldMcpCalls } = await import("@/lib/agents/call-log");
+  const { sweepRetention } = await import("@/lib/retention/sweep");
   const { sweepStoredFiles } = await import("@/lib/storage");
-  const { purgeOldDeliveries, retryOwedEmails } = await import("@/lib/email/delivery");
+  const { retryOwedEmails } = await import("@/lib/email/delivery");
 
   // "polled every few minutes" — see CONTRIBUTING.md's "Architecture" section.
   registerJob("attention-level", "*/5 * * * *", recomputeAttentionLevels);
@@ -69,13 +69,13 @@ export async function register() {
   // require_read CallSummary once its read window passes — see
   // src/lib/engagement.ts.
   registerJob("call-summary-engagement", "*/5 * * * *", logCallSummaryUnreadEngagementEvents);
-  // Emails that didn't go are tried again, a few times over about nine hours, and
-  // their record is deleted after 30 days — see src/lib/email/delivery.ts.
+  // Emails that didn't go are tried again, a few times over about nine hours —
+  // see src/lib/email/delivery.ts.
   registerJob("email-retry", "*/5 * * * *", () => retryOwedEmails());
-  registerJob("email-delivery-retention", "37 3 * * *", () => purgeOldDeliveries());
-  // Connected agents keep each member's call log for 90 days
-  // (docs/plans/mcp-interface-plan.md §7), so this runs once a day.
-  registerJob("mcp-call-log-retention", "17 3 * * *", () => purgeOldMcpCalls());
+  // Deletes what has been kept for as long as the privacy notice says: closed
+  // applications, old messages from outsiders, logs, expired logins. The periods
+  // are in src/lib/retention/periods.ts.
+  registerJob("retention", "17 3 * * *", () => sweepRetention());
   // Deletes stored files nothing has used for their purpose's retention
   // period, and leftovers a crash could leave in the uploads folder — see
   // src/lib/storage/index.ts. Once a day, at a quiet hour.

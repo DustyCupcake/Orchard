@@ -8,6 +8,52 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
 
+## A guide for whoever runs Orchard (data privacy, E)
+
+Slice E of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.
+
+- **[`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md)**: who is responsible, agreements with the companies you use, a record of processing and a risk assessment to copy, what to do when data leaks, and how to answer requests. Linked from the README and from Settings → Profile & Privacy.
+- **If you run Orchard, read its checklist before real people's data goes in**, and the part about restoring a backup: a restore brings erased people back.
+
+## Leaving, and erasing somebody's data (data privacy, D)
+
+Slice D of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). Migration `0165_member_left_at` adds a date to members.
+
+- **Members can leave by themselves**, from Profile → Privacy and consent. Their details, profile answers and application are deleted, their tasks are free again, and what they wrote stays without their name, unless they choose to keep it there.
+- **Whoever holds the Admins task can erase a person's data** in Settings → Profile & privacy: search by email address, or choose a member. The settings history says that it was done, not whose data it was.
+- **The conflict team can delete a resolved report** when somebody asks.
+- People who left no longer count or show up as members. In code, use `membersOf()` (`src/lib/members/current.ts`) for who is a member; `tests/erasure.test.ts` fails when a new column refers to a member and nothing says what becomes of it.
+- **If your community has published a privacy notice, its admins are asked to check it.**
+
+## Old data is deleted by itself (data privacy, C)
+
+Slice C of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.
+
+- **⚠️ The first night after updating (03:17, server time) deletes everything already past its period, for good**: applications declined or withdrawn over 6 months ago with everything written about them, public messages over 12 months old, lapsed invitations, old logs, and the text of messages sent over 12 months ago. Copy out anything you want to keep, and take a backup, before you update.
+- The periods are in `src/lib/retention/periods.ts`. The job (`retention`) and the suggested privacy notice read the same table. It replaces the two jobs that cleaned up email records and agents' call logs.
+- Conflict reports and objections are not deleted by themselves.
+- Somebody declined can apply again with the same address once their application is gone.
+- **If your community has published a privacy notice, its admins are asked to check it.**
+
+## Download your data (data privacy, B)
+
+Slice B of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). Migration `0164_member_data_copy` adds a value to the settings history's kinds.
+
+- **Profile → Privacy and consent has "Download my data"**, a ZIP with a page to read and a JSON file per area. It is made on request and never stored.
+- **`src/lib/data-export/sources.ts` decides what goes in.** `tests/data-export.test.ts` fails when a new column refers to a member, or a new column is added to a member's own rows, until it is exported or named as left out.
+- Members see which unanswered requests are noted about them, not only their coordinators.
+- Whoever holds the Admins task can make a copy for somebody who can't sign in, under Settings → Profile & Privacy. It has only what the app already shows every member, and is recorded in the history.
+- The suggested privacy notice now mentions both. **If your community has published one, its admins are asked to check it.**
+
+## A privacy notice for each community (data privacy, A)
+
+Slice A of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.
+
+- `/privacy` shows the community's privacy notice to anyone, linked from every page an outsider sees and beside every form that takes a newcomer's data.
+- Orchard suggests the text from how the install is set up. Any member drafts under Settings → Voice; only admins publish, and not while a `[fill in: …]` is left.
+- **If you run Orchard, your admins get a dashboard item asking for one.** `/privacy` says the notice isn't adopted until they publish it. Later they are told when a change of setup may have made it out of date.
+- `privacy` is now one of the app's own addresses, so extra pages can't use it as their prefix.
+
 ## Backups, error alerts and a written workflow
 
 No migration.

@@ -3,6 +3,7 @@ import "../public-site/document";
 import "../voice/document";
 import "../voice/pages";
 import "../voice/emails";
+import "../privacy/document";
 
 // Every content document's module, imported for its `defineDocument` call, so
 // a reader that starts from a stored key (the "changes waiting" item, the

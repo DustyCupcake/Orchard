@@ -165,7 +165,7 @@ export async function activateViewAs(actor: Member, targetMemberId: string) {
   }
 
   const [target] = await db.select().from(member).where(eq(member.id, targetMemberId));
-  if (!target || target.communityId !== actor.communityId) {
+  if (!target || target.leftAt || target.communityId !== actor.communityId) {
     throw new NotFoundError("Member not found in your community");
   }
 

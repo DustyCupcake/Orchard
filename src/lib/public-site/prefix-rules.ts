@@ -18,8 +18,8 @@ export const PAGES_PREFIX = /^[a-z][a-z0-9-]{1,23}$/;
  */
 export const RESERVED_TOP_LEVEL_SEGMENTS: readonly string[] = [
   // src/app
-  "admission", "api", "apply", "getting-started", "inquiry", "invite", "login", "member-invite",
-  "nomination-response", "pair", "public-page", "public-site", "setup", "support", "welcome",
+  "admission", "api", "apply", "getting-started", "inquiry", "invite", "left", "login", "member-invite",
+  "nomination-response", "pair", "privacy", "public-page", "public-site", "setup", "support", "welcome",
   // src/app/(app)
   "applications", "assemblies", "board", "budget", "calendar", "communication", "community", "community-check",
   "conflict-reports", "contribution", "coordination", "cycles", "dashboard", "documentation", "escalation",

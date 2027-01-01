@@ -10,6 +10,7 @@ import { getCommunity } from "../settings";
 import { getBudgetCycle, getBudgetCycleForScope } from "./cycles";
 import { addLoanPayoffLine } from "./loans";
 import { holdsBudgetGrant } from "./owner";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type BudgetCycleRow = typeof budgetCycle.$inferSelect;
@@ -186,7 +187,7 @@ export async function setSharer(actor: Member, budgetCycleId: string, input: z.i
   const [m] = await db
     .select({ id: member.id })
     .from(member)
-    .where(and(eq(member.id, memberId), eq(member.communityId, actor.communityId)));
+    .where(and(eq(member.id, memberId), membersOf(actor.communityId)));
   if (!m) throw new NotFoundError("Member not found in your community");
 
   const [coming] = await db

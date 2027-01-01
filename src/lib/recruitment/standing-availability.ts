@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { member, recruitmentStandingAvailability } from "@/db/schema";
+import { membersOf } from "../members/current";
 
 // docs/plans/admission-flow.md §2: "the recruitment holders offer their own availability".
 // Standing availability is one grid a holder fills in and edits whenever they like,
@@ -58,7 +59,7 @@ export async function loadStandingSlots(communityId: string, memberIds?: string[
     .innerJoin(member, eq(member.id, recruitmentStandingAvailability.memberId))
     .where(
       and(
-        eq(member.communityId, communityId),
+        membersOf(communityId),
         gt(recruitmentStandingAvailability.windowEnd, now),
         ...(memberIds ? [inArray(recruitmentStandingAvailability.memberId, memberIds)] : []),
       ),

@@ -21,6 +21,7 @@ import { NotFoundError } from "@/lib/errors";
 import type { FormField } from "@/lib/forms";
 import FieldPreview, { toPreviewShape } from "@/components/FieldPreview";
 import { CheckField, Banner, BUTTON_PRIMARY } from "@/components/ui/kit";
+import { PrivacyLine } from "@/components/privacy/PrivacyLine";
 import { submitApplicationAction } from "./actions";
 
 // Public, no login required — "the actual evaluated-admission funnel"
@@ -223,6 +224,7 @@ export default async function ApplyView({
               </div>
             )}
 
+            <PrivacyLine />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               Submit application
             </button>

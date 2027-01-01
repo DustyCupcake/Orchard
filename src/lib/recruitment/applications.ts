@@ -32,6 +32,7 @@ import { assertEmailFreeToArrive, createAdmissionArrival, personFromApplication 
 import { declarationFromInvite, resolveInviteLane, resolvePublicLane, type AdmissionLane } from "./admission-lanes";
 import type { FormField } from "../forms";
 import { holdsGrants } from "../grant-pause";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -108,7 +109,7 @@ async function listApplicationAlertRecipientIds(communityId: string, cycleId: st
     .select({ id: recruitmentSubscription.memberId })
     .from(recruitmentSubscription)
     .innerJoin(member, eq(member.id, recruitmentSubscription.memberId))
-    .where(and(eq(recruitmentSubscription.active, true), eq(member.communityId, communityId)));
+    .where(and(eq(recruitmentSubscription.active, true), membersOf(communityId)));
   const ids = new Set(subscribers.map((r) => r.id));
 
   const grantingTaskIds = await listGrantingTaskIds(communityId, "recruitment");

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { community, inputRound, member, question, questionResponse, task } from "@/db/schema";
 import { notify } from "../notifications/dispatch";
 import { getCurrentRound } from "./rounds";
+import { membersOf } from "../members/current";
 
 // Two pushes around an input round, both opt-in (the round is for everyone, so
 // it is not a direct ask) and both only a doorbell for the page where the
@@ -15,7 +16,7 @@ export const ROUND_CLOSING_LEAD_MS = 24 * MS_PER_HOUR;
 const ROUNDS_URL = "/input-rounds";
 
 async function communityMemberIds(communityId: string): Promise<string[]> {
-  const rows = await db.select({ id: member.id }).from(member).where(eq(member.communityId, communityId));
+  const rows = await db.select({ id: member.id }).from(member).where(membersOf(communityId));
   return rows.map((r) => r.id);
 }
 

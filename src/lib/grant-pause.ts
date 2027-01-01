@@ -3,7 +3,7 @@ import { taskAssignment } from "@/db/schema";
 
 // THE authority rule (docs/plans/permissions-overhaul-plan.md §2.6 and §2.8): a
 // member holds what a task grants while they are a real, seated holder of it.
-// That is four conditions, all in the one predicate below:
+// That is five conditions, all in the one predicate below:
 //
 //   - not a shadow (a learner trailing a holder carries no authority);
 //   - not paused: a handler of a conduct objection can suspend what a holder's task
@@ -13,7 +13,9 @@ import { taskAssignment } from "@/db/schema";
 //   - not lapsed: a missed confirmation (confirmation_lapsed_at) keeps the task and
 //     takes every grant it carries, at once;
 //   - not displaced: an endorsement round opened by objections that did not
-//     endorse the holder (displaced_at) ends their authority the same way.
+//     endorse the holder (displaced_at) ends their authority the same way;
+//   - still a member: somebody who left keeps the finished tasks they did, and
+//     nothing those tasks grant.
 //
 // A holder who is merely outgoing (stepped back, handover in progress) is NOT
 // excluded: they keep their authority until they actually leave the task, so a
@@ -35,6 +37,7 @@ export const holdsGrants: SQL = and(
   // is also used inside UPDATE statements, where drizzle drops the table qualifier
   // and the correlated subquery would compare the pause row with itself.
   sql`not exists (select 1 from grant_pause where grant_pause.task_id = task_assignment.task_id and grant_pause.member_id = task_assignment.member_id)`,
+  sql`not exists (select 1 from member where member.id = task_assignment.member_id and member.left_at is not null)`,
   isNull(taskAssignment.confirmationLapsedAt),
   isNull(taskAssignment.displacedAt),
 ) as SQL;

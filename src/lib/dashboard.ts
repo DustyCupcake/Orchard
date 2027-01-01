@@ -34,6 +34,7 @@ import { listMySignupsWithOccurrence, listShiftCoordinatorNeedsAction } from "./
 import { listConflictNeedsAction } from "./conflict";
 import { listKitchenNeedsAction } from "./kitchen";
 import { listContentDocumentNeedsAction } from "./content-documents";
+import { listPrivacyNeedsAction } from "./privacy";
 import { listFailedArrivalEmails, listMyFailedEmails } from "./email/failures";
 import { listPrefixNeedsAction } from "./public-site/prefix";
 import { listTierRequestsToConfirm } from "./tier-requests";
@@ -320,6 +321,16 @@ export const getPersonalFeed = cache(async function getPersonalFeed(actor: Membe
   // of the app's own segments (public-site plan §3.2): they don't resolve
   // until someone who can publish the site picks another.
   contentDocumentNeedsAction.personal.push(...(await listPrefixNeedsAction(actor)));
+  // And a privacy notice that is missing or may be out of date
+  // (docs/plans/data-privacy-plan.md §4.5). It stands in for the same
+  // document's "changes waiting", which it leads to anyway.
+  const privacyNeedsAction = await listPrivacyNeedsAction(actor);
+  if (privacyNeedsAction.length > 0) {
+    contentDocumentNeedsAction.personal = [
+      ...contentDocumentNeedsAction.personal.filter((d) => !privacyNeedsAction.some((p) => p.key === d.key)),
+      ...privacyNeedsAction,
+    ];
+  }
 
   // Emails that didn't arrive (community-voice plan §4.4): the member's own, and
   // those of people joining, for whoever looks after them.

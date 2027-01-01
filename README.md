@@ -22,7 +22,7 @@ The core idea: **work, not roles.** The atomic unit is the task, not the positio
 
 **Privacy & sensitive data** — purpose-bound (not role-bound) access to a small fixed set of sensitive member fields, off by default and configured per task or tier, with each field optionally gated behind an active, member-granted consent record that stops the field showing the moment it's withdrawn.
 
-**Member contact & privacy** — per-method contact visibility (everyone/task-or-group-mates/emergency-only), logged Emergency access that any member can activate on another's emergency-only info, and a community-defined consent-purpose registry members grant or withdraw against.
+**Member contact & privacy** — per-method contact visibility (everyone/task-or-group-mates/emergency-only), logged Emergency access that any member can activate on another's emergency-only info, and a community-defined consent-purpose registry members grant or withdraw against. A privacy notice at `/privacy`, drafted from how the install is set up, which admins complete and publish. Members download a copy of their own data, and see what is noted about requests they left unanswered.
 
 **Contribution tracking** — a member's own completed/active/future picture across tasks and shifts, categorized by Phase, with an opt-in community-visible share and cycle-wide averages.
 
@@ -59,6 +59,7 @@ Built incrementally, one phase at a time — see [`CHANGELOG.md`](CHANGELOG.md) 
 ## Documentation
 
 - **[`docs/overview.md`](docs/overview.md)** — plain-language introduction: what Orchard is, how it feels to use, no technical detail. Start here if you're deciding whether this is useful to you or your community.
+- **[`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md)** — what the law asks of a community that runs Orchard, and what to do when data leaks or somebody asks about theirs. Read it before real people's data goes in.
 - **[`docs/spec.md`](docs/spec.md)** — the full technical specification: data model, mechanisms, module design, resolved design decisions. Start here if you're building it or evaluating it as an engineer.
 - **[`CHANGELOG.md`](CHANGELOG.md)** — build history, one entry per shipped phase or feature. Every numbered phase through Phase 69 (the full original build plan) is complete; nothing after that is numbered — further real, scoped-but-unbuilt work is picked up off `docs/roadmap.md` as its own standalone feature entry.
 - **[`docs/roadmap.md`](docs/roadmap.md)** — what's deliberately not built yet, and why.
@@ -67,6 +68,8 @@ Built incrementally, one phase at a time — see [`CHANGELOG.md`](CHANGELOG.md) 
 - **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — local setup, testing/verification workflow, and code conventions for anyone picking up work on this repo.
 
 ## Deploying
+
+**Before you invite real people**, read [`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md): who is responsible, the privacy notice, and what to agree on beforehand.
 
 **On a fresh VPS**, harden it first — as root:
 

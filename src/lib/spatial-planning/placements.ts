@@ -15,6 +15,7 @@ import {
 } from "./access";
 import { getPlot } from "./plots";
 import type { PlacementGeometry, PlacementShapeType } from "./geometry";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -390,7 +391,7 @@ export async function invitePlacementMember(actor: Member, placementId: string, 
   const [memberRow] = await db
     .select({ id: member.id })
     .from(member)
-    .where(and(eq(member.id, memberId), eq(member.communityId, actor.communityId)));
+    .where(and(eq(member.id, memberId), membersOf(actor.communityId)));
   if (!memberRow) {
     throw new NotFoundError("Member not found in your community");
   }

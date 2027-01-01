@@ -29,6 +29,7 @@ import { isModuleOpenToEveryone, listGrantingTaskIdsForScope } from "./permissio
 import { holdsGrants } from "./grant-pause";
 import { publicAppUrl } from "./public-url";
 import { getLiveVoice } from "./voice";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type OutboundMessageRow = typeof outboundMessageTable.$inferSelect;
@@ -177,7 +178,7 @@ export async function resolveRecipientMemberIds(
       return rows.map((r) => r.memberId);
     }
     case "community": {
-      const rows = await db.select({ id: member.id }).from(member).where(eq(member.communityId, communityId));
+      const rows = await db.select({ id: member.id }).from(member).where(membersOf(communityId));
       return rows.map((r) => r.id);
     }
     case "cycle": {

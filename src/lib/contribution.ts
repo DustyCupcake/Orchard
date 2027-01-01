@@ -17,6 +17,7 @@ import type { member as memberTable } from "@/db/schema";
 import { resolveViewScopeCycleForMember } from "./cycles";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { accompanierMaySee } from "./accompaniment-access";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -36,7 +37,7 @@ export async function listVisibleContributors(actor: Member) {
   return db
     .select({ id: member.id, name: member.name })
     .from(member)
-    .where(and(eq(member.communityId, actor.communityId), eq(member.contributionVisible, true)))
+    .where(and(membersOf(actor.communityId), eq(member.contributionVisible, true)))
     .orderBy(member.name);
 }
 

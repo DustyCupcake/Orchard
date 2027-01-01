@@ -20,6 +20,7 @@ import { admitArrival, type AdmitResult } from "./admission";
 import { acceptArrivalByShortcut } from "./decisions";
 import { hasStandingConcern, inviterOf } from "./community-check";
 import { requireRecruitmentTaskHolder } from "./access";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Arrival = typeof admission.$inferSelect;
@@ -239,7 +240,7 @@ export async function pokeForSupport(
   const recipients = await db
     .select({ id: member.id })
     .from(member)
-    .where(and(eq(member.communityId, arrival.communityId), inArray(member.id, memberIds), ne(member.id, actor.id)));
+    .where(and(membersOf(arrival.communityId), inArray(member.id, memberIds), ne(member.id, actor.id)));
   const recipientIds = recipients.map((r) => r.id);
 
   // Told by email, by push, or both, as each member has chosen: a member is

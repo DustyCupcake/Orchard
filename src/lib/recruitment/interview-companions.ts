@@ -4,6 +4,7 @@ import { admission, community, interviewCompanion, member, schedulingPoll } from
 import type { member as memberTable } from "@/db/schema";
 import { ConflictError, NotFoundError } from "../errors";
 import { inviterOf } from "./community-check";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Arrival = typeof admission.$inferSelect;
@@ -30,7 +31,7 @@ export async function getInviterOffer(arrival: Arrival): Promise<InviterOffer | 
   const [inviter] = await db
     .select({ id: member.id, name: member.name })
     .from(member)
-    .where(and(eq(member.id, inviterId), eq(member.communityId, arrival.communityId)));
+    .where(and(eq(member.id, inviterId), membersOf(arrival.communityId)));
   if (!inviter) return null;
   const [row] = await db
     .select({ status: interviewCompanion.status })

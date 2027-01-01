@@ -9,6 +9,7 @@ import {
 } from "@/lib/recruitment";
 import { redirect } from "next/navigation";
 import { CheckField, Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
+import { PrivacyLine } from "@/components/privacy/PrivacyLine";
 import { redeemInviteAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +134,7 @@ export default async function InvitePage({
               </div>
             )}
 
+            <PrivacyLine />
             <button type="submit" className={`${BUTTON_PRIMARY} w-fit`}>
               {isCheck ? "Continue, with my arrival announced" : "Continue"}
             </button>

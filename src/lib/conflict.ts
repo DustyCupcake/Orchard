@@ -1,13 +1,14 @@
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { community, conflictReport, conflictReportExclusion, member, task, taskAssignment } from "@/db/schema";
+import { community, conflictReport, conflictReportExclusion, holderObjection, member, task, taskAssignment } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { isModuleOpenToEveryone, listGrantingTaskIds } from "./permissions";
 import { isSharedByOpenness, type NeedsAction } from "./needs-action";
 import { holdsGrants } from "./grant-pause";
 import { settleObjectionForConflictReport } from "./tasks/objection-settle";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -85,7 +86,7 @@ export async function listConflictTeamMemberIds(communityId: string) {
     const everyone = await db
       .select({ memberId: member.id })
       .from(member)
-      .where(eq(member.communityId, communityId));
+      .where(membersOf(communityId));
     return everyone.map((m) => m.memberId);
   }
   return listHeldConflictTeamMemberIds(communityId);
@@ -359,6 +360,23 @@ export async function resolveConflictReport(
   // too, and lifts any grant pause the team put on the holder (plan §2.8).
   await settleObjectionForConflictReport(reportId, actor.id, input.resolutionNote);
   return updated;
+}
+
+/**
+ * Delete a report that is over, for somebody who asks for it: nothing does so
+ * by itself, because a report can matter for people's safety long after. Any
+ * member of the team who can see it may, since whoever handled it can have
+ * left. Nothing public records it: that a report existed is itself private.
+ */
+export async function deleteConflictReport(actor: Member, reportId: string) {
+  const report = await getConflictReport(actor, reportId);
+  if (!(await isConflictTeamMember(actor))) throw new ForbiddenError("Only the conflict team can delete a report");
+  if (!report.resolvedAt) throw new ConflictError("Resolve the report before deleting it");
+  await db.transaction(async (tx) => {
+    await tx.update(holderObjection).set({ conflictReportId: null }).where(eq(holderObjection.conflictReportId, reportId));
+    await tx.delete(conflictReportExclusion).where(eq(conflictReportExclusion.reportId, reportId));
+    await tx.delete(conflictReport).where(eq(conflictReport.id, reportId));
+  });
 }
 
 // Only the reporter escalates, per spec: "Visible only to the reporter

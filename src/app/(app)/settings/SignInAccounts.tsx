@@ -4,7 +4,6 @@ import { zitadelConfigFor } from "@/lib/zitadel";
 import { listLinkableMembers, listUnmatchedSignIns } from "@/lib/sign-in/unmatched";
 import { listSignInTodos } from "@/lib/sign-in/provision";
 import { db } from "@/db";
-import { eq } from "drizzle-orm";
 import { member } from "@/db/schema";
 import { getViewerClock } from "@/lib/view-clock";
 import { SelectField, SettingsGroup, SettingsPanel, ToggleField } from "./ui";
@@ -17,6 +16,7 @@ import {
   updateSsoProvisioningAction,
 } from "./actions";
 import { CheckField } from "@/components/ui/kit";
+import { membersOf } from "@/lib/members/current";
 
 type Community = typeof communityTable.$inferSelect;
 type Member = typeof memberTable.$inferSelect;
@@ -43,7 +43,7 @@ export default async function SignInAccounts({ community, viewer }: { community:
     sso ? listSignInTodos(viewer) : Promise.resolve([]),
     sso ? listUnmatchedSignIns(viewer) : Promise.resolve([]),
     sso ? listLinkableMembers(viewer) : Promise.resolve([]),
-    db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, viewer.communityId)).orderBy(member.name),
+    db.select({ id: member.id, name: member.name }).from(member).where(membersOf(viewer.communityId)).orderBy(member.name),
   ]);
 
   return (

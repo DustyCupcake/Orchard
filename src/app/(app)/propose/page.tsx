@@ -15,6 +15,7 @@ import { submitProposal } from "./actions";
 import Page from "@/components/ui/Page";
 import PageHeader from "@/components/ui/PageHeader";
 import SelectField from "@/components/ui/SelectField";
+import { membersOf } from "@/lib/members/current";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export default async function ProposePage({
   const { error } = await searchParams;
 
   const [communityMembers, branches, cycles, communityRow, tagSuggestions, traitAxesRaw] = await Promise.all([
-    db.select().from(member).where(eq(member.communityId, viewing.communityId)),
+    db.select().from(member).where(membersOf(viewing.communityId)),
     db.select().from(branch).where(eq(branch.communityId, viewing.communityId)),
     // Only open events: a new task can't be proposed into a closed one.
     listOpenCycles(viewing),

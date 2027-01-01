@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { branch, member, task, taskAssignment, tier } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { notInClosedEvent } from "./cycles/open-filter";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -25,7 +26,7 @@ export async function getCompositionBreakdown(actor: Member, scope?: Composition
     db
       .select({ id: member.id, tierIds: member.tierIds })
       .from(member)
-      .where(eq(member.communityId, actor.communityId)),
+      .where(membersOf(actor.communityId)),
     db
       .select({ branchId: task.branchId, memberId: taskAssignment.memberId })
       .from(taskAssignment)

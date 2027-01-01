@@ -5,6 +5,7 @@ import type { member as memberTable, profileQuestion as profileQuestionTable } f
 import { CATCH_ALL_LABEL, formatFieldValue, tallyChoiceValues, toFieldShape, type FieldShape } from "./field-shape";
 import { listReadableSensitiveQuestionIds, resolveReadableAnswersForCommunity } from "./sensitive-data";
 import { getGatingPurposesForQuestions, listMembersWithActiveConsent } from "./consent";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Question = typeof profileQuestionTable.$inferSelect;
@@ -58,7 +59,7 @@ export async function getMemberData(
   const members = await db
     .select({ id: member.id, name: member.name })
     .from(member)
-    .where(eq(member.communityId, viewer.communityId))
+    .where(membersOf(viewer.communityId))
     .orderBy(member.name);
   const nameById = new Map(members.map((m) => [m.id, m.name]));
 

@@ -42,8 +42,12 @@ export type DocumentSpec = {
   key: string;
   /** What a member calls it, in a sentence: "The public site", "The 'you're in' email". */
   label: string;
-  /** Who publishes, restores and resets it: holders of this permission, or everyone if it is open. */
-  permission: PermissionModuleKey;
+  /**
+   * Who publishes, restores and resets it: holders of this permission, or
+   * everyone if it is open. Null for a document only administrators publish
+   * (the privacy notice), which then says `adminsMayPublish`.
+   */
+  permission: PermissionModuleKey | null;
   /** Administrators may publish it too, whoever holds the permission (the voice, §3.8). */
   adminsMayPublish?: boolean;
   /**
@@ -80,6 +84,17 @@ export type DocumentSpec = {
    */
   inEffect?: (communityId: string) => Promise<DocumentContent>;
   /**
+   * Text the code writes for this community from how it is set up now (the
+   * privacy notice). Recorded with each publish, as an email's default is, so
+   * publishers can be told when it has changed since.
+   */
+  suggested?: (communityId: string) => Promise<DocumentContent>;
+  /**
+   * What stops the document being published though it may be saved: a blank
+   * the draft still has to fill in.
+   */
+  publishProblems?: (content: DocumentContent) => DocumentProblem[];
+  /**
    * Called inside the publishing transaction with what was just published,
    * for a document whose content other parts of the app read from elsewhere
    * (the voice's look, which the app's layout reads from the community row).
@@ -104,6 +119,7 @@ export function defineDocument(spec: DocumentSpec): DocumentSpec {
   if (SPECS.has(spec.key) && SPECS.get(spec.key) !== spec && process.env.NODE_ENV !== "development") {
     throw new Error(`Content document "${spec.key}" is defined twice`);
   }
+  if (!spec.permission && !spec.adminsMayPublish) throw new Error(`Content document "${spec.key}" can't be published by anyone`);
   const fields = Object.keys(spec.fields);
   if (fields.length === 0) throw new Error(`Content document "${spec.key}" has no fields`);
   const defaults = spec.defaultContent();
@@ -147,6 +163,11 @@ export function validateFields(spec: DocumentSpec, values: DocumentContent): Doc
     }
   }
   return problems;
+}
+
+/** Everything that stops these contents being published: what a save refuses, and what only publishing does. */
+export function publishingProblems(spec: DocumentSpec, content: DocumentContent): DocumentProblem[] {
+  return [...validateFields(spec, content), ...(spec.publishProblems?.(content) ?? [])];
 }
 
 /** A field holding text in the content format (F1), checked against a field declaration. */

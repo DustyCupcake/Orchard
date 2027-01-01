@@ -167,6 +167,7 @@ The same command without `--check` replaces the server's data. It asks first, an
 
 - [`docs/spec.md`](docs/spec.md) — the authoritative technical specification: data model, mechanisms, module design, resolved open questions. Start here.
 - [`docs/overview.md`](docs/overview.md) — the plain-language, non-technical pitch. Useful for understanding *why* a mechanic is shaped the way it is, not *how* it's implemented.
+- [`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md) — what a community running Orchard has to arrange itself under data protection law. It describes what Orchard does with people's data, so update it when that changes.
 - [`CHANGELOG.md`](CHANGELOG.md) — what's been built, newest first.
 - [`docs/roadmap.md`](docs/roadmap.md) — what's deliberately not built yet, and why.
 - [`docs/decisions/`](docs/decisions/) — lasting decisions, one short page each: what, why, and what it costs.

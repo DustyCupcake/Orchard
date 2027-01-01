@@ -19,6 +19,7 @@ import {
   escalateConflictReportAction,
   recusePeerAction,
   recuseSelfAction,
+  deleteConflictReportAction,
   resolveConflictReportAction,
 } from "./actions";
 import { requestTime } from "@/lib/request-time";
@@ -217,6 +218,20 @@ export default async function ConflictReportsPage({
                             <SubmitButton className={`${BUTTON_PRIMARY} w-fit`}>Mark resolved</SubmitButton>
                           </form>
                         </Modal>
+                      )}
+
+                      {isTeamMember && r.resolvedAt && (
+                        <ConfirmDialog
+                          trigger="Delete"
+                          triggerClassName={BUTTON_SECONDARY}
+                          title="Delete this report?"
+                          confirmLabel="Delete the report"
+                          action={deleteConflictReportAction}
+                          fields={{ reportId: r.id }}
+                        >
+                          For when somebody asks for it. The report and how it was resolved are gone for everyone, including whoever
+                          reported it. This can&rsquo;t be undone.
+                        </ConfirmDialog>
                       )}
 
                       {isReporter && !r.escalated && (

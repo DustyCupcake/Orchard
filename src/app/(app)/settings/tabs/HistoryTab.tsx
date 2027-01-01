@@ -31,6 +31,7 @@ const ENTITY_LABEL: Record<string, string> = {
   task_structure: "Task structure",
   content_document: "Published",
   public_site: "Public site",
+  member_data: "Members' data",
 };
 
 const ENTITY_ORDER = [
@@ -51,6 +52,7 @@ const ENTITY_ORDER = [
   "task_structure",
   "content_document",
   "public_site",
+  "member_data",
 ];
 
 // A content document's rows say what happened to it, not "changed 2 settings".
@@ -179,13 +181,19 @@ export default function HistoryTab({
                     ? "sent member invitations"
                     : g.rows.every((r) => r.entity === "content_document")
                       ? CONTENT_DOCUMENT_VERB[g.rows[0].action] ?? "published"
-                      : `changed ${g.rows.length === 1 ? "one setting" : `${g.rows.length} settings`}`}
+                      : g.rows.every((r) => r.entity === "member_data")
+                        ? g.rows[0].action === "erased"
+                          ? "erased a person's data because they asked"
+                          : "made a copy of a member's data"
+                        : `changed ${g.rows.length === 1 ? "one setting" : `${g.rows.length} settings`}`}
                 </span>
                 <span aria-hidden>·</span>
                 <time dateTime={g.at.toISOString()}>{when(g.at)}</time>
               </div>
               <ul className="mt-1.5 flex flex-col gap-0.5">
                 {g.rows.map((r) => {
+                  // The line above says all there is: whose data it was isn't recorded.
+                  if (r.entity === "member_data" && r.action === "erased") return null;
                   // The kind is a prefix only when the row also names a
                   // thing. For the community row and for a module toggle
                   // there is no separate subject, and "Community settings:

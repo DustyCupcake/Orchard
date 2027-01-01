@@ -11,6 +11,7 @@ import { getViewerClock } from "@/lib/view-clock";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import CreateTokenForm from "./CreateTokenForm";
 import { acknowledgeAgentNoticeAction, revokeAgentTokenAction } from "./actions";
+import { periodText } from "@/lib/retention/periods";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -157,7 +158,7 @@ export default async function AgentSection({ member }: { member: Member }) {
         <details className="mt-3">
           <summary className="cursor-pointer text-[length:var(--text-meta)] text-[var(--accent-1)]">What your agents did recently</summary>
           <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-muted)]">
-            Only you can see this. Kept for 90 days.
+            Only you can see this. Kept for {periodText("agentCalls")}.
           </p>
           <ul className="mt-1 flex flex-col gap-1 text-[length:var(--text-meta)] text-[var(--text-muted)]">
             {calls.map((c) => (
