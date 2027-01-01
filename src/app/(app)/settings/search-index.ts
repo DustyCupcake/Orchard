@@ -77,6 +77,7 @@ const ROWS: Row[] = [
   { tab: "profile-privacy", anchor: "consent-purposes", title: "Consent purposes", summary: "One row per purpose that needs a member's consent.", keywords: "gdpr privacy consent data" },
   { tab: "profile-privacy", anchor: "data-copies", title: "Copies of a member's data", summary: "A copy of what is kept about somebody, for a member who asks and can't sign in.", keywords: "gdpr privacy export download access request subject personal data copy zip" },
   { tab: "profile-privacy", anchor: "erasure", title: "Erase a person's data", summary: "Find and delete what is kept about somebody who asks for it, member or not.", keywords: "gdpr delete forget remove erasure right to be forgotten applicant former member" },
+  { tab: "profile-privacy", anchor: "data-duties", title: "What the law asks of you", summary: "A guide for the community's board and whoever runs the server.", keywords: "gdpr law legal breach leak dpia record processing agreement dpa controller responsible guide" },
 
   // --- Forms ---
   { tab: "forms", anchor: "forms-list", title: "Forms", summary: "Every set of questions in the app: the application, feedback, polls and so on.", keywords: "form builder fields application feedback poll questionnaire survey" },

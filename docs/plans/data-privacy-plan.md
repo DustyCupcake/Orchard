@@ -1,9 +1,9 @@
 # Data privacy: what a community needs to run Orchard lawfully
 
-**State:** In progress
+**State:** Built
 
 **Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slices A and B built 2026-12-31, C and D 2027-01-01** (see *Slice A as
-built* and so on at the end); E is not. The decisions below are
+built* and so on at the end); E the same day. The decisions below are
 **proposed** (marked P1, P2, …) and not yet agreed with the product owner, except where a §9 answer settles them.
 **Q1, Q2, Q3 and Q5 answered 2026-12-20** (see §9); Q4 still open, and Q6 built as proposed. Supersedes nothing. Builds on the spec's *Sensitive data*, *Data governance* and
 *Member contact & privacy* sections, which stand as written, and on
@@ -405,3 +405,23 @@ administrator can erase a member who didn't ask: the history shows that somebody
   coordinates the branch can.
 
 A text label on the map ("Zeb's tent") stays, like other text that names somebody.
+
+## Slice E as built
+
+2027-01-01. [`running-orchard-responsibly.md`](../running-orchard-responsibly.md), linked from the README and from Settings →
+Profile & Privacy. Where it differs from §8:
+
+- **The record-keeping exemption is not relied on.** An amendment to Article 30(5) was going through in late 2026, and
+  sources disagreed on whether it was in force. The guide says to ask, and to keep the record anyway.
+- **Backups and a yearly look** are added. A restore undoes erasures, and the settings history doesn't say whose they were,
+  so the guide asks for a short list kept outside Orchard.
+- **It says what Orchard doesn't do well**: audiences that start ticked, support seeing sensitive answers, and no record of
+  who read one. A risk assessment has to know.
+
+**Every claim in it was checked against the code by an agent that hadn't written it.** It found steps that don't work (an
+administrator can't correct a member's answer), advice that would have taken Orchard down (changing the database password in
+`.env` alone), and a breach step that didn't stop anything (a new secret, while somebody else reads the mailbox).
+
+**What the check showed is missing in Orchard**, written into the guide as it is: links stored readable in the database can't
+be renewed, no screen changes a member's sign-in address, objections can't be deleted from a screen, and only the member
+can change their own answers.

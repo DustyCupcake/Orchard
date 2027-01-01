@@ -12,6 +12,8 @@ import { deleteConsentPurposeAction } from "../actions";
 import { audienceLine, type NameMaps, type Rule } from "../question-audience";
 import KitchenQuestionsPanel from "../KitchenQuestionsPanel";
 
+const GUIDE = "https://github.com/DustyCupcake/Orchard/blob/main/docs/running-orchard-responsibly.md";
+
 // The most content-heavy tab on the screen, and the one that most needed
 // breaking up: four quite different mechanisms (questions, axes, access
 // rules, consent purposes) were four `18px` headings inside one
@@ -91,6 +93,22 @@ export default function ProfilePrivacyTab({
         title="Erase a person's data"
         description="Members can leave by themselves, from Profile → Privacy and consent. For anybody else who asks, such as somebody who applied, wrote to you or can't sign in, whoever holds the Admins task can find and erase what is kept about them."
         action={mayCopyData && <AddLink href="/settings/erase">Erase a person&rsquo;s data</AddLink>}
+      >
+        {null}
+      </SettingsSection>
+      <SettingsSection
+        id="data-duties"
+        title="What the law asks of you"
+        description={
+          <>
+            For the community&rsquo;s board and whoever runs the server: agreements with the companies you use, what to do when data leaks,
+            and how to answer requests. Read{" "}
+            <a href={GUIDE} target="_blank" rel="noopener noreferrer" className="text-[var(--accent-1)] hover:underline">
+              Running Orchard responsibly
+            </a>
+            .
+          </>
+        }
       >
         {null}
       </SettingsSection>

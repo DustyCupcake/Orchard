@@ -59,6 +59,7 @@ Built incrementally, one phase at a time — see [`CHANGELOG.md`](CHANGELOG.md) 
 ## Documentation
 
 - **[`docs/overview.md`](docs/overview.md)** — plain-language introduction: what Orchard is, how it feels to use, no technical detail. Start here if you're deciding whether this is useful to you or your community.
+- **[`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md)** — what the law asks of a community that runs Orchard, and what to do when data leaks or somebody asks about theirs. Read it before real people's data goes in.
 - **[`docs/spec.md`](docs/spec.md)** — the full technical specification: data model, mechanisms, module design, resolved design decisions. Start here if you're building it or evaluating it as an engineer.
 - **[`CHANGELOG.md`](CHANGELOG.md)** — build history, one entry per shipped phase or feature. Every numbered phase through Phase 69 (the full original build plan) is complete; nothing after that is numbered — further real, scoped-but-unbuilt work is picked up off `docs/roadmap.md` as its own standalone feature entry.
 - **[`docs/roadmap.md`](docs/roadmap.md)** — what's deliberately not built yet, and why.
@@ -67,6 +68,8 @@ Built incrementally, one phase at a time — see [`CHANGELOG.md`](CHANGELOG.md) 
 - **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — local setup, testing/verification workflow, and code conventions for anyone picking up work on this repo.
 
 ## Deploying
+
+**Before you invite real people**, read [`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md): who is responsible, the privacy notice, and what to agree on beforehand.
 
 **On a fresh VPS**, harden it first — as root:
 

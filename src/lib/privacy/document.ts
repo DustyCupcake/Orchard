@@ -17,7 +17,7 @@ export const NOTICE_SECTIONS = [
   { key: "who", label: "Who we are", hint: "Who is responsible for people's data, and how to reach them." },
   { key: "what", label: "What we keep, and why", hint: "Each kind of data, what it is for, and the legal basis for keeping it." },
   { key: "sharing", label: "Who else handles it", hint: "Everyone the data reaches: members, and the companies that run the server, the email and the sign-in." },
-  { key: "retention", label: "How long we keep it", hint: "Say only what really happens. Orchard doesn't delete old applications or messages by itself yet." },
+  { key: "retention", label: "How long we keep it", hint: "Say only what really happens. Orchard's suggested text names what it deletes by itself, and after how long." },
   { key: "rights", label: "Your rights", hint: "What people can ask for, how to ask, and where to complain." },
 ] as const;
 

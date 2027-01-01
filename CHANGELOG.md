@@ -8,6 +8,13 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
 
+## A guide for whoever runs Orchard (data privacy, E)
+
+Slice E of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.
+
+- **[`docs/running-orchard-responsibly.md`](docs/running-orchard-responsibly.md)**: who is responsible, agreements with the companies you use, a record of processing and a risk assessment to copy, what to do when data leaks, and how to answer requests. Linked from the README and from Settings → Profile & Privacy.
+- **If you run Orchard, read its checklist before real people's data goes in**, and the part about restoring a backup: a restore brings erased people back.
+
 ## Leaving, and erasing somebody's data (data privacy, D)
 
 Slice D of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). Migration `0165_member_left_at` adds a date to members.
