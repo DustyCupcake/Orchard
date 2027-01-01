@@ -10,6 +10,7 @@ import { payBack, recordEntry } from "./ledger";
 import { holdsBudgetGrant } from "./owner";
 import { requireEventTakingPart } from "./proposals";
 import { canManageSection, createBudgetLine, createBudgetSection, listBudgetLineChoices, managedLineIds } from "./sections";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -343,7 +344,7 @@ async function previewEntries(
   const members = await db
     .select({ id: member.id, name: member.name })
     .from(member)
-    .where(eq(member.communityId, actor.communityId));
+    .where(membersOf(actor.communityId));
   const [names] = await db
     .select({ community: community.name, event: cycle.name })
     .from(cycle)

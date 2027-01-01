@@ -7,7 +7,7 @@ How something is going to be built, and why that way. A plan is a record of what
 | Plan | State | What it covers |
 |---|---|---|
 | [`budget-overhaul-plan.md`](budget-overhaul-plan.md) | In progress | Budgets as sections of lines, expenses, loans and shared costs. A to F are built; G and H are not. |
-| [`data-privacy-plan.md`](data-privacy-plan.md) | In progress | What GDPR asks for that Orchard doesn't do yet. The privacy notice (A), downloading your data (B) and deleting old data (C) are built; D and E are not. |
+| [`data-privacy-plan.md`](data-privacy-plan.md) | In progress | What GDPR asks for that Orchard doesn't do yet. The privacy notice (A), downloading your data (B), deleting old data (C), and leaving and erasure (D) are built; E is not. |
 | [`push-notifications-plan.md`](push-notifications-plan.md) | In progress | Push and notification preferences. A and B are built, C in part; D is unscoped. |
 | [`shift-cards-and-avatars-plan.md`](shift-cards-and-avatars-plan.md) | In progress | Member circles and the shift rota. A and B are built; photos (C) and D are not. |
 | [`date-locale-plan.md`](date-locale-plan.md) | Planned | Dates written the way a community or member expects. |

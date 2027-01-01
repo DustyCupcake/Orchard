@@ -11,6 +11,7 @@ import { ConflictError } from "../errors";
 import { toFieldShape, CATCH_ALL_LABEL, tallyChoiceValues } from "../field-shape";
 import { formatExactDate } from "../dates/display";
 import { listComingMembers } from "../participation";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type ProfileQuestion = typeof profileQuestionTable.$inferSelect;
@@ -297,7 +298,7 @@ async function eventPopulationIds(actor: Member, cycleId: string): Promise<strin
  * in 0081 — a decline is now the only lever, and it is per question.
  */
 async function communityPopulationIds(communityId: string): Promise<string[]> {
-  const rows = await db.select({ id: member.id }).from(member).where(eq(member.communityId, communityId));
+  const rows = await db.select({ id: member.id }).from(member).where(membersOf(communityId));
   return rows.map((r) => r.id);
 }
 

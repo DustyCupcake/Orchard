@@ -15,6 +15,7 @@ import {
   listAttendance,
   listSummaryReads,
 } from "@/lib/scheduling-polls";
+import { organizes } from "@/lib/scheduling-polls/resolve";
 import { Banner, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT } from "@/components/ui/kit";
 import AvailabilityGrid from "../AvailabilityGrid";
 import {
@@ -57,7 +58,7 @@ export default async function SchedulingPollDetailPage({
     if (e instanceof NotFoundError) notFound();
     throw e;
   }
-  const isOrganizer = poll.organizedBy === viewing.id;
+  const isOrganizer = await organizes(viewing, poll);
   const isConfirmed = Boolean(poll.confirmedSlotStart);
 
   const [branchRow, myAvailability, aggregate, agendaItems, summary, confirmedAttendees, communityMembers] =

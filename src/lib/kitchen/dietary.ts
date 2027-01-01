@@ -16,6 +16,7 @@ import {
   flagForIntoleranceOption,
   type ConcreteAllergenFlag,
 } from "./allergens";
+import { membersOf } from "../members/current";
 
 // The vocabularies live in ./allergens (db-free, so the starter question set
 // can use them from a client bundle). Re-exported so every existing import
@@ -137,7 +138,7 @@ export async function getDietaryOverview(actor: Member, cycleId?: string | null)
   const members = await db
     .select({ id: member.id, name: member.name })
     .from(member)
-    .where(eq(member.communityId, actor.communityId));
+    .where(membersOf(actor.communityId));
   const nameById = new Map(members.map((m) => [m.id, m.name]));
 
   const signals = Object.fromEntries(SIGNALS.map((s) => [s, emptySummary(s, members.length)])) as Record<

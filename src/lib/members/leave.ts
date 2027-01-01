@@ -1,223 +1,375 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, arrayContains, eq, gt, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import {
-  agentToken,
-  browseInterest,
-  contactMethod,
-  member,
-  memberAxisValue,
-  memberIdentity,
-  memberLanguage,
-  profileAnswer,
-  taskAssignment,
-  type member as memberTable,
-  tierRequest,
-} from "@/db/schema";
+import * as s from "@/db/schema";
+import type { FormField } from "../forms";
+import { personFromApplication } from "../recruitment/admission";
+import { deleteApplication, deleteArrival, forgetTask, isApplicationForm } from "../retention/applicants";
 
-type Member = typeof memberTable.$inferSelect;
+type Member = typeof s.member.$inferSelect;
 
 /**
- * Leave the community: delete what identifies the person, keep what the
- * community is entitled to.
+ * Leaving the community, and being erased when somebody asks for it: delete
+ * what is about the person, keep what they did for the community, and take
+ * their name off it.
  *
- * The decision this implements, and the reasoning behind the shape rather
- * than a plain `DELETE FROM member`:
+ * **Why the row survives.** Over a hundred columns point at a member, most of
+ * them NOT NULL, and the settings history's `actor_id` exists precisely so
+ * that "who changed this" has an answer. So the member's row stays as a
+ * placeholder: `member.name` is what every screen renders, and overwriting it
+ * takes the name off everything at once.
  *
- * **Why the row survives at all.** 37 tables hold a member foreign key and
- * this schema has exactly two `onDelete: cascade` clauses, neither on a
- * member table. So deleting the row cannot work without either dropping
- * dozens of NOT NULL columns or adding cascades nobody has decided on — and
- * the settings change log's `actor_id` is one of them, non-null, with the
- * comment on it saying it exists so "who changed this" survives. A member
- * who has ever changed a setting is currently *undeletable*, and that is
- * the bug this function is shaped around rather than a constraint to route
- * around.
+ * **What is deleted** is about the person: how they sign in, contact details,
+ * answers (also those behind a published figure: a person asking for their data
+ * to go outranks an aggregate), how they joined, forms they filled in, consent,
+ * notifications, where they'd like to sleep. So is whatever still lies ahead:
+ * tasks go back to unclaimed, shifts and events that haven't started are
+ * dropped, open requests to them end. Nobody else could undo those.
  *
- * **The name becomes a placeholder.** `member.name` is what everything
- * renders — the directory, task holders, a comment's byline, the change
- * log's read-time resolve — so overwriting it is what anonymises the
- * person everywhere at once, with no second source of truth to keep in
- * step. Derived from the member id rather than a counter or a random
- * value, so it is stable (the same member always reads the same way) and
- * not correlatable with anything the community already saw: the id is not
- * on any page a member can read, and no display order or timestamp in the
- * UI exposes it.
+ * **What is kept** is the community's own record: comments, notes, pages,
+ * proposals, votes, money, and concerns about safety. Deleting those would put
+ * holes in other people's history. Text that names somebody isn't searched.
  *
- * **What is deleted** is data *about the person*: their answers, their
- * login identity, their contact methods, their per-member attribute rows.
- * Answers go unconditionally, including answers to questions marked
- * `publishedAsIndicator` — those feed a figure the community has reasoned
- * about, and deleting them changes that figure, but a person who has asked
- * for their data to go outranks an aggregate, and the question row itself
- * (the community's wording) is untouched either way.
- *
- * **What is kept** is the community's own record of having interacted with
- * someone: task holdings, comments, resources, wiki revisions,
- * participation, endorsements, evaluations, objections. A placeholder in
- * those positions reads exactly as what it is — somebody who left — and
- * deleting them instead would put holes in other people's history, which is
- * not the departing member's data to give away.
- *
- * **Task holdings are the one shared row that is deleted**, because a task
- * with a released holder reverts to unclaimed and can be picked up by
- * somebody else. That is a live, forward-facing consequence of the person
- * no longer being available, not a record of the past, so releasing is
- * both the honest and the useful behaviour. It also has to happen, because
- * a `NOT NULL` assignment row for a member who cannot sign in is a task
- * nobody can release through the UI.
+ * REFERENCES says which is which for every column, and tests/leave.test.ts
+ * compares it with the database, so a new table can't be forgotten.
  */
-export async function anonymiseMember(
-  actor: Member,
-  opts: { keepName: boolean },
-): Promise<{ pseudonym: string; releasedTasks: number; deletedAnswers: number; signInRevoked: boolean | null }> {
-  // The actor is the member. There is no separate target parameter and
-  // deliberately not a "and targetId" one either: an anonymise function
-  // that takes a second member id is a function whose authorisation is one
-  // missing check away, and the only caller that exists is a member acting
-  // on themselves.
-  const target = actor;
+export type Leaving = { releasedTasks: number; deletedAnswers: number; signInRevoked: boolean | null };
 
-  // Before the identity rows go: what the provider knows them by is the one thing that says
-  // whose role to take back (docs/plans/admission-flow.md §6a, "leaving closes the door"). Outside
-  // the transaction and best-effort — a provider that is down must not stop somebody leaving —
-  // and reported, since a person who left but can still sign in there is the very disagreement
-  // this setting exists to prevent.
-  const [providerIdentity] = await db
-    .select({ sub: memberIdentity.providerSubject })
-    .from(memberIdentity)
-    .where(and(eq(memberIdentity.memberId, target.id), eq(memberIdentity.provider, "oidc")));
-  const { revokeSignInOnLeave } = await import("../sign-in/provision");
-  const signInRevoked = await revokeSignInOnLeave(target, providerIdentity?.sub ?? null);
+/** What becomes of each column that points at a member. */
+export const REFERENCES: Readonly<Record<string, "deleted" | "cleared" | "ended" | "kept">> = {
+  // About the person: the rows go.
+  ...of("deleted", [
+    "member_identity.member_id", "session.member_id", "sign_in_setup.member_id", "unmatched_sign_in.linked_member_id", "contact_method.member_id",
+    "profile_answer.member_id", "member_axis_value.member_id", "member_language.member_id", "consent_record.member_id", "engagement_event.member_id",
+    "push_subscription.member_id", "notification_preference.member_id", "email_delivery.member_id", "mcp_call_log.member_id",
+    "browse_interest.member_id", "task_suggestion.member_id", "task_join_request.member_id", "space_preference.member_id", "placement_member.member_id",
+    "placement_revert_notice.recipient_member_id", "calendar_event.member_id", "calendar_event_invite.member_id", "call_summary_read.member_id",
+    "form_response.submitted_by", "existing_member_invite.redeemed_by_member_id", "recruitment_decision.converted_member_id",
+    "recruitment_pair.second_member_id", "recruitment_standing_availability.member_id", "recruitment_subscription.member_id",
+    "interview_companion.member_id", "accompaniment_offer.member_id",
+  ]),
+  // Somebody else's row that only mentions them.
+  ...of("cleared", ["unmatched_sign_in.suggested_member_id", "session.viewing_as_member_id", "member.referred_by_member_id", "recruitment_pair.requested_by_id"]),
+  // What lies ahead goes, what is over stays (see whatLiesAhead and the lines around it).
+  ...of("ended", [
+    "task_assignment.member_id", "task_nomination.nominated_member_id", "tier_request.member_id", "shift_signup.member_id", "participation.member_id",
+    "scheduling_entry.member_id", "accompaniment.member_id", "community_invite.created_by", "community_invite.redeemed_by_member_id",
+    "coordinator_ping.requested_by", "agent_token.member_id", "emergency_access_log.target_member_id",
+    "budget_pledge.member_id", "permission_holding.member_id",
+  ]),
+  // What they did, under the placeholder.
+  ...of("kept", [
+    "accompaniment.announced_holder_id", "accompaniment.shared_with_member_id", "admission_support.supporter_id", "assembly.proposed_by",
+    "assembly_question.added_by", "assembly_response.member_id", "budget_cycle.created_by", "budget_cycle.published_by", "calendar_event_invite.invited_by",
+    "call_agenda_item.added_by", "community_check.ended_by_id", "community_invite.awareness_confirmed_by", "content_document.draft_updated_by",
+    "content_version.published_by", "cycle.closed_by", "cycle.started_by", "dish.added_by", "endorsement.endorsed_by", "evaluation.evaluator_id",
+    "event_proposal.submitted_by", "event_proposal_conflict_ping.created_by", "event_proposal_interest.member_id", "existing_member_invite.created_by",
+    "food_idea.suggested_by", "form.created_by", "inquiry.claimed_by", "meal_comment.member_id", "menu_plan.created_by", "open_permission_grant.opened_by",
+    "outbound_message.sent_by", "placement.pending_by_member_id", "placement_member.invited_by",
+    "placement_revert_notice.reverted_by", "poll_attendance.member_id", "poll_attendance.recorded_by", "public_site.live_changed_by", "question.asked_by",
+    "question_response.member_id", "recipe.reviewed_by", "recipe.suggested_by", "recipe_comment.member_id", "recipe_yum.member_id",
+    "scheduling_poll.confirmed_by", "scheduling_poll.organized_by", "settings_change.actor_id", "shift_series.created_by", "stored_file.consent_confirmed_by",
+    "stored_file.created_by", "task.created_by", "task_assignment.gate_waived_by", "task_comment.member_id", "task_join_request.resolved_by",
+    "task_milestone.completed_by", "task_milestone.created_by", "task_milestone.proposed_by", "task_nomination.nominated_by", "task_pack.created_by",
+    "task_proposal.submitted_by", "task_proposal.suggested_member_id", "task_resource.added_by", "task_wiki_revision.edited_by", "tier_request.decided_by",
+    "unmatched_sign_in.resolved_by_id", "wiki_page.created_by", "wiki_page_revision.edited_by",
+    // Money has to add up, and may have to be kept by law.
+    "budget_entry.confirmed_by", "budget_entry.counterparty_member_id", "budget_entry.flagged_by", "budget_entry.lender_member_id", "budget_entry.member_id",
+    "budget_entry.submitted_by", "budget_entry_edit.edited_by", "budget_line.done_by", "budget_opt_out.member_id", "budget_opt_out.set_by",
+    "budget_proposal.decided_by", "budget_proposal.submitted_by", "budget_proposal_support.member_id", "budget_sharer.member_id",
+    "budget_sharer.set_by", "budget_vote.member_id",
+    // Concerns, and who used a power over somebody: other people's safety.
+    "community_check_concern.raised_by_id", "community_check_concern.resolved_by_id", "community_check_concern_consent.member_id",
+    "community_check_concern_exclusion.added_by_id", "community_check_concern_exclusion.member_id", "community_check_overrule_support.member_id",
+    "conflict_report.acknowledged_by", "conflict_report.reported_by", "conflict_report_exclusion.added_by", "conflict_report_exclusion.member_id",
+    "grant_pause.member_id", "holder_objection.holder_member_id", "holder_objection.paused_by", "holder_objection.raised_by", "holder_objection.resolved_by",
+    "holder_objection.resumed_by", "emergency_access_log.activated_by", "view_as_log.activated_by", "view_as_log.target_member_id",
+  ]),
+};
 
-  return db.transaction(async (tx) => {
-    const pseudonym = placeholderName(target.id);
-
-    // Profile answers first. `answer_rule_consent` cascades from
-    // `profile_answer` (one of the only two cascades in the schema, and
-    // this is one of them), so a member's per-audience consents go with
-    // their answers and need no statement of their own — which matters
-    // here, because a consent row left behind would be a record that
-    // somebody agreed to a specific audience for an answer that no longer
-    // exists.
-    const deletedAnswers = await tx
-      .delete(profileAnswer)
-      .where(eq(profileAnswer.memberId, target.id))
-      .returning({ id: profileAnswer.id });
-
-    // The login. Not a consent decision: `member_identity.login_email` is
-    // NOT NULL behind a unique index and is the only thing that lets
-    // anybody sign in, so "may my name stay on the settings changes I
-    // made" cannot extend to it under any answer.
-    await tx.delete(memberIdentity).where(eq(memberIdentity.memberId, target.id));
-
-    // Contact methods — a phone number and an email address, the most
-    // directly identifying rows in the schema, and the reason the member
-    // directory and /members/data have privacy settings at all.
-    await tx.delete(contactMethod).where(eq(contactMethod.memberId, target.id));
-
-    // Per-member attribute rows. Pure facts about this person with no
-    // community-facing record attached.
-    await tx.delete(memberAxisValue).where(eq(memberAxisValue.memberId, target.id));
-    await tx.delete(memberLanguage).where(eq(memberLanguage.memberId, target.id));
-    await tx.delete(browseInterest).where(eq(browseInterest.memberId, target.id));
-    // A pending request for a tier is a claim on access this person is
-    // giving up, and leaving one in place would leave an Admin a request to
-    // confirm for somebody who is no longer here. Decided rows are kept as
-    // the record of who confirmed whom.
-    await tx
-      .delete(tierRequest)
-      .where(and(eq(tierRequest.memberId, target.id), isNull(tierRequest.decidedAt)));
-
-    // Connected agents: every token this member made stops working now, in
-    // this transaction (docs/plans/mcp-interface-plan.md D1, "tokens die with
-    // the member"). Revoked rather than deleted, so the community still has the
-    // record that an agent was connected. The resolver also refuses a member
-    // who has left, so this is the second lock on the same door.
-    await tx
-      .update(agentToken)
-      .set({ revokedAt: new Date(), revokedBy: "left" })
-      .where(and(eq(agentToken.memberId, target.id), isNull(agentToken.revokedAt)));
-
-    // Task holdings: released rather than left. See the note above.
-    const releasedTasks = await releaseAllTaskHoldings(tx, target);
-
-    // The name last, so that a failure anywhere above leaves the member
-    // still identifiable and still able to retry — the one order in which
-    // a partial run is the safe one. A member whose name has already been
-    // overwritten but whose answers survive is a genuinely bad state: the
-    // data is still there, nobody can find it, and the person cannot ask
-    // for it to be removed again.
-    await tx
-      .update(member)
-      .set({
-        name: opts.keepName ? target.name : pseudonym,
-        // Tags and tiers are this person's relationship to the community's
-        // structure. Tiers gate things, so leaving them behind would keep
-        // granting access to somebody who has left; tags are how the
-        // community finds people, which is exactly what leaving stops.
-        tierIds: [],
-        tags: [],
-        referredByMemberId: null,
-        lastViewedCycleId: null,
-      })
-      .where(eq(member.id, target.id));
-
-    return { pseudonym, releasedTasks, deletedAnswers: deletedAnswers.length, signInRevoked };
-  });
+function of<T extends string>(what: T, columns: string[]): Record<string, T> {
+  return Object.fromEntries(columns.map((c) => [c, what]));
 }
 
 /**
- * Release every task this member holds, going through the same path the UI
- * uses so a task's status is left in the state a release leaves it
- * (`unclaimed`, check-in cleared) rather than as an orphaned assignment.
- *
- * `releaseAssignmentInTx` is the shared core (src/lib/tasks/lifecycle.ts)
- * specifically so this and the UI's own release cannot disagree about what
- * a released task looks like — the alternative, deleting assignment rows
- * directly, would leave every one of their tasks stuck in `claimed` with no
- * holder, which is a state the rest of the app has no way out of.
+ * A member leaving by themselves. The actor is the member: there is no target
+ * parameter, because a leave function that takes a second id is one missing
+ * check away from letting anybody remove anybody. An administrator acting on a
+ * request goes through src/lib/members/erase.ts, which has its own check.
+ */
+export async function leaveCommunity(actor: Member, opts: { keepName: boolean }): Promise<Leaving> {
+  return removePerson(actor.id, opts);
+}
+
+/** Not for calling directly: it checks nothing. Use leaveCommunity or erasePerson. */
+export async function removePerson(memberId: string, opts: { keepName: boolean }): Promise<Leaving> {
+  const { revokeSignIn, ...done } = await db.transaction((tx) => removePersonIn(tx, memberId, opts));
+  return { ...done, signInRevoked: await revokeSignIn() };
+}
+
+export type Removed = Omit<Leaving, "signInRevoked"> & { revokeSignIn: () => Promise<boolean | null> };
+
+/**
+ * The same inside a transaction of the caller's, who calls `revokeSignIn` once it has committed: taking
+ * the role back at the provider (docs/plans/admission-flow.md §6a) can't be undone, so doing it first
+ * would lock out somebody whose leaving then failed. Best-effort and reported, since a provider that is
+ * down must not stop anybody leaving.
+ */
+export async function removePersonIn(tx: Tx, memberId: string, opts: { keepName: boolean }): Promise<Removed> {
+  const [target] = await tx.select().from(s.member).where(eq(s.member.id, memberId)).for("update");
+  const [identity] = await tx
+    .select({ sub: s.memberIdentity.providerSubject })
+    .from(s.memberIdentity)
+    .where(and(eq(s.memberIdentity.memberId, memberId), eq(s.memberIdentity.provider, "oidc")));
+  const now = new Date();
+  const pseudonym = placeholderName(target.id);
+  const addresses = await addressesOf(tx, target.id);
+
+  const releasedTasks = await releaseAllTaskHoldings(tx, target);
+  await whatLiesAhead(tx, target.id, now);
+  await howTheyJoined(tx, target.id);
+  const deletedAnswers = await aboutThePerson(tx, target, addresses);
+  await tokensFor(tx, target.id, addresses);
+  if (!opts.keepName) await nameElsewhere(tx, target, pseudonym);
+  await scrubAddresses(tx, target.communityId, addresses);
+
+  await tx
+    .update(s.member)
+    .set({
+      leftAt: target.leftAt ?? now,
+      name: opts.keepName ? target.name : pseudonym,
+      avatarColor: null,
+      avatarEmoji: null,
+      // Tiers open doors and tags are how people are found: both end here.
+      tierIds: [],
+      tags: [],
+      referredByMemberId: null,
+      contributionVisible: false,
+      pinnedModuleKeys: [],
+      emailNotificationsEnabled: false,
+      dateDisplayMode: null,
+      timeZone: null,
+      joinedViaAdmissionId: null,
+      lastViewedCycleId: null,
+    })
+    .where(eq(s.member.id, target.id));
+  const revokeSignIn = async () => {
+    const { revokeSignInOnLeave } = await import("../sign-in/provision");
+    return revokeSignInOnLeave(target, identity?.sub ?? null);
+  };
+  return { releasedTasks, deletedAnswers, revokeSignIn };
+}
+
+/** SQL: this text has the address in it, and not as part of a longer one. */
+export function mentionsAddress(text: SQL | SQL.Aliased | Parameters<typeof sql>[1], address: string): SQL {
+  const pattern = `(^|[^a-z0-9._%+-])${address.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9-]|\\.[a-z0-9])`;
+  return sql`lower(${text}::text) ~ ${pattern}`;
+}
+
+/** Every address we know them by, in lower case. */
+export async function addressesOf(tx: Tx | typeof db, memberId: string): Promise<string[]> {
+  const found = [
+    ...(await tx.select({ a: s.memberIdentity.loginEmail }).from(s.memberIdentity).where(eq(s.memberIdentity.memberId, memberId))),
+    ...(await tx.select({ a: s.contactMethod.value }).from(s.contactMethod).where(and(eq(s.contactMethod.memberId, memberId), eq(s.contactMethod.type, "email")))),
+    ...(await tx.select({ a: s.admission.email }).from(s.admission).where(eq(s.admission.admittedMemberId, memberId))),
+  ];
+  return [...new Set(found.map((r) => r.a.trim().toLowerCase()).filter(Boolean))];
+}
+
+/** Open requests, plans and places: nobody else could take these back for them. */
+async function whatLiesAhead(tx: Tx, id: string, now: Date) {
+  const today = now.toISOString().slice(0, 10);
+  const later = tx.select({ id: s.shiftOccurrence.id }).from(s.shiftOccurrence).where(gt(s.shiftOccurrence.startsAt, now));
+  await tx.delete(s.shiftSignup).where(and(eq(s.shiftSignup.memberId, id), inArray(s.shiftSignup.occurrenceId, later)));
+  // An event that has begun keeps them: meals, places and shared costs were counted with them in it.
+  const notBegun = tx
+    .select({ id: s.cycle.id })
+    .from(s.cycle)
+    .where(and(ne(s.cycle.status, "archived"), or(isNull(s.cycle.startDate), gt(s.cycle.startDate, today))));
+  await tx
+    .update(s.participation)
+    .set({ status: "not_coming", arrivalDate: null, departureDate: null, arrivalTime: null, departureTime: null, firstMeal: null, lastMeal: null, updatedAt: now })
+    .where(and(eq(s.participation.memberId, id), inArray(s.participation.cycleId, notBegun)));
+  // Money offered for something they won't be at. An event under way was planned with it.
+  const budgets = tx.select({ id: s.budgetCycle.id }).from(s.budgetCycle).where(inArray(s.budgetCycle.cycleId, notBegun));
+  await tx.delete(s.budgetPledge).where(and(eq(s.budgetPledge.memberId, id), inArray(s.budgetPledge.budgetCycleId, budgets)));
+  await tx.update(s.participation).set({ note: null }).where(eq(s.participation.memberId, id));
+
+  await tx
+    .update(s.taskNomination)
+    .set({ status: "expired", respondedAt: now })
+    .where(and(eq(s.taskNomination.nominatedMemberId, id), eq(s.taskNomination.status, "pending")));
+  // A decided request stays as the record of who confirmed whom.
+  await tx.delete(s.tierRequest).where(and(eq(s.tierRequest.memberId, id), isNull(s.tierRequest.decidedAt)));
+  await tx.update(s.coordinatorPing).set({ resolvedAt: now }).where(and(eq(s.coordinatorPing.requestedBy, id), isNull(s.coordinatorPing.resolvedAt)));
+  // An invite link is a personal one: nobody is left to answer for it.
+  await tx
+    .update(s.communityInvite)
+    .set({ revokedAt: now })
+    .where(and(eq(s.communityInvite.createdBy, id), isNull(s.communityInvite.redeemedAt), isNull(s.communityInvite.revokedAt)));
+  // Revoked, not deleted, so the community still sees that an agent was connected. Its label is the member's own words.
+  await tx.update(s.agentToken).set({ revokedAt: now, revokedBy: "left" }).where(and(eq(s.agentToken.memberId, id), isNull(s.agentToken.revokedAt)));
+  await tx.update(s.agentToken).set({ label: "Connection" }).where(eq(s.agentToken.memberId, id));
+
+  const undecided = tx.select({ id: s.schedulingPoll.id }).from(s.schedulingPoll).where(isNull(s.schedulingPoll.confirmedAt));
+  await tx.delete(s.schedulingEntry).where(and(eq(s.schedulingEntry.memberId, id), inArray(s.schedulingEntry.pollId, undecided)));
+  // A call that had to suit them could otherwise never be settled.
+  await tx
+    .update(s.schedulingPoll)
+    .set({ requiredParticipantIds: sql`array_remove(${s.schedulingPoll.requiredParticipantIds}, ${id}::uuid)` })
+    .where(and(arrayContains(s.schedulingPoll.requiredParticipantIds, [id]), isNull(s.schedulingPoll.confirmedAt)));
+}
+
+async function howTheyJoined(tx: Tx, id: string) {
+  // The task is named after them, and describes them.
+  for (const a of await tx.select().from(s.accompaniment).where(eq(s.accompaniment.memberId, id))) {
+    await forgetTask(tx, a.taskId, "Accompany somebody who has left");
+    if (a.endedAt) continue;
+    await tx.update(s.accompaniment).set({ endedAt: new Date() }).where(eq(s.accompaniment.id, a.id));
+    await tx
+      .update(s.task)
+      .set({ status: "done", statusChangedAt: new Date(), attentionLevel: "ok", nextCheckinAt: null })
+      .where(and(eq(s.task.id, a.taskId), ne(s.task.status, "done")));
+  }
+  for (const arrival of await tx.select().from(s.admission).where(eq(s.admission.admittedMemberId, id)).for("update")) await deleteArrival(tx, arrival);
+  await tx.delete(s.recruitmentDecision).where(eq(s.recruitmentDecision.convertedMemberId, id));
+  // Two people who come together, one of them this member. Where they only linked two others, the pair stays.
+  await tx
+    .delete(s.recruitmentPair)
+    .where(or(eq(s.recruitmentPair.secondMemberId, id), and(eq(s.recruitmentPair.requestedById, id), isNull(s.recruitmentPair.firstArrivalId))));
+  await tx.update(s.recruitmentPair).set({ requestedById: null }).where(eq(s.recruitmentPair.requestedById, id));
+  // The link stays as used; the inviter's note about who it was for goes.
+  await tx.update(s.communityInvite).set({ label: null }).where(eq(s.communityInvite.redeemedByMemberId, id));
+  await tx.delete(s.existingMemberInvite).where(eq(s.existingMemberInvite.redeemedByMemberId, id));
+  for (const t of [s.recruitmentStandingAvailability, s.recruitmentSubscription, s.interviewCompanion, s.accompanimentOffer]) {
+    await tx.delete(t).where(eq(t.memberId, id));
+  }
+  await tx.delete(s.unmatchedSignIn).where(eq(s.unmatchedSignIn.linkedMemberId, id));
+  await tx.update(s.unmatchedSignIn).set({ suggestedMemberId: null }).where(eq(s.unmatchedSignIn.suggestedMemberId, id));
+}
+
+async function aboutThePerson(tx: Tx, { id, name }: Member, addresses: string[]): Promise<number> {
+  // Each answer's consents go with it (they cascade).
+  const answers = await tx.delete(s.profileAnswer).where(eq(s.profileAnswer.memberId, id)).returning({ id: s.profileAnswer.id });
+
+  const interests = tx.select({ id: s.browseInterest.id }).from(s.browseInterest).where(eq(s.browseInterest.memberId, id));
+  await tx.delete(s.endorsement).where(inArray(s.endorsement.browseInterestId, interests));
+  const events = tx.select({ id: s.calendarEvent.id }).from(s.calendarEvent).where(eq(s.calendarEvent.memberId, id));
+  await tx.delete(s.calendarEventInvite).where(inArray(s.calendarEventInvite.eventId, events));
+  await tx.update(s.session).set({ viewingAsMemberId: null, viewingAsStartedAt: null }).where(eq(s.session.viewingAsMemberId, id));
+
+  for (const t of [
+    s.memberIdentity, s.session, s.signInSetup, s.contactMethod, s.memberAxisValue, s.memberLanguage, s.consentRecord, s.engagementEvent,
+    s.pushSubscription, s.notificationPreference, s.emailDelivery, s.mcpCallLog, s.browseInterest, s.taskSuggestion, s.taskJoinRequest,
+    s.spacePreference, s.placementMember, s.calendarEventInvite, s.calendarEvent, s.callSummaryRead,
+  ]) {
+    await tx.delete(t).where(eq(t.memberId, id));
+  }
+  await tx.delete(s.placementRevertNotice).where(eq(s.placementRevertNotice.recipientMemberId, id));
+  await filledIn(tx, id, name, addresses);
+
+  // Others who wanted to be near them, or share with them.
+  await tx
+    .update(s.spacePreference)
+    .set({
+      groupWith: sql`array_remove(${s.spacePreference.groupWith}, ${id}::uuid)`,
+      sharingWith: sql`array_remove(${s.spacePreference.sharingWith}, ${id}::uuid)`,
+    })
+    .where(or(arrayContains(s.spacePreference.groupWith, [id]), arrayContains(s.spacePreference.sharingWith, [id])));
+  // Who opened their emergency details stays until its own period ends; the reason can say how they were.
+  await tx.update(s.emergencyAccessLog).set({ explanation: "" }).where(eq(s.emergencyAccessLog.targetMemberId, id));
+  return answers.length;
+}
+
+/**
+ * Forms sent while signed in. A member can type in somebody else's application: that one is the other
+ * person's, and stays without saying who sent it.
+ */
+async function filledIn(tx: Tx, id: string, name: string, addresses: string[]) {
+  const theirs = (person: { name: string; email: string }) =>
+    addresses.includes(person.email.trim().toLowerCase()) || person.name.trim().toLowerCase() === name.trim().toLowerCase();
+  const sent = await tx
+    .select({ id: s.formResponse.id, values: s.formResponse.values, fields: s.form.fields, applies: sql<boolean>`${isApplicationForm(tx)}` })
+    .from(s.formResponse)
+    .innerJoin(s.form, eq(s.form.id, s.formResponse.formId))
+    .where(eq(s.formResponse.submittedBy, id));
+  for (const r of sent) {
+    const [arrival] = await tx.select().from(s.admission).where(eq(s.admission.formResponseId, r.id)).for("update");
+    const person = arrival ?? (r.applies ? personFromApplication(r.fields as FormField[], r.values as Record<string, unknown>) : null);
+    if (person && (arrival?.admittedMemberId || !theirs(person))) {
+      await tx.update(s.formResponse).set({ submittedBy: null }).where(eq(s.formResponse.id, r.id));
+      continue;
+    }
+    if (arrival) await deleteArrival(tx, arrival);
+    await deleteApplication(tx, r.id);
+  }
+}
+
+/** Links that would still let somebody in, or act for them. */
+async function tokensFor(tx: Tx, id: string, addresses: string[]) {
+  if (addresses.length > 0) await tx.delete(s.magicLinkToken).where(inArray(sql`lower(${s.magicLinkToken.email})`, addresses));
+  await tx.delete(s.actionToken).where(sql`${s.actionToken.payload}::text like ${`%${id}%`}`);
+}
+
+/** Where their name was copied to, instead of looked up. */
+async function nameElsewhere(tx: Tx, target: Member, pseudonym: string) {
+  const { name, id, communityId } = target;
+  const log = s.settingsChange;
+  await tx
+    .update(log)
+    .set({ entityLabel: pseudonym })
+    .where(and(eq(log.communityId, communityId), inArray(log.entity, ["member_data", "member_sign_in"]), // By name only where no id says who it was: two members can have the same name.
+        or(eq(log.entityId, id), and(isNull(log.entityId), eq(log.entityLabel, name)))));
+  // "Laptop (Ada)": src/lib/agents/tokens.ts.
+  const tokens = tx.select({ id: s.agentToken.id }).from(s.agentToken).where(eq(s.agentToken.memberId, id));
+  await tx
+    .update(log)
+    .set({ entityLabel: `Connection (${pseudonym})` })
+    .where(and(eq(log.communityId, communityId), eq(log.entity, "agent_access"), inArray(log.entityId, tokens)));
+  await tx.update(s.eventProposal).set({ host: pseudonym }).where(and(eq(s.eventProposal.submittedBy, id), eq(s.eventProposal.host, name)));
+}
+
+/** The settings history notes the address of a sign-in that was linked or a member who was invited. */
+export async function scrubAddresses(tx: Tx, communityId: string, addresses: string[]) {
+  const log = s.settingsChange;
+  const gone = JSON.stringify("An address that was deleted");
+  for (const address of addresses) {
+    const has = (column: typeof log.oldValue | typeof log.newValue) => mentionsAddress(column, address);
+    const people = and(eq(log.communityId, communityId), inArray(log.entity, ["member_data", "member_sign_in", "existing_member_invite", "bulk_member_import"]));
+    await tx.update(log).set({ oldValue: sql`${gone}::jsonb` }).where(and(people, has(log.oldValue)));
+    await tx.update(log).set({ newValue: sql`${gone}::jsonb` }).where(and(people, has(log.newValue)));
+  }
+}
+
+/**
+ * Release every task this member holds the way the screens do, so that a task
+ * is left unclaimed and not claimed by nobody.
  */
 async function releaseAllTaskHoldings(tx: Tx, target: Member): Promise<number> {
   const { releaseAssignmentInTx } = await import("../tasks/lifecycle");
   const holdings = await tx
-    .select({ taskId: taskAssignment.taskId })
-    .from(taskAssignment)
-    .where(eq(taskAssignment.memberId, target.id));
-
-  let released = 0;
+    .select({ taskId: s.taskAssignment.taskId, status: s.task.status })
+    .from(s.taskAssignment)
+    .innerJoin(s.task, eq(s.task.id, s.taskAssignment.taskId))
+    // A finished task keeps who did it.
+    .where(and(eq(s.taskAssignment.memberId, target.id), ne(s.task.status, "done")));
   for (const h of holdings) {
-    try {
-      await releaseAssignmentInTx(tx, h.taskId, target.communityId, target.id);
-      released += 1;
-    } catch {
-      // A task in a status that cannot be released (closed, archived) is
-      // left alone rather than failing the whole anonymisation. The
-      // assignment row survives pointing at a placeholder, which is the
-      // keep-with-placeholder rule applied to this one case, and is
-      // strictly better than refusing to let somebody leave because they
-      // once held a task in an odd state.
-    }
+    // Somebody shadowing a task nobody holds: there is nothing to release, only a place to give up.
+    if (h.status === "unclaimed") await tx.delete(s.taskAssignment).where(and(eq(s.taskAssignment.taskId, h.taskId), eq(s.taskAssignment.memberId, target.id)));
+    else await releaseAssignmentInTx(tx, h.taskId, target.communityId, target.id);
   }
-  return released;
+  // What a finished task granted ends too (grant-pause.ts); this is the log of it.
+  await tx.update(s.permissionHolding).set({ releasedAt: new Date() }).where(and(eq(s.permissionHolding.memberId, target.id), isNull(s.permissionHolding.releasedAt)));
+  return holdings.length;
 }
 
 /**
- * The placeholder `member.name`.
- *
- * Derived from the id rather than a counter: a counter is guessable and
- * sequential, so anyone could map "Former member #3" onto the third person
- * to leave, and the whole point is that the two cannot be correlated. The
- * id is a uuid and is not rendered anywhere a member can read it.
+ * From the id and not a counter: "Former member 3" could be matched to the
+ * third person who left.
  */
 function placeholderName(memberId: string): string {
   return `Former member ${memberId.slice(0, 4)}`;
 }
 
-/**
- * Whether a member has already left. Not stored as a boolean: the
- * placeholder name *is* the flag, and a second column would be a second
- * thing to get out of step with it.
- */
-export function hasLeft(member: Pick<Member, "name">): boolean {
-  return member.name.startsWith("Former member ");
+export function hasLeft(member: Pick<Member, "leftAt">): boolean {
+  return member.leftAt !== null;
 }

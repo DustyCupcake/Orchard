@@ -10,7 +10,7 @@ import {
   requestTier,
   withdrawTierRequest,
 } from "@/lib/tier-requests";
-import { anonymiseMember } from "@/lib/members/leave";
+import { leaveCommunity } from "@/lib/members/leave";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
 import { createFixtures, grantPermission, insertTask, resetDatabase } from "./helpers";
 import { claimTask } from "@/lib/tasks";
@@ -228,7 +228,7 @@ describe("leaving", () => {
     await decideTierRequest(alice, decided.id, "declined");
     await requestTier(bob, t.id);
 
-    await anonymiseMember(await fresh(bob.id), { keepName: false });
+    await leaveCommunity(await fresh(bob.id), { keepName: false });
 
     const rows = await db.select().from(tierRequest).where(eq(tierRequest.memberId, bob.id));
     // The decided row stays as the record of who answered whom; the pending one is gone.

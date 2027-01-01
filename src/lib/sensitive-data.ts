@@ -23,6 +23,7 @@ import {
   type PermissionModuleKey,
 } from "./permissions";
 import { holdsGrants } from "./grant-pause";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -966,6 +967,6 @@ export async function listCommunityMembers(communityId: string) {
   return db
     .select({ id: member.id, name: member.name })
     .from(member)
-    .where(eq(member.communityId, communityId))
+    .where(membersOf(communityId))
     .orderBy(member.name);
 }

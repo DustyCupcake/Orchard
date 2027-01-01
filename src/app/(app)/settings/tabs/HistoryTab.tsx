@@ -182,7 +182,9 @@ export default function HistoryTab({
                     : g.rows.every((r) => r.entity === "content_document")
                       ? CONTENT_DOCUMENT_VERB[g.rows[0].action] ?? "published"
                       : g.rows.every((r) => r.entity === "member_data")
-                        ? "made a copy of a member's data"
+                        ? g.rows[0].action === "erased"
+                          ? "erased a person's data because they asked"
+                          : "made a copy of a member's data"
                         : `changed ${g.rows.length === 1 ? "one setting" : `${g.rows.length} settings`}`}
                 </span>
                 <span aria-hidden>·</span>
@@ -190,6 +192,8 @@ export default function HistoryTab({
               </div>
               <ul className="mt-1.5 flex flex-col gap-0.5">
                 {g.rows.map((r) => {
+                  // The line above says all there is: whose data it was isn't recorded.
+                  if (r.entity === "member_data" && r.action === "erased") return null;
                   // The kind is a prefix only when the row also names a
                   // thing. For the community row and for a module toggle
                   // there is no separate subject, and "Community settings:

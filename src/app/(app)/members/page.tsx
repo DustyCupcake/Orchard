@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { loginUrl } from "@/lib/login-destination";
 import { db } from "@/db";
@@ -17,6 +16,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import CommunityIndicators from "@/components/CommunityIndicators";
 import { activateViewAsAction } from "./actions";
 import Page from "@/components/ui/Page";
+import { membersOf } from "@/lib/members/current";
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +89,7 @@ export default async function MembersPage({
       : db
           .select(personColumns)
           .from(member)
-          .where(eq(member.communityId, viewing.communityId))
+          .where(membersOf(viewing.communityId))
           .orderBy(member.name),
     // The community's own per-event policy is read inside
     // listCommunityIndicators, which already knows which Community it's

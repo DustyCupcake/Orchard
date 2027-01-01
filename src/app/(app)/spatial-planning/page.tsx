@@ -128,7 +128,7 @@ export default async function SpatialPlanningPage({
         ? listCyclesWithPlot(viewing, currentCycle.id)
         : Promise.resolve([]),
       moduleOn
-        ? db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, viewing.communityId))
+        ? db.select({ id: member.id, name: member.name, leftAt: member.leftAt }).from(member).where(eq(member.communityId, viewing.communityId))
         : Promise.resolve([]),
       moduleOn ? getMySpacePreference(viewing) : Promise.resolve(null),
     ]);
@@ -191,7 +191,7 @@ export default async function SpatialPlanningPage({
             initialZones={zones.map((z) => ({ ...z, polygon: z.polygon as Point[] }))}
             initialPlacements={placements.map((p) => ({ ...p, geometry: p.geometry as PlacementGeometry }))}
             initialTemplates={templates.map((t) => ({ ...t, geometry: t.geometry as PlacementGeometry }))}
-            communityMembers={communityMembers}
+            communityMembers={communityMembers.filter((m) => !m.leftAt).map(({ id, name }) => ({ id, name }))}
             canEdit={canEdit && !viewAs}
             myEditablePlacementIds={viewAs ? [] : myEditablePlacementIds}
             cloneCandidates={cloneCandidates.map((c) => ({

@@ -86,6 +86,14 @@ export default function ProfilePrivacyTab({
       >
         {null}
       </SettingsSection>
+      <SettingsSection
+        id="erasure"
+        title="Erase a person's data"
+        description="Members can leave by themselves, from Profile → Privacy and consent. For anybody else who asks, such as somebody who applied, wrote to you or can't sign in, whoever holds the Admins task can find and erase what is kept about them."
+        action={mayCopyData && <AddLink href="/settings/erase">Erase a person&rsquo;s data</AddLink>}
+      >
+        {null}
+      </SettingsSection>
     </div>
   );
 }

@@ -46,6 +46,7 @@ export const NOTICE_COPY: Record<string, string> = {
   report_filed: "Report filed. The conflict team can see it, except anyone you left out.",
   report_acknowledged: "You're the point of contact.",
   report_resolved: "Marked resolved.",
+  report_deleted: "Report deleted.",
   report_escalated: "Escalated. The whole conflict team can see it, except anyone left out.",
   report_recused: "Done. They no longer see that report.",
   report_recused_self: "Done. You no longer see that report.",

@@ -2,8 +2,8 @@
 
 **State:** In progress
 
-**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slices A and B built 2026-12-31, C 2027-01-01** (see *Slice A as
-built* and so on at the end); D and E are not. The decisions below are
+**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slices A and B built 2026-12-31, C and D 2027-01-01** (see *Slice A as
+built* and so on at the end); E is not. The decisions below are
 **proposed** (marked P1, P2, …) and not yet agreed with the product owner, except where a §9 answer settles them.
 **Q1, Q2, Q3 and Q5 answered 2026-12-20** (see §9); Q4 still open, and Q6 built as proposed. Supersedes nothing. Builds on the spec's *Sensitive data*, *Data governance* and
 *Member contact & privacy* sections, which stand as written, and on
@@ -357,8 +357,51 @@ differs from §6.1:
   goes with the first. Without that, the next look at the applications would have made the person a new, open arrival.
 - **Settings history and files are as they were.** Files keep their own job.
 - **The sentence about conflict reports** says that they aren't deleted automatically and that somebody can ask (Q4 is
-  still the product owner's). There is no screen to delete one yet; that belongs with slice D.
+  still the product owner's).
 
 **Known limits.** An application nobody ever decides is kept for as long as that lasts. Somebody
 declined whom nobody told drops off the to-do list after 6 months like the rest. Responses to public forms other than the application
 have no period.
+
+## Slice D as built
+
+2027-01-01. Migration `0165_member_left_at`. Code: `src/lib/members/` (`leave.ts`, `erase.ts`, `leaving.ts`, `current.ts`),
+`/profile/leave`, `/settings/erase`, `/left`. Where it differs from §7:
+
+- **Members can leave by themselves**, which §2 assumed and no screen offered. Erasing somebody is the same function with
+  another check in front, and never keeps the name.
+- **Having left is a date, not a name.** The old function told a former member by their placeholder name, so somebody who
+  kept their name still counted as a member. Everything that lists, counts, picks or notifies members now asks
+  `membersOf()`; what only puts a name to an old record still finds everybody.
+- **Much more goes than the old function deleted**: the admission with all that was written about it, signed forms, sessions
+  and links, invitations, emails, consent, devices, calendar entries, and copies of the name in the settings history, calls
+  and tasks. `REFERENCES` in `leave.ts` decides about every column that points at a member, and a test compares it with the
+  database. Another test fills in a member's life and then searches every text column for their name and address.
+- **What lies ahead ends, what is over stays**: shifts, events that haven't begun, nominations, open requests, invite links.
+  An event that has begun keeps them, because meals and shared costs were counted with them in it.
+- **Erasing shows what it found first**, each with a tick. An address can be typed wrong, and a member can have put somebody
+  else's among their contact details. Holders of the Admins task only, as for a copy of somebody's data.
+- **The address never goes in the web address**, where it would end up in server logs.
+- **After leaving comes `/left`, not `/login`**: where single sign-on is the way in, `/login` signs them straight back in.
+- **The conflict team can delete a resolved report**, which the notice says people can ask for. Nothing records it, because
+  that a report existed is itself private.
+
+**Known limits.** Text that names somebody isn't searched. Money keeps the placeholder, so what a former member is owed
+should be settled first; the screen says so. Somebody added to a shared budget by hand stays in the split until its holder
+takes them out. If anybody with the sign-in service may join, somebody who left can sign in again, as a new member. An
+administrator can erase a member who didn't ask: the history shows that somebody was erased and by whom.
+
+**Reviewed independently before it was committed**, by an agent that hadn't written it. What it found, all fixed with a test:
+
+- Somebody who left still counted as holding what their *finished* tasks granted: in quorums, among the Admins. Being a
+  member is now part of the one authority rule (`holdsGrants`).
+- Somebody who had sent the application form while signed in couldn't leave, and their sign-in was already revoked by then.
+  It is now revoked last. A friend's application they typed in stays.
+- A recruiter leaving deleted pairings between two other people.
+- Erasing by address ticked messages that only mention it. Those are now shown unticked, with a warning.
+- Erasing changed the history of a member with the same name or a longer address, could stop halfway, and said nothing of
+  what else was kept when a member was chosen by name.
+- Pledges for events to come still counted, and nobody could settle a call whose organiser had left: now whoever
+  coordinates the branch can.
+
+A text label on the map ("Zeb's tent") stays, like other text that names somebody.

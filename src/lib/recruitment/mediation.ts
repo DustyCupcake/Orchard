@@ -21,6 +21,7 @@ import type { PermissionModuleKey } from "../permissions";
 import { isSharedByOpenness, type NeedsAction } from "../needs-action";
 import { assertCanAskForMore, reconcileCheck } from "./check-outcome";
 import { holdsGrants } from "../grant-pause";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type CommunityRow = typeof communityTable.$inferSelect;
@@ -58,7 +59,7 @@ export async function listMediationMembers(communityId: string): Promise<Mediati
     const rows = await db
       .select({ memberId: member.id, name: member.name })
       .from(member)
-      .where(eq(member.communityId, communityId));
+      .where(membersOf(communityId));
     return rows.map((m) => ({ ...m, taskTitle: "every member" }));
   }
   return listHeldMediationMembers(communityId);

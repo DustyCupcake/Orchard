@@ -35,6 +35,7 @@ import {
 } from "./actions";
 import { getViewerClock } from "@/lib/view-clock";
 import Page from "@/components/ui/Page";
+import { membersOf } from "@/lib/members/current";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +99,7 @@ export default async function InvitesPage({
       ? await db
           .select({ id: member.id, name: member.name })
           .from(member)
-          .where(and(eq(member.communityId, viewing.communityId), ne(member.id, viewing.id)))
+          .where(and(membersOf(viewing.communityId), ne(member.id, viewing.id)))
           .orderBy(member.name)
       : [];
   const inquiries = moduleOn && isHolder ? await listInquiries(viewing) : [];

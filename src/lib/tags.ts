@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { member, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -13,7 +14,7 @@ type Member = typeof memberTable.$inferSelect;
 // hard gate — free text is always accepted alongside these.
 export async function listAllDistinctTags(actor: Member): Promise<string[]> {
   const [memberRows, taskRows] = await Promise.all([
-    db.select({ tags: member.tags }).from(member).where(eq(member.communityId, actor.communityId)),
+    db.select({ tags: member.tags }).from(member).where(membersOf(actor.communityId)),
     db.select({ tags: task.tags }).from(task).where(eq(task.communityId, actor.communityId)),
   ]);
   const all = [...memberRows.flatMap((r) => r.tags), ...taskRows.flatMap((r) => r.tags)];

@@ -17,6 +17,7 @@ import {
   addPermissionGrant,
   PERMISSION_MODULE_KEYS,
 } from "../permissions";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -54,7 +55,7 @@ export async function createProposal(actor: Member, input: CreateProposalInput, 
     const [suggested] = await db
       .select({ id: member.id })
       .from(member)
-      .where(and(eq(member.id, input.suggestedMemberId), eq(member.communityId, actor.communityId)));
+      .where(and(eq(member.id, input.suggestedMemberId), membersOf(actor.communityId)));
     if (!suggested) {
       throw new NotFoundError("Suggested member not found in your community");
     }
@@ -223,8 +224,11 @@ export async function activateProposal(
     { skipCurationGate: true },
   );
 
-  if (proposalRow.suggestedMemberId) {
-    await addSuggestions(db, [{ taskId: newTask.id, memberId: proposalRow.suggestedMemberId, reason: "proposed" }]);
+  const [suggested] = proposalRow.suggestedMemberId
+    ? await db.select({ id: member.id }).from(member).where(and(eq(member.id, proposalRow.suggestedMemberId), membersOf(actor.communityId)))
+    : [];
+  if (suggested) {
+    await addSuggestions(db, [{ taskId: newTask.id, memberId: suggested.id, reason: "proposed" }]);
   }
 
   if (input.axisValues && Object.keys(input.axisValues).length > 0) {

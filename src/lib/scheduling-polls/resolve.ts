@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { member, schedulingEntry, schedulingPoll, task } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
+import { isCoordinationHolder } from "../coordination";
 import { ConflictError, ForbiddenError } from "../errors";
 import { getPollAggregate } from "./availability";
 import { requirePollInCommunity } from "./crud";
@@ -16,6 +17,13 @@ const SLOT_MS = 30 * 60_000;
 export const confirmSlotInput = z.object({ slot: z.string().datetime() });
 export type ConfirmSlotInput = z.infer<typeof confirmSlotInput>;
 
+/** The organizer, or whoever coordinates there once the organizer has left the community: nobody else could settle it. */
+export async function organizes(actor: Member, poll: Pick<typeof schedulingPoll.$inferSelect, "organizedBy" | "branchId">): Promise<boolean> {
+  if (poll.organizedBy === actor.id) return true;
+  const [organizer] = await db.select({ leftAt: member.leftAt }).from(member).where(eq(member.id, poll.organizedBy));
+  return Boolean(organizer?.leftAt) && isCoordinationHolder(actor, poll.branchId);
+}
+
 // Only the organizer confirms — spec says "whoever's organizing"
 // throughout this section. Only a slot the aggregate actually
 // qualifies (per the poll's own resolution mode) can be confirmed —
@@ -26,7 +34,7 @@ export async function confirmSlot(actor: Member, pollId: string, input: ConfirmS
   // The recruitment interview is confirmed by a holder, not only the poll's
   // organizer (docs/plans/admission-flow.md §2): the organizer was merely whoever
   // happened to hold the task when the poll was made, and they may be away.
-  if (poll.organizedBy !== actor.id) {
+  if (!(await organizes(actor, poll))) {
     const mayAsHolder =
       poll.resolutionMode === "person_plus_n_holders" && (await (await import("../recruitment/access")).isRecruitmentTaskHolder(actor));
     if (!mayAsHolder) {

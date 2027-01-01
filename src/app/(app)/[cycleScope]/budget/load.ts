@@ -125,7 +125,9 @@ export async function loadBudget(cycleScope: string) {
   // everyone's entries.
   const ledgerHolder = ledger?.asHolder ?? false;
   const memberNameById = new Map(allMembers.map((m) => [m.id, m.name] as const));
-  const members = allMembers.map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
+  // Somebody who left is only offered where money with them may still have to be settled.
+  const inTheBooks = new Set((ledger?.entries ?? []).flatMap((e) => [e.entry.memberId, e.entry.lenderMemberId, e.entry.counterpartyMemberId]));
+  const members = allMembers.filter((m) => !m.leftAt || inTheBooks.has(m.id)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
   const attendeeCount = plan ? plan.people.coming : null;
   const published = currentCycle
     ? publishedAskOf(currentCycle, currentCycle.publishedBy ? (memberNameById.get(currentCycle.publishedBy) ?? null) : null)

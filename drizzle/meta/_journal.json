@@ -1156,6 +1156,13 @@
       "when": 1798757510454,
       "tag": "0164_member_data_copy",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1798765475150,
+      "tag": "0165_member_left_at",
+      "breakpoints": true
     }
   ]
 }

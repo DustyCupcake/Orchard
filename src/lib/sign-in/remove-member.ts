@@ -23,7 +23,7 @@ type Member = typeof memberTable.$inferSelect;
 
 // Removing a member who has nothing to their name — the duplicate a sign-in left behind,
 // a test account, somebody who never did anything. There was no administrator way to
-// delete a member at all: `anonymiseMember` is the member acting on themselves and keeps
+// delete a member at all: `leaveCommunity` is the member acting on themselves and keeps
 // the row (37 tables point at `member` and almost none cascade), and a member who has
 // signed in as somebody else's duplicate usually can't be signed in as.
 //

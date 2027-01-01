@@ -11,6 +11,7 @@ import { loadTaskForUpdate, performClaimInTx, seatedCount } from "./lifecycle";
 import { requireTaskInCommunity } from "./shared";
 import { notify } from "../notifications/dispatch";
 import { holdsGrants } from "../grant-pause";
+import { membersOf } from "../members/current";
 
 // The one definition of "a coordinator is about to self-assign something
 // that might suit someone else better" — docs/spec.md's Coordination
@@ -181,7 +182,7 @@ export async function listJoinRequestApproverIds(
   const candidates = await db
     .select()
     .from(member)
-    .where(and(inArray(member.id, candidateIds), eq(member.communityId, taskRow.communityId)));
+    .where(and(inArray(member.id, candidateIds), membersOf(taskRow.communityId)));
   const verdicts = await Promise.all(
     candidates.map(async (c) => ((await canResolveJoinRequest(db, taskRow, c, requesterId)) ? c.id : null)),
   );

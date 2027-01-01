@@ -20,6 +20,10 @@ export const member = pgTable("member", {
   tags: text("tags").array().notNull().default([]),
   tierIds: uuid("tier_ids").array().notNull().default([]),
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  // When they left, or were erased at their request (src/lib/members/leave.ts). The row stays, because what
+  // they did for the community points at it. Whoever asks "who is a member" wants membersOf()
+  // (src/lib/members/current.ts), which leaves these out; whoever only resolves a name doesn't.
+  leftAt: timestamp("left_at", { withTimezone: true }),
   referredByMemberId: uuid("referred_by_member_id").references((): AnyPgColumn => member.id),
   // Plain uuid, no `.references()` — community-invite.ts needs to
   // import member.ts for its own createdBy/redeemedByMemberId FKs, so

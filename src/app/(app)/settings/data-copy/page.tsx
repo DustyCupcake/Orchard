@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { member } from "@/db/schema";
 import { mayMakeCopyForOthers } from "@/lib/data-export";
@@ -7,6 +7,7 @@ import { FormActions } from "@/components/ui/Form";
 import { BUTTON_PRIMARY } from "@/components/ui/kit";
 import { SelectField } from "../ui";
 import { loadSettingsScreen, settingsHref, SettingsScreen } from "../screen";
+import { membersOf } from "@/lib/members/current";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export default async function DataCopyPage({ searchParams }: { searchParams: Pro
   const others = await db
     .select({ id: member.id, name: member.name })
     .from(member)
-    .where(and(eq(member.communityId, viewing.communityId), ne(member.id, viewing.id)))
+    .where(and(membersOf(viewing.communityId), ne(member.id, viewing.id)))
     .orderBy(asc(member.name));
   return (
     <SettingsScreen

@@ -34,20 +34,33 @@ async function forgetInterview(tx: Tx, pollId: string, arrivalId: string) {
     .where(eq(s.schedulingPoll.id, pollId));
   for (const t of await tx.select({ id: s.task.id, role: s.task.sourcePollRole }).from(s.task).where(eq(s.task.sourcePollId, pollId))) {
     // "Take notes" is one of them, so its notes are about the person.
-    await tx.delete(s.taskComment).where(eq(s.taskComment.taskId, t.id));
-    await tx.delete(s.taskWikiRevision).where(eq(s.taskWikiRevision.taskId, t.id));
-    await tx.delete(s.taskResource).where(eq(s.taskResource.taskId, t.id));
-    await tx.update(s.task).set({ title: (t.role && TASK_TITLES[t.role]) ?? INTERVIEW, description: "" }).where(eq(s.task.id, t.id));
+    await forgetTask(tx, t.id, (t.role && TASK_TITLES[t.role]) ?? INTERVIEW);
   }
 }
 
+/** A task made about one person: it stays as something somebody did, without what it says about them. */
+export async function forgetTask(tx: Tx, taskId: string, title: string) {
+  await tx.delete(s.taskComment).where(eq(s.taskComment.taskId, taskId));
+  await tx.delete(s.taskWikiRevision).where(eq(s.taskWikiRevision.taskId, taskId));
+  await tx.delete(s.taskResource).where(eq(s.taskResource.taskId, taskId));
+  await tx.update(s.task).set({ title, description: "" }).where(eq(s.task.id, taskId));
+}
+
 /** What hangs off an application, and the application. */
-async function deleteApplication(tx: Tx, response: string) {
+export async function deleteApplication(tx: Tx, response: string) {
   await tx.delete(s.evaluation).where(eq(s.evaluation.formResponseId, response));
   await tx.delete(s.recruitmentDecision).where(eq(s.recruitmentDecision.formResponseId, response));
   await tx.delete(s.recruitmentApplicationConsent).where(eq(s.recruitmentApplicationConsent.formResponseId, response));
   await tx.delete(s.recruitmentApplicationInvite).where(eq(s.recruitmentApplicationInvite.formResponseId, response));
   await tx.delete(s.formResponse).where(eq(s.formResponse.id, response));
+}
+
+/** Forms people apply with, now or before. Nothing else anybody sent us. */
+export function isApplicationForm(tx: Tx) {
+  return or(
+    inArray(s.form.id, tx.select({ id: s.community.recruitmentApplicationFormId }).from(s.community).where(isNotNull(s.community.recruitmentApplicationFormId))),
+    inArray(s.form.id, tx.select({ id: s.cycle.recruitmentApplicationFormId }).from(s.cycle).where(isNotNull(s.cycle.recruitmentApplicationFormId))),
+  );
 }
 
 /**
@@ -65,11 +78,7 @@ async function otherApplicationsBy(tx: Tx, communityId: string, email: string): 
       and(
         eq(s.form.communityId, communityId),
         isNull(s.formResponse.submittedBy),
-        // Forms people apply with, now or before. Nothing else anybody sent us.
-        or(
-          inArray(s.form.id, tx.select({ id: s.community.recruitmentApplicationFormId }).from(s.community).where(isNotNull(s.community.recruitmentApplicationFormId))),
-          inArray(s.form.id, tx.select({ id: s.cycle.recruitmentApplicationFormId }).from(s.cycle).where(isNotNull(s.cycle.recruitmentApplicationFormId))),
-        ),
+        isApplicationForm(tx),
         notExists(tx.select({ id: s.admission.id }).from(s.admission).where(eq(s.admission.formResponseId, s.formResponse.id))),
       ),
     );
@@ -80,10 +89,8 @@ async function otherApplicationsBy(tx: Tx, communityId: string, email: string): 
 
 /**
  * Delete somebody who applied and didn't become a member, with everything
- * written about them: the application, evaluations, concerns, vouches, pairings,
- * emails and the decision. Says false when they turn out to have been admitted
- * or reopened meanwhile. tests/retention.test.ts asks the database what refers
- * to an arrival, so a table added later fails there until it is handled here.
+ * written about them. Says false when they turn out to have been admitted or
+ * reopened meanwhile.
  */
 export async function deleteClosedArrival(arrivalId: string, closedBefore: Date): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -93,46 +100,56 @@ export async function deleteClosedArrival(arrivalId: string, closedBefore: Date)
       .where(and(eq(s.admission.id, arrivalId), closedApplicants(closedBefore)))
       .for("update");
     if (!arrival) return false;
-
-    // What was decided and written can name an application the arrival doesn't.
-    const named = [
-      ...(await tx.select({ id: s.recruitmentDecision.formResponseId }).from(s.recruitmentDecision).where(eq(s.recruitmentDecision.arrivalId, arrivalId))),
-      ...(await tx.select({ id: s.evaluation.formResponseId }).from(s.evaluation).where(eq(s.evaluation.arrivalId, arrivalId))),
-      { id: arrival.formResponseId },
-    ].flatMap((r) => r.id ?? []);
-
-    const checks = tx.select({ id: s.communityCheck.id }).from(s.communityCheck).where(eq(s.communityCheck.arrivalId, arrivalId));
-    const concerns = tx.select({ id: s.communityCheckConcern.id }).from(s.communityCheckConcern).where(inArray(s.communityCheckConcern.checkId, checks));
-    await tx.delete(s.communityCheckConcernConsent).where(inArray(s.communityCheckConcernConsent.concernId, concerns));
-    await tx.delete(s.communityCheckConcernExclusion).where(inArray(s.communityCheckConcernExclusion.concernId, concerns));
-    await tx.delete(s.communityCheckOverruleSupport).where(inArray(s.communityCheckOverruleSupport.concernId, concerns));
-    await tx.delete(s.communityCheckConcern).where(inArray(s.communityCheckConcern.checkId, checks));
-    await tx.delete(s.communityCheck).where(eq(s.communityCheck.arrivalId, arrivalId));
-    await tx.delete(s.admissionSupport).where(eq(s.admissionSupport.arrivalId, arrivalId));
-    await tx.delete(s.interviewCompanion).where(eq(s.interviewCompanion.arrivalId, arrivalId));
-    await tx.delete(s.evaluation).where(eq(s.evaluation.arrivalId, arrivalId));
-    await tx.delete(s.recruitmentDecision).where(eq(s.recruitmentDecision.arrivalId, arrivalId));
-    await tx.delete(s.recruitmentPair).where(or(eq(s.recruitmentPair.firstArrivalId, arrivalId), eq(s.recruitmentPair.secondArrivalId, arrivalId)));
-    await tx.update(s.accompaniment).set({ arrivalId: null }).where(eq(s.accompaniment.arrivalId, arrivalId));
-    await tx.delete(s.emailDelivery).where(eq(s.emailDelivery.arrivalId, arrivalId));
-    await tx.delete(s.admission).where(eq(s.admission.id, arrivalId));
-
-    // By who had to be there as well: a poll can be left behind that no arrival
-    // points at any more, still named after the person.
-    const polls = await tx
-      .select({ id: s.schedulingPoll.id })
-      .from(s.schedulingPoll)
-      .where(
-        or(
-          arrayContains(s.schedulingPoll.requiredParticipantIds, [arrivalId]),
-          arrival.interviewPollId ? eq(s.schedulingPoll.id, arrival.interviewPollId) : undefined,
-        ),
-      );
-    for (const poll of polls) await forgetInterview(tx, poll.id, arrivalId);
-
-    for (const id of new Set([...named, ...(await otherApplicationsBy(tx, arrival.communityId, arrival.email))])) await deleteApplication(tx, id);
+    await deleteArrival(tx, arrival);
     return true;
   });
+}
+
+/**
+ * How somebody joined, or didn't: the application, evaluations, concerns,
+ * vouches, pairings, emails and the decision. tests/retention.test.ts asks the
+ * database what refers to an arrival, so a table added later fails there until
+ * it is handled here.
+ */
+export async function deleteArrival(tx: Tx, arrival: typeof s.admission.$inferSelect): Promise<void> {
+  const arrivalId = arrival.id;
+  // What was decided and written can name an application the arrival doesn't.
+  const named = [
+    ...(await tx.select({ id: s.recruitmentDecision.formResponseId }).from(s.recruitmentDecision).where(eq(s.recruitmentDecision.arrivalId, arrivalId))),
+    ...(await tx.select({ id: s.evaluation.formResponseId }).from(s.evaluation).where(eq(s.evaluation.arrivalId, arrivalId))),
+    { id: arrival.formResponseId },
+  ].flatMap((r) => r.id ?? []);
+
+  const checks = tx.select({ id: s.communityCheck.id }).from(s.communityCheck).where(eq(s.communityCheck.arrivalId, arrivalId));
+  const concerns = tx.select({ id: s.communityCheckConcern.id }).from(s.communityCheckConcern).where(inArray(s.communityCheckConcern.checkId, checks));
+  await tx.delete(s.communityCheckConcernConsent).where(inArray(s.communityCheckConcernConsent.concernId, concerns));
+  await tx.delete(s.communityCheckConcernExclusion).where(inArray(s.communityCheckConcernExclusion.concernId, concerns));
+  await tx.delete(s.communityCheckOverruleSupport).where(inArray(s.communityCheckOverruleSupport.concernId, concerns));
+  await tx.delete(s.communityCheckConcern).where(inArray(s.communityCheckConcern.checkId, checks));
+  await tx.delete(s.communityCheck).where(eq(s.communityCheck.arrivalId, arrivalId));
+  await tx.delete(s.admissionSupport).where(eq(s.admissionSupport.arrivalId, arrivalId));
+  await tx.delete(s.interviewCompanion).where(eq(s.interviewCompanion.arrivalId, arrivalId));
+  await tx.delete(s.evaluation).where(eq(s.evaluation.arrivalId, arrivalId));
+  await tx.delete(s.recruitmentDecision).where(eq(s.recruitmentDecision.arrivalId, arrivalId));
+  await tx.delete(s.recruitmentPair).where(or(eq(s.recruitmentPair.firstArrivalId, arrivalId), eq(s.recruitmentPair.secondArrivalId, arrivalId)));
+  await tx.update(s.accompaniment).set({ arrivalId: null }).where(eq(s.accompaniment.arrivalId, arrivalId));
+  await tx.delete(s.emailDelivery).where(eq(s.emailDelivery.arrivalId, arrivalId));
+  await tx.delete(s.admission).where(eq(s.admission.id, arrivalId));
+
+  // By who had to be there as well: a poll can be left behind that no arrival
+  // points at any more, still named after the person.
+  const polls = await tx
+    .select({ id: s.schedulingPoll.id })
+    .from(s.schedulingPoll)
+    .where(
+      or(
+        arrayContains(s.schedulingPoll.requiredParticipantIds, [arrivalId]),
+        arrival.interviewPollId ? eq(s.schedulingPoll.id, arrival.interviewPollId) : undefined,
+      ),
+    );
+  for (const poll of polls) await forgetInterview(tx, poll.id, arrivalId);
+
+  for (const id of new Set([...named, ...(await otherApplicationsBy(tx, arrival.communityId, arrival.email))])) await deleteApplication(tx, id);
 }
 
 /**

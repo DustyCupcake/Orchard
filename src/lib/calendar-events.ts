@@ -13,6 +13,7 @@ import {
   type DateBoundaryInput,
   type StoredBoundary,
 } from "./dates";
+import { membersOf } from "./members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type CalendarEventRow = typeof calendarEvent.$inferSelect;
@@ -177,7 +178,7 @@ export async function createCalendarEvent(actor: Member, rawInput: CreateCalenda
   if (created.shareTarget === "branch" && created.sharedBranchId) {
     await fanOutInvites(created, actor, await branchRosterMemberIds(actor.communityId, created.sharedBranchId));
   } else if (created.shareTarget === "community") {
-    const members = await db.select({ id: member.id }).from(member).where(eq(member.communityId, actor.communityId));
+    const members = await db.select({ id: member.id }).from(member).where(membersOf(actor.communityId));
     await fanOutInvites(created, actor, members.map((m) => m.id));
   }
 
@@ -359,7 +360,7 @@ export async function inviteMemberToCalendarEvent(actor: Member, eventId: string
   const [memberRow] = await db
     .select({ id: member.id })
     .from(member)
-    .where(and(eq(member.id, memberId), eq(member.communityId, actor.communityId)));
+    .where(and(eq(member.id, memberId), membersOf(actor.communityId)));
   if (!memberRow) {
     throw new NotFoundError("Member not found in your community");
   }
@@ -395,7 +396,7 @@ export async function inviteBranchRosterToCalendarEvent(actor: Member, eventId: 
 export async function inviteCommunityToCalendarEvent(actor: Member, eventId: string) {
   const event = await requireEvent(actor, eventId);
   requireOwner(actor, event);
-  const members = await db.select({ id: member.id }).from(member).where(eq(member.communityId, actor.communityId));
+  const members = await db.select({ id: member.id }).from(member).where(membersOf(actor.communityId));
   await fanOutInvites(event, actor, members.map((m) => m.id));
 }
 

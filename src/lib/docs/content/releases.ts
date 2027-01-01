@@ -30,6 +30,18 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     date: "2027-01-01",
+    title: "Leave the community, and take your data with you",
+    summary: "You can leave by yourself, from your profile under Privacy and consent. Before, you had to ask.",
+    points: [
+      "Your contact details, profile answers, application and forms are deleted. What you wrote and did stays, without your name, unless you choose to keep it there.",
+      "Your tasks are free for somebody else, and you come off shifts and events that haven't started. You see which ones before you decide.",
+      "Somebody who can't sign in, or never had an account, can ask the community. Whoever holds the Admins task can find and erase what is kept about them.",
+      "People who left are no longer listed or counted as members.",
+    ],
+    source: "Leaving, and erasing somebody's data (data privacy, D)",
+  },
+  {
+    date: "2027-01-01",
     title: "Old data is deleted by itself",
     summary: "Orchard no longer keeps things about people for ever. The privacy notice says how long each is kept.",
     points: [

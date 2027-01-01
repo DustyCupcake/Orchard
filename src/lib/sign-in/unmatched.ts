@@ -5,6 +5,7 @@ import type { member as memberTable } from "@/db/schema";
 import { ConflictError, NotFoundError } from "../errors";
 import { requireAdmins } from "../settings/admins";
 import { recordSettingChanges } from "../settings/history";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -29,7 +30,7 @@ export async function listUnmatchedSignIns(actor: Member) {
 /** Members without a provider account, for the administrator's picker. */
 export async function listLinkableMembers(actor: Member) {
   await requireAdmins(actor);
-  const all = await db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, actor.communityId)).orderBy(member.name);
+  const all = await db.select({ id: member.id, name: member.name }).from(member).where(membersOf(actor.communityId)).orderBy(member.name);
   const withProvider = await db
     .select({ memberId: memberIdentity.memberId })
     .from(memberIdentity)
@@ -49,7 +50,7 @@ export async function linkSignInToMember(actor: Member, unmatchedId: string, mem
     const [held] = await tx.select().from(unmatchedSignIn).where(and(eq(unmatchedSignIn.id, unmatchedId), eq(unmatchedSignIn.communityId, actor.communityId)));
     if (!held) throw new NotFoundError("That sign-in isn't waiting any more");
     if (held.resolution) throw new ConflictError("That sign-in has already been dealt with");
-    const [target] = await tx.select().from(member).where(and(eq(member.id, memberId), eq(member.communityId, actor.communityId)));
+    const [target] = await tx.select().from(member).where(and(eq(member.id, memberId), membersOf(actor.communityId)));
     if (!target) throw new NotFoundError("Member not found");
     const [already] = await tx
       .select({ id: memberIdentity.id })

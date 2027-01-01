@@ -15,6 +15,7 @@ import { syncComputedTiers } from "./settings/tiers";
 import { requireCycleOpen } from "./cycles/lifecycle";
 import { listOpenCycles } from "./cycles/crud";
 import { countCapacityHolds } from "./recruitment/joining";
+import { membersOf } from "./members/current";
 
 // The `member` table is imported as a value here (listComingMembers below
 // joins against it) and used as the type through this alias, rather than
@@ -265,7 +266,7 @@ export async function listComingMembers(
         // The actor's own community, not the caller's assumption about
         // it: scoping to another community's event is impossible via
         // participation, but the member filter doubles as the check.
-        eq(memberTable.communityId, actor.communityId),
+        membersOf(actor.communityId),
       ),
     )
     .orderBy(memberTable.name);

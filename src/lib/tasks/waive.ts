@@ -7,6 +7,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { isAuthorizedToWaive } from "../coordination";
 import { taskCarriesSensitiveGrant } from "../permissions";
 import { performClaimInTx } from "./lifecycle";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -68,7 +69,7 @@ export async function waiveAndClaim(
   const [targetMember] = await db
     .select()
     .from(member)
-    .where(and(eq(member.id, input.memberId), eq(member.communityId, actor.communityId)));
+    .where(and(eq(member.id, input.memberId), membersOf(actor.communityId)));
   if (!targetMember) {
     throw new NotFoundError("Member not found in your community");
   }

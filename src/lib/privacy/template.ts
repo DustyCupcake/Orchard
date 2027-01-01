@@ -145,7 +145,7 @@ export function suggestedNotice(facts: PrivacyFacts): PrivacyNotice {
     ),
 
     retention: blocks(
-      "We keep your data for as long as you are a member. Nothing is removed by itself when you leave: write to us, and we remove your name, your contact details, your answers and your application. What you wrote and did for the community stays, without your name on it.",
+      "We keep your data for as long as you are a member. When you leave, your contact details, the answers on your profile, your application and the forms you filled in with your name are deleted at once. What you wrote and did for the community stays, such as comments, pages, answers in assemblies and on tasks, votes and money, without your name on it unless you choose to keep it there. If a text names you, ask us to change it.",
       "These are deleted automatically:",
       // Every period comes from the table the nightly clean-up reads.
       list(
@@ -169,7 +169,7 @@ export function suggestedNotice(facts: PrivacyFacts): PrivacyNotice {
       list(
         "see and correct your details and your answers, on your profile",
         "download a copy of your data, on your profile under Privacy and consent, or ask us for one if you can't sign in",
-        "ask us to delete it",
+        "leave, on your profile under Privacy and consent, which deletes your data, or ask us to delete it if you can't sign in or never had an account",
         "take back any consent you gave, which doesn't change what happened before",
         "object to something we do with your data, or ask us to pause it",
       ),

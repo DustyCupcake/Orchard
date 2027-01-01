@@ -8,6 +8,7 @@ import { getBudgetCycle } from "./cycles";
 import { owedFrom } from "./ledger";
 import { holdsBudgetGrant } from "./owner";
 import { getBudgetSections } from "./sections";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type EntryRow = typeof budgetEntry.$inferSelect;
@@ -162,5 +163,5 @@ export async function listMyOwed(actor: Member): Promise<MyOwedGroup[]> {
 
 // For the holder's "Paid by" choice: everyone in the community, by name.
 export async function listCommunityMemberNames(actor: Member) {
-  return db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, actor.communityId)).orderBy(member.name);
+  return db.select({ id: member.id, name: member.name }).from(member).where(membersOf(actor.communityId)).orderBy(member.name);
 }

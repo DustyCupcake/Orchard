@@ -1,5 +1,5 @@
+import { membersOf } from "@/lib/members/current";
 import Page from "@/components/ui/Page";
-import { eq } from "drizzle-orm";
 import { getViewerClock } from "@/lib/view-clock";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -150,7 +150,7 @@ export default async function CalendarPage({
     listMyCalendarEvents(viewing),
     listMyCalendarEventInvites(viewing),
     listBranches(viewing),
-    db.select().from(member).where(eq(member.communityId, viewing.communityId)),
+    db.select().from(member).where(membersOf(viewing.communityId)),
   ]);
 
   // Every link on this page keeps the layer choices (and the month), so moving

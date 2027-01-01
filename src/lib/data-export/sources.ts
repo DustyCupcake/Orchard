@@ -141,7 +141,8 @@ export const SOURCES: readonly Source[] = [
     where: (id) => eq(s.member.id, id),
     admin: { columns: ["name", "avatarColor", "avatarEmoji"] },
     names: { tierIds: "tier", lastViewedCycleId: "cycle" },
-    leftOut: ["joinedViaAdmissionId"], // The admission is in "How you joined".
+    // The admission is in "How you joined"; nobody who left can ask for their own copy.
+    leftOut: ["joinedViaAdmissionId", "leftAt"],
   }),
   yours("profile", "Contact details", s.contactMethod, ["memberId"], ["type", "value", "visibility", "isPrimary", "verifiedAt", "createdAt"], {
     admin: { columns: ["type", "value"], where: () => eq(s.contactMethod.visibility, "everyone") },

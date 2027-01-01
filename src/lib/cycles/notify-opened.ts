@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { member } from "@/db/schema";
 import type { cycle } from "@/db/schema";
@@ -6,6 +5,7 @@ import { pushOfKind } from "../email/push";
 import { notify } from "../notifications/dispatch";
 import { sendOwedEmail } from "../email/delivery";
 import { formatEventDates } from "../event-dates";
+import { membersOf } from "../members/current";
 
 type CycleRow = typeof cycle.$inferSelect;
 
@@ -24,7 +24,7 @@ type CycleRow = typeof cycle.$inferSelect;
 // event's creation over.
 export async function notifyEventOpened(opened: CycleRow, actorId: string | null) {
   try {
-    const members = await db.select({ id: member.id }).from(member).where(eq(member.communityId, opened.communityId));
+    const members = await db.select({ id: member.id }).from(member).where(membersOf(opened.communityId));
     const path = `/getting-started/event/${opened.id}`;
     const dates = formatEventDates(opened.startDate, opened.endDate);
     return await notify({

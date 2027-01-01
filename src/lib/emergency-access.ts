@@ -22,7 +22,7 @@ type Member = typeof memberTable.$inferSelect;
 // what's logged, regardless of what it turns up.
 export async function activateEmergencyAccess(actor: Member, targetMemberId: string, explanation?: string) {
   const [target] = await db.select().from(member).where(eq(member.id, targetMemberId));
-  if (!target || target.communityId !== actor.communityId) {
+  if (!target || target.leftAt || target.communityId !== actor.communityId) {
     throw new NotFoundError("Member not found in your community");
   }
 

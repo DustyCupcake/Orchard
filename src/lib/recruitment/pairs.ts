@@ -7,6 +7,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../error
 import { generateToken } from "../token";
 import { requireRecruitmentScopeForCycle, requireRecruitmentTaskHolder } from "./access";
 import { isMediationMember } from "./mediation";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Arrival = typeof admission.$inferSelect;
@@ -101,7 +102,7 @@ export async function createPairings(
   const recipients = await db
     .select({ id: member.id })
     .from(member)
-    .where(and(eq(member.communityId, namer.communityId), inArray(member.id, input.nomineeMemberIds)));
+    .where(and(membersOf(namer.communityId), inArray(member.id, input.nomineeMemberIds)));
   const known = new Set(recipients.map((r) => r.id));
 
   const created: PairRow[] = [];

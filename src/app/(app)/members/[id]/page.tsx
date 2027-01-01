@@ -10,6 +10,7 @@ import { getMostRecentActivation, listEmergencyAnswers } from "@/lib/emergency-a
 import { Banner, BUTTON_PRIMARY, INPUT, LABEL } from "@/components/ui/kit";
 import { activateEmergencyAccessAction, addEmergencyAccessExplanationAction } from "./actions";
 import { requestTime } from "@/lib/request-time";
+import EmptyState from "@/components/ui/EmptyState";
 import Page from "@/components/ui/Page";
 import { Avatar } from "@/components/ui/Avatar";
 import { personColumns } from "@/lib/person-columns";
@@ -44,12 +45,20 @@ export default async function MemberPage({
   const { activated, error } = await searchParams;
 
   const [target] = await db
-    .select({ ...personColumns, communityId: member.communityId })
+    .select({ ...personColumns, communityId: member.communityId, leftAt: member.leftAt })
     .from(member)
     .where(eq(member.id, id));
 
   if (!target || target.communityId !== viewing.communityId) {
     notFound();
+  }
+
+  if (target.leftAt) {
+    return (
+      <Page width="content" header={<PageHeader title={target.name} back={{ href: "/members", label: "Members" }} />}>
+        <EmptyState>This person is no longer a member. What they wrote and did here stays, and nothing else about them is kept to show.</EmptyState>
+      </Page>
+    );
   }
 
   const visibleMethods = await getVisibleContactMethods(viewing, target.id);

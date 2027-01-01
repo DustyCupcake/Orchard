@@ -13,7 +13,7 @@ import {
   task,
   taskAssignment,
 } from "@/db/schema";
-import { anonymiseMember, hasLeft } from "@/lib/members/leave";
+import { leaveCommunity, hasLeft } from "@/lib/members/leave";
 import { updateCommunity } from "@/lib/settings";
 import { claimTask } from "@/lib/tasks";
 import { createFixtures, insertTask, resetDatabase } from "./helpers";
@@ -31,7 +31,7 @@ describe("a member leaving", () => {
 
   async function leave(opts: { keepName?: boolean } = {}) {
     const { alice } = await createFixtures();
-    const result = await anonymiseMember(alice, { keepName: opts.keepName ?? false });
+    const result = await leaveCommunity(alice, { keepName: opts.keepName ?? false });
     const [row] = await db.select().from(member).where(eq(member.id, alice.id));
     return { alice, result, row };
   }
@@ -51,8 +51,8 @@ describe("a member leaving", () => {
   it("does not use a sequential or guessable identifier", async () => {
     const { alice } = await createFixtures();
     const { bob } = await createFixtures();
-    await anonymiseMember(alice, { keepName: false });
-    await anonymiseMember(bob, { keepName: false });
+    await leaveCommunity(alice, { keepName: false });
+    await leaveCommunity(bob, { keepName: false });
     const [a] = await db.select().from(member).where(eq(member.id, alice.id));
     const [b] = await db.select().from(member).where(eq(member.id, bob.id));
     expect(a.name).not.toBe("Former member #1");
@@ -62,7 +62,8 @@ describe("a member leaving", () => {
   it("keeps the name when the member consents, and still deletes their data", async () => {
     const { row } = await leave({ keepName: true });
     expect(row.name).toBe("Alice");
-    expect(hasLeft(row)).toBe(false);
+    // Gone all the same: the name doesn't say whether somebody is still a member.
+    expect(hasLeft(row)).toBe(true);
     const identities = await db.select().from(memberIdentity).where(eq(memberIdentity.memberId, row.id));
     expect(identities).toHaveLength(0);
   });
@@ -73,7 +74,7 @@ describe("a member leaving", () => {
   it("keeps the settings change log, and it still reads as that member's work", async () => {
     const { community: c, alice } = await createFixtures();
     await updateCommunity(alice, { name: "Renamed by Alice" });
-    await anonymiseMember(alice, { keepName: false });
+    await leaveCommunity(alice, { keepName: false });
 
     const changes = await db
       .select()
@@ -98,7 +99,7 @@ describe("a member leaving", () => {
       provider: "magic_link",
       loginEmail: "alice@example.test",
     });
-    await anonymiseMember(alice, { keepName: true });
+    await leaveCommunity(alice, { keepName: true });
     const identities = await db.select().from(memberIdentity).where(eq(memberIdentity.memberId, alice.id));
     expect(identities).toHaveLength(0);
   });
@@ -130,7 +131,7 @@ describe("a member leaving", () => {
       await db.select().from(profileAnswer).where(eq(profileAnswer.memberId, alice.id)),
     ).toHaveLength(2);
 
-    const result = await anonymiseMember(alice, { keepName: false });
+    const result = await leaveCommunity(alice, { keepName: false });
     expect(result.deletedAnswers).toBe(2);
 
     const answers = await db.select().from(profileAnswer).where(eq(profileAnswer.memberId, alice.id));
@@ -144,7 +145,7 @@ describe("a member leaving", () => {
   it("deletes contact methods, which are the most identifying rows there are", async () => {
     const { alice } = await createFixtures();
     await db.insert(contactMethod).values({ memberId: alice.id, type: "phone", value: "+44 7700 900123" });
-    await anonymiseMember(alice, { keepName: false });
+    await leaveCommunity(alice, { keepName: false });
     const rows = await db.select().from(contactMethod).where(eq(contactMethod.memberId, alice.id));
     expect(rows).toHaveLength(0);
   });
@@ -160,7 +161,7 @@ describe("a member leaving", () => {
     expect(language).toBeTruthy();
     expect(interest).toBeTruthy();
 
-    await anonymiseMember(alice, { keepName: false });
+    await leaveCommunity(alice, { keepName: false });
     expect(await db.select().from(memberLanguage).where(eq(memberLanguage.memberId, alice.id))).toHaveLength(0);
     expect(await db.select().from(browseInterest).where(eq(browseInterest.memberId, alice.id))).toHaveLength(0);
   });
@@ -174,7 +175,7 @@ describe("a member leaving", () => {
     const [before] = await db.select().from(task).where(eq(task.id, t.id));
     expect(before.status).toBe("claimed");
 
-    const result = await anonymiseMember(alice, { keepName: false });
+    const result = await leaveCommunity(alice, { keepName: false });
     expect(result.releasedTasks).toBe(1);
 
     const [after] = await db.select().from(task).where(eq(task.id, t.id));
@@ -193,7 +194,7 @@ describe("a member leaving", () => {
     await addPermissionGrant(alice, "budget", t.id);
     await claimTask(alice, t.id);
 
-    await anonymiseMember(alice, { keepName: false });
+    await leaveCommunity(alice, { keepName: false });
 
     const { listGrantsWithTaskInfo } = await import("@/lib/permissions");
     const grants = await listGrantsWithTaskInfo(c.id);
@@ -210,7 +211,7 @@ describe("a member leaving", () => {
       .returning();
     expect(tier.tags).toEqual(["coordinator"]);
 
-    await anonymiseMember(tier, { keepName: false });
+    await leaveCommunity(tier, { keepName: false });
     const [after] = await db.select().from(member).where(eq(member.id, alice.id));
     expect(after.tags).toEqual([]);
   });
@@ -218,10 +219,10 @@ describe("a member leaving", () => {
   it("is idempotent enough to be safe to retry", async () => {
     const { alice } = await createFixtures();
     await db.insert(contactMethod).values({ memberId: alice.id, type: "email", value: "a@b.test" });
-    await anonymiseMember(alice, { keepName: false });
+    await leaveCommunity(alice, { keepName: false });
     // A second run finds nothing to delete and must not throw — a member
     // whose first attempt half-failed should be able to press the button
     // again rather than being locked out by their own earlier failure.
-    await expect(anonymiseMember({ ...alice, name: "Alice" }, { keepName: false })).resolves.toBeTruthy();
+    await expect(leaveCommunity(alice, { keepName: false })).resolves.toBeTruthy();
   });
 });

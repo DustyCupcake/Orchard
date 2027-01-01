@@ -8,7 +8,7 @@ import { WRITE_CALLS_PER_MINUTE } from "@/lib/agents/call-log";
 import { updateAgentSettings } from "@/lib/agents/settings";
 import { createAgentToken, listCommunityAgentTokens } from "@/lib/agents/tokens";
 import { ConfirmationRequiredError } from "@/lib/errors";
-import { anonymiseMember } from "@/lib/members/leave";
+import { leaveCommunity } from "@/lib/members/leave";
 import { defineWriteTool } from "@/lib/mcp/define";
 import { executeTool } from "@/lib/mcp/execute";
 import { NeedsHumanError } from "@/lib/mcp/result";
@@ -132,7 +132,7 @@ describe("the write tools: what is refused", () => {
 
     const g = await agentFixtures(READ_WRITE);
     const second = await writer(g);
-    await anonymiseMember(g.bob, { keepName: false });
+    await leaveCommunity(g.bob, { keepName: false });
     expect((await callTool(second.raw, "propose_task", { title: "x" })).status).toBe(401);
     expect(await proposalCount()).toBe(0);
   });

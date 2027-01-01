@@ -16,6 +16,7 @@ import { notify } from "../notifications/dispatch";
 import { holdsGrants } from "../grant-pause";
 import { logEngagementEvent, resolveEngagementForMember } from "../engagement";
 import { loadTaskForUpdate, performClaimInTx, releaseAssignmentInTx, seatedCount } from "./lifecycle";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type TaskNominationRow = typeof taskNomination.$inferSelect;
@@ -180,7 +181,7 @@ export async function nominateForTask(
   const [targetMember] = await db
     .select()
     .from(member)
-    .where(and(eq(member.id, input.memberId), eq(member.communityId, actor.communityId)));
+    .where(and(eq(member.id, input.memberId), membersOf(actor.communityId)));
   if (!targetMember) {
     throw new NotFoundError("Member not found in your community");
   }

@@ -8,6 +8,16 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
 
+## Leaving, and erasing somebody's data (data privacy, D)
+
+Slice D of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). Migration `0165_member_left_at` adds a date to members.
+
+- **Members can leave by themselves**, from Profile → Privacy and consent. Their details, profile answers and application are deleted, their tasks are free again, and what they wrote stays without their name, unless they choose to keep it there.
+- **Whoever holds the Admins task can erase a person's data** in Settings → Profile & privacy: search by email address, or choose a member. The settings history says that it was done, not whose data it was.
+- **The conflict team can delete a resolved report** when somebody asks.
+- People who left no longer count or show up as members. In code, use `membersOf()` (`src/lib/members/current.ts`) for who is a member; `tests/erasure.test.ts` fails when a new column refers to a member and nothing says what becomes of it.
+- **If your community has published a privacy notice, its admins are asked to check it.**
+
 ## Old data is deleted by itself (data privacy, C)
 
 Slice C of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.

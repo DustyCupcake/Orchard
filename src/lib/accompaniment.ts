@@ -54,13 +54,13 @@ async function resolveAuthor(communityId: string, arrival: Arrival): Promise<Mem
       .orderBy(asc(taskAssignment.claimedAt))
       .limit(1);
     if (holding) {
-      const [holder] = await db.select().from(member).where(eq(member.id, holding.memberId));
+      const [holder] = await db.select().from(member).where(and(eq(member.id, holding.memberId), isNull(member.leftAt)));
       if (holder) return holder;
     }
   }
   const inviterId = await inviterOf(arrival);
   if (inviterId) {
-    const [inviter] = await db.select().from(member).where(eq(member.id, inviterId));
+    const [inviter] = await db.select().from(member).where(and(eq(member.id, inviterId), isNull(member.leftAt)));
     if (inviter) return inviter;
   }
   const [first] = await db
@@ -70,7 +70,7 @@ async function resolveAuthor(communityId: string, arrival: Arrival): Promise<Mem
     .orderBy(asc(evaluation.filedAt))
     .limit(1);
   if (first) {
-    const [evaluator] = await db.select().from(member).where(eq(member.id, first.evaluatorId));
+    const [evaluator] = await db.select().from(member).where(and(eq(member.id, first.evaluatorId), isNull(member.leftAt)));
     if (evaluator) return evaluator;
   }
   return null;

@@ -69,16 +69,17 @@ export default async function AssemblyDetailPage({
   const now = new Date();
 
   const [communityMembers] = await Promise.all([
-    db.select({ id: member.id, name: member.name }).from(member).where(eq(member.communityId, viewing.communityId)),
+    db.select({ id: member.id, name: member.name, leftAt: member.leftAt }).from(member).where(eq(member.communityId, viewing.communityId)),
   ]);
   const memberNameById = new Map(communityMembers.map((m) => [m.id, m.name]));
-  const memberCount = communityMembers.length;
+  const current = communityMembers.filter((m) => !m.leftAt);
+  const memberCount = current.length;
 
   const templateTitle = assemblyTemplateTitle(a.templateKey);
   const questions = a.questions;
   const answeredCount = questions.filter((q) => q.myResponse !== null).length;
   const respondedMemberIds = new Set(questions.flatMap((q) => q.responses.map((r) => r.memberId)));
-  const notYetResponded = Math.max(0, memberCount - respondedMemberIds.size);
+  const notYetResponded = current.filter((m) => !respondedMemberIds.has(m.id)).length;
 
   // Template items are listed under their own section headings; a
   // hand-written agenda stays a single flat list, which is what its

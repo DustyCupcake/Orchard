@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { agentToken, branch, community, mcpCallLog, taskDependency, taskAssignment, member } from "@/db/schema";
 import { acknowledgeAgentNotice } from "@/lib/agents/tokens";
 import { updateAgentSettings } from "@/lib/agents/settings";
-import { anonymiseMember } from "@/lib/members/leave";
+import { leaveCommunity } from "@/lib/members/leave";
 import { READ_CALLS_PER_MINUTE, listOwnMcpCalls } from "@/lib/agents/call-log";
 import { executeTool } from "@/lib/mcp/execute";
 import { defineReadTool, defineWriteTool } from "@/lib/mcp/define";
@@ -126,7 +126,7 @@ describe("the MCP endpoint: what must be refused", () => {
       const { raw, token } = await connect(f.bob);
       expect((await callTool(raw, "whoami")).isError).toBe(false);
 
-      await anonymiseMember(f.bob, { keepName });
+      await leaveCommunity(f.bob, { keepName });
 
       // Revoked in the same transaction as the leaving, not left to a later check.
       const [row] = await db.select().from(agentToken).where(eq(agentToken.id, token.id));
@@ -139,7 +139,7 @@ describe("the MCP endpoint: what must be refused", () => {
   it("a departed member is refused even if their token row somehow survived", async () => {
     const f = await agentFixtures();
     const { raw, token } = await connect(f.bob);
-    await anonymiseMember(f.bob, { keepName: false });
+    await leaveCommunity(f.bob, { keepName: false });
     await db.update(agentToken).set({ revokedAt: null, revokedBy: null }).where(eq(agentToken.id, token.id));
     const res = await rpc(raw, "tools/call", { name: "whoami", arguments: {} });
     expect(res.status).toBe(403);

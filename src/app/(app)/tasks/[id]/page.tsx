@@ -448,7 +448,7 @@ export default async function TaskDetailPage({
   // real automation (src/lib/tasks/fit.ts).
   const ranked = rankByTagFit(
     communityMembers
-      .filter((m) => m.id !== viewing.id && !realAssignments.some((a) => a.memberId === m.id))
+      .filter((m) => !m.leftAt && m.id !== viewing.id && !realAssignments.some((a) => a.memberId === m.id))
       .map((m) => ({ id: m.id, name: m.name, tags: m.tags })),
     taskRow.tags,
   );
@@ -1281,7 +1281,7 @@ export default async function TaskDetailPage({
                   <option value="" disabled>
                     Pick someone
                   </option>
-                  {communityMembers.map((m) => (
+                  {communityMembers.filter((m) => !m.leftAt).map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name}
                     </option>

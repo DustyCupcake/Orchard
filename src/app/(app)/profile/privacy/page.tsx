@@ -210,6 +210,19 @@ export default async function ProfilePrivacyPage({ searchParams }: { searchParam
           </ul>
         )}
       </Section>
+
+      <Section
+        title="Leave the community"
+        description="Your details and answers are deleted, your name comes off what you wrote and did here, and your tasks are free for somebody else. It can't be undone."
+      >
+        {isSelf ? (
+          <Link href="/profile/leave" className={`${BUTTON_SECONDARY} w-fit`}>
+            Leave the community
+          </Link>
+        ) : (
+          <p className="text-[length:var(--text-body)] text-[var(--text-muted)]">Only {viewing.name} can do this.</p>
+        )}
+      </Section>
     </Page>
   );
 }

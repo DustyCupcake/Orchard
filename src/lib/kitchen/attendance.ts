@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { cycle, member, participation, MEAL_SLOTS, type MealSlot } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { getMenuPlan, type MenuPlanRow } from "./menu";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 
@@ -241,7 +242,7 @@ export async function loadAttendanceContext(actor: Member, plan: MenuPlanRow): P
   if (!event) return null;
 
   const rows = await db.select().from(participation).where(eq(participation.cycleId, plan.cycleId));
-  const members = await db.select({ id: member.id }).from(member).where(eq(member.communityId, actor.communityId));
+  const members = await db.select({ id: member.id }).from(member).where(membersOf(actor.communityId));
   return {
     event,
     times: resolveMealTimes(plan.mealTimes),

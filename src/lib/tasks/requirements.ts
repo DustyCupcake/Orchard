@@ -11,6 +11,7 @@ import { requireNotOnsiteLockedForCommunity } from "../onsite-mode";
 import { refuseAgentGrantEdit } from "../permissions";
 import { getTaskRef, notifyTaskHolders, recordTaskStructureChange, type TaskFieldChange } from "../task-change-notice";
 import { requireTaskInCommunity } from "./shared";
+import { membersOf } from "../members/current";
 
 type Member = typeof memberTable.$inferSelect;
 type Requirement = typeof requirement.$inferSelect;
@@ -355,7 +356,7 @@ async function countEligibleMembers(
     return new Set(rows.map((r) => r.memberId)).size;
   }
 
-  const communityMembers = await dbOrTx.select().from(member).where(eq(member.communityId, communityId));
+  const communityMembers = await dbOrTx.select().from(member).where(membersOf(communityId));
   let count = 0;
   for (const m of communityMembers) {
     if (await isSatisfied(dbOrTx, m, req)) count++;
