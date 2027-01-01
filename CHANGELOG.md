@@ -8,6 +8,16 @@ The build history behind [`README.md`](README.md)'s feature list — what each a
 
 A new entry goes here as the work lands, newest first, and moves under a version heading when a release is cut — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releases-and-upgrading). Keep it to about five lines: what changed, any migration, and what someone running Orchard has to do.
 
+## Old data is deleted by itself (data privacy, C)
+
+Slice C of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). No migration.
+
+- **⚠️ The first night after updating (03:17, server time) deletes everything already past its period, for good**: applications declined or withdrawn over 6 months ago with everything written about them, public messages over 12 months old, lapsed invitations, old logs, and the text of messages sent over 12 months ago. Copy out anything you want to keep, and take a backup, before you update.
+- The periods are in `src/lib/retention/periods.ts`. The job (`retention`) and the suggested privacy notice read the same table. It replaces the two jobs that cleaned up email records and agents' call logs.
+- Conflict reports and objections are not deleted by themselves.
+- Somebody declined can apply again with the same address once their application is gone.
+- **If your community has published a privacy notice, its admins are asked to check it.**
+
 ## Download your data (data privacy, B)
 
 Slice B of [`docs/plans/data-privacy-plan.md`](docs/plans/data-privacy-plan.md). Migration `0164_member_data_copy` adds a value to the settings history's kinds.

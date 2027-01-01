@@ -1,4 +1,5 @@
 import { isSafeHref } from "../content/parse";
+import { periodText } from "../retention/periods";
 import type { PrivacyNotice } from "./document";
 
 // The privacy notice Orchard suggests (docs/plans/data-privacy-plan.md §4.2):
@@ -145,8 +146,21 @@ export function suggestedNotice(facts: PrivacyFacts): PrivacyNotice {
 
     retention: blocks(
       "We keep your data for as long as you are a member. Nothing is removed by itself when you leave: write to us, and we remove your name, your contact details, your answers and your application. What you wrote and did for the community stays, without your name on it.",
-      "Applications and messages from people who don't become members are kept until they ask us to delete them.",
-      facts.agents && "The list of what a connected AI assistant looked up is deleted after 90 days.",
+      "These are deleted automatically:",
+      // Every period comes from the table the nightly clean-up reads.
+      list(
+        `Your application, if you don't become a member: ${periodText("applicant")} after it was declined or you withdrew it, with everything written about it. While nobody has decided, it is kept.`,
+        `An invitation that doesn't lead to an account: ${periodText("invitation")} after it stops working.`,
+        `A message you send us through the form on this site: ${periodText("inquiry")} after you sent it.`,
+        facts.signInHost &&
+          `Your details from the sign-in service, if you have no account here: ${periodText("unmatchedSignIn")} after you last tried. If we turned you away, we keep only the number that service knows you by, so that it stays that way.`,
+        `Notes that a request to you went unanswered: after ${periodText("engagement")}.`,
+        `The record of who opened your emergency details, and of who looked at the app as you: after ${periodText("emergencyAccess")}.`,
+        `What a message sent to members says: after ${periodText("messageText")}.`,
+        `The record of which emails we sent you: after ${periodText("emailDelivery")}.`,
+        facts.agents && `The list of what a connected AI assistant looked up: after ${periodText("agentCalls")}.`,
+      ),
+      "Reports about a conflict, and objections to somebody holding a task, aren't deleted automatically, because they can matter for people's safety long after. You can ask us to delete one.",
       "Backup copies are kept for [fill in: how long, for example 14 days], so something we delete can stay in them until then.",
     ),
 

@@ -3,6 +3,7 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getTableColumns } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
+import { periodText } from "../retention/periods";
 
 // What a copy of somebody's data holds (docs/plans/data-privacy-plan.md §5.1).
 //
@@ -466,7 +467,7 @@ export const SOURCES: readonly Source[] = [
   yours("agents", "Connections", s.agentToken, ["memberId"], ["label", "scopes", "createdAt", "expiresAt", "lastUsedAt", "revokedAt", "revokedBy", "acknowledgedNoticeVersion"], {
     leftOut: ["tokenHash", "prefix"],
   }),
-  yours("agents", "What they did in the last 90 days", s.mcpCallLog, ["memberId"], ["tokenId", "tool", "isWrite", "outcome", "summary", "createdAt"], {
+  yours("agents", `What they did in the last ${periodText("agentCalls")}`, s.mcpCallLog, ["memberId"], ["tokenId", "tool", "isWrite", "outcome", "summary", "createdAt"], {
     leftOut: ["idempotencyKey", "result"],
   }),
 

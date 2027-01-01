@@ -128,7 +128,8 @@ export function computeAggregate(
         const isCompanionOnly = (id: string) => Boolean(holders?.companionIds?.has(id)) && !holders!.holderIds.has(id);
         const isHolder = (id: string) => (holders ? (holders.everyone || holders.holderIds.has(id)) && !isCompanionOnly(id) : true);
         const overlappingHolders = [...participantIds].filter((id) => !people.has(id) && isHolder(id));
-        qualifies = [...people].every((id) => participantIds.has(id)) && overlappingHolders.length >= (poll.minAttendance ?? 1);
+        // Nobody, once the applicant has been deleted (src/lib/retention): then there is no interview to book.
+        qualifies = people.size > 0 && [...people].every((id) => participantIds.has(id)) && overlappingHolders.length >= (poll.minAttendance ?? 1);
       } else {
         qualifies = participantIds.size >= (poll.minAttendance ?? 1);
       }

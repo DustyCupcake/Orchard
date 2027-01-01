@@ -2,8 +2,8 @@
 
 **State:** In progress
 
-**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slices A and B built 2026-12-31** (see *Slice A as
-built* and *Slice B as built* at the end); C to E are not. The decisions below are
+**Status:** drafted 2026-12-20 from a read of the code on main (`2a59cda`). **Slices A and B built 2026-12-31, C 2027-01-01** (see *Slice A as
+built* and so on at the end); D and E are not. The decisions below are
 **proposed** (marked P1, P2, …) and not yet agreed with the product owner, except where a §9 answer settles them.
 **Q1, Q2, Q3 and Q5 answered 2026-12-20** (see §9); Q4 still open, and Q6 built as proposed. Supersedes nothing. Builds on the spec's *Sensitive data*, *Data governance* and
 *Member contact & privacy* sections, which stand as written, and on
@@ -165,6 +165,8 @@ The same export, run by an admin for a named member, logged in the settings hist
 
 ## 6. Slice C — retention
 
+*Built, with differences: see "Slice C as built".*
+
 ### 6.1 One table, in code (P7; hardcoded per Q3)
 
 `src/lib/retention.ts` holds the retention rules: table, what starts the clock, how long, and whether the row is
@@ -298,7 +300,7 @@ alongside it), then C, then B, then D.
 - *`anonymiseMember` leaves some identifying rows behind*: the admission (name, email, application), an invitation,
   push subscriptions, sessions and login tokens.
 
-**Two promises the notice can't make yet**, so the suggested text doesn't. Slices C and D change it, and every admin is
+**Two promises the notice couldn't make then** (slice C has since settled the first), so the suggested text doesn't. Slices C and D change it, and every admin is
 then told their notice may be out of date:
 
 - *How long:* it says applications and messages are kept until somebody asks for them to be deleted, because slice C's
@@ -337,3 +339,26 @@ isn't linked to the member by an id is only said to exist, not exported (inquiri
 **What it doesn't hold**, said in every copy: what others wrote about the member while they were joining, who looked at the
 app as them (the dates are there), anonymous form responses, uploaded images themselves, logs and backups. Whether the
 first two should be handed over on request is for the community, and slice E's guide should say how to answer.
+
+## Slice C as built
+
+2027-01-01. No migration. Code: `src/lib/retention/` (`periods.ts`, `applicants.ts`, `sweep.ts`), one nightly job. Where it
+differs from §6.1:
+
+- **The interview is emptied, not deleted.** An interview is a call, whose title and two tasks carry the applicant's name
+  and whose summary is about them. The name, times, agenda and summary go, and so do the comments, notes and links on those
+  two tasks; that a member organised or attended a call
+  stays. A summary shared by two applicants goes with the first of them.
+- **Somebody turned away at sign-in stays turned away.** Deleting the row would undo an administrator's decision, and let
+  them in where anyone with the sign-in service may join. Their address and name go; the provider's id stays.
+- **Unfinished sign-in setups are not deleted.** They belong to admitted members and are on an administrator's list.
+- **Invitations are added**, 6 months after they lapse: they hold names and addresses of people who never joined.
+- **Applications from before arrivals existed** count from their decision, and a second application by the same address
+  goes with the first. Without that, the next look at the applications would have made the person a new, open arrival.
+- **Settings history and files are as they were.** Files keep their own job.
+- **The sentence about conflict reports** says that they aren't deleted automatically and that somebody can ask (Q4 is
+  still the product owner's). There is no screen to delete one yet; that belongs with slice D.
+
+**Known limits.** An application nobody ever decides is kept for as long as that lasts. Somebody
+declined whom nobody told drops off the to-do list after 6 months like the rest. Responses to public forms other than the application
+have no period.

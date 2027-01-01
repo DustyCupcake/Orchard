@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { agentToken, mcpCallLog } from "@/db/schema";
 import type { member as memberTable } from "@/db/schema";
 import { isLockTimeout } from "../errors";
+import { cutoff } from "../retention/periods";
 
 type Member = typeof memberTable.$inferSelect;
 export type McpCallOutcome = (typeof mcpCallLog.$inferSelect)["outcome"];
@@ -69,12 +70,9 @@ export async function listOwnMcpCalls(actor: Member, limit = 25) {
     .limit(limit);
 }
 
-/** How long a call is kept: the plan's 90 days, purged by the scheduler. */
-export const CALL_LOG_RETENTION_DAYS = 90;
-
+/** Part of the nightly clean-up (src/lib/retention). */
 export async function purgeOldMcpCalls(now: Date = new Date()) {
-  const cutoff = new Date(now.getTime() - CALL_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-  const rows = await db.delete(mcpCallLog).where(lt(mcpCallLog.createdAt, cutoff)).returning({ id: mcpCallLog.id });
+  const rows = await db.delete(mcpCallLog).where(lt(mcpCallLog.createdAt, cutoff("agentCalls", now))).returning({ id: mcpCallLog.id });
   return { purged: rows.length };
 }
 

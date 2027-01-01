@@ -29,6 +29,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    date: "2027-01-01",
+    title: "Old data is deleted by itself",
+    summary: "Orchard no longer keeps things about people for ever. The privacy notice says how long each is kept.",
+    points: [
+      "If somebody isn't accepted, or takes back their application, it is deleted after 6 months, with everything written about them. They can then apply again.",
+      "Messages sent through the public form go after 12 months, and so does what a message to members said. You still see that it was sent.",
+      "Notes that you didn't answer a request go after 12 months. The record of who opened your emergency details goes after 24.",
+      "Reports about a conflict are not deleted by themselves.",
+    ],
+    source: "Old data is deleted by itself (data privacy, C)",
+  },
+  {
     date: "2026-12-31",
     title: "Download your data",
     summary: "You can now take a copy of your data, and see what is noted when you don't answer a request.",
